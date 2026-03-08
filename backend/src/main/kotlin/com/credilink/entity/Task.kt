@@ -1,0 +1,42 @@
+package com.credilink.entity
+
+import com.credilink.enums.TaskPriority
+import com.credilink.enums.TaskStatus
+import jakarta.persistence.*
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+@Entity
+@Table(name = "tasks")
+class Task : TenantAwareBaseEntity() {
+
+    @Column(name = "title", nullable = false, length = 255)
+    var title: String? = null
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    var description: String? = null
+
+    @Column(name = "assigned_to", nullable = false)
+    var assignedTo: UUID? = null
+
+    @Column(name = "assigned_by", nullable = false)
+    var assignedBy: UUID? = null
+
+    @Column(name = "loan_id")
+    var loanId: UUID? = null
+
+    @Column(name = "due_date")
+    var dueDate: LocalDate? = null
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "priority", nullable = false)
+    var priority: TaskPriority = TaskPriority.MEDIUM
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    var status: TaskStatus = TaskStatus.OPEN
+
+    @Column(name = "completed_at")
+    var completedAt: Instant? = null
+}

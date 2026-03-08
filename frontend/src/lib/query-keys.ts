@@ -1,0 +1,49 @@
+export const queryKeys = {
+  auth: {
+    me: ['auth', 'me'] as const,
+  },
+  tenant: {
+    current: ['tenant', 'current'] as const,
+    usage: ['tenant', 'usage'] as const,
+  },
+  users: {
+    all: ['users'] as const,
+    list: (filters?: Record<string, unknown>) => [...queryKeys.users.all, 'list', filters] as const,
+    detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
+  },
+  investors: {
+    all: ['investors'] as const,
+    list: (filters?: Record<string, unknown>) => [...queryKeys.investors.all, 'list', filters] as const,
+    detail: (id: string) => [...queryKeys.investors.all, 'detail', id] as const,
+  },
+  loans: {
+    all: ['loans'] as const,
+    list: (filters?: Record<string, unknown>) => [...queryKeys.loans.all, 'list', filters] as const,
+    detail: (id: string) => [...queryKeys.loans.all, 'detail', id] as const,
+    repayments: (id: string) => [...queryKeys.loans.all, id, 'repayments'] as const,
+  },
+  payments: {
+    all: ['payments'] as const,
+    list: (filters?: Record<string, unknown>) => [...queryKeys.payments.all, 'list', filters] as const,
+    pending: ['payments', 'pending'] as const,
+  },
+  notifications: {
+    all: ['notifications'] as const,
+    list: (page?: number) => [...queryKeys.notifications.all, 'list', page] as const,
+    unreadCount: ['notifications', 'unread-count'] as const,
+  },
+  tasks: {
+    all: ['tasks'] as const,
+    list: (filters?: Record<string, unknown>) => [...queryKeys.tasks.all, 'list', filters] as const,
+  },
+  dashboard: {
+    admin: ['dashboard', 'admin'] as const,
+    loanOfficer: ['dashboard', 'loan-officer'] as const,
+    finance: ['dashboard', 'finance'] as const,
+    investor: ['dashboard', 'investor'] as const,
+  },
+  auditLogs: {
+    all: ['audit-logs'] as const,
+    list: (filters?: Record<string, unknown>) => [...queryKeys.auditLogs.all, 'list', filters] as const,
+  },
+} as const

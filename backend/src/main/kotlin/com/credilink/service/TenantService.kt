@@ -1,0 +1,127 @@
+package com.credilink.service
+
+import com.credilink.dto.request.SignupRequest
+import com.credilink.dto.response.AuthResponse
+import com.credilink.dto.response.PlanUsageResponse
+import com.credilink.dto.response.TenantResponse
+import com.credilink.entity.Tenant
+import com.credilink.entity.User
+import com.credilink.enums.AuditAction
+import com.credilink.enums.Role
+import com.credilink.enums.SubscriptionTier
+import com.credilink.enums.TenantStatus
+import com.credilink.exception.DuplicateResourceException
+import com.credilink.mapper.toResponse
+import com.credilink.mapper.toSummary
+import com.credilink.repository.InvestorRepository
+import com.credilink.repository.LoanRepository
+import com.credilink.repository.SubscriptionPlanRepository
+import com.credilink.repository.TenantRepository
+import com.credilink.repository.UserRepository
+import com.credilink.security.JwtTokenProvider
+import com.credilink.util.SlugGenerator
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+@Service
+class TenantService(
+    private val tenantRepository: TenantRepository,
+    private val userRepository: UserRepository,
+    private val subscriptionPlanRepository: SubscriptionPlanRepository,
+    private val investorRepository: InvestorRepository,
+    private val loanRepository: LoanRepository,
+    private val passwordEncoder: PasswordEncoder,
+    private val jwtTokenProvider: JwtTokenProvider,
+    private val auditService: AuditService
+) {
+    @Transactional
+    fun signup(request: SignupRequest): AuthResponse {
+        val slug = generateUniqueSlug(request.orgName)
+
+        // Create tenant
+        val tenant = Tenant().apply {
+            name = request.orgName
+            this.slug = slug
+            subscriptionTier = SubscriptionTier.STARTER
+            status = TenantStatus.ACTIVE
+        }
+        val savedTenant = tenantRepository.save(tenant)
+
+        // Create owner user
+        val user = User().apply {
+            tenantId = savedTenant.id
+            email = request.email
+            passwordHash = passwordEncoder.encode(request.password)
+            firstName = request.firstName
+            lastName = request.lastName
+            role = Role.OWNER
+        }
+
+        // Check if email already exists globally (for login uniqueness)
+        if (userRepository.findByEmail(request.email) != null) {
+            throw DuplicateResourceException("An account with this email already exists")
+        }
+
+        val savedUser = userRepository.save(user)
+
+        // Link owner to tenant
+        savedTenant.ownerUserId = savedUser.id
+        tenantRepository.save(savedTenant)
+
+        auditService.log(
+            tenantId = savedTenant.id!!,
+            userId = savedUser.id!!,
+            action = AuditAction.CREATE,
+            entityType = "Tenant",
+            entityId = savedTenant.id,
+            description = "Created tenant: ${savedTenant.name} (${savedTenant.slug})"
+        )
+
+        // Generate tokens
+        val accessToken = jwtTokenProvider.generateAccessToken(
+            savedUser.id!!, savedTenant.id!!, savedUser.email!!, savedUser.role!!.name
+        )
+        val refreshToken = jwtTokenProvider.generateRefreshToken(savedUser.id!!, savedTenant.id!!)
+
+        return AuthResponse(
+            accessToken = accessToken,
+            refreshToken = refreshToken,
+            expiresIn = jwtTokenProvider.getExpiryMs(),
+            user = savedUser.toResponse(),
+            tenant = savedTenant.toSummary()
+        )
+    }
+
+    fun getTenant(tenantId: UUID): TenantResponse {
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        return tenant.toResponse()
+    }
+
+    fun getUsage(tenantId: UUID): PlanUsageResponse {
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier!!)
+            ?: throw IllegalStateException("No plan found")
+
+        return PlanUsageResponse(
+            tier = tenant.subscriptionTier!!.name,
+            currentInvestors = investorRepository.countByTenantId(tenantId),
+            maxInvestors = plan.maxInvestors!!,
+            currentLoans = loanRepository.countByTenantId(tenantId),
+            maxLoans = plan.maxLoans!!,
+            currentUsers = userRepository.countByTenantId(tenantId),
+            maxUsers = plan.maxUsers!!
+        )
+    }
+
+    private fun generateUniqueSlug(name: String): String {
+        var slug = SlugGenerator.generate(name)
+        var counter = 1
+        while (tenantRepository.existsBySlug(slug)) {
+            slug = "${SlugGenerator.generate(name)}-$counter"
+            counter++
+        }
+        return slug
+    }
+}

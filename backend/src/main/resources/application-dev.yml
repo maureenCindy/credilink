@@ -1,0 +1,23 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/credilink
+    username: credilink
+    password: credilink
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+
+  flyway:
+    enabled: true
+
+# CORS & dev defaults
+app:
+  cors:
+    allowed-origins: http://localhost:5173
+  jwt:
+    secret: credilink-dev-secret-key-minimum-256-bits-long-for-hmac
+    expiry-ms: 86400000
+  encryption:
+    key: credilink-dev-encryption-key-32b

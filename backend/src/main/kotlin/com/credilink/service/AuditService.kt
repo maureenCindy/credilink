@@ -1,0 +1,56 @@
+package com.credilink.service
+
+import com.credilink.entity.AuditLog
+import com.credilink.enums.AuditAction
+import com.credilink.repository.AuditLogRepository
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+@Service
+class AuditService(
+    private val auditLogRepository: AuditLogRepository
+) {
+
+    @Transactional
+    fun log(
+        tenantId: UUID,
+        userId: UUID,
+        action: AuditAction,
+        entityType: String,
+        entityId: UUID? = null,
+        description: String,
+        beforeState: String? = null,
+        afterState: String? = null
+    ) {
+        val auditLog = AuditLog().apply {
+            this.tenantId = tenantId
+            this.userId = userId
+            this.action = action
+            this.entityType = entityType
+            this.entityId = entityId
+            this.description = description
+            this.beforeState = beforeState
+            this.afterState = afterState
+        }
+        auditLogRepository.save(auditLog)
+    }
+
+    @Transactional(readOnly = true)
+    fun getAuditLogs(
+        tenantId: UUID,
+        entityType: String?,
+        action: AuditAction?,
+        userId: UUID?,
+        pageable: Pageable
+    ): Page<AuditLog> {
+        return when {
+            entityType != null -> auditLogRepository.findByTenantIdAndEntityType(tenantId, entityType, pageable)
+            action != null -> auditLogRepository.findByTenantIdAndAction(tenantId, action, pageable)
+            userId != null -> auditLogRepository.findByTenantIdAndUserId(tenantId, userId, pageable)
+            else -> auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable)
+        }
+    }
+}

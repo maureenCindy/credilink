@@ -1,0 +1,156 @@
+package com.credilink.service
+
+import com.credilink.dto.request.CreateLoanRequest
+import com.credilink.dto.response.*
+import com.credilink.entity.Loan
+import com.credilink.enums.AuditAction
+import com.credilink.enums.LoanStatus
+import com.credilink.exception.BadRequestException
+import com.credilink.exception.ResourceNotFoundException
+import com.credilink.mapper.toResponse
+import com.credilink.repository.InvestorRepository
+import com.credilink.repository.LoanRepository
+import com.credilink.security.CustomUserDetails
+import com.credilink.tenant.PlanEnforcementService
+import com.credilink.util.InterestCalculator
+import com.credilink.util.LoanCodeGenerator
+import org.springframework.data.domain.Pageable
+import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+@Service
+class LoanService(
+    private val loanRepository: LoanRepository,
+    private val investorRepository: InvestorRepository,
+    private val repaymentService: RepaymentService,
+    private val planEnforcementService: PlanEnforcementService,
+    private val auditService: AuditService
+) {
+    fun getLoans(tenantId: UUID, pageable: Pageable): Pair<List<LoanResponse>, PaginationInfo> {
+        val page = loanRepository.findByTenantId(tenantId, pageable)
+        return Pair(
+            page.content.map { it.toResponse() },
+            PaginationInfo(page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast)
+        )
+    }
+
+    fun getLoan(id: UUID, tenantId: UUID): LoanResponse {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+        return loan.toResponse()
+    }
+
+    @Transactional
+    fun createLoan(tenantId: UUID, request: CreateLoanRequest, createdBy: UUID): LoanResponse {
+        planEnforcementService.checkCanCreateLoan(tenantId)
+
+        val investorId = UUID.fromString(request.investorId)
+        val investor = investorRepository.findByIdAndTenantId(investorId, tenantId)
+            ?: throw ResourceNotFoundException("Investor not found")
+
+        val disbursementDate = LocalDate.parse(request.disbursementDate)
+        val maturityDate = LocalDate.parse(request.maturityDate)
+
+        if (!maturityDate.isAfter(disbursementDate)) {
+            throw BadRequestException("Maturity date must be after disbursement date")
+        }
+
+        val tenorDays = ChronoUnit.DAYS.between(disbursementDate, maturityDate).toInt()
+        val tenorMonths = BigDecimal(tenorDays).divide(BigDecimal("30.44"), 2, java.math.RoundingMode.HALF_UP)
+
+        // Calculate interest
+        val calcResult = InterestCalculator.calculate(
+            model = request.interestModel,
+            principal = request.principalAmount,
+            annualRate = request.interestRate,
+            tenorMonths = tenorMonths,
+            repaymentPeriods = request.repaymentPeriods
+        )
+
+        // Generate unique loan code
+        var code = LoanCodeGenerator.generate(investor.firstName!!, investor.surname!!)
+        var counter = 1
+        while (loanRepository.existsByLoanCodeAndTenantId(code, tenantId)) {
+            code = "${code}${counter++}"
+        }
+
+        val loan = Loan().apply {
+            this.tenantId = tenantId
+            loanCode = code
+            this.investor = investor
+            interestModel = request.interestModel
+            currency = request.currency
+            proceeds = request.proceeds
+            principalAmount = request.principalAmount
+            interestRate = request.interestRate
+            effectiveRate = calcResult.effectiveRate
+            this.disbursementDate = disbursementDate
+            this.maturityDate = maturityDate
+            repaymentPeriods = request.repaymentPeriods
+            this.tenorMonths = tenorMonths
+            this.tenorDays = tenorDays
+            totalInterest = calcResult.totalInterest
+            this.maturityAmount = calcResult.maturityAmount
+            monthlyRepayment = calcResult.monthlyRepayment
+            status = LoanStatus.DRAFT
+            assetClass = request.assetClass
+            exchangeRateAtDisburse = request.exchangeRateAtDisburse
+            notes = request.notes
+            assignedOfficerId = request.assignedOfficerId?.let { UUID.fromString(it) }
+            this.createdBy = createdBy
+        }
+
+        val savedLoan = loanRepository.save(loan)
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = createdBy,
+            action = AuditAction.CREATE,
+            entityType = "Loan",
+            entityId = savedLoan.id,
+            description = "Created loan: ${savedLoan.loanCode} for investor ${investor.firstName} ${investor.surname}"
+        )
+
+        return savedLoan.toResponse()
+    }
+
+    @Transactional
+    fun activateLoan(id: UUID, tenantId: UUID): LoanResponse {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        if (loan.status != LoanStatus.DRAFT) {
+            throw BadRequestException("Only DRAFT loans can be activated")
+        }
+
+        loan.status = LoanStatus.ACTIVE
+        val savedLoan = loanRepository.save(loan)
+
+        // Generate repayment schedule
+        repaymentService.generateSchedule(savedLoan)
+
+        val currentUser = SecurityContextHolder.getContext().authentication?.principal as? CustomUserDetails
+        if (currentUser != null) {
+            auditService.log(
+                tenantId = tenantId,
+                userId = currentUser.id,
+                action = AuditAction.UPDATE,
+                entityType = "Loan",
+                entityId = savedLoan.id,
+                description = "Activated loan: ${savedLoan.loanCode} (status changed from DRAFT to ACTIVE)"
+            )
+        }
+
+        return savedLoan.toResponse()
+    }
+
+    fun getInvestorLoans(investorId: UUID, tenantId: UUID): List<LoanResponse> {
+        return loanRepository.findByInvestorIdAndTenantId(investorId, tenantId)
+            .map { it.toResponse() }
+    }
+}
