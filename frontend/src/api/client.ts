@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { useAuthStore } from '@/stores/auth.store'
+import { queryClient } from '@/lib/query-client'
 
 const apiClient = axios.create({
   baseURL: '/api/v1',
@@ -39,10 +40,12 @@ apiClient.interceptors.response.use(
           return apiClient(originalRequest)
         } catch {
           useAuthStore.getState().logout()
+          queryClient.clear()
           window.location.href = '/login'
         }
       } else {
         useAuthStore.getState().logout()
+        queryClient.clear()
         window.location.href = '/login'
       }
     }

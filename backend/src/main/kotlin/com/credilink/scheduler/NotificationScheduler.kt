@@ -1,0 +1,177 @@
+package com.credilink.scheduler
+
+import com.credilink.enums.NotificationChannel
+import com.credilink.enums.NotificationType
+import com.credilink.enums.RepaymentStatus
+import com.credilink.enums.TaskStatus
+import com.credilink.repository.RepaymentScheduleRepository
+import com.credilink.repository.StaffGroupMemberRepository
+import com.credilink.repository.TaskRepository
+import com.credilink.service.EmailService
+import com.credilink.service.NotificationService
+import org.slf4j.LoggerFactory
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.stereotype.Component
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.util.Locale
+
+@Component
+class NotificationScheduler(
+    private val repaymentScheduleRepository: RepaymentScheduleRepository,
+    private val notificationService: NotificationService,
+    private val emailService: EmailService,
+    private val taskRepository: TaskRepository,
+    private val staffGroupMemberRepository: StaffGroupMemberRepository
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    /**
+     * Runs daily at 8:00 AM. Finds PENDING repayments due within the next 3 days
+     * and sends reminders to investors.
+     */
+    @Scheduled(cron = "0 0 8 * * *")
+    fun sendRepaymentReminders() {
+        val today = LocalDate.now()
+        val threeDaysFromNow = today.plusDays(3)
+
+        val upcoming = repaymentScheduleRepository.findByDueDateBetweenAndStatus(
+            today, threeDaysFromNow, RepaymentStatus.PENDING
+        )
+
+        log.info("Found {} upcoming repayments for reminder", upcoming.size)
+
+        for (repayment in upcoming) {
+            try {
+                val loan = repayment.loan ?: continue
+                val investor = loan.investor ?: continue
+                val tenantId = repayment.tenantId ?: continue
+                val investorName = "${investor.firstName} ${investor.surname}"
+                val amount = formatCurrency(repayment.expectedAmount?.toDouble() ?: 0.0, loan.currency ?: "KES")
+
+                // In-app notification
+                notificationService.sendInApp(
+                    tenantId = tenantId,
+                    userId = investor.createdBy ?: continue,
+                    type = NotificationType.REPAYMENT_REMINDER,
+                    title = "Repayment Due — ${loan.loanCode}",
+                    message = "Repayment of $amount for ${loan.loanCode} is due on ${repayment.dueDate}",
+                    referenceType = "LOAN",
+                    referenceId = loan.id
+                )
+
+                // Email notification
+                if (!investor.email.isNullOrBlank()) {
+                    emailService.sendRepaymentReminder(
+                        to = investor.email!!,
+                        investorName = investorName,
+                        loanCode = loan.loanCode!!,
+                        amount = amount,
+                        dueDate = repayment.dueDate.toString()
+                    )
+                }
+            } catch (e: Exception) {
+                log.error("Failed to send repayment reminder for schedule {}: {}", repayment.id, e.message)
+            }
+        }
+    }
+
+    /**
+     * Runs daily at 9:00 AM. Finds PENDING repayments that are past due
+     * and sends overdue alerts.
+     */
+    @Scheduled(cron = "0 0 9 * * *")
+    fun sendOverdueAlerts() {
+        val today = LocalDate.now()
+
+        val overdue = repaymentScheduleRepository.findByDueDateBeforeAndStatus(
+            today, RepaymentStatus.PENDING
+        )
+
+        log.info("Found {} overdue repayments for alert", overdue.size)
+
+        for (repayment in overdue) {
+            try {
+                val loan = repayment.loan ?: continue
+                val investor = loan.investor ?: continue
+                val tenantId = repayment.tenantId ?: continue
+                val investorName = "${investor.firstName} ${investor.surname}"
+                val amount = formatCurrency(repayment.expectedAmount?.toDouble() ?: 0.0, loan.currency ?: "KES")
+
+                // In-app notification
+                notificationService.sendInApp(
+                    tenantId = tenantId,
+                    userId = investor.createdBy ?: continue,
+                    type = NotificationType.OVERDUE_ALERT,
+                    title = "Overdue Payment — ${loan.loanCode}",
+                    message = "Repayment of $amount for ${loan.loanCode} was due on ${repayment.dueDate} and is overdue",
+                    referenceType = "LOAN",
+                    referenceId = loan.id
+                )
+
+                // Email notification
+                if (!investor.email.isNullOrBlank()) {
+                    emailService.sendOverdueAlert(
+                        to = investor.email!!,
+                        investorName = investorName,
+                        loanCode = loan.loanCode!!,
+                        amount = amount,
+                        dueDate = repayment.dueDate.toString()
+                    )
+                }
+
+                // Update repayment status to OVERDUE
+                repayment.status = RepaymentStatus.OVERDUE
+                repaymentScheduleRepository.save(repayment)
+            } catch (e: Exception) {
+                log.error("Failed to send overdue alert for schedule {}: {}", repayment.id, e.message)
+            }
+        }
+    }
+
+    /**
+     * Runs daily at 8:30 AM. Finds group-assigned tasks due within the next 3 days
+     * and sends reminders to all group members.
+     */
+    @Scheduled(cron = "0 30 8 * * *")
+    fun sendGroupTaskReminders() {
+        val today = LocalDate.now()
+        val threeDaysFromNow = today.plusDays(3)
+
+        val upcomingTasks = taskRepository.findByDueDateBetweenAndStatusIn(
+            today, threeDaysFromNow, listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS)
+        )
+
+        val groupTasks = upcomingTasks.filter { it.assignedGroupId != null }
+        log.info("Found {} group tasks due soon for reminder", groupTasks.size)
+
+        for (task in groupTasks) {
+            try {
+                val tenantId = task.tenantId ?: continue
+                val groupId = task.assignedGroupId ?: continue
+                val members = staffGroupMemberRepository.findByGroupId(groupId)
+
+                for (member in members) {
+                    val userId = member.userId ?: continue
+                    notificationService.sendInApp(
+                        tenantId = tenantId,
+                        userId = userId,
+                        type = NotificationType.TASK_ASSIGNED,
+                        title = "Task Due Soon - ${task.title}",
+                        message = "Group task \"${task.title}\" is due on ${task.dueDate}",
+                        referenceType = "TASK",
+                        referenceId = task.id
+                    )
+                }
+            } catch (e: Exception) {
+                log.error("Failed to send group task reminder for task {}: {}", task.id, e.message)
+            }
+        }
+    }
+
+    private fun formatCurrency(amount: Double, currency: String): String {
+        val format = NumberFormat.getCurrencyInstance(Locale("en", "KE"))
+        format.currency = java.util.Currency.getInstance(currency)
+        return format.format(amount)
+    }
+}

@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { Menu, X, LayoutDashboard, Users, Landmark, CreditCard, CheckSquare, BarChart3, ScrollText, Settings } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Menu, X, LayoutDashboard, Users, Landmark, CreditCard, CheckSquare, BarChart3, ScrollText, Settings, LogOut } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth.store'
+import { useLogout } from '@/hooks/useAuth'
 import { NAV_ITEMS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
@@ -13,14 +14,16 @@ const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
 export function MobileNav() {
   const [open, setOpen] = useState(false)
   const location = useLocation()
+  const navigate = useNavigate()
+  const logout = useLogout()
   const userRole = useAuthStore((s) => s.user?.role)
+  const user = useAuthStore((s) => s.user)
   const tenantName = useAuthStore((s) => s.tenant?.name)
 
   const visibleItems = NAV_ITEMS.filter(
     (item) => userRole && item.roles.includes(userRole)
   )
 
-  // Close drawer on route change
   useEffect(() => {
     setOpen(false)
   }, [location.pathname])
@@ -29,7 +32,6 @@ export function MobileNav() {
 
   return (
     <>
-      {/* Hamburger button - visible on mobile only */}
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -39,7 +41,6 @@ export function MobileNav() {
         <Menu className="h-6 w-6" />
       </button>
 
-      {/* Backdrop overlay */}
       {open && (
         <div
           className="fixed inset-0 z-50 bg-black/50 lg:hidden"
@@ -48,17 +49,15 @@ export function MobileNav() {
         />
       )}
 
-      {/* Slide-over drawer */}
       <div
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-sidebar-background shadow-xl transition-transform duration-300 ease-in-out lg:hidden',
           open ? 'translate-x-0' : '-translate-x-full'
         )}
       >
-        {/* Header */}
         <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
           <div className="truncate">
-            <h2 className="text-sm font-bold text-sidebar-foreground">CrediLink</h2>
+            <h2 className="text-sm font-bold text-sidebar-foreground">Tenora</h2>
             <p className="truncate text-xs text-muted-foreground">{tenantName}</p>
           </div>
           <button
@@ -71,7 +70,6 @@ export function MobileNav() {
           </button>
         </div>
 
-        {/* Navigation items */}
         <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-4">
           {visibleItems.map((item) => {
             const Icon = iconMap[item.icon]
@@ -93,6 +91,32 @@ export function MobileNav() {
             )
           })}
         </nav>
+
+        {/* Bottom section */}
+        <div className="border-t border-sidebar-border px-2 py-3 space-y-1">
+          <button
+            onClick={() => navigate('/settings')}
+            className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          >
+            <Settings className="h-5 w-5 shrink-0" />
+            <span>Settings</span>
+          </button>
+          <button
+            onClick={logout}
+            className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          >
+            <LogOut className="h-5 w-5 shrink-0" />
+            <span>Log out</span>
+          </button>
+          {user && (
+            <div className="flex items-center gap-3 px-3 py-2">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                {user.firstName?.[0]}{user.lastName?.[0]}
+              </div>
+              <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+            </div>
+          )}
+        </div>
       </div>
     </>
   )

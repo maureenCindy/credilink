@@ -1,0 +1,80 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { importExportApi } from '@/api/import-export.api'
+import { queryKeys } from '@/lib/query-keys'
+import type { ExportRequest, ExportFormat } from '@/types/import-export.types'
+
+export function useAllowedSections() {
+  return useQuery({
+    queryKey: queryKeys.importExport.sections,
+    queryFn: () => importExportApi.getAllowedSections().then((res) => res.data.data.sections),
+  })
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+export function useExportInvestors() {
+  return useMutation({
+    mutationFn: async (request: ExportRequest) => {
+      const res = await importExportApi.exportInvestors(request)
+      return res.data as Blob
+    },
+    onSuccess: (blob, request) => {
+      const ext = request.format === 'XLSX' ? 'xlsx' : 'csv'
+      downloadBlob(blob, `investors_export.${ext}`)
+      toast.success('Export downloaded successfully')
+    },
+    onError: () => {
+      toast.error('Failed to export investors')
+    },
+  })
+}
+
+export function useDownloadTemplate() {
+  return useMutation({
+    mutationFn: async (format: ExportFormat) => {
+      const res = await importExportApi.downloadTemplate(format)
+      return { blob: res.data as Blob, format }
+    },
+    onSuccess: ({ blob, format }) => {
+      const ext = format === 'XLSX' ? 'xlsx' : 'csv'
+      downloadBlob(blob, `investors_import_template.${ext}`)
+      toast.success('Template downloaded')
+    },
+    onError: () => {
+      toast.error('Failed to download template')
+    },
+  })
+}
+
+export function useImportInvestors() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (file: File) =>
+      importExportApi.importInvestors(file).then((res) => res.data.data),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
+      if (result.errorCount > 0) {
+        toast.warning(`${result.successCount} imported, ${result.errorCount} row(s) had errors`)
+      } else {
+        toast.success(`${result.successCount} investor(s) imported successfully`)
+      }
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to import investors'
+      toast.error(message)
+    },
+  })
+}

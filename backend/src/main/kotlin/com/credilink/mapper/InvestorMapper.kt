@@ -16,12 +16,13 @@ fun Investor.toResponse() = InvestorResponse(
     email = email!!,
     phone = phone!!,
     physicalAddress = physicalAddress,
-    preferredCurrency = preferredCurrency!!,
-    preferredChannel = preferredChannel!!.name,
+    preferredCurrencies = preferredCurrencies.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+    preferredChannels = preferredChannels.split(",").map { it.trim() }.filter { it.isNotEmpty() },
     bankName = bankName,
+    bankAccountNumber = bankAccountNumber,
     bankBranchCode = bankBranchCode,
     taxId = taxId,
-    isActive = isActive,
+    status = status.name,
     createdAt = createdAt.toString()
 )
 

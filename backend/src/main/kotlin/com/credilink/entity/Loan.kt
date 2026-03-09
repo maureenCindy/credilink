@@ -77,6 +77,9 @@ class Loan : TenantAwareBaseEntity() {
     @Column(name = "assigned_officer_id")
     var assignedOfficerId: UUID? = null
 
+    @Column(name = "assigned_group_id")
+    var assignedGroupId: UUID? = null
+
     @Column(name = "created_by", nullable = false)
     var createdBy: UUID? = null
 

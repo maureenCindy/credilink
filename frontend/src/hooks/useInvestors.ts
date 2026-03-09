@@ -7,6 +7,9 @@ interface UseInvestorsParams {
   page?: number
   size?: number
   search?: string
+  status?: string
+  sort?: string
+  nationality?: string
 }
 
 export function useInvestors(params?: UseInvestorsParams) {
@@ -32,10 +35,30 @@ export function useCreateInvestor() {
       investorsApi.create(data).then((res) => res.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
       toast.success('Investor created successfully')
     },
     onError: (error: any) => {
       const message = error?.response?.data?.message || 'Failed to create investor'
+      toast.error(message)
+    },
+  })
+}
+
+export function useUpdateInvestor(id: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (data: Parameters<typeof investorsApi.update>[1]) =>
+      investorsApi.update(id, data).then((res) => res.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.investors.detail(id) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      toast.success('Investor updated successfully')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to update investor'
       toast.error(message)
     },
   })
@@ -59,6 +82,64 @@ export function useUpdateNextOfKin(investorId: string) {
       queryClient.invalidateQueries({
         queryKey: [...queryKeys.investors.detail(investorId), 'next-of-kin'],
       })
+      toast.success('Next of kin updated successfully')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to update next of kin'
+      toast.error(message)
+    },
+  })
+}
+
+export function useDeleteInvestor() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => investorsApi.delete(id).then((res) => res.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
+      toast.success('Investor deleted successfully')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to delete investor'
+      toast.error(message)
+    },
+  })
+}
+
+export function useBatchUpdateStatus() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (data: { ids: string[]; status: string; remarks?: string }) =>
+      investorsApi.batchUpdateStatus(data).then((res) => res.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      toast.success('Investor status updated successfully')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to update status'
+      toast.error(message)
+    },
+  })
+}
+
+export function useBatchDeleteInvestors() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (ids: string[]) => investorsApi.batchDelete(ids).then((res) => res.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
+      toast.success('Investors deleted successfully')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to delete investors'
+      toast.error(message)
     },
   })
 }

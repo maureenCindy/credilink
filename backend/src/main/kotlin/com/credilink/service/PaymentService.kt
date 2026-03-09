@@ -1,0 +1,248 @@
+package com.credilink.service
+
+import com.credilink.dto.request.RecordPaymentRequest
+import com.credilink.dto.response.FinanceDashboardResponse
+import com.credilink.dto.response.PaginationInfo
+import com.credilink.dto.response.PaymentResponse
+import com.credilink.entity.Payment
+import com.credilink.enums.*
+import com.credilink.exception.ResourceNotFoundException
+import com.credilink.mapper.toResponse
+import com.credilink.repository.LoanRepository
+import com.credilink.repository.PaymentRepository
+import com.credilink.repository.RepaymentScheduleRepository
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Pageable
+import org.springframework.data.domain.Sort
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneOffset
+import java.util.UUID
+
+@Service
+class PaymentService(
+    private val paymentRepository: PaymentRepository,
+    private val loanRepository: LoanRepository,
+    private val repaymentScheduleRepository: RepaymentScheduleRepository,
+    private val notificationService: NotificationService,
+    private val auditService: AuditService
+) {
+
+    @Transactional(readOnly = true)
+    fun getPayments(
+        tenantId: UUID,
+        status: PaymentStatus?,
+        pageable: Pageable
+    ): Pair<List<PaymentResponse>, PaginationInfo> {
+        val page = if (status != null) {
+            paymentRepository.findByTenantIdAndStatus(tenantId, status, pageable)
+        } else {
+            paymentRepository.findByTenantId(tenantId, pageable)
+        }
+
+        val responses = page.content.map { enrichPaymentResponse(it) }
+        val pagination = PaginationInfo(
+            page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
+        )
+        return Pair(responses, pagination)
+    }
+
+    @Transactional(readOnly = true)
+    fun getPayment(id: UUID, tenantId: UUID): PaymentResponse {
+        val payment = paymentRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Payment not found")
+        return enrichPaymentResponse(payment)
+    }
+
+    @Transactional(readOnly = true)
+    fun getPaymentsByLoan(loanId: UUID): List<PaymentResponse> {
+        return paymentRepository.findByLoanId(loanId).map { enrichPaymentResponse(it) }
+    }
+
+    @Transactional
+    fun recordPayment(tenantId: UUID, request: RecordPaymentRequest, recordedBy: UUID): PaymentResponse {
+        val loan = loanRepository.findByIdAndTenantId(UUID.fromString(request.loanId), tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        val payment = Payment().apply {
+            this.tenantId = tenantId
+            repaymentScheduleId = UUID.fromString(request.repaymentScheduleId)
+            loanId = loan.id
+            amount = request.amount
+            currency = request.currency
+            exchangeRate = request.exchangeRate
+            paymentMethod = PaymentMethod.valueOf(request.paymentMethod)
+            paymentReference = request.paymentReference
+            paymentDate = LocalDate.parse(request.paymentDate)
+            proofOfPaymentPath = request.proofOfPaymentPath
+            this.recordedBy = recordedBy
+        }
+        val saved = paymentRepository.save(payment)
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = recordedBy,
+            action = AuditAction.CREATE,
+            entityType = "Payment",
+            entityId = saved.id,
+            description = "Recorded payment of ${saved.amount} ${saved.currency} for loan ${loan.loanCode}"
+        )
+
+        return enrichPaymentResponse(saved)
+    }
+
+    @Transactional
+    fun approvePayment(id: UUID, tenantId: UUID, approvedBy: UUID): PaymentResponse {
+        val payment = paymentRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Payment not found")
+
+        if (payment.status != PaymentStatus.PENDING_APPROVAL) {
+            throw IllegalStateException("Payment is not pending approval")
+        }
+
+        payment.status = PaymentStatus.APPROVED
+        payment.approvedBy = approvedBy
+        payment.approvedAt = Instant.now()
+        val saved = paymentRepository.save(payment)
+
+        // Update repayment schedule
+        val schedule = repaymentScheduleRepository.findById(payment.repaymentScheduleId!!)
+        if (schedule.isPresent) {
+            val repayment = schedule.get()
+            val totalPaid = paymentRepository.findByRepaymentScheduleId(repayment.id!!)
+                .filter { it.status == PaymentStatus.APPROVED }
+                .sumOf { it.amount ?: BigDecimal.ZERO }
+
+            repayment.actualAmountPaid = totalPaid
+            repayment.paymentDate = payment.paymentDate
+            repayment.variance = (repayment.expectedAmount ?: BigDecimal.ZERO).subtract(totalPaid)
+
+            repayment.status = when {
+                totalPaid >= (repayment.expectedAmount ?: BigDecimal.ZERO) -> RepaymentStatus.PAID
+                totalPaid > BigDecimal.ZERO -> RepaymentStatus.PARTIAL
+                else -> repayment.status
+            }
+
+            val loan = repayment.loan
+            if (loan != null) {
+                repayment.outstandingBalance = (repayment.expectedAmount ?: BigDecimal.ZERO).subtract(totalPaid)
+                    .coerceAtLeast(BigDecimal.ZERO)
+            }
+
+            repaymentScheduleRepository.save(repayment)
+        }
+
+        // Send notification to the user who recorded the payment
+        val loan = loanRepository.findById(payment.loanId!!).orElse(null)
+        if (loan != null) {
+            notificationService.sendInApp(
+                tenantId = tenantId,
+                userId = payment.recordedBy!!,
+                type = NotificationType.PAYMENT_RECEIVED,
+                title = "Payment Approved — ${loan.loanCode}",
+                message = "Payment of ${payment.amount} ${payment.currency} for ${loan.loanCode} has been approved",
+                referenceType = "LOAN",
+                referenceId = loan.id
+            )
+        }
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = approvedBy,
+            action = AuditAction.APPROVE,
+            entityType = "Payment",
+            entityId = saved.id,
+            description = "Approved payment of ${saved.amount} ${saved.currency}"
+        )
+
+        return enrichPaymentResponse(saved)
+    }
+
+    @Transactional
+    fun rejectPayment(id: UUID, tenantId: UUID, rejectedBy: UUID, reason: String): PaymentResponse {
+        val payment = paymentRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Payment not found")
+
+        if (payment.status != PaymentStatus.PENDING_APPROVAL) {
+            throw IllegalStateException("Payment is not pending approval")
+        }
+
+        payment.status = PaymentStatus.REJECTED
+        payment.approvedBy = rejectedBy
+        payment.approvedAt = Instant.now()
+        payment.rejectionReason = reason
+        val saved = paymentRepository.save(payment)
+
+        // Notify the recorder
+        val loan = loanRepository.findById(payment.loanId!!).orElse(null)
+        if (loan != null) {
+            notificationService.sendInApp(
+                tenantId = tenantId,
+                userId = payment.recordedBy!!,
+                type = NotificationType.SYSTEM_ALERT,
+                title = "Payment Rejected — ${loan.loanCode}",
+                message = "Payment of ${payment.amount} ${payment.currency} for ${loan.loanCode} was rejected: $reason",
+                referenceType = "LOAN",
+                referenceId = loan.id
+            )
+        }
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = rejectedBy,
+            action = AuditAction.REJECT,
+            entityType = "Payment",
+            entityId = saved.id,
+            description = "Rejected payment of ${saved.amount} ${saved.currency}: $reason"
+        )
+
+        return enrichPaymentResponse(saved)
+    }
+
+    @Transactional(readOnly = true)
+    fun getFinanceDashboard(tenantId: UUID): FinanceDashboardResponse {
+        val now = YearMonth.now()
+        val monthStart = now.atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC)
+
+        val pendingApprovals = paymentRepository.countByTenantIdAndStatus(tenantId, PaymentStatus.PENDING_APPROVAL)
+        val approvedThisMonth = paymentRepository.countByTenantIdAndStatusAndApprovedAtAfter(
+            tenantId, PaymentStatus.APPROVED, monthStart
+        )
+        val rejectedThisMonth = paymentRepository.countByTenantIdAndStatusAndApprovedAtAfter(
+            tenantId, PaymentStatus.REJECTED, monthStart
+        )
+        val totalCollected = paymentRepository.sumAmountByTenantIdAndStatusAndApprovedAtAfter(
+            tenantId, PaymentStatus.APPROVED, monthStart
+        )
+
+        // Calculate total outstanding from pending repayments
+        val totalOutstanding = repaymentScheduleRepository.let { repo ->
+            val pending = repo.countByTenantIdAndStatus(tenantId, RepaymentStatus.PENDING)
+            val overdue = repo.countByTenantIdAndStatus(tenantId, RepaymentStatus.OVERDUE)
+            BigDecimal(pending + overdue)
+        }
+
+        val recentPayments = paymentRepository.findByTenantIdOrderByCreatedAtDesc(
+            tenantId, PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt"))
+        ).content.map { enrichPaymentResponse(it) }
+
+        return FinanceDashboardResponse(
+            pendingApprovals = pendingApprovals,
+            approvedThisMonth = approvedThisMonth,
+            rejectedThisMonth = rejectedThisMonth,
+            totalCollectedThisMonth = totalCollected,
+            totalOutstanding = totalOutstanding,
+            recentPayments = recentPayments
+        )
+    }
+
+    private fun enrichPaymentResponse(payment: Payment): PaymentResponse {
+        val loan = payment.loanId?.let { loanRepository.findById(it).orElse(null) }
+        val investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" }
+        return payment.toResponse(loanCode = loan?.loanCode, investorName = investorName)
+    }
+}

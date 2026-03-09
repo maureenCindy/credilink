@@ -1,20 +1,10 @@
-import type { UseFormRegister, FieldErrors } from 'react-hook-form'
+import type { UseFormRegister, FieldErrors, UseFormWatch, UseFormSetValue } from 'react-hook-form'
 import type { CreateInvestorFormData } from '@/schemas/investor.schema'
 
 const inputClassName =
   'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
-const COUNTRIES = [
-  { value: 'KE', label: 'Kenya' },
-  { value: 'UG', label: 'Uganda' },
-  { value: 'TZ', label: 'Tanzania' },
-  { value: 'RW', label: 'Rwanda' },
-  { value: 'NG', label: 'Nigeria' },
-  { value: 'ZA', label: 'South Africa' },
-  { value: 'GH', label: 'Ghana' },
-]
-
-const CURRENCIES = [
+export const CURRENCIES = [
   { value: 'KES', label: 'KES - Kenyan Shilling' },
   { value: 'UGX', label: 'UGX - Ugandan Shilling' },
   { value: 'TZS', label: 'TZS - Tanzanian Shilling' },
@@ -23,12 +13,77 @@ const CURRENCIES = [
   { value: 'GBP', label: 'GBP - British Pound' },
 ]
 
+export const CHANNELS = [
+  { value: 'EMAIL', label: 'Email' },
+  { value: 'SMS', label: 'SMS' },
+  { value: 'WHATSAPP', label: 'WhatsApp' },
+]
+
 interface InvestorFormProps {
   register: UseFormRegister<CreateInvestorFormData>
   errors: FieldErrors<CreateInvestorFormData>
+  watch: UseFormWatch<CreateInvestorFormData>
+  setValue: UseFormSetValue<CreateInvestorFormData>
 }
 
-export function InvestorForm({ register, errors }: InvestorFormProps) {
+function CheckboxGroup({
+  options,
+  selected,
+  onChange,
+  error,
+}: {
+  options: { value: string; label: string }[]
+  selected: string[]
+  onChange: (values: string[]) => void
+  error?: string
+}) {
+  const toggle = (value: string) => {
+    if (selected.includes(value)) {
+      onChange(selected.filter((v) => v !== value))
+    } else {
+      onChange([...selected, value])
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2">
+        {options.map((opt) => {
+          const isChecked = selected.includes(opt.value)
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => toggle(opt.value)}
+              className={`inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
+                isChecked
+                  ? 'border-primary bg-primary/10 text-foreground'
+                  : 'border-input text-muted-foreground hover:bg-muted'
+              }`}
+            >
+              <span
+                className={`flex h-4 w-4 items-center justify-center rounded border text-xs ${
+                  isChecked
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-input'
+                }`}
+              >
+                {isChecked && '✓'}
+              </span>
+              {opt.label}
+            </button>
+          )
+        })}
+      </div>
+      {error && <p className="mt-1.5 text-sm text-destructive">{error}</p>}
+    </div>
+  )
+}
+
+export function InvestorForm({ register, errors, watch, setValue }: InvestorFormProps) {
+  const selectedCurrencies = watch('preferredCurrencies') ?? []
+  const selectedChannels = watch('preferredChannels') ?? []
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -49,18 +104,18 @@ export function InvestorForm({ register, errors }: InvestorFormProps) {
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="lastName" className="text-sm font-medium">
+          <label htmlFor="surname" className="text-sm font-medium">
             Last Name <span className="text-destructive">*</span>
           </label>
           <input
-            id="lastName"
+            id="surname"
             type="text"
-            {...register('lastName')}
+            {...register('surname')}
             className={inputClassName}
             placeholder="Doe"
           />
-          {errors.lastName && (
-            <p className="text-sm text-destructive">{errors.lastName.message}</p>
+          {errors.surname && (
+            <p className="text-sm text-destructive">{errors.surname.message}</p>
           )}
         </div>
       </div>
@@ -100,18 +155,18 @@ export function InvestorForm({ register, errors }: InvestorFormProps) {
       </div>
 
       <div className="space-y-2">
-        <label htmlFor="idNumber" className="text-sm font-medium">
+        <label htmlFor="nationalId" className="text-sm font-medium">
           ID Number <span className="text-destructive">*</span>
         </label>
         <input
-          id="idNumber"
+          id="nationalId"
           type="text"
-          {...register('idNumber')}
+          {...register('nationalId')}
           className={inputClassName}
           placeholder="National ID or Passport number"
         />
-        {errors.idNumber && (
-          <p className="text-sm text-destructive">{errors.idNumber.message}</p>
+        {errors.nationalId && (
+          <p className="text-sm text-destructive">{errors.nationalId.message}</p>
         )}
       </div>
 
@@ -128,45 +183,34 @@ export function InvestorForm({ register, errors }: InvestorFormProps) {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="space-y-2">
-          <label htmlFor="city" className="text-sm font-medium">
-            City
-          </label>
-          <input
-            id="city"
-            type="text"
-            {...register('city')}
-            className={inputClassName}
-            placeholder="Nairobi"
-          />
-        </div>
+      <div className="space-y-2">
+        <label className="text-sm font-medium">
+          Currencies <span className="text-destructive">*</span>
+        </label>
+        <p className="text-xs text-muted-foreground">
+          Select the currencies this investor can transact in.
+        </p>
+        <CheckboxGroup
+          options={CURRENCIES}
+          selected={selectedCurrencies}
+          onChange={(vals) => setValue('preferredCurrencies', vals, { shouldValidate: true })}
+          error={errors.preferredCurrencies?.message}
+        />
+      </div>
 
-        <div className="space-y-2">
-          <label htmlFor="country" className="text-sm font-medium">
-            Country
-          </label>
-          <select id="country" {...register('country')} className={inputClassName}>
-            {COUNTRIES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-2">
-          <label htmlFor="currency" className="text-sm font-medium">
-            Currency
-          </label>
-          <select id="currency" {...register('currency')} className={inputClassName}>
-            {CURRENCIES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </div>
+      <div className="space-y-2">
+        <label className="text-sm font-medium">
+          Notification Channels <span className="text-destructive">*</span>
+        </label>
+        <p className="text-xs text-muted-foreground">
+          Select how this investor prefers to receive communications.
+        </p>
+        <CheckboxGroup
+          options={CHANNELS}
+          selected={selectedChannels}
+          onChange={(vals) => setValue('preferredChannels', vals, { shouldValidate: true })}
+          error={errors.preferredChannels?.message}
+        />
       </div>
 
       <div className="border-t pt-4">

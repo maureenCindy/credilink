@@ -36,6 +36,11 @@ export const queryKeys = {
     all: ['tasks'] as const,
     list: (filters?: Record<string, unknown>) => [...queryKeys.tasks.all, 'list', filters] as const,
   },
+  staffGroups: {
+    all: ['staff-groups'] as const,
+    list: () => [...queryKeys.staffGroups.all, 'list'] as const,
+    detail: (id: string) => [...queryKeys.staffGroups.all, 'detail', id] as const,
+  },
   dashboard: {
     admin: ['dashboard', 'admin'] as const,
     loanOfficer: ['dashboard', 'loan-officer'] as const,
@@ -45,5 +50,12 @@ export const queryKeys = {
   auditLogs: {
     all: ['audit-logs'] as const,
     list: (filters?: Record<string, unknown>) => [...queryKeys.auditLogs.all, 'list', filters] as const,
+  },
+  documents: {
+    kyc: (investorId: string) => ['documents', 'kyc', investorId] as const,
+    loan: (loanId: string) => ['documents', 'loan', loanId] as const,
+  },
+  importExport: {
+    sections: ['import-export', 'sections'] as const,
   },
 } as const

@@ -1,5 +1,6 @@
 import type { UseFormRegister, FieldErrors } from 'react-hook-form'
 import type { CreateLoanFormData } from '@/schemas/loan.schema'
+import type { Investor } from '@/types/investor.types'
 
 const inputClass =
   'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -25,33 +26,43 @@ const INTEREST_MODELS = [
 interface LoanFormProps {
   register: UseFormRegister<CreateLoanFormData>
   errors: FieldErrors<CreateLoanFormData>
+  investors?: Investor[]
+  investorsLoading?: boolean
 }
 
-export function LoanForm({ register, errors }: LoanFormProps) {
+export function LoanForm({ register, errors, investors = [], investorsLoading }: LoanFormProps) {
   return (
     <div className="space-y-6">
       {/* Investor */}
       <div className="space-y-2">
         <label htmlFor="investorId" className="text-sm font-medium">
-          Investor ID
+          Investor <span className="text-destructive">*</span>
         </label>
-        <input
+        <select
           id="investorId"
-          type="text"
           {...register('investorId')}
           className={inputClass}
-          placeholder="Enter investor UUID"
-        />
+          disabled={investorsLoading}
+        >
+          <option value="">
+            {investorsLoading ? 'Loading investors...' : 'Select an investor'}
+          </option>
+          {investors.map((investor) => (
+            <option key={investor.id} value={investor.id}>
+              {investor.firstName} {investor.surname} — {investor.investorCode}
+            </option>
+          ))}
+        </select>
         {errors.investorId && (
           <p className="text-sm text-destructive">{errors.investorId.message}</p>
         )}
       </div>
 
-      {/* Principal & Currency */}
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* Principal, Proceeds & Currency */}
+      <div className="grid gap-4 sm:grid-cols-3">
         <div className="space-y-2">
           <label htmlFor="principalAmount" className="text-sm font-medium">
-            Principal Amount
+            Principal Amount <span className="text-destructive">*</span>
           </label>
           <input
             id="principalAmount"
@@ -67,8 +78,25 @@ export function LoanForm({ register, errors }: LoanFormProps) {
         </div>
 
         <div className="space-y-2">
+          <label htmlFor="proceeds" className="text-sm font-medium">
+            Proceeds <span className="text-destructive">*</span>
+          </label>
+          <input
+            id="proceeds"
+            type="number"
+            step="0.01"
+            {...register('proceeds', { valueAsNumber: true })}
+            className={inputClass}
+            placeholder="e.g. 500000"
+          />
+          {errors.proceeds && (
+            <p className="text-sm text-destructive">{errors.proceeds.message}</p>
+          )}
+        </div>
+
+        <div className="space-y-2">
           <label htmlFor="currency" className="text-sm font-medium">
-            Currency
+            Currency <span className="text-destructive">*</span>
           </label>
           <input
             id="currency"
@@ -83,11 +111,11 @@ export function LoanForm({ register, errors }: LoanFormProps) {
         </div>
       </div>
 
-      {/* Interest Rate & Duration */}
+      {/* Interest Rate & Repayment Periods */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <label htmlFor="interestRate" className="text-sm font-medium">
-            Interest Rate (%)
+            Interest Rate (%) <span className="text-destructive">*</span>
           </label>
           <input
             id="interestRate"
@@ -103,36 +131,53 @@ export function LoanForm({ register, errors }: LoanFormProps) {
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="durationMonths" className="text-sm font-medium">
-            Duration (months)
+          <label htmlFor="repaymentPeriods" className="text-sm font-medium">
+            Repayment Periods (months) <span className="text-destructive">*</span>
           </label>
           <input
-            id="durationMonths"
+            id="repaymentPeriods"
             type="number"
-            {...register('durationMonths', { valueAsNumber: true })}
+            {...register('repaymentPeriods', { valueAsNumber: true })}
             className={inputClass}
             placeholder="e.g. 12"
           />
-          {errors.durationMonths && (
-            <p className="text-sm text-destructive">{errors.durationMonths.message}</p>
+          {errors.repaymentPeriods && (
+            <p className="text-sm text-destructive">{errors.repaymentPeriods.message}</p>
           )}
         </div>
       </div>
 
-      {/* Start Date */}
-      <div className="space-y-2">
-        <label htmlFor="startDate" className="text-sm font-medium">
-          Start Date
-        </label>
-        <input
-          id="startDate"
-          type="date"
-          {...register('startDate')}
-          className={inputClass}
-        />
-        {errors.startDate && (
-          <p className="text-sm text-destructive">{errors.startDate.message}</p>
-        )}
+      {/* Disbursement Date & Maturity Date */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <label htmlFor="disbursementDate" className="text-sm font-medium">
+            Disbursement Date <span className="text-destructive">*</span>
+          </label>
+          <input
+            id="disbursementDate"
+            type="date"
+            {...register('disbursementDate')}
+            className={inputClass}
+          />
+          {errors.disbursementDate && (
+            <p className="text-sm text-destructive">{errors.disbursementDate.message}</p>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="maturityDate" className="text-sm font-medium">
+            Maturity Date <span className="text-destructive">*</span>
+          </label>
+          <input
+            id="maturityDate"
+            type="date"
+            {...register('maturityDate')}
+            className={inputClass}
+          />
+          {errors.maturityDate && (
+            <p className="text-sm text-destructive">{errors.maturityDate.message}</p>
+          )}
+        </div>
       </div>
 
       {/* Interest Model */}
@@ -142,7 +187,7 @@ export function LoanForm({ register, errors }: LoanFormProps) {
           {INTEREST_MODELS.map((model) => (
             <label
               key={model.value}
-              className="flex cursor-pointer flex-col rounded-lg border border-input p-4 transition-colors hover:bg-accent has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+              className="flex cursor-pointer flex-col rounded-lg border border-input p-4 transition-colors hover:bg-accent has-checked:border-primary has-checked:bg-primary/5"
             >
               <div className="flex items-center gap-2">
                 <input

@@ -7,7 +7,9 @@ import { queryKeys } from '@/lib/query-keys'
 interface LoanListParams {
   page?: number
   size?: number
+  search?: string
   status?: string
+  sort?: string
   investorId?: string
 }
 
@@ -34,6 +36,8 @@ export function useCreateLoan() {
     mutationFn: loansApi.create,
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
       toast.success('Loan created successfully')
       navigate(`/loans/${response.data.data.id}`)
     },

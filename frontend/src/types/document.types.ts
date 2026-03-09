@@ -1,0 +1,22 @@
+export type KycDocumentType = 'NATIONAL_ID' | 'PASSPORT' | 'PROOF_OF_ADDRESS' | 'OTHER'
+export type LoanDocumentType = 'AGREEMENT' | 'DISBURSEMENT_PROOF' | 'CORRESPONDENCE' | 'AMENDMENT'
+
+export interface KycDocumentResponse {
+  id: string
+  investorId: string
+  documentType: KycDocumentType
+  fileName: string
+  fileSize?: number
+  mimeType?: string
+  uploadedAt: string
+  uploadedBy: string
+}
+
+export interface LoanDocumentResponse {
+  id: string
+  loanId: string
+  documentType: LoanDocumentType
+  fileName: string
+  uploadedAt: string
+  uploadedBy: string
+}

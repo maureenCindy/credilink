@@ -1,11 +1,11 @@
 import type { RepaymentScheduleEntry } from '@/types/loan.types'
 
 const statusColors: Record<string, string> = {
-  PENDING: 'bg-gray-100 text-gray-700',
-  PAID: 'bg-green-100 text-green-700',
-  PARTIAL: 'bg-amber-100 text-amber-700',
-  OVERDUE: 'bg-red-100 text-red-700',
-  WAIVED: 'bg-blue-100 text-blue-700',
+  PENDING: 'bg-muted text-muted-foreground',
+  PAID: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+  PARTIAL: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
+  OVERDUE: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
+  WAIVED: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
 }
 
 function formatCurrency(amount: number) {
@@ -67,7 +67,7 @@ export function RepaymentScheduleTable({ repayments }: RepaymentScheduleTablePro
               </td>
               <td className="px-4 py-3">
                 <span
-                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusColors[entry.status] ?? 'bg-gray-100 text-gray-700'}`}
+                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusColors[entry.status] ?? 'bg-muted text-muted-foreground'}`}
                 >
                   {entry.status}
                 </span>

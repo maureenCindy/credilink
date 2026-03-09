@@ -1,7 +1,9 @@
 package com.credilink.controller
 
+import com.credilink.dto.request.ForgotPasswordRequest
 import com.credilink.dto.request.LoginRequest
 import com.credilink.dto.request.RefreshTokenRequest
+import com.credilink.dto.request.ResetPasswordRequest
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.AuthResponse
 import com.credilink.service.AuthService
@@ -30,5 +32,17 @@ class AuthController(
     fun logout(): ResponseEntity<ApiResponse<Nothing>> {
         // JWT is stateless; client should discard tokens
         return ResponseEntity.ok(ApiResponse(data = null, message = "Logged out successfully", status = 200))
+    }
+
+    @PostMapping("/forgot-password")
+    fun forgotPassword(@Valid @RequestBody request: ForgotPasswordRequest): ResponseEntity<ApiResponse<Nothing>> {
+        authService.forgotPassword(request)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "If an account with that email exists, a reset link has been sent.", status = 200))
+    }
+
+    @PostMapping("/reset-password")
+    fun resetPassword(@Valid @RequestBody request: ResetPasswordRequest): ResponseEntity<ApiResponse<Nothing>> {
+        authService.resetPassword(request)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Password has been reset successfully.", status = 200))
     }
 }

@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-type BadgeVariant = 'loan' | 'payment' | 'repayment';
+type BadgeVariant = 'loan' | 'payment' | 'repayment' | 'investor';
 
 interface StatusBadgeProps {
   status: string;
@@ -9,26 +9,35 @@ interface StatusBadgeProps {
 
 const colorMap: Record<BadgeVariant, Record<string, string>> = {
   loan: {
-    PENDING: 'bg-yellow-100 text-yellow-800',
-    ACTIVE: 'bg-green-100 text-green-800',
-    CLOSED: 'bg-gray-100 text-gray-800',
-    DEFAULTED: 'bg-red-100 text-red-800',
-    RESTRUCTURED: 'bg-blue-100 text-blue-800',
+    DRAFT: 'bg-muted text-muted-foreground',
+    PENDING: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
+    ACTIVE: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+    MATURED: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
+    CLOSED: 'bg-muted text-muted-foreground',
+    DEFAULTED: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
+    RESTRUCTURED: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
   },
   payment: {
-    PENDING: 'bg-yellow-100 text-yellow-800',
-    CONFIRMED: 'bg-green-100 text-green-800',
-    REJECTED: 'bg-red-100 text-red-800',
+    PENDING: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
+    PENDING_APPROVAL: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
+    APPROVED: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+    CONFIRMED: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+    REJECTED: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
   },
   repayment: {
-    PENDING: 'bg-yellow-100 text-yellow-800',
-    PAID: 'bg-green-100 text-green-800',
-    OVERDUE: 'bg-red-100 text-red-800',
-    PARTIALLY_PAID: 'bg-blue-100 text-blue-800',
+    PENDING: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
+    PAID: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+    OVERDUE: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
+    PARTIALLY_PAID: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
+  },
+  investor: {
+    ACTIVE: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+    SUSPENDED: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
+    DISABLED: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
   },
 };
 
-const defaultColor = 'bg-gray-100 text-gray-800';
+const defaultColor = 'bg-muted text-muted-foreground';
 
 export function StatusBadge({ status, variant = 'loan' }: StatusBadgeProps) {
   const variantColors = colorMap[variant] ?? {};

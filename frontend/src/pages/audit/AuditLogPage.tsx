@@ -4,8 +4,16 @@ import { PageHeader } from '@/components/common/PageHeader'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { formatDateTime } from '@/lib/date'
 
-const ENTITY_TYPES = ['', 'LOAN', 'INVESTOR', 'PAYMENT', 'USER', 'TENANT'] as const
-const ACTIONS = ['', 'CREATE', 'UPDATE', 'DELETE', 'APPROVE', 'REJECT'] as const
+const ENTITY_TYPES = [
+  { value: '', label: 'All Entity Types' },
+  { value: 'Loan', label: 'Loan' },
+  { value: 'Investor', label: 'Investor' },
+  { value: 'Payment', label: 'Payment' },
+  { value: 'User', label: 'User' },
+  { value: 'Tenant', label: 'Tenant' },
+  { value: 'NextOfKin', label: 'Next of Kin' },
+] as const
+const ACTIONS = ['', 'CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'APPROVE', 'REJECT'] as const
 
 export default function AuditLogPage() {
   const [page, setPage] = useState(0)
@@ -40,10 +48,9 @@ export default function AuditLogPage() {
           }}
           className="rounded-md border bg-background px-3 py-2 text-sm"
         >
-          <option value="">All Entity Types</option>
-          {ENTITY_TYPES.filter(Boolean).map((type) => (
-            <option key={type} value={type}>
-              {type}
+          {ENTITY_TYPES.map((type) => (
+            <option key={type.value} value={type.value}>
+              {type.label}
             </option>
           ))}
         </select>
@@ -103,9 +110,9 @@ export default function AuditLogPage() {
                     <td className="whitespace-nowrap px-4 py-3">
                       {formatDateTime(entry.createdAt)}
                     </td>
-                    <td className="px-4 py-3">{entry.userEmail}</td>
+                    <td className="px-4 py-3 font-mono text-xs">{entry.userEmail ?? entry.userId}</td>
                     <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800">
+                      <span className="inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
                         {entry.action}
                       </span>
                     </td>

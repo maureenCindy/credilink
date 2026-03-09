@@ -5,6 +5,8 @@ export interface Payment {
   id: string
   repaymentScheduleId: string
   loanId: string
+  loanCode?: string
+  investorName?: string
   amount: number
   currency: string
   exchangeRate?: number
@@ -18,4 +20,25 @@ export interface Payment {
   rejectionReason?: string
   recordedBy: string
   createdAt: string
+}
+
+export interface RecordPaymentRequest {
+  repaymentScheduleId: string
+  loanId: string
+  amount: number
+  currency: string
+  exchangeRate?: number
+  paymentMethod: string
+  paymentReference?: string
+  paymentDate: string
+  proofOfPaymentPath?: string
+}
+
+export interface FinanceDashboard {
+  pendingApprovals: number
+  approvedThisMonth: number
+  rejectedThisMonth: number
+  totalCollectedThisMonth: number
+  totalOutstanding: number
+  recentPayments: Payment[]
 }

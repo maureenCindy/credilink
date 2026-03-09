@@ -9,4 +9,5 @@ import java.util.UUID
 interface NotificationRepository : JpaRepository<Notification, UUID> {
     fun findByUserIdOrderByCreatedAtDesc(userId: UUID, pageable: Pageable): Page<Notification>
     fun countByUserIdAndIsReadFalse(userId: UUID): Long
+    fun findByUserIdAndIsReadFalse(userId: UUID): List<Notification>
 }

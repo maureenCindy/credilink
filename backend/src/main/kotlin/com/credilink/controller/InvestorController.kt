@@ -1,8 +1,12 @@
 package com.credilink.controller
 
+import com.credilink.dto.request.BatchDeleteRequest
+import com.credilink.dto.request.BatchUpdateStatusRequest
 import com.credilink.dto.request.CreateInvestorRequest
+import com.credilink.dto.request.UpdateInvestorRequest
 import com.credilink.dto.request.UpdateNextOfKinRequest
 import com.credilink.dto.response.*
+import com.credilink.enums.InvestorStatus
 import com.credilink.security.CustomUserDetails
 import com.credilink.service.InvestorService
 import jakarta.validation.Valid
@@ -24,9 +28,12 @@ class InvestorController(
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
     fun getInvestors(
         @AuthenticationPrincipal user: CustomUserDetails,
+        @RequestParam(required = false) search: String?,
+        @RequestParam(required = false) status: InvestorStatus?,
+        @RequestParam(required = false) nationality: String?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<InvestorResponse>>> {
-        val (investors, pagination) = investorService.getInvestors(user.tenantId, pageable)
+        val (investors, pagination) = investorService.getInvestors(user.tenantId, search, status, nationality, pageable)
         return ResponseEntity.ok(ApiResponse(data = investors, message = "Success", status = 200, pagination = pagination))
     }
 
@@ -49,6 +56,47 @@ class InvestorController(
         val investor = investorService.createInvestor(user.tenantId, request, user.id)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = investor, message = "Investor onboarded successfully", status = 201))
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    fun updateInvestor(
+        @PathVariable id: UUID,
+        @Valid @RequestBody request: UpdateInvestorRequest,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<InvestorResponse>> {
+        val investor = investorService.updateInvestor(id, user.tenantId, request)
+        return ResponseEntity.ok(ApiResponse(data = investor, message = "Investor updated successfully", status = 200))
+    }
+
+    @PatchMapping("/batch/status")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    fun batchUpdateStatus(
+        @Valid @RequestBody request: BatchUpdateStatusRequest,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        val count = investorService.batchUpdateStatus(user.tenantId, request.ids, request.status, request.remarks, user.id)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "$count investor(s) status updated", status = 200))
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    fun deleteInvestor(
+        @PathVariable id: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        investorService.deleteInvestor(id, user.tenantId, user.id)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Investor deleted", status = 200))
+    }
+
+    @DeleteMapping("/batch")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    fun batchDeleteInvestors(
+        @Valid @RequestBody request: BatchDeleteRequest,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        val count = investorService.batchDeleteInvestors(user.tenantId, request.ids, user.id)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "$count investor(s) deleted", status = 200))
     }
 
     @GetMapping("/{id}/next-of-kin")

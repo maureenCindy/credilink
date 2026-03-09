@@ -14,6 +14,11 @@ interface AcceptInvitePayload {
   password: string
 }
 
+interface Setup2faResponse {
+  secret: string
+  qrCodeUri: string
+}
+
 export const usersApi = {
   getAll: (params?: PaginationParams) =>
     apiClient.get<PaginatedResponse<User>>('/users', { params }),
@@ -29,4 +34,13 @@ export const usersApi = {
 
   acceptInvite: (data: AcceptInvitePayload) =>
     apiClient.post<ApiResponse<User>>('/users/accept-invite', data),
+
+  setup2fa: () =>
+    apiClient.post<ApiResponse<Setup2faResponse>>('/users/2fa/setup'),
+
+  verify2fa: (code: string) =>
+    apiClient.post<ApiResponse<null>>('/users/2fa/verify', { code }),
+
+  disable2fa: (code: string) =>
+    apiClient.post<ApiResponse<null>>('/users/2fa/disable', { code }),
 }

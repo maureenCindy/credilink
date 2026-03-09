@@ -43,9 +43,18 @@ class User : TenantAwareBaseEntity() {
     @Column(name = "last_login_at")
     var lastLoginAt: Instant? = null
 
+    @Column(name = "totp_secret", length = 255)
+    var totpSecret: String? = null
+
     @Column(name = "invite_token", length = 255)
     var inviteToken: String? = null
 
     @Column(name = "invite_token_expires_at")
     var inviteTokenExpiresAt: Instant? = null
+
+    @Column(name = "password_reset_token", length = 255)
+    var passwordResetToken: String? = null
+
+    @Column(name = "password_reset_token_expires_at")
+    var passwordResetTokenExpiresAt: Instant? = null
 }

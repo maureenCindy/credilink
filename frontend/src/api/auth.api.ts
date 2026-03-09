@@ -20,6 +20,7 @@ interface SignupPayload {
 interface LoginPayload {
   email: string
   password: string
+  totpCode?: string
 }
 
 export const authApi = {
@@ -34,4 +35,10 @@ export const authApi = {
 
   logout: () =>
     apiClient.post('/auth/logout'),
+
+  forgotPassword: (email: string) =>
+    apiClient.post<ApiResponse<null>>('/auth/forgot-password', { email }),
+
+  resetPassword: (data: { token: string; newPassword: string }) =>
+    apiClient.post<ApiResponse<null>>('/auth/reset-password', data),
 }

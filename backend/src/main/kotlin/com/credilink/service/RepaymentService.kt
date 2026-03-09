@@ -18,6 +18,7 @@ import java.util.UUID
 class RepaymentService(
     private val repaymentScheduleRepository: RepaymentScheduleRepository
 ) {
+    @Transactional(readOnly = true)
     fun getSchedule(loanId: UUID, tenantId: UUID): List<RepaymentResponse> {
         return repaymentScheduleRepository.findByLoanIdAndTenantId(loanId, tenantId)
             .map { it.toResponse() }

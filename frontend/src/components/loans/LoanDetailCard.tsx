@@ -27,12 +27,12 @@ function formatInterestModel(model: string) {
 }
 
 const statusColors: Record<string, string> = {
-  DRAFT: 'bg-gray-100 text-gray-700',
-  ACTIVE: 'bg-green-100 text-green-700',
-  MATURED: 'bg-blue-100 text-blue-700',
-  DEFAULTED: 'bg-red-100 text-red-700',
-  CLOSED: 'bg-gray-100 text-gray-700',
-  RESTRUCTURED: 'bg-amber-100 text-amber-700',
+  DRAFT: 'bg-muted text-muted-foreground',
+  ACTIVE: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+  MATURED: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+  DEFAULTED: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
+  CLOSED: 'bg-muted text-muted-foreground',
+  RESTRUCTURED: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
 }
 
 interface LoanDetailCardProps {
@@ -51,7 +51,7 @@ export function LoanDetailCard({ loan }: LoanDetailCardProps) {
           </p>
         </div>
         <span
-          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${statusColors[loan.status] ?? 'bg-gray-100 text-gray-700'}`}
+          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${statusColors[loan.status] ?? 'bg-muted text-muted-foreground'}`}
         >
           {loan.status}
         </span>

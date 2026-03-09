@@ -5,18 +5,22 @@ import type { Loan, RepaymentScheduleEntry } from '@/types/loan.types'
 export interface CreateLoanRequest {
   investorId: string
   principalAmount: number
+  proceeds: number
   currency: string
   interestRate: number
   interestModel: string
-  durationMonths: number
-  startDate: string
+  repaymentPeriods: number
+  disbursementDate: string
+  maturityDate: string
   notes?: string
 }
 
 interface LoanListParams {
   page?: number
   size?: number
+  search?: string
   status?: string
+  sort?: string
   investorId?: string
 }
 

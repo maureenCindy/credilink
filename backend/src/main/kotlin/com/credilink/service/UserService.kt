@@ -11,9 +11,12 @@ import com.credilink.exception.BadRequestException
 import com.credilink.exception.DuplicateResourceException
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
+import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.security.CustomUserDetails
 import com.credilink.tenant.PlanEnforcementService
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.domain.Pageable
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -25,10 +28,15 @@ import java.util.UUID
 @Service
 class UserService(
     private val userRepository: UserRepository,
+    private val tenantRepository: TenantRepository,
     private val passwordEncoder: PasswordEncoder,
     private val planEnforcementService: PlanEnforcementService,
-    private val auditService: AuditService
+    private val auditService: AuditService,
+    private val emailService: EmailService,
+    @Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+    @Transactional(readOnly = true)
     fun getUsers(tenantId: UUID, pageable: Pageable): Pair<List<UserResponse>, PaginationInfo> {
         val page = userRepository.findByTenantId(tenantId, pageable)
         val users = page.content.map { it.toResponse() }
@@ -43,6 +51,7 @@ class UserService(
         return Pair(users, pagination)
     }
 
+    @Transactional(readOnly = true)
     fun getUser(userId: UUID, tenantId: UUID): UserResponse {
         val user = userRepository.findById(userId)
             .orElseThrow { ResourceNotFoundException("User not found") }
@@ -92,7 +101,26 @@ class UserService(
             )
         }
 
-        // TODO: Send invite email with token
+        // Send invite email
+        try {
+            val inviteLink = "$frontendUrl/invite/$inviteToken"
+            val currentUserEntity = currentUser?.let { userRepository.findById(it.id).orElse(null) }
+            val inviterName = currentUserEntity?.let { "${it.firstName} ${it.lastName}" } ?: "Your organization admin"
+            val orgName = tenantRepository.findById(tenantId).orElse(null)?.name ?: "your organization"
+            emailService.sendInviteEmail(
+                to = request.email,
+                userName = "${request.firstName} ${request.lastName}",
+                inviterName = inviterName,
+                orgName = orgName,
+                inviteLink = inviteLink,
+                role = request.role.name.replace("_", " ").lowercase()
+                    .replaceFirstChar { it.uppercase() }
+            )
+            log.info("Invite email sent to {}", request.email)
+        } catch (e: Exception) {
+            log.error("Failed to send invite email to {}: {}", request.email, e.message)
+        }
+
         return savedUser.toResponse()
     }
 
@@ -124,6 +152,7 @@ class UserService(
         return savedUser.toResponse()
     }
 
+    @Transactional(readOnly = true)
     fun getCurrentUser(userId: UUID): UserResponse {
         val user = userRepository.findById(userId)
             .orElseThrow { ResourceNotFoundException("User not found") }

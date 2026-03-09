@@ -1,4 +1,4 @@
-export type PreferredChannel = 'EMAIL' | 'SMS' | 'BOTH'
+export type NotificationChannel = 'EMAIL' | 'SMS' | 'WHATSAPP'
 
 export interface Investor {
   id: string
@@ -11,13 +11,13 @@ export interface Investor {
   email: string
   phone: string
   physicalAddress?: string
-  preferredCurrency: string
-  preferredChannel: PreferredChannel
+  preferredCurrencies: string[]
+  preferredChannels: string[]
   bankName?: string
   bankAccountNumber?: string
   bankBranchCode?: string
   taxId?: string
-  isActive: boolean
+  status: 'ACTIVE' | 'SUSPENDED' | 'DISABLED'
   createdAt: string
 }
 

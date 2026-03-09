@@ -39,4 +39,11 @@ class FileStorageService(
 
         return filePath.toString()
     }
+
+    fun delete(filePath: String) {
+        val path = Paths.get(filePath)
+        if (Files.exists(path)) {
+            Files.delete(path)
+        }
+    }
 }

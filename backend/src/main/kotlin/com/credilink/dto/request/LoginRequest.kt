@@ -9,5 +9,7 @@ data class LoginRequest(
     val email: String,
 
     @field:NotBlank(message = "Password is required")
-    val password: String
+    val password: String,
+
+    val totpCode: String? = null
 )

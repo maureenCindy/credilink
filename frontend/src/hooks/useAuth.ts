@@ -5,6 +5,7 @@ import { authApi } from '@/api/auth.api'
 import { useAuthStore } from '@/stores/auth.store'
 import { useTenantStore } from '@/stores/tenant.store'
 import { useNotificationStore } from '@/stores/notification.store'
+import { queryClient } from '@/lib/query-client'
 import type { LoginFormData, SignupFormData } from '@/schemas/auth.schema'
 
 export function useLogin() {
@@ -12,7 +13,7 @@ export function useLogin() {
   const setAuth = useAuthStore((s) => s.setAuth)
 
   return useMutation({
-    mutationFn: (data: LoginFormData) => authApi.login(data),
+    mutationFn: (data: LoginFormData & { totpCode?: string }) => authApi.login(data),
     onSuccess: (response) => {
       const { accessToken, refreshToken, user, tenant } = response.data.data
       setAuth(accessToken, refreshToken, user, tenant)
@@ -20,7 +21,12 @@ export function useLogin() {
       navigate('/dashboard')
     },
     onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Login failed. Please check your credentials.'
+      const responseData = error?.response?.data
+      // Don't show toast for 2FA required — the LoginPage handles that
+      if (responseData?.status === 403 && responseData?.data?.requires2fa) {
+        return
+      }
+      const message = responseData?.message || 'Login failed. Please check your credentials.'
       toast.error(message)
     },
   })
@@ -52,6 +58,7 @@ export function useLogout() {
     logout()
     clearTenant()
     clearNotifications()
+    queryClient.clear()
     navigate('/login')
   }
 }

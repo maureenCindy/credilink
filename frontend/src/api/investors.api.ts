@@ -6,23 +6,37 @@ interface GetInvestorsParams {
   page?: number
   size?: number
   search?: string
+  status?: string
+  sort?: string
+  nationality?: string
 }
 
 export interface CreateInvestorRequest {
   firstName: string
-  lastName: string
+  surname: string
   email: string
   phone: string
-  idNumber: string
+  nationalId: string
   physicalAddress?: string
-  city?: string
-  country?: string
-  currency?: string
+  preferredCurrencies: string[]
+  preferredChannels: string[]
   bankName?: string
   bankAccountNumber?: string
   bankBranchCode?: string
   taxId?: string
   nextOfKin: UpdateNextOfKinRequest
+}
+
+export interface UpdateInvestorRequest {
+  email: string
+  phone: string
+  physicalAddress?: string
+  preferredCurrencies: string[]
+  preferredChannels: string[]
+  bankName?: string
+  bankAccountNumber?: string
+  bankBranchCode?: string
+  taxId?: string
 }
 
 export interface UpdateNextOfKinRequest {
@@ -43,9 +57,21 @@ export const investorsApi = {
   create: (data: CreateInvestorRequest) =>
     apiClient.post<ApiResponse<Investor>>('/investors', data),
 
+  update: (id: string, data: UpdateInvestorRequest) =>
+    apiClient.put<ApiResponse<Investor>>(`/investors/${id}`, data),
+
   getNextOfKin: (investorId: string) =>
     apiClient.get<ApiResponse<NextOfKin>>(`/investors/${investorId}/next-of-kin`),
 
   updateNextOfKin: (investorId: string, data: UpdateNextOfKinRequest) =>
     apiClient.put<ApiResponse<NextOfKin>>(`/investors/${investorId}/next-of-kin`, data),
+
+  delete: (id: string) =>
+    apiClient.delete<ApiResponse<void>>(`/investors/${id}`),
+
+  batchUpdateStatus: (data: { ids: string[]; status: string; remarks?: string }) =>
+    apiClient.patch<ApiResponse<void>>('/investors/batch/status', data),
+
+  batchDelete: (ids: string[]) =>
+    apiClient.delete<ApiResponse<void>>('/investors/batch', { data: { ids } }),
 }

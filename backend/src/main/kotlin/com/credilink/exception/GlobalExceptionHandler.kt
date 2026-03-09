@@ -37,6 +37,16 @@ class GlobalExceptionHandler {
             ApiResponse(data = null, message = ex.message ?: "Unauthorized", status = 401)
         )
 
+    @ExceptionHandler(TwoFactorRequiredException::class)
+    fun handleTwoFactorRequired(ex: TwoFactorRequiredException): ResponseEntity<ApiResponse<Map<String, Boolean>>> =
+        ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+            ApiResponse(
+                data = mapOf("requires2fa" to true),
+                message = ex.message ?: "Two-factor authentication required",
+                status = 403
+            )
+        )
+
     @ExceptionHandler(AccessDeniedException::class)
     fun handleAccessDenied(ex: AccessDeniedException): ResponseEntity<ApiResponse<Nothing>> =
         ResponseEntity.status(HttpStatus.FORBIDDEN).body(

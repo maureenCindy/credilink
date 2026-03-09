@@ -5,12 +5,13 @@ import com.credilink.enums.LoanStatus
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.math.BigDecimal
 import java.util.UUID
 
-interface LoanRepository : JpaRepository<Loan, UUID> {
+interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<Loan> {
     fun findByTenantId(tenantId: UUID, pageable: Pageable): Page<Loan>
     fun findByIdAndTenantId(id: UUID, tenantId: UUID): Loan?
     fun findByInvestorIdAndTenantId(investorId: UUID, tenantId: UUID): List<Loan>

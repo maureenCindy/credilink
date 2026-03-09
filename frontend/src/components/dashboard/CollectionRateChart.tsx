@@ -11,7 +11,7 @@ export function CollectionRateChart({ collectionRate }: CollectionRateChartProps
     { name: 'Remaining', value: 100 - rate },
   ]
 
-  const COLORS = ['#22c55e', '#e5e7eb']
+  const COLORS = ['#0D4F5C', '#B8972E']
 
   return (
     <div className="rounded-lg border bg-card p-6">

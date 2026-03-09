@@ -1,40 +1,67 @@
-import { Link, useLocation } from 'react-router-dom'
+import { useState, useRef, useEffect } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
+import { useLogout } from '@/hooks/useAuth'
 import { NAV_ITEMS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
   BarChart3, ScrollText, Settings, ChevronLeft, ChevronRight,
+  LogOut, UsersRound,
 } from 'lucide-react'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
-  BarChart3, ScrollText, Settings,
+  BarChart3, ScrollText, Settings, UsersRound,
 }
 
 export function Sidebar() {
   const location = useLocation()
+  const navigate = useNavigate()
+  const logout = useLogout()
   const userRole = useAuthStore((s) => s.user?.role)
+  const user = useAuthStore((s) => s.user)
   const tenantName = useAuthStore((s) => s.tenant?.name)
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
+
+  const [popoverOpen, setPopoverOpen] = useState(false)
+  const popoverRef = useRef<HTMLDivElement>(null)
 
   const visibleItems = NAV_ITEMS.filter(
     (item) => userRole && item.roles.includes(userRole)
   )
 
+  // Close popover on click outside
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setPopoverOpen(false)
+      }
+    }
+    if (popoverOpen) {
+      document.addEventListener('mousedown', handleClick)
+      return () => document.removeEventListener('mousedown', handleClick)
+    }
+  }, [popoverOpen])
+
+  // Close popover on route change
+  useEffect(() => {
+    setPopoverOpen(false)
+  }, [location.pathname])
+
   return (
     <aside
       className={cn(
-        'fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-sidebar-border bg-sidebar-background transition-all duration-300',
+        'fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-border bg-card transition-all duration-300',
         collapsed ? 'w-16' : 'w-64'
       )}
     >
       <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
         {!collapsed && (
           <div className="truncate">
-            <h2 className="text-sm font-bold text-sidebar-foreground">CrediLink</h2>
+            <h2 className="text-sm font-bold text-sidebar-foreground">Tenora</h2>
             <p className="truncate text-xs text-muted-foreground">{tenantName}</p>
           </div>
         )}
@@ -68,6 +95,52 @@ export function Sidebar() {
           )
         })}
       </nav>
+
+      {/* Bottom settings popover trigger */}
+      <div className="relative border-t border-sidebar-border px-2 py-3" ref={popoverRef}>
+        <button
+          onClick={() => setPopoverOpen((o) => !o)}
+          className={cn(
+            'flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+            collapsed && 'justify-center px-2',
+            popoverOpen && 'bg-sidebar-accent text-sidebar-accent-foreground'
+          )}
+        >
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+            {user?.firstName?.[0]}{user?.lastName?.[0]}
+          </div>
+          {!collapsed && (
+            <div className="min-w-0 flex-1 text-left">
+              <p className="truncate text-sm font-medium">{user?.firstName} {user?.lastName}</p>
+            </div>
+          )}
+        </button>
+
+        {/* Popover menu */}
+        {popoverOpen && (
+          <div className="absolute bottom-full left-2 right-2 mb-2 overflow-hidden rounded-lg border bg-popover shadow-lg">
+            <div className="border-b px-4 py-3">
+              <p className="truncate text-sm font-medium">{user?.email}</p>
+            </div>
+            <div className="py-1">
+              <button
+                onClick={() => navigate('/settings')}
+                className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-accent"
+              >
+                <Settings className="h-4 w-4" />
+                Settings
+              </button>
+              <button
+                onClick={logout}
+                className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-accent"
+              >
+                <LogOut className="h-4 w-4" />
+                Log out
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </aside>
   )
 }

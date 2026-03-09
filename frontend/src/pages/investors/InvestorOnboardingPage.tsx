@@ -2,10 +2,42 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from 'react-router-dom'
+import { Pencil } from 'lucide-react'
 import { createInvestorSchema, type CreateInvestorFormData } from '@/schemas/investor.schema'
 import { useCreateInvestor } from '@/hooks/useInvestors'
 import { InvestorForm } from '@/components/investors/InvestorForm'
 import { NextOfKinForm } from '@/components/investors/NextOfKinForm'
+
+function ReviewField({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <div>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 font-medium">{value || '-'}</dd>
+    </div>
+  )
+}
+
+function ReviewTagList({ label, items }: { label: string; items?: string[] }) {
+  return (
+    <div>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="mt-1 flex flex-wrap gap-1.5">
+        {items && items.length > 0 ? (
+          items.map((item) => (
+            <span
+              key={item}
+              className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+            >
+              {item}
+            </span>
+          ))
+        ) : (
+          <span className="font-medium">-</span>
+        )}
+      </dd>
+    </div>
+  )
+}
 
 const STEPS = ['Investor Profile', 'Next of Kin', 'Review & Submit'] as const
 type Step = 0 | 1 | 2
@@ -20,12 +52,14 @@ export default function InvestorOnboardingPage() {
     handleSubmit,
     trigger,
     getValues,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm<CreateInvestorFormData>({
     resolver: zodResolver(createInvestorSchema),
     defaultValues: {
-      country: 'KE',
-      currency: 'KES',
+      preferredCurrencies: ['KES'],
+      preferredChannels: ['EMAIL'],
     },
   })
 
@@ -36,14 +70,13 @@ export default function InvestorOnboardingPage() {
       if (step === 0) {
         valid = await trigger([
           'firstName',
-          'lastName',
+          'surname',
           'email',
           'phone',
-          'idNumber',
+          'nationalId',
           'physicalAddress',
-          'city',
-          'country',
-          'currency',
+          'preferredCurrencies',
+          'preferredChannels',
           'bankName',
           'bankAccountNumber',
           'bankBranchCode',
@@ -115,100 +148,76 @@ export default function InvestorOnboardingPage() {
       </div>
 
       {/* Form */}
-      <form onSubmit={handleSubmit(onSubmit)} className="rounded-lg border bg-card p-6">
-        {step === 0 && <InvestorForm register={register} errors={errors} />}
+      <form onSubmit={(e) => e.preventDefault()} className="rounded-lg border bg-card p-6">
+        {step === 0 && (
+          <InvestorForm register={register} errors={errors} watch={watch} setValue={setValue} />
+        )}
 
         {step === 1 && <NextOfKinForm register={register} errors={errors} />}
 
         {step === 2 && (
           <div className="space-y-6">
+            <div className="rounded-md border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+              Please review the details below before submitting. Click <strong>Edit</strong> on any section to make changes.
+            </div>
+
             <div>
-              <h3 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                Investor Details
-              </h3>
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+                  Investor Details
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setStep(0)}
+                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+                >
+                  <Pencil className="h-3 w-3" />
+                  Edit
+                </button>
+              </div>
               <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
-                <div>
-                  <dt className="text-muted-foreground">Name</dt>
-                  <dd className="font-medium">{values.firstName} {values.lastName}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Email</dt>
-                  <dd className="font-medium">{values.email}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Phone</dt>
-                  <dd className="font-medium">{values.phone}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">ID Number</dt>
-                  <dd className="font-medium">{values.idNumber}</dd>
-                </div>
+                <ReviewField label="Name" value={`${values.firstName} ${values.surname}`} />
+                <ReviewField label="Email" value={values.email} />
+                <ReviewField label="Phone" value={values.phone} />
+                <ReviewField label="ID Number" value={values.nationalId} />
                 {values.physicalAddress && (
-                  <div>
-                    <dt className="text-muted-foreground">Address</dt>
-                    <dd className="font-medium">{values.physicalAddress}</dd>
-                  </div>
+                  <ReviewField label="Address" value={values.physicalAddress} />
                 )}
-                {values.city && (
-                  <div>
-                    <dt className="text-muted-foreground">City</dt>
-                    <dd className="font-medium">{values.city}</dd>
-                  </div>
-                )}
-                <div>
-                  <dt className="text-muted-foreground">Country</dt>
-                  <dd className="font-medium">{values.country}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Currency</dt>
-                  <dd className="font-medium">{values.currency}</dd>
-                </div>
+                <ReviewTagList label="Currencies" items={values.preferredCurrencies} />
+                <ReviewTagList label="Notification Channels" items={values.preferredChannels} />
                 {values.bankName && (
-                  <div>
-                    <dt className="text-muted-foreground">Bank</dt>
-                    <dd className="font-medium">
-                      {values.bankName}
-                      {values.bankAccountNumber && ` - ${values.bankAccountNumber}`}
-                    </dd>
-                  </div>
+                  <ReviewField
+                    label="Bank"
+                    value={`${values.bankName}${values.bankAccountNumber ? ` - ${values.bankAccountNumber}` : ''}`}
+                  />
                 )}
-                {values.taxId && (
-                  <div>
-                    <dt className="text-muted-foreground">Tax ID</dt>
-                    <dd className="font-medium">{values.taxId}</dd>
-                  </div>
-                )}
+                {values.taxId && <ReviewField label="Tax ID" value={values.taxId} />}
               </dl>
             </div>
 
             <div className="border-t pt-4">
-              <h3 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                Next of Kin
-              </h3>
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+                  Next of Kin
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+                >
+                  <Pencil className="h-3 w-3" />
+                  Edit
+                </button>
+              </div>
               <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
-                <div>
-                  <dt className="text-muted-foreground">Full Name</dt>
-                  <dd className="font-medium">{values.nextOfKin?.fullName}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Relationship</dt>
-                  <dd className="font-medium">{values.nextOfKin?.relationship}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Phone</dt>
-                  <dd className="font-medium">{values.nextOfKin?.phone}</dd>
-                </div>
+                <ReviewField label="Full Name" value={values.nextOfKin?.fullName} />
+                <ReviewField label="Relationship" value={values.nextOfKin?.relationship} />
+                <ReviewField label="Phone" value={values.nextOfKin?.phone} />
                 {values.nextOfKin?.email && (
-                  <div>
-                    <dt className="text-muted-foreground">Email</dt>
-                    <dd className="font-medium">{values.nextOfKin.email}</dd>
-                  </div>
+                  <ReviewField label="Email" value={values.nextOfKin.email} />
                 )}
                 {values.nextOfKin?.physicalAddress && (
-                  <div>
-                    <dt className="text-muted-foreground">Address</dt>
-                    <dd className="font-medium">{values.nextOfKin.physicalAddress}</dd>
-                  </div>
+                  <ReviewField label="Address" value={values.nextOfKin.physicalAddress} />
                 )}
               </dl>
             </div>
@@ -244,7 +253,8 @@ export default function InvestorOnboardingPage() {
             </button>
           ) : (
             <button
-              type="submit"
+              type="button"
+              onClick={handleSubmit(onSubmit)}
               disabled={createInvestor.isPending}
               className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >

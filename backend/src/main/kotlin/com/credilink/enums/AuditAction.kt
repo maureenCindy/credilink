@@ -9,5 +9,6 @@ enum class AuditAction {
     APPROVE,
     REJECT,
     EXPORT,
+    IMPORT,
     VIEW
 }

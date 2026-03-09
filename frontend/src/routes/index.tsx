@@ -17,10 +17,15 @@ const LoanListPage = lazy(() => import('@/pages/loans/LoanListPage'))
 const CreateLoanPage = lazy(() => import('@/pages/loans/CreateLoanPage'))
 const LoanDetailPage = lazy(() => import('@/pages/loans/LoanDetailPage'))
 const LoanOfficerDashboardPage = lazy(() => import('@/pages/dashboard/LoanOfficerDashboardPage'))
-const TenantSettingsPage = lazy(() => import('@/pages/settings/TenantSettingsPage'))
-const ProfileSettingsPage = lazy(() => import('@/pages/settings/ProfileSettingsPage'))
-const SubscriptionPage = lazy(() => import('@/pages/settings/SubscriptionPage'))
+const FinanceDashboardPage = lazy(() => import('@/pages/dashboard/FinanceDashboardPage'))
+const PaymentListPage = lazy(() => import('@/pages/payments/PaymentListPage'))
+const TaskListPage = lazy(() => import('@/pages/tasks/TaskListPage'))
+const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'))
+const ExchangeRatesPage = lazy(() => import('@/pages/settings/ExchangeRatesPage'))
+const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'))
+const StaffGroupListPage = lazy(() => import('@/pages/staff-groups/StaffGroupListPage'))
 const AuditLogPage = lazy(() => import('@/pages/audit/AuditLogPage'))
+const NotificationListPage = lazy(() => import('@/pages/notifications/NotificationListPage'))
 const NotFoundPage = lazy(() => import('@/pages/errors/NotFoundPage'))
 const UnauthorizedPage = lazy(() => import('@/pages/errors/UnauthorizedPage'))
 
@@ -102,16 +107,36 @@ export const router = createBrowserRouter([
             element: <SuspenseWrapper><LoanOfficerDashboardPage /></SuspenseWrapper>,
           },
           {
+            path: '/dashboard/finance',
+            element: <SuspenseWrapper><FinanceDashboardPage /></SuspenseWrapper>,
+          },
+          {
+            path: '/payments',
+            element: <SuspenseWrapper><PaymentListPage /></SuspenseWrapper>,
+          },
+          {
+            path: '/tasks',
+            element: <SuspenseWrapper><TaskListPage /></SuspenseWrapper>,
+          },
+          {
             path: '/settings',
-            element: <SuspenseWrapper><TenantSettingsPage /></SuspenseWrapper>,
+            element: <SuspenseWrapper><SettingsPage /></SuspenseWrapper>,
           },
           {
-            path: '/settings/profile',
-            element: <SuspenseWrapper><ProfileSettingsPage /></SuspenseWrapper>,
+            path: '/exchange-rates',
+            element: <SuspenseWrapper><ExchangeRatesPage /></SuspenseWrapper>,
           },
           {
-            path: '/settings/subscription',
-            element: <SuspenseWrapper><SubscriptionPage /></SuspenseWrapper>,
+            path: '/staff-groups',
+            element: <SuspenseWrapper><StaffGroupListPage /></SuspenseWrapper>,
+          },
+          {
+            path: '/reports',
+            element: <SuspenseWrapper><ReportsPage /></SuspenseWrapper>,
+          },
+          {
+            path: '/notifications',
+            element: <SuspenseWrapper><NotificationListPage /></SuspenseWrapper>,
           },
           {
             path: '/audit-logs',

@@ -3,6 +3,7 @@ package com.credilink.controller
 import com.credilink.dto.request.CreateLoanRequest
 import com.credilink.dto.response.*
 import com.credilink.security.CustomUserDetails
+import com.credilink.enums.LoanStatus
 import com.credilink.service.LoanService
 import com.credilink.service.RepaymentService
 import jakarta.validation.Valid
@@ -25,9 +26,11 @@ class LoanController(
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
     fun getLoans(
         @AuthenticationPrincipal user: CustomUserDetails,
+        @RequestParam(required = false) search: String?,
+        @RequestParam(required = false) status: LoanStatus?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<LoanResponse>>> {
-        val (loans, pagination) = loanService.getLoans(user.tenantId, pageable)
+        val (loans, pagination) = loanService.getLoans(user.tenantId, search, status, pageable)
         return ResponseEntity.ok(ApiResponse(data = loans, message = "Success", status = 200, pagination = pagination))
     }
 

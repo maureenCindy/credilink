@@ -1,8 +1,9 @@
 import { z } from 'zod'
 
 export const createLoanSchema = z.object({
-  investorId: z.string().uuid('Invalid investor ID'),
+  investorId: z.string().min(1, 'Investor is required'),
   principalAmount: z.number().positive('Principal amount must be positive'),
+  proceeds: z.number().positive('Proceeds must be positive'),
   currency: z.string().min(1, 'Currency is required'),
   interestRate: z
     .number()
@@ -12,11 +13,12 @@ export const createLoanSchema = z.object({
     ['COMPOUNDED_BULLET', 'NON_COMPOUND_MONTHLY', 'NON_COMPOUND_BULLET'],
     { message: 'Interest model is required' }
   ),
-  durationMonths: z
+  repaymentPeriods: z
     .number()
-    .int('Duration must be a whole number')
-    .positive('Duration must be at least 1 month'),
-  startDate: z.string().min(1, 'Start date is required'),
+    .int('Must be a whole number')
+    .positive('Must be at least 1'),
+  disbursementDate: z.string().min(1, 'Disbursement date is required'),
+  maturityDate: z.string().min(1, 'Maturity date is required'),
   notes: z.string().optional(),
 })
 export type CreateLoanFormData = z.infer<typeof createLoanSchema>

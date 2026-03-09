@@ -2,10 +2,12 @@ import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { useUiStore } from '@/stores/ui.store'
+import { useWebSocket } from '@/hooks/useWebSocket'
 import { cn } from '@/lib/utils'
 
 export default function AppLayout() {
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed)
+  useWebSocket()
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -17,7 +19,7 @@ export default function AppLayout() {
         )}
       >
         <Header />
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="flex-1 overflow-y-auto bg-background p-6">
           <Outlet />
         </main>
       </div>

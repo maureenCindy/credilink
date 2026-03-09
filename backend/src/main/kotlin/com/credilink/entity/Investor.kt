@@ -1,6 +1,6 @@
 package com.credilink.entity
 
-import com.credilink.enums.PreferredChannel
+import com.credilink.enums.InvestorStatus
 import jakarta.persistence.*
 import java.time.LocalDate
 import java.util.UUID
@@ -39,12 +39,13 @@ class Investor : TenantAwareBaseEntity() {
     @Column(name = "physical_address", columnDefinition = "TEXT")
     var physicalAddress: String? = null
 
-    @Column(name = "preferred_currency", nullable = false, length = 3)
-    var preferredCurrency: String = "USD"
+    /** Comma-separated currency codes, e.g. "KES,USD" */
+    @Column(name = "preferred_currencies", nullable = false, columnDefinition = "TEXT")
+    var preferredCurrencies: String = "KES"
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "preferred_channel", nullable = false)
-    var preferredChannel: PreferredChannel? = null
+    /** Comma-separated channel codes, e.g. "EMAIL,SMS" */
+    @Column(name = "preferred_channels", nullable = false, columnDefinition = "TEXT")
+    var preferredChannels: String = "EMAIL"
 
     @Column(name = "bank_name", length = 100)
     var bankName: String? = null
@@ -59,8 +60,9 @@ class Investor : TenantAwareBaseEntity() {
     @Column(name = "tax_id", length = 50)
     var taxId: String? = null
 
-    @Column(name = "is_active", nullable = false)
-    var isActive: Boolean = true
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    var status: InvestorStatus = InvestorStatus.ACTIVE
 
     @Column(name = "created_by")
     var createdBy: UUID? = null

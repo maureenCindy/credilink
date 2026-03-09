@@ -3,10 +3,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from 'react-router-dom'
 import { createLoanSchema, type CreateLoanFormData } from '@/schemas/loan.schema'
 import { useCreateLoan } from '@/hooks/useLoans'
+import { useInvestors } from '@/hooks/useInvestors'
 import { LoanForm } from '@/components/loans/LoanForm'
 
 export default function CreateLoanPage() {
   const createLoan = useCreateLoan()
+  const { data: investorsData, isLoading: investorsLoading } = useInvestors({ size: 100 })
   const {
     register,
     handleSubmit,
@@ -42,7 +44,12 @@ export default function CreateLoanPage() {
 
       <form onSubmit={handleSubmit(onSubmit)} className="max-w-2xl space-y-6">
         <div className="rounded-lg border bg-card p-6">
-          <LoanForm register={register} errors={errors} />
+          <LoanForm
+            register={register}
+            errors={errors}
+            investors={investorsData?.data}
+            investorsLoading={investorsLoading}
+          />
         </div>
 
         {createLoan.isError && (

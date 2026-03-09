@@ -11,12 +11,13 @@ data class InvestorResponse(
     val email: String,
     val phone: String,
     val physicalAddress: String?,
-    val preferredCurrency: String,
-    val preferredChannel: String,
+    val preferredCurrencies: List<String>,
+    val preferredChannels: List<String>,
     val bankName: String?,
+    val bankAccountNumber: String?,
     val bankBranchCode: String?,
     val taxId: String?,
-    val isActive: Boolean,
+    val status: String,
     val createdAt: String
 )
 

@@ -1,6 +1,5 @@
 package com.credilink.dto.request
 
-import com.credilink.enums.PreferredChannel
 import jakarta.validation.Valid
 import jakarta.validation.constraints.*
 
@@ -13,8 +12,8 @@ data class CreateInvestorRequest(
     @field:NotBlank @field:Email val email: String,
     @field:NotBlank val phone: String,
     val physicalAddress: String? = null,
-    @field:NotBlank val preferredCurrency: String = "USD",
-    val preferredChannel: PreferredChannel = PreferredChannel.EMAIL,
+    @field:NotEmpty val preferredCurrencies: List<String> = listOf("KES"),
+    @field:NotEmpty val preferredChannels: List<String> = listOf("EMAIL"),
     val bankName: String? = null,
     val bankAccountNumber: String? = null,
     val bankBranchCode: String? = null,

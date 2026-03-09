@@ -8,8 +8,13 @@ import com.credilink.enums.LoanStatus
 import com.credilink.exception.BadRequestException
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
+import com.credilink.specification.LoanSearchSpecification
+import com.credilink.entity.Task
+import com.credilink.enums.TaskPriority
+import com.credilink.enums.TaskStatus
 import com.credilink.repository.InvestorRepository
 import com.credilink.repository.LoanRepository
+import com.credilink.repository.TaskRepository
 import com.credilink.security.CustomUserDetails
 import com.credilink.tenant.PlanEnforcementService
 import com.credilink.util.InterestCalculator
@@ -28,17 +33,22 @@ class LoanService(
     private val loanRepository: LoanRepository,
     private val investorRepository: InvestorRepository,
     private val repaymentService: RepaymentService,
+    private val repaymentScheduleRepository: com.credilink.repository.RepaymentScheduleRepository,
     private val planEnforcementService: PlanEnforcementService,
-    private val auditService: AuditService
+    private val auditService: AuditService,
+    private val taskRepository: TaskRepository
 ) {
-    fun getLoans(tenantId: UUID, pageable: Pageable): Pair<List<LoanResponse>, PaginationInfo> {
-        val page = loanRepository.findByTenantId(tenantId, pageable)
+    @Transactional(readOnly = true)
+    fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable): Pair<List<LoanResponse>, PaginationInfo> {
+        val spec = LoanSearchSpecification(tenantId, search, status).toSpec()
+        val page = loanRepository.findAll(spec, pageable)
         return Pair(
             page.content.map { it.toResponse() },
             PaginationInfo(page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast)
         )
     }
 
+    @Transactional(readOnly = true)
     fun getLoan(id: UUID, tenantId: UUID): LoanResponse {
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
@@ -135,6 +145,12 @@ class LoanService(
         repaymentService.generateSchedule(savedLoan)
 
         val currentUser = SecurityContextHolder.getContext().authentication?.principal as? CustomUserDetails
+
+        // Auto-create repayment tasks for each schedule entry
+        if (currentUser != null) {
+            createRepaymentTasks(savedLoan, currentUser.id)
+        }
+
         if (currentUser != null) {
             auditService.log(
                 tenantId = tenantId,
@@ -149,8 +165,30 @@ class LoanService(
         return savedLoan.toResponse()
     }
 
+    @Transactional(readOnly = true)
     fun getInvestorLoans(investorId: UUID, tenantId: UUID): List<LoanResponse> {
         return loanRepository.findByInvestorIdAndTenantId(investorId, tenantId)
             .map { it.toResponse() }
+    }
+
+    private fun createRepaymentTasks(loan: Loan, createdBy: UUID) {
+        val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
+        if (schedules.isEmpty()) return
+
+        for (schedule in schedules) {
+            val task = Task().apply {
+                tenantId = loan.tenantId
+                title = "Process repayment for ${loan.loanCode} - Period ${schedule.periodNumber}"
+                description = "Process repayment of ${schedule.expectedAmount} due on ${schedule.dueDate} for loan ${loan.loanCode}"
+                assignedTo = loan.assignedOfficerId ?: createdBy
+                assignedBy = createdBy
+                loanId = loan.id
+                dueDate = schedule.dueDate
+                priority = TaskPriority.MEDIUM
+                status = TaskStatus.OPEN
+                assignedGroupId = loan.assignedGroupId
+            }
+            taskRepository.save(task)
+        }
     }
 }

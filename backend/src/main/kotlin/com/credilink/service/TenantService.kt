@@ -94,11 +94,13 @@ class TenantService(
         )
     }
 
+    @Transactional(readOnly = true)
     fun getTenant(tenantId: UUID): TenantResponse {
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         return tenant.toResponse()
     }
 
+    @Transactional(readOnly = true)
     fun getUsage(tenantId: UUID): PlanUsageResponse {
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier!!)

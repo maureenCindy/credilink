@@ -1,0 +1,32 @@
+package com.credilink.dto.response
+
+data class TaskResponse(
+    val id: String,
+    val title: String,
+    val description: String?,
+    val assignedTo: String,
+    val assignedToName: String?,
+    val assignedBy: String,
+    val assignedByName: String?,
+    val loanId: String?,
+    val loanCode: String?,
+    val dueDate: String?,
+    val priority: String,
+    val status: String,
+    val completedAt: String?,
+    val createdAt: String,
+    val assignedGroupId: String? = null,
+    val assignedGroupName: String? = null,
+    val claimedBy: String? = null,
+    val claimedByName: String? = null,
+    val claimedAt: String? = null
+)
+
+data class TaskSummaryResponse(
+    val totalOpen: Long,
+    val totalInProgress: Long,
+    val totalCompleted: Long,
+    val totalOverdue: Long,
+    val myOpen: Long,
+    val myInProgress: Long
+)
