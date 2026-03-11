@@ -6,5 +6,14 @@ data class TenantResponse(
     val slug: String,
     val subscriptionTier: String,
     val status: String,
-    val createdAt: String
+    val country: String?,
+    val timezone: String,
+    val currency: String,
+    val notificationChannel: String,
+    val dateFormat: String,
+    val numberFormat: String,
+    val agreementMode: String,
+    val allowExternalUpload: Boolean,
+    val onboardingCompleted: Boolean,
+    val createdAt: String,
 )

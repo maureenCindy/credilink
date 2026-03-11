@@ -13,26 +13,52 @@ export interface WorkspaceData {
   numberFormat: string
 }
 
+export type AgreementMode = 'BUILDER_FULL' | 'BUILDER_TRACK' | 'EXTERNAL_TRACK'
+
 export interface ClauseData {
+  id: string
+  order: number
   title: string
   body: string
 }
 
+export interface PageConfig {
+  paperSize: 'a4' | 'letter'
+  marginTop: number
+  marginBottom: number
+  marginLeft: number
+  marginRight: number
+  fontScale: number
+}
+
 export interface AgreementData {
+  agreementMode: AgreementMode
+  allowExternalUpload: boolean
+  // Legacy fields (kept for migration)
   mode: 'starter' | 'upload'
   starterTemplate: string | null
   uploadedFile: File | null
   uploadedFileName: string | null
+  // Builder fields
   tagline: string
   jurisdiction: string
-  clauses: Record<number, ClauseData>
+  clauses: ClauseData[]
+  pageConfig: PageConfig
+}
+
+export interface EntityAccess {
+  enabled: boolean
+  actions: string[]
 }
 
 export interface StaffGroup {
+  id: string
   name: string
-  permissions: Record<string, boolean>
-  investorFieldPreset: string
-  loanFieldPreset: string
+  description: string
+  colour: string
+  isSystem: boolean
+  featureAccess: Record<string, EntityAccess>
+  fieldVisibility: Record<string, string>
 }
 
 export interface Invitee {
@@ -74,48 +100,53 @@ const defaultWorkspace: WorkspaceData = {
   numberFormat: '1,234.56',
 }
 
+const defaultPageConfig: PageConfig = {
+  paperSize: 'a4',
+  marginTop: 20,
+  marginBottom: 20,
+  marginLeft: 25,
+  marginRight: 25,
+  fontScale: 100,
+}
+
 const defaultAgreement: AgreementData = {
+  agreementMode: 'BUILDER_FULL',
+  allowExternalUpload: false,
   mode: 'starter',
   starterTemplate: null,
   uploadedFile: null,
   uploadedFileName: null,
   tagline: '',
   jurisdiction: '',
-  clauses: {},
+  clauses: [],
+  pageConfig: { ...defaultPageConfig },
 }
 
 const defaultStaffGroups: StaffGroup[] = [
   {
+    id: 'g-default-lo',
     name: 'Loan Officer',
-    permissions: {
-      view_investors: true,
-      create_edit_investors: true,
-      view_loans: true,
-      create_edit_loans: true,
-      record_payments: true,
-      approve_payments: false,
-      view_manage_tasks: true,
-      view_reports: false,
-      export_data: false,
+    description: 'Day-to-day loan management and repayment processing.',
+    colour: 'blue',
+    isSystem: true,
+    featureAccess: {
+      investors:  { enabled: true,  actions: ['View List', 'View Profile'] },
+      loans:      { enabled: true,  actions: ['View List', 'View Detail', 'Create', 'Edit'] },
+      repayments: { enabled: true,  actions: ['View Schedule', 'Record Payment', 'Upload Proof'] },
+      payments:   { enabled: true,  actions: ['View'] },
+      tasks:      { enabled: true,  actions: ['View Own', 'Mark Complete'] },
+      reports:    { enabled: false, actions: [] },
+      auditlogs:  { enabled: false, actions: [] },
     },
-    investorFieldPreset: 'Contact',
-    loanFieldPreset: 'Standard',
-  },
-  {
-    name: 'Finance',
-    permissions: {
-      view_investors: true,
-      create_edit_investors: false,
-      view_loans: true,
-      create_edit_loans: false,
-      record_payments: false,
-      approve_payments: true,
-      view_manage_tasks: false,
-      view_reports: true,
-      export_data: true,
+    fieldVisibility: {
+      investors: 'basic',
+      loans: 'standard',
+      repayments: 'standard',
+      payments: 'basic',
+      tasks: 'basic',
+      reports: 'none',
+      auditlogs: 'none',
     },
-    investorFieldPreset: 'Profile',
-    loanFieldPreset: 'Full',
   },
 ]
 
@@ -206,9 +237,27 @@ export const useOnboardingStore = create<OnboardingState>()(
             // Ensure agreement has all required fields (handles schema migration)
             if (parsed.state.agreement) {
               parsed.state.agreement.uploadedFile = null
-              if (!('clauses' in parsed.state.agreement)) parsed.state.agreement.clauses = {}
+              if (!('clauses' in parsed.state.agreement)) parsed.state.agreement.clauses = []
+              // Migrate old Record<number, ClauseData> to ordered array
+              if (parsed.state.agreement.clauses && !Array.isArray(parsed.state.agreement.clauses)) {
+                parsed.state.agreement.clauses = []
+              }
               if (!('tagline' in parsed.state.agreement)) parsed.state.agreement.tagline = ''
               if (!('jurisdiction' in parsed.state.agreement)) parsed.state.agreement.jurisdiction = ''
+              if (!('agreementMode' in parsed.state.agreement)) parsed.state.agreement.agreementMode = 'BUILDER_FULL'
+              if (!('allowExternalUpload' in parsed.state.agreement)) parsed.state.agreement.allowExternalUpload = false
+              if (!('pageConfig' in parsed.state.agreement)) {
+                parsed.state.agreement.pageConfig = { paperSize: 'a4', marginTop: 20, marginBottom: 20, marginLeft: 25, marginRight: 25, fontScale: 100 }
+              }
+            }
+            // Migrate old StaffGroup schema (permissions-based) to new entity-based model
+            if (parsed.state.staffGroups && Array.isArray(parsed.state.staffGroups)) {
+              const needsMigration = parsed.state.staffGroups.some(
+                (g: Record<string, unknown>) => 'permissions' in g && !('featureAccess' in g)
+              )
+              if (needsMigration) {
+                parsed.state.staffGroups = JSON.parse(JSON.stringify(defaultStaffGroups))
+              }
             }
           }
           return parsed

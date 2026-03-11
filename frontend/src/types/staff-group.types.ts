@@ -6,29 +6,49 @@ export interface StaffGroupMember {
   joinedAt?: string
 }
 
+export interface EntityAccess {
+  enabled: boolean
+  actions: string[]
+}
+
 export interface StaffGroup {
   id: string
   name: string
   description?: string
-  permissions: string[]
+  colour: string
+  isSystem: boolean
+  featureAccess: Record<string, EntityAccess>
+  fieldVisibility: Record<string, string>
   members: StaffGroupMember[]
   createdAt: string
+  /** @deprecated Legacy field — kept for StaffGroupListPage until migrated */
+  permissions?: string[]
 }
 
 export interface CreateStaffGroupRequest {
   name: string
   description?: string
+  colour?: string
+  isSystem?: boolean
+  featureAccess?: Record<string, EntityAccess>
+  fieldVisibility?: Record<string, string>
   memberIds: string[]
-  permissions: string[]
+  /** @deprecated Legacy field */
+  permissions?: string[]
 }
 
 export interface UpdateStaffGroupRequest {
   name: string
   description?: string
+  colour?: string
+  featureAccess?: Record<string, EntityAccess>
+  fieldVisibility?: Record<string, string>
   memberIds: string[]
-  permissions: string[]
+  /** @deprecated Legacy field */
+  permissions?: string[]
 }
 
+/** @deprecated Legacy permissions — StaffGroupListPage still uses this until migrated to entity-based model */
 export const AVAILABLE_PERMISSIONS = [
   { value: 'READ_LOAN', label: 'Read Loans', category: 'Loans' },
   { value: 'CREATE_LOAN', label: 'Create Loans', category: 'Loans' },

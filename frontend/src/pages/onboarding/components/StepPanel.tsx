@@ -21,6 +21,7 @@ interface FooterProps {
   nextVariant?: 'primary' | 'emerald'
   nextSize?: 'lg' | ''
   showBack?: boolean
+  saving?: boolean
 }
 
 export function StepFooter({
@@ -31,23 +32,25 @@ export function StepFooter({
   nextVariant = 'primary',
   nextSize = '',
   showBack = true,
+  saving = false,
 }: FooterProps) {
   return (
     <div className="ob-panel-footer">
       <div className="ob-panel-footer-left">
         {showBack && onBack && (
-          <button className="ob-btn ob-btn-outline" onClick={onBack}>&larr; Back</button>
+          <button className="ob-btn ob-btn-outline" onClick={onBack} disabled={saving}>&larr; Back</button>
         )}
         {onSkip && (
-          <button className="ob-btn ob-btn-ghost" onClick={onSkip}>Skip for now</button>
+          <button className="ob-btn ob-btn-ghost" onClick={onSkip} disabled={saving}>Skip for now</button>
         )}
       </div>
       <div className="ob-panel-footer-right">
         <button
           className={`ob-btn ob-btn-${nextVariant} ${nextSize ? `ob-btn-${nextSize}` : ''}`}
           onClick={onNext}
+          disabled={saving}
         >
-          {nextLabel}
+          {saving ? 'Saving…' : nextLabel}
         </button>
       </div>
     </div>

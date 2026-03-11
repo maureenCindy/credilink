@@ -10,9 +10,12 @@ fun StaffGroup.toResponse(memberUsers: Map<java.util.UUID, User> = emptyMap()) =
     id = id.toString(),
     name = name!!,
     description = description,
-    permissions = getPermissionList(),
+    colour = colour,
+    isSystem = isSystem,
+    featureAccess = featureAccess,
+    fieldVisibility = fieldVisibility,
     members = members.map { it.toResponse(memberUsers[it.userId]) },
-    createdAt = createdAt.toString()
+    createdAt = createdAt.toString(),
 )
 
 fun StaffGroupMember.toResponse(user: User? = null) = StaffGroupMemberResponse(
@@ -20,5 +23,5 @@ fun StaffGroupMember.toResponse(user: User? = null) = StaffGroupMemberResponse(
     userId = userId.toString(),
     userName = user?.let { "${it.firstName} ${it.lastName}" },
     role = user?.role?.name,
-    joinedAt = joinedAt?.toString()
+    joinedAt = joinedAt?.toString(),
 )

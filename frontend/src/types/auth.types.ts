@@ -27,6 +27,7 @@ export interface TenantInfo {
   name: string
   slug: string
   subscriptionTier: SubscriptionTier
+  onboardingCompleted: boolean
 }
 
 export type SubscriptionTier = 'STARTER' | 'PRO' | 'MAX'

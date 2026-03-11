@@ -37,4 +37,25 @@ class Tenant : BaseEntity() {
 
     @Column(name = "auto_send_agreement", nullable = false)
     var autoSendAgreement: Boolean = true
+
+    @Column(name = "timezone", length = 50)
+    var timezone: String = "Africa/Harare"
+
+    @Column(name = "notification_channel", length = 10)
+    var notificationChannel: String = "email"
+
+    @Column(name = "date_format", length = 50)
+    var dateFormat: String = "DD/MM/YYYY"
+
+    @Column(name = "number_format", length = 50)
+    var numberFormat: String = "1,234.56"
+
+    @Column(name = "agreement_mode", length = 30)
+    var agreementMode: String = "BUILDER_FULL"
+
+    @Column(name = "allow_external_upload", nullable = false)
+    var allowExternalUpload: Boolean = false
+
+    @Column(name = "onboarding_completed", nullable = false)
+    var onboardingCompleted: Boolean = false
 }

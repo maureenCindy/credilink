@@ -1,13 +1,14 @@
 import { useNavigate } from 'react-router-dom'
 import { useOnboardingStore } from '@/stores/onboarding.store'
 import StepPanel from './StepPanel'
+import { Building2, FileText, UsersRound, Check, ChevronRight, Lock } from 'lucide-react'
 
 const CHECKLIST = [
-  { label: 'Set up workspace & template', done: true },
-  { label: 'Onboard your first investor', done: false },
-  { label: 'Create your first loan agreement', done: false },
-  { label: 'Record your first repayment', done: false },
-  { label: 'Invite an investor to the portal', done: false },
+  { label: 'Set up workspace & template', done: true, href: null },
+  { label: 'Onboard your first investor', done: false, href: '/investors/new' },
+  { label: 'Create your first loan agreement', done: false, href: null },
+  { label: 'Record your first repayment', done: false, href: null },
+  { label: 'Invite an investor to the portal', done: false, href: null },
 ]
 
 const CheckIcon = () => (
@@ -50,32 +51,52 @@ export default function CompleteStep({ active }: Props) {
 
         <div className="ob-complete-summary">
           <div className="ob-cs-item done">
-            <div className="ob-cs-icon">{'\uD83C\uDFE2'}</div>
+            <div className="ob-cs-icon"><Building2 size={18} /></div>
             <div className="ob-cs-label">Workspace</div>
-            <div className="ob-cs-value">Configured {'\u2713'}</div>
+            <div className="ob-cs-value">Configured <Check size={12} /></div>
           </div>
           <div className="ob-cs-item done">
-            <div className="ob-cs-icon">{'\uD83D\uDCC4'}</div>
+            <div className="ob-cs-icon"><FileText size={18} /></div>
             <div className="ob-cs-label">Template</div>
-            <div className="ob-cs-value">1 template {'\u2713'}</div>
+            <div className="ob-cs-value">1 template <Check size={12} /></div>
           </div>
           <div className={`ob-cs-item ${groupsSkipped ? 'skipped' : 'done'}`}>
-            <div className="ob-cs-icon">{'\uD83D\uDC65'}</div>
+            <div className="ob-cs-icon"><UsersRound size={18} /></div>
             <div className="ob-cs-label">Staff Groups</div>
             <div className="ob-cs-value">
-              {groupsSkipped ? 'Skipped' : `${staffGroups.length} groups \u2713`}
+              {groupsSkipped ? 'Skipped' : <>{staffGroups.length} groups <Check size={12} /></>}
             </div>
           </div>
         </div>
 
         <div className="ob-checklist-preview">
           <div className="ob-cp-title">Getting started checklist</div>
-          {CHECKLIST.map((item) => (
-            <div key={item.label} className="ob-cp-item">
-              <div className={`ob-cp-dot ${item.done ? 'done' : 'todo'}`} />
-              {item.label}
-            </div>
-          ))}
+          {CHECKLIST.map((item, i) => {
+            const isNext = !item.done && CHECKLIST.slice(0, i).every(c => c.done)
+            const isLocked = !item.done && !isNext
+
+            if (isNext && item.href) {
+              return (
+                <button
+                  key={item.label}
+                  className="ob-cp-item ob-cp-next"
+                  onClick={() => navigate(item.href!)}
+                >
+                  <div className="ob-cp-dot todo" />
+                  <span className="ob-cp-label">{item.label}</span>
+                  <ChevronRight size={14} className="ob-cp-arrow" />
+                </button>
+              )
+            }
+
+            return (
+              <div key={item.label} className={`ob-cp-item ${isLocked ? 'ob-cp-locked' : ''}`}>
+                <div className={`ob-cp-dot ${item.done ? 'done' : 'todo'}`} />
+                <span className="ob-cp-label">{item.label}</span>
+                {isLocked && <Lock size={12} className="ob-cp-lock-icon" />}
+              </div>
+            )
+          })}
         </div>
 
         <div style={{ display: 'flex', gap: 12 }}>

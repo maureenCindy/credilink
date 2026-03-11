@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| **Document Version** | 2.4 |
+| **Document Version** | 2.9 |
 | **Date** | March 2026 |
 | **Classification** | Confidential |
 | **Audience** | Stakeholders, Product Team, Engineering |
@@ -19,7 +19,12 @@
 | 2.1 | Feb 2026 | Added field-level permissions (Section 6.5) |
 | 2.2 | Mar 2026 | Added loan agreement template & signature workflow (Section 8.3) |
 | 2.3 | Mar 2026 | Added Auto-Send Agreement workspace setting (Section 8.3.6) |
-| **2.4** | **Mar 2026** | **Updated Owner Onboarding Flow (Section 7.3) to match designed workflow; expanded Staff Onboarding Flow (Section 7.4); added Getting Started Checklist & Product Tour (Section 7.5); added `ui_theme` to users table (Section 9.2) and noted in Section 10.4** |
+| 2.4 | Mar 2026 | Updated Owner Onboarding Flow (Section 7.3) to match designed workflow; expanded Staff Onboarding Flow (Section 7.4); added Getting Started Checklist & Product Tour (Section 7.5); added `ui_theme` to users table (Section 9.2) and noted in Section 10.4 |
+| 2.5 | Mar 2026 | Replaced file-upload template model with structured JSONB template builder throughout: updated Step 3 onboarding (Section 7.3), rewrote Section 8.3.1–8.3.2, added new Section 8.3.7 (Template Storage & PDF Generation Architecture), replaced agreement_templates schema (Section 9.17), updated loan_agreements schema (Section 9.18), added Puppeteer microservice to technology stack (Section 10.1) |
+| 2.6 | Mar 2026 | Removed template type picker from onboarding Step 3 and Section 8.3.1 — all templates share one identical structure; interest model resolves from `{{interest_model}}` token on the loan record at generation time, not from the template. Step 3 now opens directly on the variable form + live preview. |
+| **2.7** | **Mar 2026** | **Introduced Agreement Mode — a two-dimension workspace setting (Template Source × Document Handling) that collapses into 3 operational modes: Builder + Full Workflow, Builder + Track Only, External + Track Only. Rewrote Section 8.3 entirely, updated Section 7.3 Step 3 onboarding, updated tenants schema (Section 9.1), updated agreement_templates and loan_agreements schemas (Sections 9.17–9.18), added document access control setting. All clauses now fully optional with defaults as suggestions; + Add Clause and drag-to-reorder added to builder.** |
+| **2.8** | **Mar 2026** | **Moved Document Access Control from template Page tab to Staff Groups & Permissions (Section 6.4, Section 8.3.11). Added Investor Next of Kin as 11th default clause in the template builder (Sections 7.3, 8.3.5) with tokens `{{investor_next_of_kin_name}}`, `{{investor_next_of_kin_relationship}}`, `{{investor_next_of_kin_contact}}`. Added Section 1.1 (Investor Next of Kin) to the document preview layout. Removed `agreement_doc_access` from tenants table (Section 9.1); added `view_agreements` permission to staff_groups feature_permissions (Section 9.3). Updated page_config to no longer include doc_access.** |
+| **2.9** | **Mar 2026** | **Redesigned Staff Groups (Section 6.3, 6.4, 6.5, 7.3 Step 4, 9.3). Replaced flat permission list with entity-based access model: 7 entities (Investors, Loans, Repayments, Payments, Tasks, Reports, Audit Logs) each with a master toggle and action-level checkboxes with dependency auto-enabling. Field visibility now uses 5 tier presets (None/Reference/Basic/Standard/Full) per entity rather than per-entity-type only. Onboarding Step 4 redesigned with group list view + slide-in editor overlay with 3 tabs (Identity, Feature Access, Field Visibility). Staff group identity now includes description and colour. Updated staff_groups schema (Section 9.3) with new columns: description, colour, feature_access (JSONB entity→actions map), field_visibility (JSONB entity→tier map).** |
 
 ---
 
@@ -45,7 +50,19 @@
 8. [Feature Requirements](#8-feature-requirements)
    - 8.1 Investor Profile Management
    - 8.2 Loan Agreement Management
-   - 8.3 Loan Agreement Templates & Signature Workflow
+   - 8.3 Loan Agreement Settings & Workflow *(updated v2.7)*
+     - 8.3.1 Agreement Mode — Three Operational Modes
+     - 8.3.2 Mode 1: Builder + Full Workflow
+     - 8.3.3 Mode 2: Builder + Track Only
+     - 8.3.4 Mode 3: External + Track Only
+     - 8.3.5 Template Builder — Editor & Clauses
+     - 8.3.6 Agreement Generation Wizard
+     - 8.3.7 Signature Task & Distribution
+     - 8.3.8 Signed Agreement Upload & Loan Activation
+     - 8.3.9 Loan Agreement Lifecycle Diagrams
+     - 8.3.10 Template Storage & PDF Generation Architecture
+     - 8.3.11 Document Access Control *(updated v2.8)*
+     - 8.3.12 Workspace Setting — Auto-Send Agreement
    - 8.4 Repayment Schedule & Task Workflow
    - 8.5 Owner Dashboard
    - 8.6 Staff Dashboard
@@ -164,107 +181,153 @@ The Owner has unrestricted access to:
 - Workspace configuration and subscription management
 - Notification settings
 
-### 6.3 Staff Groups & Feature Permissions
+### 6.3 Staff Groups & Feature Permissions *(updated v2.9)*
 
-Owners create named Staff Groups and assign feature-level permissions to each group. Staff members are assigned to a group and inherit its permissions.
+Owners create named Staff Groups and assign **entity-based** feature permissions to each group. Each group has an identity (name, description, colour) and two permission layers: **Feature Access** (what actions can be performed) and **Field Visibility** (what data fields are visible).
 
-| Permission | Description |
-|---|---|
-| `view_investors` | Access investor profiles (fields visible controlled by field-level permissions — see 6.5) |
-| `view_loan_details` | Access loan records (fields visible controlled by field-level permissions — see 6.5) |
-| `process_repayments` | Mark repayment tasks as processed and upload proof |
-| `view_liquidity` | View liquidity dashboard |
-| `view_reports` | Access reports and export data |
-| `manage_tasks` | Create and assign tasks (for senior or escalation staff) |
+Staff members are assigned to a group and inherit its permissions.
 
-> **Privacy note:** A staff member without `view_investors` sees tasks referencing an anonymized loan reference code only — no investor name, contact, or financial detail is visible.
+#### Entity-Based Access Model
 
-### 6.4 Feature Permission Matrix
+Permissions are organized by **7 entities**, each with a master enable/disable toggle and granular action checkboxes:
 
-| Feature | Owner | Staff (with permission) | Staff (without permission) |
+| Entity | Available Actions | Dependencies |
+|---|---|---|
+| **Investors** | View List, View Profile, Create, Edit, Export | Edit → View Profile, Create → View Profile |
+| **Loans** | View List, View Detail, Create, Edit, Change Status, Export | Edit → View Detail, Create → View Detail, Change Status → View Detail |
+| **Repayments** | View Schedule, Record Payment, Upload Proof, Export | Record Payment → View Schedule, Upload Proof → View Schedule |
+| **Payments** | View, Approve, Reject, Export | Approve → View, Reject → View |
+| **Tasks** | View Own, View All, Create, Mark Complete | Create → View Own, Mark Complete → View Own |
+| **Reports** | View, Export CSV, Export PDF | — |
+| **Audit Logs** | View | — |
+
+**Dependency auto-enabling:** When an action is enabled that depends on another (e.g. Edit depends on View Profile), the dependency is automatically enabled and marked as "(auto)". Disabling a dependency also disables all actions that depend on it.
+
+> **Privacy note:** A staff member without the Investors entity enabled sees tasks referencing an anonymized loan reference code only — no investor name, contact, or financial detail is visible.
+
+#### Group Identity
+
+Each Staff Group has:
+- **Name** (required) — e.g. "Loan Officer", "Finance Team"
+- **Description** (optional) — brief role summary
+- **Colour** — one of 8 colour options (blue, emerald, violet, amber, rose, cyan, slate, orange), used to identify the group in staff lists and task assignments
+
+### 6.4 Feature Permission Matrix *(updated v2.9)*
+
+| Entity / Feature | Owner | Staff (entity enabled) | Staff (entity disabled) |
 |---|---|---|---|
-| Investor profiles | Full CRUD | Field-scoped view (if `view_investors`) | Hidden |
-| Loan details | Full CRUD | Field-scoped view (if `view_loan_details`) | Hidden |
-| Repayment schedule | Full | Process + upload proof (if `process_repayments`) | No access |
-| Task list | Full | Own tasks only | No access |
-| Liquidity dashboard | Full | View (if `view_liquidity`) | No access |
-| Reports & export | Full | View + export (if `view_reports`) | No access |
+| Investors | Full CRUD | Action-scoped access + field-scoped view (see 6.5) | Hidden |
+| Loans | Full CRUD | Action-scoped access + field-scoped view (see 6.5) | Hidden |
+| Repayments | Full | Action-scoped (View Schedule, Record, Upload, Export) | No access |
+| Payments | Full | Action-scoped (View, Approve, Reject, Export) | No access |
+| Tasks | Full | Action-scoped (View Own/All, Create, Mark Complete) | No access |
+| Reports | Full | Action-scoped (View, Export CSV, Export PDF) | No access |
+| Audit Logs | Full | View (if enabled) | No access |
+| Agreement documents | Full | View stored files (if `view_agreements` enabled) | No access |
 | Staff management | Full | No access | No access |
-| Audit logs | Full | No access | No access |
 | Workspace settings | Full | No access | No access |
 
-### 6.5 Field-Level Permissions
+### 6.5 Field-Level Permissions *(updated v2.9)*
 
-Where a Staff Group has been granted `view_investors` or `view_loan_details`, the Owner can further control **which fields within those entities** are visible to that group. This prevents staff from seeing sensitive data (e.g. bank account numbers, national IDs) that is not required for their operational role.
+For each entity enabled in a Staff Group's Feature Access, the Owner can control **which data fields** are visible to that group via **tier-based presets**. This prevents staff from seeing sensitive data (e.g. bank account numbers, national IDs) that is not required for their operational role.
 
-#### Design Approach: Preset Tiers + Granular Overrides
+Only entities enabled in Feature Access appear in the Field Visibility configuration. Disabling an entity automatically sets its field visibility to `None`.
+
+#### Design Approach: Tier Presets per Entity + Granular Overrides
 
 Field-level permissions use a **two-layer model**:
 
-1. **Preset Tiers (all plans):** The Owner selects a named visibility tier per entity per Staff Group. Tiers are pre-defined field bundles ordered from least to most sensitive.
+1. **Tier Presets (all plans):** The Owner selects a named visibility tier per entity per Staff Group. Tiers are pre-defined field bundles ordered from least to most sensitive. Each entity defines its own set of tiers.
 2. **Granular Overrides (Max plan only):** On top of a selected preset, the Owner can toggle individual fields on or off for precise control.
 
-This gives simplicity to most owners while offering full flexibility to Max plan tenants.
-
 ---
 
-#### Investor Field Presets
+#### Entity Field Tiers
+
+**Investors:**
 
 | Tier | Fields Included |
 |---|---|
-| `Basic` | Investor code, surname, first name |
-| `Contact` | + Email, phone, preferred communication channel |
-| `Profile` | + Nationality, physical address, preferred currency |
-| `Full` | + National ID, date of birth, tax ID, bank name, bank account number, branch code |
+| `None` | No fields visible |
+| `Reference` | Investor Code |
+| `Basic` | Investor Code, Full Name, Email |
+| `Standard` | + Phone, Address, Currency |
+| `Full` | + National ID, Bank Details, Tax ID, KYC Docs, Next of Kin |
 
-> **Default for new Staff Groups:** `Basic`
-
----
-
-#### Loan Field Presets
+**Loans:**
 
 | Tier | Fields Included |
 |---|---|
-| `Reference` | Loan code, status, maturity date |
-| `Summary` | + Disbursement date, currency, repayment periods, tenor |
-| `Standard` | + Principal amount, interest rate, monthly repayment, outstanding balance |
-| `Full` | + Proceeds, effective rate, total interest, maturity amount, exchange rate, notes |
+| `None` | No fields visible |
+| `Reference` | Loan Code, Status |
+| `Basic` | + Investor, Disbursement Date, Maturity Date |
+| `Standard` | + Principal, Interest Rate, Monthly Repayment |
+| `Full` | + Proceeds, Effective Rate, Total Interest, Notes |
 
-> **Default for new Staff Groups:** `Reference`
+**Repayments:**
+
+| Tier | Fields Included |
+|---|---|
+| `None` | No fields visible |
+| `Reference` | Due Date, Status |
+| `Basic` | + Expected Amount |
+| `Standard` | + Actual Paid, Payment Date, Variance |
+| `Full` | + Outstanding Balance, Proof of Payment, Notes |
+
+**Payments:**
+
+| Tier | Fields Included |
+|---|---|
+| `None` | No fields visible |
+| `Reference` | Payment Ref |
+| `Basic` | + Amount, Date |
+| `Standard` | + Status, Method |
+| `Full` | + Currency, Exchange Rate, Proof |
+
+**Tasks:**
+
+| Tier | Fields Included |
+|---|---|
+| `None` | No fields visible |
+| `Basic` | Title, Due Date, Status |
+| `Full` | + Description, Priority, Assigned By |
+
+**Reports / Audit Logs:**
+
+| Tier | Fields Included |
+|---|---|
+| `None` | No fields visible |
+| `Full` | All data |
 
 ---
 
 #### How It Works in Practice
 
-The Owner configures field-level permissions when creating or editing a Staff Group. The configuration UI shows:
+The Owner configures field visibility in the **Field Visibility tab** of the group editor (see Section 7.3 Step 4). The configuration UI shows:
 
-1. A dropdown to select the preset tier for each entity
-2. On Max plan, an "Advanced" toggle that reveals individual field checkboxes pre-populated from the selected preset
-3. A live preview panel: *"This group will see: loan code, status, maturity date, principal amount"*
+1. Only entities enabled in Feature Access
+2. A **segmented tier selector** per entity (button bar with tier names)
+3. A **field preview card** below each selector showing visible fields (green chips with check marks) and hidden fields (greyed-out with strikethrough)
+4. On Max plan, an "Advanced" toggle that reveals individual field checkboxes pre-populated from the selected preset
 
-The resolved field list is stored as a JSONB permissions object on the `staff_groups` table:
+The resolved field visibility is stored as a JSONB object on the `staff_groups` table:
 
 ```json
 {
-  "view_investors": {
-    "preset": "contact",
-    "overrides": {
-      "bank_account_number": false,
-      "national_id": false,
-      "date_of_birth": false
-    }
-  },
-  "view_loan_details": {
-    "preset": "standard",
-    "overrides": {}
-  }
+  "investors": "basic",
+  "loans": "standard",
+  "repayments": "standard",
+  "payments": "basic",
+  "tasks": "basic",
+  "reports": "none",
+  "auditlogs": "none"
 }
 ```
 
 #### Backend Enforcement
 
 - Entities are fetched in full from the database — field filtering is applied at the **DTO serialization layer**, not in SQL queries. This keeps data access logic simple and centralizes visibility control in a single `FieldVisibilityService`.
-- The `FieldVisibilityService` resolves the effective field list for the requesting user's Staff Group by merging the preset with any overrides.
+- The `FieldVisibilityService` resolves the effective field list for the requesting user's Staff Group by looking up the tier preset and applying any Max-plan overrides.
 - API responses for staff users never include fields outside their resolved field list, regardless of the endpoint called.
 - Owner users always receive the full entity — field-level permissions do not apply to the Owner role.
 - Investor portal users (Phase 3) always see all of their own fields — field-level permissions only apply to Staff.
@@ -355,64 +418,191 @@ The Owner cannot proceed without completing all required fields. There is no Ski
 
 ---
 
-#### Step 3 — Agreement Template Setup *(Required)*
+#### Step 3 — Loan Agreement Setup *(Required — updated v2.7)*
 
-Configures the loan agreement template that will be used when generating agreements for new loans.
+Defines how the workspace produces and handles loan agreements. This step has two sub-states.
 
-Two input modes are presented as tabs:
+---
 
-**Tab A — Start from a starter template:**
-- Four starter cards are displayed: Compounded Bullet, Monthly Interest, Non-Compound Bullet, Blank Template
-- The Owner selects one card; a live token preview panel renders a sample of the selected template with merge fields highlighted inline
-- All available merge tokens are listed as clickable chips below the preview (click to copy)
-- An **Edit template** button is available for inline editing before proceeding
+**Sub-state 3a — Agreement Mode Picker**
 
-**Tab B — Upload your own:**
-- A drag-and-drop upload zone accepts DOCX or PDF files (max 10 MB)
-- After upload, RepayIntel detects `{{token_name}}` placeholders in the document and renders a preview
-- Available merge token chips are shown for reference
+Three cards are presented. The Owner selects one and clicks **Continue →**.
 
-The Owner cannot proceed without either selecting a starter template or uploading a valid file. There is no Skip option on this step.
+| Mode | Card Label | Description |
+|---|---|---|
+| 1 | **Builder + Full Workflow** | RepayIntel generates agreements from your configured template. Signed copies are uploaded and stored in-app. Full document trail. |
+| 2 | **Builder + Track Only** | RepayIntel generates agreements from your template. You handle signing offline. App tracks status only — no file storage. |
+| 3 | **External + Track Only** | You produce agreements outside RepayIntel using your own template or lawyer. App tracks loans and repayments only. Optionally upload signed copies per loan. |
 
-**Supported merge tokens:**
+A small explanatory note beneath the cards explains that this setting can be changed later in Settings → Loan Agreements.
+
+**Privacy note** (shown for Mode 3): *"Your agreement documents stay entirely in your hands — RepayIntel never stores them unless you choose to upload."*
+
+---
+
+**Sub-state 3b — Mode-specific Configuration**
+
+**If Mode 1 or Mode 2 selected (Builder modes):**
+
+Full-page split screen. Left: configuration form. Right: live document preview.
+
+*Header tab:*
+- **Workspace Tagline** — optional; shown in the agreement header below the workspace name. If blank, the line is hidden with no gap.
+- **Governing Law & Jurisdiction** — required; used in the governing law clause.
+- Read-only reference grid of all auto-fill tokens.
+
+*Clauses tab:*
+
+An accordion list of clauses. All clauses are optional — there are no required clauses. Sensible defaults are pre-loaded as a starting point; the Owner can edit, delete, reorder, or add custom clauses freely.
+
+- Each clause has a title field, body textarea, and a drag handle for reordering
+- A **+ Add Clause** button appends a new blank clause at the end of the list
+- Deleting a clause removes it entirely from the stored template
+- A clause is only included in generated documents if both its title and body are non-empty
+- If title is filled but body is empty (or vice versa), a validation warning is shown on Save
+
+**Default clauses pre-loaded (all deletable and editable):**
+1. Purpose of Loan
+2. Repayment Obligation
+3. Late Payment Penalty
+4. Default
+5. Early Repayment
+6. Confidentiality
+7. Representations & Warranties
+8. Amendments
+9. Investor Next of Kin *(references `{{investor_next_of_kin_name}}`, `{{investor_next_of_kin_relationship}}`, `{{investor_next_of_kin_contact}}`)*
+10. Governing Law & Jurisdiction *(references `{{governing_law_jurisdiction}}`)*
+11. Entire Agreement
+
+*Page tab:*
+- Paper size: A4 (default) or Letter
+- Margins: top, bottom, left, right (in mm)
+- Font scale: 0.85× to 1.15×
+
+> **Note:** Document Access Control is configured per Staff Group in Settings → Staff Groups & Permissions (see Section 6.4 and Section 8.3.11), not in the template builder.
+
+**Right panel:** Live document preview — same HTML/CSS as the Puppeteer PDF generator. Updates in real time. Token placeholders highlighted in light blue. Includes a Section 1.1 (Investor Next of Kin) sub-section under Parties displaying next-of-kin token placeholders.
+
+**Footer:** ← Back · **Save & Continue →**
+
+---
+
+**If Mode 3 selected (External):**
+
+A simple confirmation screen (no split-screen, no template editor). Displays:
+- A summary of what the loan workflow will look like without in-app agreement generation
+- One toggle: **Allow optional upload of signed agreements per loan** (default: OFF)
+  - If ON: a file upload slot appears on each loan's detail page; uploaded files are subject to the document access control setting configured per Staff Group in Settings → Staff Groups & Permissions (see Section 8.3.11)
+  - If OFF: the agreement step is skipped entirely in the loan workflow; the loan can be activated directly
+
+**Footer:** ← Back · **Save & Continue →**
+
+---
+
+**Supported merge tokens (Builder modes only):**
+
+*Template-level tokens (configured in this step):*
+
+| Token | Resolves To |
+|---|---|
+| `{{workspace_tagline}}` | Tagline; hidden if blank |
+| `{{governing_law_jurisdiction}}` | Governing jurisdiction |
+| `{{clause_N_title}}` | Title of clause at position N |
+| `{{clause_N_body}}` | Body text of clause at position N |
+
+*Workspace auto-fill tokens:*
+
+| Token | Resolves To |
+|---|---|
+| `{{workspace_name}}` | Workspace / organisation name |
+| `{{owner_name}}` | Owner full name |
+| `{{owner_email}}` | Owner email |
+| `{{owner_phone}}` | Owner phone |
+| `{{owner_address}}` | Owner address |
+
+*Loan auto-fill tokens:*
+
+| Token | Resolves To |
+|---|---|
+| `{{loan_code}}` | Unique loan code |
+| `{{principal_amount}}` | Principal with currency symbol |
+| `{{proceeds}}` | Disbursement proceeds |
+| `{{interest_rate}}` | Nominal annual rate |
+| `{{effective_rate}}` | Effective rate |
+| `{{interest_model}}` | Interest model name — always auto-filled from loan |
+| `{{disbursement_date}}` | Disbursement date |
+| `{{maturity_date}}` | Maturity date |
+| `{{maturity_amount}}` | Principal + total interest |
+| `{{total_interest}}` | Total interest |
+| `{{monthly_repayment}}` | Monthly repayment amount |
+| `{{tenor_months}}` | Tenor in months |
+| `{{repayment_periods}}` | Number of periods |
+| `{{currency}}` | ISO 4217 currency code |
+| `{{agreement_date}}` | Date of document generation |
+
+*Investor auto-fill tokens:*
 
 | Token | Resolves To |
 |---|---|
 | `{{investor_full_name}}` | Investor surname + first name |
 | `{{investor_code}}` | Unique investor code |
-| `{{investor_address}}` | Investor physical address |
+| `{{investor_address}}` | Physical address |
 | `{{investor_id_number}}` | National ID or passport number |
-| `{{loan_code}}` | Unique loan code |
-| `{{principal_amount}}` | Loan principal formatted with currency |
-| `{{interest_rate}}` | Nominal annual interest rate |
-| `{{interest_model}}` | Human-readable interest model name |
-| `{{disbursement_date}}` | Loan disbursement date |
-| `{{maturity_date}}` | Loan maturity date |
-| `{{tenor_months}}` | Tenor in months |
-| `{{monthly_repayment}}` | Calculated monthly repayment amount |
-| `{{maturity_amount}}` | Total repayment at maturity |
-| `{{owner_name}}` | Owner's registered name |
-| `{{agreement_date}}` | Date the agreement is generated |
-| `{{witness_name}}` | Witness full name (entered at generation time) |
-| `{{workspace_name}}` | Workspace / organisation name |
+| `{{investor_email}}` | Email address |
+
+*Per-generation tokens (entered at generation time):*
+
+| Token | Resolves To |
+|---|---|
+| `{{witness_name}}` | Witness full name |
+| `{{witness_email}}` | Witness email address |
 
 ---
 
-#### Step 4 — Staff Groups Setup *(Optional — skippable)*
+#### Step 4 — Staff Groups Setup *(Optional — skippable, updated v2.9)*
 
 Allows the Owner to define permission groups before inviting staff. This step can be skipped and completed later from Settings → Staff & Permissions.
 
-The UI presents a **tab-switching group builder**:
-- Default groups pre-loaded: **Loan Officer** and **Finance**
-- Each group panel shows:
-  - An editable group name field
-  - Feature-level permission toggles (one per permission from Section 6.3)
-  - For each entity permission (`view_investors`, `view_loan_details`): a field visibility **preset selector** — a pill-style toggle with options: Basic / Contact / Profile / Full (investors) and Reference / Summary / Standard / Full (loans)
-  - A live description below each preset selector explaining exactly which fields the selected tier exposes
-- A **+ New Group** tab allows the Owner to create additional groups
-- A Max plan upsell banner is shown at the bottom of the panel, linking to granular field-by-field overrides
+The UI presents a **group list view** with an **editor overlay** that slides in when editing or creating a group.
 
-Footer: **← Back** · **Skip for now** · **Save & Continue →**
+**Group List View (Step 4a):**
+- One default group pre-loaded: **Loan Officer** with sensible defaults (see Section 6.3 for default actions)
+- Each group is shown as a card with:
+  - Colour dot and group name (with "Default" badge for system groups)
+  - Entity count summary (e.g. "5 entities enabled")
+  - Permission summary chips showing enabled entity names
+  - Action buttons: **Edit**, **Duplicate** (copy icon), **Delete** (trash icon, not shown for system groups)
+- **+ Add a new group** button (dashed border) below the list
+
+**Group Editor Overlay (Step 4b):**
+
+When Edit or Add is clicked, a drawer slides in from the right with a **back button** ("← Back to groups"), a header showing the group's colour dot, name, and description, an unsaved-changes indicator dot, and **3 tabs**:
+
+**Tab 1 — Identity:**
+- Group Name (required text input)
+- Description (optional textarea)
+- Group Colour picker — 8 colour swatches (blue, emerald, violet, amber, rose, cyan, slate, orange)
+
+**Tab 2 — Feature Access:**
+- 7 entity sections (Investors, Loans, Repayments, Payments, Tasks, Reports, Audit Logs), each with:
+  - An entity header row: icon, entity name, status text ("X actions enabled" or "Disabled"), action count fraction (e.g. "4/6"), master toggle switch, expand/collapse chevron
+  - When expanded: a 3-column action grid with checkbox items
+  - Dependency auto-enabling: enabling an action auto-enables its dependency (marked "(auto)"); disabling a dependency removes its dependents
+  - Disabled entities grey out the action grid with `pointer-events: none`
+- Tab badge shows total enabled action count
+
+**Tab 3 — Field Visibility:**
+- Intro text: "Control what fields staff in this group can see for each entity. Only entities enabled in Feature Access are shown here."
+- For each enabled entity:
+  - Entity icon and name
+  - Segmented tier selector button bar (None / Reference / Basic / Standard / Full — varies by entity)
+  - Field preview card: header "Staff in this group will see", body shows field chips — visible fields in green with check marks, hidden fields greyed-out with strikethrough
+- If no entities are enabled, a centered empty state message
+- Tab badge shows count of entities with a non-None tier configured
+
+**Editor Footer:** **Discard** (left) · **Save Group** (right, emerald button)
+
+**Step Footer:** **← Back** · **Skip for now** · **Save & Continue →**
 
 ---
 
@@ -609,137 +799,361 @@ maturityAmount = principal + totalInterest
 
 ---
 
-### 8.3 Loan Agreement Templates & Signature Workflow
+### 8.3 Loan Agreement Settings & Workflow *(updated v2.7)*
 
 #### Overview
 
-Before a loan can be activated, a signed loan agreement must be obtained from all required parties: the **investor**, a **witness**, and the **Owner**. CrediLink manages this process end-to-end — from template setup through document generation, distribution, signature collection, and loan activation.
+RepayIntel recognises that loan agreements are sensitive legal documents. Different owners have fundamentally different needs — some want end-to-end digital management; others want to keep agreements entirely in their own hands. Section 8.3 defines the Agreement Mode system, which lets each workspace choose how agreements are produced, handled, and stored.
 
-The loan status gate is strict: a loan cannot move from `Draft` to `Active` until a signed agreement has been uploaded and verified by the Owner.
-
----
-
-#### 8.3.1 Agreement Template Management
-
-The Owner uploads one or more loan agreement templates to their workspace. Templates are DOCX or PDF files containing **merge fields** — placeholder tokens that CrediLink replaces with actual loan and investor data when generating a specific agreement.
-
-**Supported merge fields:** See Section 7.3 — Step 3 for the full token table.
-
-**Template management rules:**
-- Owners can upload multiple templates (e.g. one per loan type or jurisdiction)
-- Each template has a name, description, and active/inactive status
-- A default template can be set per tenant; it is pre-selected when generating an agreement
-- Templates are stored in tenant-scoped object storage
-- Only the Owner can upload, edit, or deactivate templates
+**The loan agreement step is always optional from a system standpoint** — no agreement upload is required to activate a loan unless the workspace is in a Builder mode and document handling includes upload. Owners in External mode can activate loans directly.
 
 ---
 
-#### 8.3.2 Agreement Generation
+#### 8.3.1 Agreement Mode — Three Operational Modes *(new v2.7)*
 
-When a loan is in `Draft` status, the Owner or an assigned staff member (with `manage_tasks` permission) can trigger agreement generation.
-
-**Generation steps:**
-1. User selects a template from the tenant's available templates
-2. User enters or confirms the **witness details**: full name and email address (defaults to next-of-kin if on file; can be overridden)
-3. System merges all loan and investor data into the template, producing a populated PDF agreement
-4. The generated document is stored against the loan record with status `Generated — Awaiting Signatures`
-5. Depending on the workspace **Auto-Send Agreement** setting (see 8.3.6), the system either dispatches the agreement email automatically or creates a Send Reminder Task for the Owner
+Agreement behaviour is controlled by a single workspace-level setting: **Agreement Mode**. This setting has three options, configured during onboarding Step 3 and editable at any time in Settings → Loan Agreements.
 
 ---
 
-#### 8.3.3 Signature Task & Distribution
+**Mode 1 — Builder + Full Workflow**
 
-Upon agreement generation, the system behaviour depends on the workspace **Auto-Send Agreement** setting:
+RepayIntel generates agreement PDFs from the workspace's configured template. Signed copies are uploaded back into the app and stored in S3. The full document trail — generated agreement, signed copy, token snapshot, rendered HTML — is retained in-app.
 
----
-
-**When Auto-Send is ON (default):**
-
-1. The system immediately **emails the agreement** to the investor's registered email address, CC'ing the witness email entered at generation time
-2. The loan agreement record is updated to status `Sent`
-3. A **Signature Collection Task** is automatically created, assigned to the Owner or a designated staff member, with the instruction to obtain all three wet signatures and re-upload the signed document
+- Loan workflow: Draft → Generate Agreement → Send → Upload Signed Copy → Verify → Active
+- Generated and signed files stored in S3, access controlled by `view_agreements` staff group permission (Section 8.3.11)
+- Full reproducibility: `rendered_html` + `token_snapshot` retained at generation time
+- Suitable for: owners who want complete digitisation and an auditable document trail
 
 ---
 
-**When Auto-Send is OFF:**
+**Mode 2 — Builder + Track Only**
 
-1. The agreement is generated and saved — no email is dispatched
-2. A **Send Reminder Task** is automatically created and assigned to the Owner, prompting them to send the agreement to the investor through their preferred channel outside the app
-3. Once the Owner has sent the agreement manually, they mark the Send Reminder Task as complete — the loan agreement record updates to `Sent`
-4. A **Signature Collection Task** is then created automatically, the same as in the auto-send flow above
+RepayIntel generates agreement PDFs from the workspace's configured template. The Owner downloads and handles distribution and signing entirely offline. The app records status only — no files are stored in-app.
 
-> The Owner can also trigger a manual send from within the app at any time while the agreement is in `Generated` status, regardless of the Auto-Send setting. This dispatches the email immediately and transitions the agreement to `Sent`.
-
----
-
-**Email to investor (auto-send or manual send from app):**
-- Subject: `Loan Agreement — [Loan Code] — Action Required`
-- Body: Notifies the investor that their loan agreement is attached, requests them to sign and return the document, and provides the Owner's contact details for any queries
-- Attachment: Generated agreement PDF
-- CC: Witness email address
-
-**Required signatories:**
-- Investor (physical signature on printed document)
-- Witness (physical signature on printed document)
-- Owner (physical signature on printed document)
+- Loan workflow: Draft → Generate Agreement (download) → [offline signing] → Mark as Signed → Active
+- No files stored server-side; generated PDF is delivered to the Owner as a download only
+- `rendered_html` and `token_snapshot` are still saved for audit and reproducibility
+- Suitable for: owners who want professional document generation but handle signing offline for privacy or operational reasons
 
 ---
 
-#### 8.3.4 Signed Agreement Upload & Loan Activation
+**Mode 3 — External + Track Only**
 
-Once all parties have signed:
+The Owner produces agreements entirely outside RepayIntel using their own template, a lawyer-drafted document, or any other external process. RepayIntel plays no role in document production.
 
-1. The Owner or staff member (with `process_repayments` or `manage_tasks` permission) uploads the scanned signed agreement against the Signature Task
-2. The Owner reviews the uploaded document and either:
-   - **Verifies** it — the Signature Task is marked `Completed`, the loan agreement record is updated to `Signed`, and the loan status changes from `Draft` to `Active`
-   - **Rejects** it — the Owner provides a reason (e.g. missing signature, illegible scan), the task returns to `Assigned` status for re-upload
-3. Upon activation, the repayment schedule is automatically generated based on the loan's interest model and terms
-4. A disbursement confirmation notification is sent to the investor
-
-**Loan activation is the single gate between Draft and Active. A loan cannot be activated by any other means.**
+- Loan workflow: Draft → [agreement handled externally] → Active *(agreement step skipped)*
+- The loan can be activated directly without any in-app agreement action
+- **Optional per-loan upload:** If the Owner enables the *Allow optional upload* toggle in Settings, a file upload slot appears on each loan's detail page. The Owner can upload signed agreements voluntarily — it is never required. Uploaded files are subject to the `view_agreements` staff group permission (Section 8.3.11).
+- No generated files, no template configuration required
+- Suitable for: owners with existing legal templates, those using lawyers, or anyone with a strong preference to keep sensitive documents out of third-party systems
 
 ---
 
-#### 8.3.5 Loan Agreement Lifecycle Summary
+**Mode comparison summary:**
 
+| | Mode 1 | Mode 2 | Mode 3 |
+|---|---|---|---|
+| Agreement production | In-app (Builder) | In-app (Builder) | External |
+| Template configuration required | Yes | Yes | No |
+| Files stored in-app | Yes (generated + signed) | No | Optional |
+| Loan activation gate | Signed copy verified | Manually marked signed | Direct activation |
+| Audit trail | Full document trail | Status + token snapshot | Status only |
+
+---
+
+**Changing modes mid-operation:**
+
+Owners can change Agreement Mode at any time in Settings → Loan Agreements. A warning is displayed:
+- *Switching from Mode 1 → Mode 2 or 3:* "Existing stored documents will be retained but future loans will follow the updated workflow."
+- *Switching from Mode 3 → Mode 1 or 2:* "Future loans will require agreement generation or upload. Existing active loans are unaffected."
+
+---
+
+#### 8.3.2 Mode 1: Builder + Full Workflow *(updated v2.7)*
+
+The full end-to-end digital agreement lifecycle:
+
+1. Owner or staff clicks **Generate Agreement** on a Draft loan
+2. A lightweight generation wizard appears (witness name + email only — all other values auto-filled)
+3. System assembles the full token map, renders the HTML, passes it to Puppeteer → PDF generated
+4. PDF stored in S3; `loan_agreements` record created at status `Generated`
+5. `rendered_html` and `token_snapshot` saved for reproducibility and auditing
+6. Depending on **Auto-Send Agreement** setting (see 8.3.12):
+   - **ON:** System emails agreement to investor (TO) and witness (CC); status → `Sent`; Signature Collection Task auto-created
+   - **OFF:** Send Reminder Task created for Owner; Owner sends manually; marks task complete; status → `Sent`; Signature Collection Task auto-created
+7. All parties sign the printed document
+8. Owner or authorised staff uploads scanned signed copy against the Signature Collection Task
+9. Owner verifies the uploaded document:
+   - **Approve:** Signature Task → `Completed`; `loan_agreements.status` → `Signed`; loan → `Active`; repayment schedule generated; disbursement notification sent
+   - **Reject:** Owner provides reason; task returns to `Assigned` for re-upload
+
+---
+
+#### 8.3.3 Mode 2: Builder + Track Only *(new v2.7)*
+
+Agreement generation with offline signing:
+
+1. Owner or staff clicks **Generate Agreement** on a Draft loan
+2. Witness name + email entered in the generation wizard
+3. System generates PDF → delivered as a direct download to the Owner
+4. `rendered_html` and `token_snapshot` saved (no PDF stored in S3)
+5. Owner distributes and collects signatures entirely offline
+6. Owner returns to the loan record and clicks **Mark as Signed** → loan → `Active`; repayment schedule generated
+7. No file upload step; no Signature Collection Task
+
+---
+
+#### 8.3.4 Mode 3: External + Track Only *(new v2.7)*
+
+Loan management without in-app agreement involvement:
+
+1. Loan is created in `Draft` status
+2. The agreement step is absent from the loan workflow UI entirely
+3. Owner activates the loan directly by clicking **Activate Loan** → loan → `Active`; repayment schedule generated
+4. If optional upload is enabled in Settings: a **Upload Agreement** button is visible on the loan detail page at any time. Uploading a file does not affect loan status — it is purely for record-keeping.
+5. All uploaded files are subject to the `view_agreements` staff group permission (Section 8.3.11) and are accessible only to authorised roles
+
+---
+
+#### 8.3.5 Template Builder — Editor & Clauses *(updated v2.7)*
+
+The Template Editor is used during onboarding Step 3 (Builder modes) and is accessible from Settings → Loan Agreements → Edit Template. It is a full-page split-screen interface.
+
+**Left panel — three tabs:**
+
+*Header tab:*
+- **Template Name** — display name (e.g. "Standard Loan Agreement")
+- **Workspace Tagline** — optional; shown in the agreement header. If blank, the tagline line is hidden with no gap.
+- **Governing Law & Jurisdiction** — the jurisdiction for the governing law clause (e.g. "Zimbabwe", "South Africa", "England and Wales")
+- Read-only auto-fill token reference grid
+
+*Clauses tab:*
+
+An accordion list with full editorial control. **All clauses are optional** — there are no hard-required clauses. The system provides 11 default clauses as a starting point; the Owner can modify, delete, reorder, or add their own.
+
+- Each clause: title field, body textarea, drag handle (⠿) for reorder, delete button (×)
+- **+ Add Clause** button appends a new blank clause
+- Clause included in generated documents if and only if both title and body are non-empty
+- If title is filled but body is empty (or vice versa): a validation warning shown on Save — Owner must either complete or clear the clause
+- Clause order in the stored array determines rendering order in the document; the Owner controls order freely
+
+**Default clauses (pre-loaded, all editable and deletable):**
+1. Purpose of Loan
+2. Repayment Obligation *(references `{{loan_code}}`)*
+3. Late Payment Penalty
+4. Default
+5. Early Repayment
+6. Confidentiality
+7. Representations & Warranties
+8. Amendments
+9. Investor Next of Kin *(references `{{investor_next_of_kin_name}}`, `{{investor_next_of_kin_relationship}}`, `{{investor_next_of_kin_contact}}`)*
+10. Governing Law & Jurisdiction *(references `{{governing_law_jurisdiction}}`)*
+11. Entire Agreement
+
+*Page tab:*
+- Paper size: A4 (default) or Letter
+- Margins: top, bottom, left, right (in mm)
+- Font scale: 0.85× to 1.15×
+
+> **Note:** Document Access Control has moved to Staff Groups & Permissions (see Section 6.4 and Section 8.3.11).
+
+**Right panel:** Scaled live preview of the agreement document — same HTML/CSS as Puppeteer output. Updates in real time. Token placeholders rendered as highlighted spans.
+
+**Save behaviour:**
+- Autosave draft every 30 seconds
+- **Save & Activate** validates and sets template status to `Active`
+- Unsaved changes indicated by a visual badge in the editor header
+
+---
+
+#### 8.3.6 Agreement Generation Wizard *(updated v2.7)*
+
+A lightweight modal triggered when the Owner or authorised staff clicks **Generate Agreement** on a Draft loan (Builder modes only).
+
+The wizard collects only the values that cannot be resolved automatically:
+- **Witness Name** — full name of the signing witness
+- **Witness Email** — used for CC on the email send (Mode 1 only)
+
+All other values — loan terms, investor details, workspace details, template content — are resolved automatically from their respective records.
+
+A preview button is available in the wizard to open a full-screen read-only preview of the document before generating.
+
+---
+
+#### 8.3.7 Signature Task & Distribution *(renumbered)*
+
+*(Mode 1 only)*
+
+Refer to Section 8.3.2 for the full flow. Summary of task behaviour:
+
+- **Auto-Send ON:** Email dispatched immediately → `Sent` status → Signature Collection Task auto-created
+- **Auto-Send OFF:** Send Reminder Task created → Owner sends manually → marks complete → `Sent` status → Signature Collection Task auto-created
+- Manual send from within the app is always available regardless of Auto-Send setting
+
+**Agreement email:**
+- Subject: `Loan Agreement — {{loan_code}} — Action Required`
+- Body: Agreement attached; request to sign and return; Owner contact details
+- Attachment: Generated PDF
+- CC: Witness email
+
+---
+
+#### 8.3.8 Signed Agreement Upload & Loan Activation *(renumbered)*
+
+*(Mode 1 only)*
+
+Once all parties have signed physically:
+
+1. Authorised staff or Owner uploads the scanned signed agreement against the Signature Collection Task
+2. Owner reviews and either:
+   - **Verifies** → Task `Completed` → `loan_agreements.status = Signed` → Loan → `Active` → repayment schedule generated → disbursement notification sent
+   - **Rejects** → Owner provides rejection reason → task returns to `Assigned` for re-upload
+
+**Mode 2 equivalent:** Owner clicks **Mark as Signed** on the loan detail page → Loan → `Active` immediately (no upload, no task).
+
+**Mode 3 equivalent:** Owner clicks **Activate Loan** → Loan → `Active` immediately.
+
+---
+
+#### 8.3.9 Loan Agreement Lifecycle Diagrams *(updated v2.7)*
+
+**Mode 1 — Builder + Full Workflow:**
 ```
 Draft
   │
-  ├─ [Generate Agreement]
+  ├─ [Generate Agreement → witness details]
   │         │
-  │    ┌────┴─────────────────────────────────┐
-  │    │ Auto-Send ON                         │ Auto-Send OFF
-  │    │                                      │
-  │  [Email sent to investor + witness CC]  [Send Reminder Task created]
-  │  [Agreement → Sent]                       │
-  │  [Signature Collection Task created]    [Owner sends manually]
-  │    │                                    [Mark Send Task complete]
-  │    │                                    [Agreement → Sent]
-  │    │                                    [Signature Collection Task created]
-  │    └────────────────┬────────────────────┘
-  │                     │
-  │          [Signed doc uploaded by staff/Owner]
-  │                     │
-  │          [Owner verifies signed agreement]
-  │                     │
-  └───────────────────► Active
-                          │
-                  [Repayment schedule generated]
-                  [Disbursement notification sent]
+  │    ┌────┴──────────────────────────────────┐
+  │    │ Auto-Send ON                          │ Auto-Send OFF
+  │    │                                       │
+  │  [Email → investor + witness CC]        [Send Reminder Task]
+  │  [Status → Sent]                        [Owner sends manually]
+  │  [Signature Task auto-created]          [Mark Send Task complete]
+  │    │                                    [Status → Sent]
+  │    │                                    [Signature Task auto-created]
+  │    └───────────────────┬────────────────────┘
+  │                        │
+  │           [Signed doc uploaded by staff/Owner]
+  │                        │
+  │           [Owner verifies → Approve / Reject]
+  │                        │
+  └──────────────────────► Active
+                             │
+                     [Repayment schedule generated]
+                     [Disbursement notification sent]
+```
+
+**Mode 2 — Builder + Track Only:**
+```
+Draft
+  │
+  ├─ [Generate Agreement → download PDF]
+  │  [token_snapshot + rendered_html saved; no S3 file]
+  │
+  ├─ [Owner distributes and collects signatures offline]
+  │
+  ├─ [Owner clicks Mark as Signed]
+  │
+  └─► Active
+        │
+    [Repayment schedule generated]
+```
+
+**Mode 3 — External + Track Only:**
+```
+Draft
+  │
+  ├─ [Agreement handled entirely outside RepayIntel]
+  │  [Optional: upload signed copy at any time — no effect on status]
+  │
+  ├─ [Owner clicks Activate Loan]
+  │
+  └─► Active
+        │
+    [Repayment schedule generated]
 ```
 
 ---
 
-#### 8.3.6 Workspace Setting — Auto-Send Agreement
+#### 8.3.10 Template Storage & PDF Generation Architecture *(updated v2.7)*
 
-This setting is configured in **Workspace Settings** and applies globally to all loan agreement generation within the tenant.
+*(Applies to Builder modes only)*
+
+**Template storage:**
+
+Template configuration is stored in `agreement_templates` as three JSONB columns:
+- `header_config` — `{ workspace_tagline, governing_law_jurisdiction }`
+- `clause_config` — ordered array of clause objects (see below)
+- `page_config` — `{ paper_size, margin_top_mm, margin_bottom_mm, margin_left_mm, margin_right_mm, font_scale }`
+
+**Clause array format:**
+
+Only included clauses are stored — deleted or blank clauses are absent from the array entirely.
+
+```json
+{
+  "clauses": [
+    { "id": "clause_1", "order": 1, "title": "Purpose of Loan", "body": "..." },
+    { "id": "clause_2", "order": 2, "title": "Repayment Obligation", "body": "..." },
+    { "id": "custom_1", "order": 3, "title": "My Custom Clause", "body": "..." }
+  ]
+}
+```
+
+The `id` field is stable for auditing. Custom clauses use a generated `custom_N` id. The `order` field reflects rendering sequence. There are no required/optional flags — all stored clauses are included in the document.
+
+**PDF generation pipeline (Mode 1 — files stored; Mode 2 — download only):**
+
+1. Load `agreement_templates` → `header_config`, `clause_config`, `page_config`
+2. Load `loans`, `investors`, `tenants` records
+3. Accept `witness_name`, `witness_email` from generation wizard
+4. Build flat `token_map` merging all sources
+5. Render clause array into `{{terms_clauses}}` section of base HTML template
+6. Inject all `{{token}}` placeholders using `token_map`
+7. Apply tagline rule: if blank → remove tagline element before rendering
+8. Send assembled HTML + `page_config` to Puppeteer microservice → receive PDF bytes
+9. **Mode 1:** Upload PDF to tenant-scoped S3 path → store key in `loan_agreements.generated_file_path`
+10. **Mode 2:** Return PDF bytes directly to frontend as a download response
+11. Save `rendered_html` and `token_snapshot` to `loan_agreements` record (both modes)
+12. Set `loan_agreements.status = GENERATED`
+
+**Puppeteer microservice:** A lightweight Node.js Docker container. Single endpoint: `POST /render` accepting `{ html: string, pageConfig: object }` → returns PDF bytes. No business logic.
+
+**Frontend live preview:** Template Editor right panel renders an iframe using `srcdoc` with the same HTML/CSS source. Pixel-accurate to the generated output.
+
+**Reproducibility:** `rendered_html` + `token_snapshot` saved at generation time allow exact reproduction of any agreement regardless of future template or record changes.
+
+---
+
+#### 8.3.11 Document Access Control *(updated v2.8)*
+
+Applies to any agreement file stored in-app — generated agreements (Mode 1), signed agreements (Mode 1), and voluntarily uploaded files (Mode 3 with optional upload enabled).
+
+Document access is controlled **per Staff Group** via the `view_agreements` feature permission, configured in Settings → Staff Groups & Permissions (see Section 6.4). This follows the same pattern as other feature permissions rather than being a separate workspace-level setting.
+
+| Staff Group Permission | Who Can View Stored Agreement Files |
+|---|---|
+| `view_agreements` **granted** | Staff in this group can view agreement files for loans they have access to |
+| `view_agreements` **not granted** *(default)* | No access to agreement files |
+| **Owner** | Always has full access to all agreement files |
+
+Investors never have access to the raw agreement files through this permission — they receive their copy by email at send time (Mode 1) or via direct delivery from the Owner.
+
+Files are served via presigned S3 URLs that expire after 15 minutes. Direct S3 paths are never exposed to the frontend.
+
+---
+
+#### 8.3.12 Workspace Setting — Auto-Send Agreement *(renumbered)*
+
+*(Mode 1 only — has no effect in Mode 2 or Mode 3)*
+
+Configured in Settings → Loan Agreements.
 
 | Setting | Behaviour |
 |---|---|
-| **Auto-Send Agreement: ON** (default) | System automatically emails the generated agreement to the investor (TO) and witness (CC) immediately upon generation. |
-| **Auto-Send Agreement: OFF** | System generates and saves the agreement. A Send Reminder Task is created for the Owner. No email is dispatched until the Owner sends manually (inside or outside the app). |
+| **Auto-Send: ON** *(default)* | System emails the generated PDF to investor (TO) and witness (CC) immediately upon generation |
+| **Auto-Send: OFF** | Agreement saved; Send Reminder Task created for Owner; no email dispatched until Owner acts |
 
-**UI location:** Workspace Settings → Agreement Settings → Auto-Send Agreement toggle (ON / OFF)
 
 **Access:** Owner only. Staff cannot view or change this setting.
 
@@ -913,7 +1327,9 @@ The following tables define CrediLink's core data schema. All tenant-scoped tabl
 | subscription_plan | ENUM | STARTER, PRO, MAX |
 | preferred_currency | VARCHAR(3) | ISO 4217 default currency |
 | country | VARCHAR(50) | |
-| auto_send_agreement | BOOLEAN | Workspace setting: auto-email agreement to investor on generation (default: true) |
+| agreement_mode | ENUM | `BUILDER_FULL`, `BUILDER_TRACK`, `EXTERNAL_TRACK` — see Section 8.3.1 (default: `BUILDER_FULL`) |
+| allow_external_upload | BOOLEAN | Mode 3 only: allow optional signed copy upload per loan (default: false) |
+| auto_send_agreement | BOOLEAN | Mode 1 only: auto-email agreement to investor on generation (default: true) |
 | is_active | BOOLEAN | |
 | created_at | TIMESTAMP | |
 | updated_at | TIMESTAMP | |
@@ -939,15 +1355,19 @@ The following tables define CrediLink's core data schema. All tenant-scoped tabl
 
 > **v2.4 note:** `ui_theme` is stored per user so that each team member's display preference is preserved independently across sessions and devices. The frontend reads this value on login and applies the corresponding theme. Default is `SYSTEM` (respects the OS-level dark/light mode preference). Owners and Staff can update this preference from their profile settings.
 
-### 9.3 staff_groups
+### 9.3 staff_groups *(updated v2.9)*
 
 | Column | Type | Notes |
 |---|---|---|
 | id | UUID (PK) | |
 | tenant_id | UUID (FK) | |
-| name | VARCHAR(100) | e.g. "Field Officers", "Senior Staff" |
-| feature_permissions | JSONB | Array of feature permission strings (e.g. `["view_investors", "process_repayments"]`) |
-| field_permissions | JSONB | Field-level visibility config per entity. Stores preset tier + granular overrides per permitted entity. See Section 6.5 for structure. |
+| name | VARCHAR(100) | e.g. "Loan Officer", "Finance Team" |
+| description | TEXT | Optional group description |
+| colour | VARCHAR(20) | Group colour key: `blue`, `emerald`, `violet`, `amber`, `rose`, `cyan`, `slate`, `orange` |
+| is_system | BOOLEAN | `true` for default groups created during onboarding, prevents deletion |
+| feature_access | JSONB | Entity-based access map. Keys are entity names, values are `{ enabled: boolean, actions: string[] }`. See Section 6.3 for entity definitions. Example: `{ "investors": { "enabled": true, "actions": ["View List", "View Profile"] }, "loans": { "enabled": true, "actions": ["View List", "View Detail", "Create", "Edit"] } }` |
+| field_visibility | JSONB | Tier preset per entity. Keys are entity names, values are tier key strings. See Section 6.5 for tier definitions. Example: `{ "investors": "basic", "loans": "standard", "repayments": "standard", "payments": "basic", "tasks": "basic", "reports": "none", "auditlogs": "none" }` |
+| field_overrides | JSONB | *(Max plan only)* Per-entity per-field boolean overrides on top of the selected tier. `null` for non-Max tenants. |
 | created_at | TIMESTAMP | |
 | updated_at | TIMESTAMP | |
 
@@ -1187,41 +1607,50 @@ The following tables define CrediLink's core data schema. All tenant-scoped tabl
 | uploaded_by | UUID (FK) | |
 | uploaded_at | TIMESTAMP | |
 
-### 9.17 agreement_templates
+### 9.17 agreement_templates *(updated v2.7)*
+
+Stores the structured configuration for each agreement template. Only relevant when `tenants.agreement_mode` is `BUILDER_FULL` or `BUILDER_TRACK`. Templates are built within RepayIntel using the Template Editor and rendered to PDF at generation time.
 
 | Column | Type | Notes |
 |---|---|---|
 | id | UUID (PK) | |
 | tenant_id | UUID (FK) | |
-| name | VARCHAR(200) | Template display name |
-| description | TEXT | |
-| file_path | VARCHAR(500) | Tenant-scoped S3 path (DOCX or PDF) |
-| file_name | VARCHAR(255) | Original filename |
-| is_default | BOOLEAN | One default per tenant |
-| is_active | BOOLEAN | Inactive templates cannot be selected |
-| uploaded_by | UUID (FK) | |
-| uploaded_at | TIMESTAMP | |
+| name | VARCHAR(100) | Template display name (e.g. "Standard Loan Agreement") |
+| description | VARCHAR(255) | Optional internal note |
+| is_default | BOOLEAN | One default per tenant; pre-selected at generation |
+| header_config | JSONB | `{ workspace_tagline, governing_law_jurisdiction }` |
+| clause_config | JSONB | Ordered clause array — see Section 8.3.10 for structure. All clauses optional; no required/optional distinction. 11 defaults pre-loaded. |
+| page_config | JSONB | `{ paper_size, margin_top_mm, margin_bottom_mm, margin_left_mm, margin_right_mm, font_scale }` |
+| status | ENUM | `DRAFT`, `ACTIVE`, `ARCHIVED` |
+| created_by | UUID (FK) | Owner who created the template |
+| created_at | TIMESTAMP | |
 | updated_at | TIMESTAMP | |
 
-### 9.18 loan_agreements
+### 9.18 loan_agreements *(updated v2.7)*
+
+One record per loan. Created when an agreement action is first taken (generation for Builder modes; manual upload for External mode). For Mode 2, `generated_file_path` is null (PDF delivered as download only). For Mode 3, `template_id`, `generated_file_path`, `rendered_html`, and `token_snapshot` are null unless the Owner uploads a file.
 
 | Column | Type | Notes |
 |---|---|---|
 | id | UUID (PK) | |
 | tenant_id | UUID (FK) | |
 | loan_id | UUID (FK) | References loans.id |
-| template_id | UUID (FK) | Template used to generate this agreement |
-| generated_file_path | VARCHAR(500) | S3 path of the generated (unsigned) agreement PDF |
-| signed_file_path | VARCHAR(500) | S3 path of the re-uploaded signed agreement |
-| witness_name | VARCHAR(200) | Witness full name entered at generation time |
-| witness_email | VARCHAR(255) | Witness email address |
-| status | ENUM | GENERATED, SEND_PENDING, SENT, SIGNED, VERIFIED, REJECTED |
-| sent_at | TIMESTAMP | When the email was dispatched to investor |
-| signed_uploaded_at | TIMESTAMP | When the signed copy was uploaded |
-| signed_uploaded_by | UUID (FK) | Staff or Owner who uploaded the signed copy |
+| agreement_mode | ENUM | `BUILDER_FULL`, `BUILDER_TRACK`, `EXTERNAL_TRACK` — snapshot of mode at time of record creation |
+| template_id | UUID (FK) | Template used (Builder modes only; null for External) |
+| witness_name | VARCHAR(200) | Witness full name (Builder modes only) |
+| witness_email | VARCHAR(255) | Witness email (Builder modes only) |
+| rendered_html | TEXT | Final assembled HTML after token injection — saved for reproducibility (Builder modes) |
+| token_snapshot | JSONB | All token values at generation time (Builder modes) |
+| generated_file_path | VARCHAR(500) | S3 path of generated PDF (Mode 1 only; null for Mode 2 and 3) |
+| signed_file_path | VARCHAR(500) | S3 path of uploaded signed agreement (Mode 1 + Mode 3 optional upload) |
+| status | ENUM | `GENERATED`, `SEND_PENDING`, `SENT`, `SIGNED`, `VERIFIED`, `REJECTED`, `EXTERNAL` |
+| sent_at | TIMESTAMP | When email was dispatched (Mode 1) |
+| signed_uploaded_at | TIMESTAMP | When signed copy was uploaded |
+| signed_uploaded_by | UUID (FK) | User who uploaded the signed copy |
 | verified_by | UUID (FK) | Owner who verified the signed agreement |
 | verified_at | TIMESTAMP | |
 | rejection_reason | TEXT | Populated if Owner rejects the upload |
+| generated_by | UUID (FK) | User who triggered generation or upload |
 | created_at | TIMESTAMP | |
 | updated_at | TIMESTAMP | |
 
@@ -1260,6 +1689,7 @@ Stores per-tenant state of the Owner onboarding wizard and Getting Started check
 | Email | Spring Mail + SendGrid or AWS SES | Transactional email with delivery tracking |
 | SMS | Twilio or Africa's Talking | International SMS with delivery receipts |
 | File Storage | AWS S3 or compatible | Tenant-scoped object storage for documents and proofs |
+| PDF Generation | Puppeteer (Node.js, headless Chromium) — separate Docker container | Server-side HTML-to-PDF conversion; pixel-perfect match to browser preview; independently deployable and scalable |
 | Scheduler | Spring `@Scheduled` | Cron-based daily/weekly checks for overdue and reminder events |
 | Containerisation | Docker + Docker Compose | Consistent dev and production environments |
 | CI/CD | GitHub Actions | Automated test, build, and deploy pipeline |
@@ -1309,7 +1739,7 @@ Stores per-tenant state of the Owner onboarding wizard and Getting Started check
 - **Getting Started Checklist** widget on Owner Dashboard
 - Staff invitation, Staff Groups, and permission assignment (including field-level presets)
 - Investor onboarding with full profile, next-of-kin, and KYC document upload
-- Loan agreement template upload and merge field system
+- Loan agreement template builder (structured JSONB configuration, clause editor, live preview) and PDF generation via Puppeteer microservice
 - Loan agreement creation with all 3 interest models and auto-calculated fields
 - Agreement generation, email distribution (investor + witness CC), and Signature Task workflow
 - Signed agreement upload and Owner verification → loan activation gate
@@ -1434,7 +1864,7 @@ Show visitors that CrediLink understands their pain before presenting the soluti
 
 **Steps:**
 
-1. **Add your investors and loans** — onboard investors, upload agreement templates, and create loan records with automatic calculations.
+1. **Add your investors and loans** — onboard investors, configure your agreement template, and create loan records with automatic calculations.
 2. **Agreements get signed, loans go live** — generate and send agreements for signature, upload the signed copy, and the loan activates automatically.
 3. **Repayments become tasks for your team** — every repayment due becomes an assignable task. Staff process, upload proof, and you verify — all from one dashboard.
 
@@ -1520,7 +1950,7 @@ All three CTAs scroll to `#auth-section`.
 | Question | Answer |
 |---|---|
 | Do I need accounting knowledge? | No. CrediLink is designed for operational loan tracking, not accounting. If you can manage a spreadsheet, you can use CrediLink. |
-| Can I use my own loan agreement templates? | Yes. Upload your own DOCX or PDF templates with merge fields. CrediLink fills in the loan and investor details automatically. |
+| Can I use my own loan agreement wording? | Yes. RepayIntel's template editor lets you write and configure all clause content directly within the app, with a live document preview as you type. Your workspace branding and contact details are applied automatically to every agreement generated. |
 | How does the signing process work? | CrediLink generates a populated agreement and emails it to your investor and witness. Once signed, you or your staff upload the scanned copy and activate the loan. |
 | Can I invite staff members? | Yes. You can create staff groups, assign permissions, and control exactly which investor and loan fields each group can see. |
 | How are repayments tracked? | Each scheduled repayment becomes a task assigned to a staff member. They process the payment, upload proof, and you verify — all within the platform. |
@@ -1607,7 +2037,7 @@ New users proceed to the Owner onboarding wizard (Section 7.3) after verificatio
 |---|---|
 | Auto-Send Agreement | A workspace-level setting that controls whether CrediLink automatically emails a generated loan agreement to the investor and witness, or creates a Send Reminder Task for the Owner to dispatch it manually. |
 | Send Reminder Task | A system-generated task of type `SEND_REMINDER` created when Auto-Send Agreement is OFF. It prompts the Owner to send the agreement through their preferred channel and mark it as sent. |
-| Agreement Template | A DOCX or PDF file uploaded by the Owner containing merge field tokens. CrediLink populates these tokens with loan and investor data to generate a specific loan agreement. |
+| Agreement Template | A named document configuration stored within RepayIntel containing clause content, header variables, and page settings. At generation time, RepayIntel assembles the full agreement HTML from this configuration, injects loan and investor token values, and converts it to PDF via the Puppeteer service. |
 | Merge Field | A token in an agreement template (e.g. `{{investor_full_name}}`) that is replaced with actual data during agreement generation. |
 | Signature Task | A system-generated task of type `SIGNATURE_COLLECTION` created when a loan agreement is generated. It tracks the collection and upload of the signed agreement. |
 | Awaiting Signature | A loan status indicating that an agreement has been generated and sent but a verified signed copy has not yet been received. |

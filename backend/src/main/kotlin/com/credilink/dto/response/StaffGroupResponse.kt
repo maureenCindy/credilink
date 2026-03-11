@@ -4,9 +4,12 @@ data class StaffGroupResponse(
     val id: String,
     val name: String,
     val description: String?,
-    val permissions: List<String>,
+    val colour: String,
+    val isSystem: Boolean,
+    val featureAccess: Map<String, Map<String, Any>>,
+    val fieldVisibility: Map<String, String>,
     val members: List<StaffGroupMemberResponse>,
-    val createdAt: String
+    val createdAt: String,
 )
 
 data class StaffGroupMemberResponse(
@@ -14,5 +17,5 @@ data class StaffGroupMemberResponse(
     val userId: String,
     val userName: String?,
     val role: String?,
-    val joinedAt: String?
+    val joinedAt: String?,
 )

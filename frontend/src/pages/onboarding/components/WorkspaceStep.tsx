@@ -21,9 +21,10 @@ interface Props {
   active: boolean
   onNext: () => void
   onBack: () => void
+  saving?: boolean
 }
 
-export default function WorkspaceStep({ active, onNext, onBack }: Props) {
+export default function WorkspaceStep({ active, onNext, onBack, saving }: Props) {
   const { workspace, setWorkspace } = useOnboardingStore()
 
   return (
@@ -142,7 +143,7 @@ export default function WorkspaceStep({ active, onNext, onBack }: Props) {
         </div>
       </div>
 
-      <StepFooter onBack={onBack} onNext={onNext} />
+      <StepFooter onBack={onBack} onNext={onNext} saving={saving} />
     </StepPanel>
   )
 }

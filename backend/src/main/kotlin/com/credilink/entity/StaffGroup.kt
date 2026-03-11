@@ -1,6 +1,8 @@
 package com.credilink.entity
 
 import jakarta.persistence.*
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
 @Entity
 @Table(name = "staff_groups")
@@ -12,16 +14,20 @@ class StaffGroup : TenantAwareBaseEntity() {
     @Column(name = "description", columnDefinition = "TEXT")
     var description: String? = null
 
-    @Column(name = "permissions", columnDefinition = "TEXT")
-    var permissions: String? = null
+    @Column(name = "colour", length = 20)
+    var colour: String = "blue"
+
+    @Column(name = "is_system", nullable = false)
+    var isSystem: Boolean = false
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "feature_access", columnDefinition = "jsonb")
+    var featureAccess: Map<String, Map<String, Any>> = emptyMap()
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "field_visibility", columnDefinition = "jsonb")
+    var fieldVisibility: Map<String, String> = emptyMap()
 
     @OneToMany(mappedBy = "group", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
     var members: MutableList<StaffGroupMember> = mutableListOf()
-
-    fun getPermissionList(): List<String> =
-        permissions?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
-
-    fun setPermissionList(perms: List<String>) {
-        permissions = if (perms.isEmpty()) null else perms.joinToString(",")
-    }
 }

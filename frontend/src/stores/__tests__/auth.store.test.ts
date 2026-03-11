@@ -19,6 +19,7 @@ const mockTenant: TenantInfo = {
   name: 'Test Org',
   slug: 'test-org',
   subscriptionTier: 'STARTER',
+  onboardingCompleted: false,
 }
 
 describe('useAuthStore', () => {

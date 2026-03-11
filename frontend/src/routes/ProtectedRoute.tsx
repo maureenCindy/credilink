@@ -1,6 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth.store'
-import { useOnboardingStore } from '@/stores/onboarding.store'
 import type { Role } from '@/types/auth.types'
 
 interface ProtectedRouteProps {
@@ -11,6 +10,7 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const isBootstrapping = useAuthStore((s) => s.isBootstrapping)
   const user = useAuthStore((s) => s.user)
+  const tenant = useAuthStore((s) => s.tenant)
   const location = useLocation()
 
   // Wait for auth bootstrap to complete before making any redirect decisions
@@ -33,13 +33,10 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   // For OWNER users on protected app routes (not /onboarding), check if onboarding is done
   if (
     user?.role === 'OWNER' &&
-    location.pathname !== '/onboarding'
+    location.pathname !== '/onboarding' &&
+    !tenant?.onboardingCompleted
   ) {
-    const { completedSteps } = useOnboardingStore.getState()
-    const requiredStepsDone = completedSteps.has(1) && completedSteps.has(2)
-    if (!requiredStepsDone) {
-      return <Navigate to="/onboarding" replace />
-    }
+    return <Navigate to="/onboarding" replace />
   }
 
   return <Outlet />

@@ -1,6 +1,7 @@
 package com.credilink.service
 
 import com.credilink.dto.request.CreateStaffGroupRequest
+import com.credilink.dto.request.EntityAccessPayload
 import com.credilink.dto.request.UpdateStaffGroupRequest
 import com.credilink.dto.response.StaffGroupResponse
 import com.credilink.entity.StaffGroup
@@ -23,81 +24,71 @@ class StaffGroupService(
     private val staffGroupRepository: StaffGroupRepository,
     private val staffGroupMemberRepository: StaffGroupMemberRepository,
     private val userRepository: UserRepository,
-    private val auditService: AuditService
+    private val auditService: AuditService,
 ) {
 
     @Transactional(readOnly = true)
     fun getGroups(tenantId: UUID): List<StaffGroupResponse> {
-        val groups = staffGroupRepository.findByTenantId(tenantId)
-        return groups.map { enrichGroupResponse(it) }
+        return staffGroupRepository.findByTenantId(tenantId).map { enrichGroupResponse(it) }
     }
 
     @Transactional(readOnly = true)
     fun getGroup(id: UUID, tenantId: UUID): StaffGroupResponse {
-        val group = staffGroupRepository.findByIdAndTenantId(id, tenantId)
-            ?: throw ResourceNotFoundException("Staff group not found")
+        val group = findByIdAndTenant(id, tenantId)
         return enrichGroupResponse(group)
     }
 
     @Transactional
     fun createGroup(tenantId: UUID, request: CreateStaffGroupRequest, userId: UUID): StaffGroupResponse {
-        if (staffGroupRepository.existsByNameAndTenantId(request.name, tenantId)) {
-            throw BadRequestException("A group with this name already exists")
-        }
+        requireUniqueName(request.name, tenantId)
 
         val group = StaffGroup().apply {
             this.tenantId = tenantId
             name = request.name
             description = request.description
-            setPermissionList(request.permissions)
+            colour = request.colour
+            isSystem = request.isSystem
+            featureAccess = toFeatureAccessMap(request.featureAccess)
+            fieldVisibility = request.fieldVisibility
         }
-        val savedGroup = staffGroupRepository.save(group)
+        val saved = staffGroupRepository.save(group)
 
-        // Add members
-        val memberIds = request.memberIds.map { UUID.fromString(it) }
-        addMembersToGroup(savedGroup, memberIds, tenantId)
+        addMembersToGroup(saved, request.memberIds.map { UUID.fromString(it) }, tenantId)
 
         auditService.log(
-            tenantId = tenantId,
-            userId = userId,
-            action = AuditAction.CREATE,
-            entityType = "StaffGroup",
-            entityId = savedGroup.id,
-            description = "Created staff group: ${savedGroup.name}"
+            tenantId = tenantId, userId = userId,
+            action = AuditAction.CREATE, entityType = "StaffGroup",
+            entityId = saved.id, description = "Created staff group: ${saved.name}",
         )
 
-        return enrichGroupResponse(staffGroupRepository.findByIdAndTenantId(savedGroup.id!!, tenantId)!!)
+        return enrichGroupResponse(staffGroupRepository.findByIdAndTenantId(saved.id!!, tenantId)!!)
     }
 
     @Transactional
     fun updateGroup(id: UUID, tenantId: UUID, request: UpdateStaffGroupRequest, userId: UUID): StaffGroupResponse {
-        val group = staffGroupRepository.findByIdAndTenantId(id, tenantId)
-            ?: throw ResourceNotFoundException("Staff group not found")
+        val group = findByIdAndTenant(id, tenantId)
 
-        // Check name uniqueness if changed
-        if (group.name != request.name && staffGroupRepository.existsByNameAndTenantId(request.name, tenantId)) {
-            throw BadRequestException("A group with this name already exists")
+        if (group.name != request.name) {
+            requireUniqueName(request.name, tenantId)
         }
 
-        group.name = request.name
-        group.description = request.description
-        group.setPermissionList(request.permissions)
+        group.apply {
+            name = request.name
+            description = request.description
+            colour = request.colour
+            featureAccess = toFeatureAccessMap(request.featureAccess)
+            fieldVisibility = request.fieldVisibility
+        }
         staffGroupRepository.save(group)
 
-        // Sync members: remove existing, add new
         staffGroupMemberRepository.deleteByGroupId(id)
         group.members.clear()
-
-        val memberIds = request.memberIds.map { UUID.fromString(it) }
-        addMembersToGroup(group, memberIds, tenantId)
+        addMembersToGroup(group, request.memberIds.map { UUID.fromString(it) }, tenantId)
 
         auditService.log(
-            tenantId = tenantId,
-            userId = userId,
-            action = AuditAction.UPDATE,
-            entityType = "StaffGroup",
-            entityId = group.id,
-            description = "Updated staff group: ${group.name}"
+            tenantId = tenantId, userId = userId,
+            action = AuditAction.UPDATE, entityType = "StaffGroup",
+            entityId = group.id, description = "Updated staff group: ${group.name}",
         )
 
         return enrichGroupResponse(staffGroupRepository.findByIdAndTenantId(id, tenantId)!!)
@@ -105,18 +96,13 @@ class StaffGroupService(
 
     @Transactional
     fun deleteGroup(id: UUID, tenantId: UUID, userId: UUID) {
-        val group = staffGroupRepository.findByIdAndTenantId(id, tenantId)
-            ?: throw ResourceNotFoundException("Staff group not found")
-
+        val group = findByIdAndTenant(id, tenantId)
         staffGroupRepository.delete(group)
 
         auditService.log(
-            tenantId = tenantId,
-            userId = userId,
-            action = AuditAction.DELETE,
-            entityType = "StaffGroup",
-            entityId = id,
-            description = "Deleted staff group: ${group.name}"
+            tenantId = tenantId, userId = userId,
+            action = AuditAction.DELETE, entityType = "StaffGroup",
+            entityId = id, description = "Deleted staff group: ${group.name}",
         )
     }
 
@@ -128,6 +114,17 @@ class StaffGroupService(
     @Transactional(readOnly = true)
     fun isUserInGroup(userId: UUID, groupId: UUID): Boolean {
         return staffGroupMemberRepository.existsByGroupIdAndUserId(groupId, userId)
+    }
+
+    private fun findByIdAndTenant(id: UUID, tenantId: UUID): StaffGroup {
+        return staffGroupRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Staff group not found")
+    }
+
+    private fun requireUniqueName(name: String, tenantId: UUID) {
+        if (staffGroupRepository.existsByNameAndTenantId(name, tenantId)) {
+            throw BadRequestException("A group with this name already exists")
+        }
     }
 
     private fun addMembersToGroup(group: StaffGroup, memberIds: List<UUID>, tenantId: UUID) {
@@ -150,5 +147,13 @@ class StaffGroupService(
             emptyMap()
         }
         return group.toResponse(usersMap)
+    }
+
+    companion object {
+        fun toFeatureAccessMap(payload: Map<String, EntityAccessPayload>): Map<String, Map<String, Any>> {
+            return payload.mapValues { (_, v) ->
+                mapOf("enabled" to v.enabled, "actions" to v.actions)
+            }
+        }
     }
 }

@@ -10,12 +10,22 @@ fun Tenant.toResponse() = TenantResponse(
     slug = slug!!,
     subscriptionTier = subscriptionTier!!.name,
     status = status!!.name,
-    createdAt = createdAt.toString()
+    country = country,
+    timezone = timezone,
+    currency = preferredCurrency,
+    notificationChannel = notificationChannel,
+    dateFormat = dateFormat,
+    numberFormat = numberFormat,
+    agreementMode = agreementMode,
+    allowExternalUpload = allowExternalUpload,
+    onboardingCompleted = onboardingCompleted,
+    createdAt = createdAt.toString(),
 )
 
 fun Tenant.toSummary() = TenantSummaryResponse(
     id = id.toString(),
     name = name!!,
     slug = slug!!,
-    subscriptionTier = subscriptionTier!!.name
+    subscriptionTier = subscriptionTier!!.name,
+    onboardingCompleted = onboardingCompleted,
 )

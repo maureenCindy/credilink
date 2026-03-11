@@ -188,9 +188,9 @@ export default function StaffGroupListPage() {
                         {group.description || '—'}
                       </td>
                       <td className="px-4 py-3">
-                        {group.permissions?.length > 0 ? (
+                        {(group.permissions?.length ?? 0) > 0 ? (
                           <div className="flex flex-wrap gap-1">
-                            {group.permissions.slice(0, 3).map((perm) => (
+                            {group.permissions!.slice(0, 3).map((perm) => (
                               <span
                                 key={perm}
                                 className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950 dark:text-blue-300"
@@ -198,9 +198,9 @@ export default function StaffGroupListPage() {
                                 {getPermissionLabel(perm)}
                               </span>
                             ))}
-                            {group.permissions.length > 3 && (
+                            {group.permissions!.length > 3 && (
                               <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                                +{group.permissions.length - 3} more
+                                +{group.permissions!.length - 3} more
                               </span>
                             )}
                           </div>

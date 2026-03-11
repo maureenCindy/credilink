@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react'
 import { useOnboardingStore } from '@/stores/onboarding.store'
 import StepPanel, { StepFooter } from './StepPanel'
+import { ShieldCheck, X, UserPlus } from 'lucide-react'
 
 const AVATAR_COLORS = ['#1d4ed8', '#059669', '#f59e0b', '#0f2347', '#7c3aed']
 
@@ -25,9 +26,10 @@ interface Props {
   onNext: () => void
   onBack: () => void
   onSkip: () => void
+  saving?: boolean
 }
 
-export default function InviteStaffStep({ active, onNext, onBack, onSkip }: Props) {
+export default function InviteStaffStep({ active, onNext, onBack, onSkip, saving }: Props) {
   const { invitees, staffGroups, addInvitee, removeInvitee } = useOnboardingStore()
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
@@ -63,7 +65,7 @@ export default function InviteStaffStep({ active, onNext, onBack, onSkip }: Prop
         </div>
 
         <div className="ob-info-box">
-          <span style={{ fontSize: 15, flexShrink: 0 }}>{'\uD83D\uDD10'}</span>
+          <ShieldCheck size={16} style={{ flexShrink: 0, color: 'var(--ob-blue-600)' }} />
           <span>Staff will only see data allowed by their permission group. You configured these in the previous step.</span>
         </div>
 
@@ -104,7 +106,7 @@ export default function InviteStaffStep({ active, onNext, onBack, onSkip }: Prop
             </div>
           </div>
           <button className="ob-btn ob-btn-primary ob-btn-sm" onClick={handleAdd} style={{ marginTop: 12 }}>
-            + Add to invite list
+            <UserPlus size={14} /> Add to invite list
           </button>
         </div>
 
@@ -125,7 +127,7 @@ export default function InviteStaffStep({ active, onNext, onBack, onSkip }: Prop
                 <span className={`ob-badge ${inv.group === 'Finance' ? 'ob-badge-amber' : 'ob-badge-slate'}`}>
                   {inv.group}
                 </span>
-                <button className="ob-invitee-remove" onClick={() => removeInvitee(inv.id)}>{'\u2715'}</button>
+                <button className="ob-invitee-remove" onClick={() => removeInvitee(inv.id)}><X size={14} /></button>
               </div>
             ))}
           </div>
@@ -144,6 +146,7 @@ export default function InviteStaffStep({ active, onNext, onBack, onSkip }: Prop
         onNext={onNext}
         nextLabel={invitees.length > 0 ? 'Send Invites & Finish \u2192' : 'Finish \u2192'}
         nextVariant={invitees.length > 0 ? 'emerald' : 'primary'}
+        saving={saving}
       />
     </StepPanel>
   )

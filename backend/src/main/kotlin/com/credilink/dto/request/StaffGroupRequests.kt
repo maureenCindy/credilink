@@ -10,9 +10,15 @@ data class CreateStaffGroupRequest(
 
     val description: String? = null,
 
-    val memberIds: List<String> = emptyList(),
+    val colour: String = "blue",
 
-    val permissions: List<String> = emptyList()
+    val isSystem: Boolean = false,
+
+    val featureAccess: Map<String, EntityAccessPayload> = emptyMap(),
+
+    val fieldVisibility: Map<String, String> = emptyMap(),
+
+    val memberIds: List<String> = emptyList(),
 )
 
 data class UpdateStaffGroupRequest(
@@ -22,7 +28,11 @@ data class UpdateStaffGroupRequest(
 
     val description: String? = null,
 
-    val memberIds: List<String> = emptyList(),
+    val colour: String = "blue",
 
-    val permissions: List<String> = emptyList()
+    val featureAccess: Map<String, EntityAccessPayload> = emptyMap(),
+
+    val fieldVisibility: Map<String, String> = emptyMap(),
+
+    val memberIds: List<String> = emptyList(),
 )
