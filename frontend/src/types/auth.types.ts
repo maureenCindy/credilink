@@ -19,6 +19,7 @@ export interface AuthResponse {
   expiresIn: number
   user: User
   tenant: TenantInfo
+  onboardingCompleted?: boolean
 }
 
 export interface TenantInfo {
@@ -35,4 +36,5 @@ export interface AuthState {
   user: User | null
   tenant: TenantInfo | null
   isAuthenticated: boolean
+  isBootstrapping: boolean
 }

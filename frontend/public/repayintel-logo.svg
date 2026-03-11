@@ -1,39 +1,49 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80" width="320" height="80">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="110 145 610 105" width="610" height="105">
   <defs>
-    <linearGradient id="gs" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%"  stop-color="#0f3460"/>
+    <linearGradient id="shield-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f3460"/>
       <stop offset="100%" stop-color="#1e3a8a"/>
     </linearGradient>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="1.5" result="blur"/>
+    <linearGradient id="word-blue" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <filter id="pulse-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
       <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="drop-sm" x="-5%" y="-5%" width="115%" height="125%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#0f3460" flood-opacity="0.18"/>
     </filter>
   </defs>
 
-  <!-- Shield outer shape -->
-  <path d="M 38 8 L 10 19 L 10 44 C 10 64 24 76 38 80 C 52 76 66 64 66 44 L 66 19 Z"
-    fill="url(#gs)"/>
-
-  <!-- Shield inner border glow -->
-  <path d="M 38 13 L 15 22 L 15 44 C 15 61 27 72 38 76"
-    fill="none" stroke="#1d4ed8" stroke-width="1.5" opacity="0.5"/>
-  <path d="M 38 13 L 61 22 L 61 44 C 61 61 49 72 38 76"
-    fill="none" stroke="#10b981" stroke-width="1.5" opacity="0.5"/>
-
-  <!-- Chevron top of shield -->
-  <path d="M 31 18 L 38 12 L 45 18"
-    fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-
-  <!-- ECG / pulse signal through shield centre -->
-  <polyline points="11,46 18,46 23,34 29,57 34,40 38,50 43,43 48,46 65,46"
-    fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
-    filter="url(#glow)"/>
-
-  <!-- Emerald centre node -->
-  <circle cx="38" cy="46" r="3.5" fill="#10b981" filter="url(#glow)"/>
+  <!-- Shield body -->
+  <path d="M 172 152 L 120 168 L 120 204 C 120 236 146 256 172 263 C 198 256 224 236 224 204 L 224 168 Z"
+    fill="url(#shield-grad)" filter="url(#drop-sm)"/>
+  <!-- Left edge — blue -->
+  <path d="M 172 152 L 120 168 L 120 204 C 120 236 146 256 172 263"
+    fill="none" stroke="#1d4ed8" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+  <!-- Right edge — emerald -->
+  <path d="M 172 152 L 224 168 L 224 204 C 224 236 198 256 172 263"
+    fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>
+  <!-- Inner border -->
+  <path d="M 172 158 L 126 172 L 126 204 C 126 232 149 251 172 257 C 195 251 218 232 218 204 L 218 172 Z"
+    fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+  <!-- Chevron -->
+  <path d="M 162 166 L 172 157 L 182 166"
+    fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- ECG pulse line -->
+  <polyline points="117,208 127,208 135,190 144,226 152,202 160,215 168,205 176,208 185,208 194,208 202,190 209,208 218,208 225,208"
+    fill="none" stroke="#10b981" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"
+    filter="url(#pulse-glow)"/>
+  <!-- Centre emerald node -->
+  <circle cx="172" cy="208" r="4.5" fill="#10b981" filter="url(#pulse-glow)"/>
+  <circle cx="172" cy="208" r="2" fill="white"/>
 
   <!-- Wordmark -->
-  <text x="80" y="36" font-family="Georgia, 'Times New Roman', serif" font-size="26" font-weight="700" fill="#0f3460" letter-spacing="-0.5">Repay<tspan fill="#10b981">Intel</tspan></text>
-  <line x1="80" y1="44" x2="316" y2="44" stroke="#e2e8f0" stroke-width="1"/>
-  <text x="80" y="58" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10" fill="#64748b" letter-spacing="0.6">Intelligent repayments manager</text>
+  <text x="248" y="207" font-family="Georgia,'Times New Roman',serif" font-size="46" font-weight="700" fill="url(#word-blue)" letter-spacing="-1.5">Repay<tspan fill="#10b981">Intel</tspan></text>
+  <!-- Hairline rule -->
+  <line x1="248" y1="218" x2="710" y2="218" stroke="#e2e8f0" stroke-width="1"/>
+  <!-- Tagline -->
+  <text x="248" y="238" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b" letter-spacing="1.5">INTELLIGENT REPAYMENTS MANAGER</text>
 </svg>

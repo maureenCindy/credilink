@@ -5,8 +5,30 @@ import { authApi } from '@/api/auth.api'
 import { useAuthStore } from '@/stores/auth.store'
 import { useTenantStore } from '@/stores/tenant.store'
 import { useNotificationStore } from '@/stores/notification.store'
+import { useOnboardingStore } from '@/stores/onboarding.store'
 import { queryClient } from '@/lib/query-client'
 import type { SignupFormData } from '@/schemas/auth.schema'
+import type { User } from '@/types/auth.types'
+
+/**
+ * Determines where to navigate after successful authentication.
+ * OWNER users who haven't completed required onboarding steps go to /onboarding.
+ * Everyone else goes to /dashboard.
+ */
+function getPostLoginPath(user: User, onboardingCompleted?: boolean): string {
+  if (user.role !== 'OWNER') return '/dashboard'
+
+  // Check local onboarding store — steps 1 (workspace) and 2 (agreement) are required
+  const { completedSteps } = useOnboardingStore.getState()
+  const localDone = completedSteps.has(1) && completedSteps.has(2)
+
+  // Only go to dashboard if BOTH backend and local store agree, or if local store says done
+  // This prevents skipping onboarding when backend flag isn't set yet
+  if (localDone) return '/dashboard'
+  if (onboardingCompleted === true) return '/dashboard'
+
+  return '/onboarding'
+}
 
 export function useRequestOtp() {
   return useMutation({
@@ -30,10 +52,10 @@ export function useVerifyOtp() {
     mutationFn: ({ email, code }: { email: string; code: string }) =>
       authApi.verifyOtp(email, code),
     onSuccess: (response) => {
-      const { accessToken, user, tenant } = response.data.data
+      const { accessToken, user, tenant, onboardingCompleted } = response.data.data
       setAuth(accessToken, user, tenant)
       toast.success('Welcome back!')
-      navigate('/dashboard')
+      navigate(getPostLoginPath(user, onboardingCompleted))
     },
   })
 }
@@ -45,10 +67,10 @@ export function useGoogleAuth() {
   return useMutation({
     mutationFn: (idToken: string) => authApi.googleAuth(idToken),
     onSuccess: (response) => {
-      const { accessToken, user, tenant } = response.data.data
+      const { accessToken, user, tenant, onboardingCompleted } = response.data.data
       setAuth(accessToken, user, tenant)
       toast.success('Welcome!')
-      navigate('/dashboard')
+      navigate(getPostLoginPath(user, onboardingCompleted))
     },
     onError: (error: any) => {
       const message = error?.response?.data?.message || 'Google sign-in failed'
@@ -66,7 +88,8 @@ export function useSignup() {
     onSuccess: (response) => {
       const { accessToken, user, tenant } = response.data.data
       setAuth(accessToken, user, tenant)
-      navigate('/dashboard')
+      // New signups always go to onboarding
+      navigate(user.role === 'OWNER' ? '/onboarding' : '/dashboard')
     },
     onError: (error: any) => {
       const message = error?.response?.data?.message || 'Signup failed'

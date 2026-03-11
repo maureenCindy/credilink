@@ -26,6 +26,7 @@ const AuditLogPage = lazy(() => import('@/pages/audit/AuditLogPage'))
 const NotificationListPage = lazy(() => import('@/pages/notifications/NotificationListPage'))
 const TermsPage = lazy(() => import('@/pages/legal/TermsPage'))
 const PrivacyPolicyPage = lazy(() => import('@/pages/legal/PrivacyPolicyPage'))
+const OnboardingPage = lazy(() => import('@/pages/onboarding/OnboardingPage'))
 const NotFoundPage = lazy(() => import('@/pages/errors/NotFoundPage'))
 const UnauthorizedPage = lazy(() => import('@/pages/errors/UnauthorizedPage'))
 
@@ -67,6 +68,16 @@ export const router = createBrowserRouter([
   {
     path: '/privacy-policy',
     element: <SuspenseWrapper><PrivacyPolicyPage /></SuspenseWrapper>,
+  },
+  {
+    path: '/onboarding',
+    element: <ProtectedRoute />,
+    children: [
+      {
+        index: true,
+        element: <SuspenseWrapper><OnboardingPage /></SuspenseWrapper>,
+      },
+    ],
   },
   {
     element: <ProtectedRoute />,
