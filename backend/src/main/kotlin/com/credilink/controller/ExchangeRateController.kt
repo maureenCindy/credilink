@@ -22,7 +22,7 @@ class ExchangeRateController(
 ) {
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getRates(
         @AuthenticationPrincipal user: CustomUserDetails,
         @PageableDefault(size = 20) pageable: Pageable
@@ -34,7 +34,7 @@ class ExchangeRateController(
     }
 
     @GetMapping("/latest")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLatestRate(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam from: String,
@@ -45,7 +45,7 @@ class ExchangeRateController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun createRate(
         @Valid @RequestBody request: CreateExchangeRateRequest,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -56,7 +56,7 @@ class ExchangeRateController(
     }
 
     @GetMapping("/limits")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getCurrencyLimits(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<CurrencyLimitResponse>> {

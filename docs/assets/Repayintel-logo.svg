@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80" width="320" height="80">
+  <defs>
+    <linearGradient id="gs" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"  stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="1.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- Shield outer shape -->
+  <path d="M 38 8 L 10 19 L 10 44 C 10 64 24 76 38 80 C 52 76 66 64 66 44 L 66 19 Z"
+    fill="url(#gs)"/>
+
+  <!-- Shield inner border glow -->
+  <path d="M 38 13 L 15 22 L 15 44 C 15 61 27 72 38 76"
+    fill="none" stroke="#1d4ed8" stroke-width="1.5" opacity="0.5"/>
+  <path d="M 38 13 L 61 22 L 61 44 C 61 61 49 72 38 76"
+    fill="none" stroke="#10b981" stroke-width="1.5" opacity="0.5"/>
+
+  <!-- Chevron top of shield -->
+  <path d="M 31 18 L 38 12 L 45 18"
+    fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- ECG / pulse signal through shield centre -->
+  <polyline points="11,46 18,46 23,34 29,57 34,40 38,50 43,43 48,46 65,46"
+    fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+    filter="url(#glow)"/>
+
+  <!-- Emerald centre node -->
+  <circle cx="38" cy="46" r="3.5" fill="#10b981" filter="url(#glow)"/>
+
+  <!-- Wordmark -->
+  <text x="80" y="36" font-family="Georgia, 'Times New Roman', serif" font-size="26" font-weight="700" fill="#0f3460" letter-spacing="-0.5">Repay<tspan fill="#10b981">Intel</tspan></text>
+  <line x1="80" y1="44" x2="316" y2="44" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="80" y="58" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10" fill="#64748b" letter-spacing="0.6">Intelligent repayments manager</text>
+</svg>

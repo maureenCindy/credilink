@@ -6,27 +6,52 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useTenantStore } from '@/stores/tenant.store'
 import { useNotificationStore } from '@/stores/notification.store'
 import { queryClient } from '@/lib/query-client'
-import type { LoginFormData, SignupFormData } from '@/schemas/auth.schema'
+import type { SignupFormData } from '@/schemas/auth.schema'
 
-export function useLogin() {
+export function useRequestOtp() {
+  return useMutation({
+    mutationFn: (email: string) => authApi.requestOtp(email),
+    onSuccess: (response) => {
+      const message = response.data?.message || 'Verification code sent to your email'
+      toast.success(message)
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to send verification code'
+      toast.error(message)
+    },
+  })
+}
+
+export function useVerifyOtp() {
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
 
   return useMutation({
-    mutationFn: (data: LoginFormData & { totpCode?: string }) => authApi.login(data),
+    mutationFn: ({ email, code }: { email: string; code: string }) =>
+      authApi.verifyOtp(email, code),
     onSuccess: (response) => {
-      const { accessToken, refreshToken, user, tenant } = response.data.data
-      setAuth(accessToken, refreshToken, user, tenant)
+      const { accessToken, user, tenant } = response.data.data
+      setAuth(accessToken, user, tenant)
       toast.success('Welcome back!')
       navigate('/dashboard')
     },
+  })
+}
+
+export function useGoogleAuth() {
+  const navigate = useNavigate()
+  const setAuth = useAuthStore((s) => s.setAuth)
+
+  return useMutation({
+    mutationFn: (idToken: string) => authApi.googleAuth(idToken),
+    onSuccess: (response) => {
+      const { accessToken, user, tenant } = response.data.data
+      setAuth(accessToken, user, tenant)
+      toast.success('Welcome!')
+      navigate('/dashboard')
+    },
     onError: (error: any) => {
-      const responseData = error?.response?.data
-      // Don't show toast for 2FA required — the LoginPage handles that
-      if (responseData?.status === 403 && responseData?.data?.requires2fa) {
-        return
-      }
-      const message = responseData?.message || 'Login failed. Please check your credentials.'
+      const message = error?.response?.data?.message || 'Google sign-in failed'
       toast.error(message)
     },
   })
@@ -37,12 +62,15 @@ export function useSignup() {
   const setAuth = useAuthStore((s) => s.setAuth)
 
   return useMutation({
-    mutationFn: (data: Omit<SignupFormData, 'confirmPassword'>) =>
-      authApi.signup(data),
+    mutationFn: (data: SignupFormData) => authApi.signup(data),
     onSuccess: (response) => {
-      const { accessToken, refreshToken, user, tenant } = response.data.data
-      setAuth(accessToken, refreshToken, user, tenant)
+      const { accessToken, user, tenant } = response.data.data
+      setAuth(accessToken, user, tenant)
       navigate('/dashboard')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Signup failed'
+      toast.error(message)
     },
   })
 }
@@ -59,6 +87,6 @@ export function useLogout() {
     clearTenant()
     clearNotifications()
     queryClient.clear()
-    navigate('/login')
+    navigate('/')
   }
 }

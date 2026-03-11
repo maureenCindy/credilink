@@ -28,27 +28,6 @@ function Field({ label, value }: { label: string; value?: string | null }) {
   )
 }
 
-function TagList({ label, items }: { label: string; items?: string[] }) {
-  return (
-    <div className="space-y-1">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="flex flex-wrap gap-1.5 mt-1">
-        {items && items.length > 0 ? (
-          items.map((item) => (
-            <span
-              key={item}
-              className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-            >
-              {item}
-            </span>
-          ))
-        ) : (
-          <span className="text-sm font-medium">-</span>
-        )}
-      </dd>
-    </div>
-  )
-}
 
 function EditButton({ onClick }: { onClick: () => void }) {
   return (

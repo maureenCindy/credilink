@@ -15,9 +15,6 @@ class User : TenantAwareBaseEntity() {
     @Column(name = "email", nullable = false, length = 255)
     var email: String? = null
 
-    @Column(name = "password_hash", nullable = false, length = 255)
-    var passwordHash: String? = null
-
     @Column(name = "first_name", nullable = false, length = 100)
     var firstName: String? = null
 
@@ -52,9 +49,15 @@ class User : TenantAwareBaseEntity() {
     @Column(name = "invite_token_expires_at")
     var inviteTokenExpiresAt: Instant? = null
 
-    @Column(name = "password_reset_token", length = 255)
-    var passwordResetToken: String? = null
+    @Column(name = "otp_code", length = 255)
+    var otpCode: String? = null
 
-    @Column(name = "password_reset_token_expires_at")
-    var passwordResetTokenExpiresAt: Instant? = null
+    @Column(name = "otp_expires_at")
+    var otpExpiresAt: Instant? = null
+
+    @Column(name = "google_id", length = 255)
+    var googleId: String? = null
+
+    @Column(name = "staff_group_id")
+    var staffGroupId: UUID? = null
 }

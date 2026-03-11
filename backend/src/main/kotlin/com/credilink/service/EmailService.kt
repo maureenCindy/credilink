@@ -27,7 +27,7 @@ class EmailService(
             <p>Dear $investorName,</p>
             <p>This is a friendly reminder that a repayment of <strong>$amount</strong> for loan <strong>$loanCode</strong> is due on <strong>$dueDate</strong>.</p>
             <p>Please ensure timely payment to avoid any penalties.</p>
-            <p>Thank you,<br/>The CrediLink Team</p>
+            <p>Thank you,<br/>The RepayIntel Team</p>
         """.trimIndent()
         sendHtmlEmail(to, subject, body)
     }
@@ -38,40 +38,41 @@ class EmailService(
             <p>Dear $investorName,</p>
             <p>Your repayment of <strong>$amount</strong> for loan <strong>$loanCode</strong> was due on <strong>$dueDate</strong> and is now <strong>overdue</strong>.</p>
             <p>Please arrange payment at your earliest convenience.</p>
-            <p>Thank you,<br/>The CrediLink Team</p>
+            <p>Thank you,<br/>The RepayIntel Team</p>
         """.trimIndent()
         sendHtmlEmail(to, subject, body)
     }
 
     fun sendInviteEmail(to: String, userName: String, inviterName: String, orgName: String, inviteLink: String, role: String) {
-        val subject = "You're Invited to $orgName — CrediLink"
+        val subject = "You're Invited to $orgName — RepayIntel"
         val body = """
             <p>Hi $userName,</p>
-            <p><strong>$inviterName</strong> has invited you to join <strong>$orgName</strong> as a <strong>$role</strong> on CrediLink.</p>
-            <p>Click the button below to set your password and activate your account:</p>
+            <p><strong>$inviterName</strong> has invited you to join <strong>$orgName</strong> as a <strong>$role</strong> on RepayIntel.</p>
+            <p>Click the button below to activate your account:</p>
             <div style="text-align:center;margin:24px 0;">
                 <a href="$inviteLink" style="display:inline-block;background-color:#18181b;color:#ffffff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:500;font-size:14px;">
                     Accept Invitation
                 </a>
             </div>
             <p style="color:#71717a;font-size:13px;">This invitation expires in 7 days. If you didn't expect this, you can safely ignore this email.</p>
-            <p>Best regards,<br/>The CrediLink Team</p>
+            <p>Best regards,<br/>The RepayIntel Team</p>
         """.trimIndent()
         sendHtmlEmail(to, subject, body)
     }
 
-    fun sendPasswordResetEmail(to: String, userName: String, resetLink: String) {
-        val subject = "Reset Your Password — CrediLink"
+    fun sendOtpEmail(to: String, userName: String, otpCode: String) {
+        val subject = "Your RepayIntel verification code"
         val body = """
             <p>Hi $userName,</p>
-            <p>We received a request to reset your password. Click the button below to set a new password:</p>
+            <p>Your verification code is:</p>
             <div style="text-align:center;margin:24px 0;">
-                <a href="$resetLink" style="display:inline-block;background-color:#18181b;color:#ffffff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:500;font-size:14px;">
-                    Reset Password
-                </a>
+                <span style="display:inline-block;background-color:#f4f4f5;padding:16px 32px;border-radius:8px;font-size:32px;font-weight:700;letter-spacing:8px;color:#18181b;font-family:monospace;">
+                    $otpCode
+                </span>
             </div>
-            <p style="color:#71717a;font-size:13px;">This link will expire in 1 hour. If you didn't request a password reset, you can safely ignore this email.</p>
-            <p>Best regards,<br/>The CrediLink Team</p>
+            <p>This code expires in <strong>10 minutes</strong>.</p>
+            <p style="color:#71717a;font-size:13px;">If you didn't request this code, you can safely ignore this email.</p>
+            <p>Best regards,<br/>The RepayIntel Team</p>
         """.trimIndent()
         sendHtmlEmail(to, subject, body)
     }
@@ -82,7 +83,7 @@ class EmailService(
             <p>Dear $investorName,</p>
             <p>We have received and confirmed your payment of <strong>$amount</strong> for loan <strong>$loanCode</strong>.</p>
             <p>Thank you for your prompt payment.</p>
-            <p>Best regards,<br/>The CrediLink Team</p>
+            <p>Best regards,<br/>The RepayIntel Team</p>
         """.trimIndent()
         sendHtmlEmail(to, subject, body)
     }
@@ -114,7 +115,7 @@ class EmailService(
                         </div>
                     </div>
                     <p style="text-align:center;color:#a1a1aa;font-size:12px;margin-top:16px;">
-                        CrediLink — Investment & Loan Management
+                        RepayIntel — Investment & Loan Management
                     </p>
                 </div>
             </body>

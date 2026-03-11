@@ -11,7 +11,8 @@ interface InvitePayload {
 
 interface AcceptInvitePayload {
   token: string
-  password: string
+  firstName?: string
+  lastName?: string
 }
 
 interface Setup2faResponse {

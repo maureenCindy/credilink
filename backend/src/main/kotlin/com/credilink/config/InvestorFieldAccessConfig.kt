@@ -42,9 +42,7 @@ class InvestorFieldAccessConfig {
 
     private val roleAccess: Map<Role, Set<DataSection>> = mapOf(
         Role.OWNER to DataSection.entries.toSet(),
-        Role.ADMIN to DataSection.entries.toSet(),
-        Role.LOAN_OFFICER to setOf(DataSection.PERSONAL_INFO, DataSection.CONTACT, DataSection.PREFERENCES, DataSection.STATUS),
-        Role.FINANCE to setOf(DataSection.PERSONAL_INFO, DataSection.BANKING, DataSection.STATUS),
+        Role.STAFF to setOf(DataSection.PERSONAL_INFO, DataSection.CONTACT, DataSection.PREFERENCES, DataSection.STATUS),
         Role.INVESTOR to setOf(DataSection.PERSONAL_INFO),
     )
 

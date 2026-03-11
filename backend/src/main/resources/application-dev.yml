@@ -12,12 +12,17 @@ spring:
   flyway:
     enabled: true
 
+server:
+  port: 8081
+
 # CORS & dev defaults
 app:
   cors:
     allowed-origins: http://localhost:5173
   jwt:
     secret: credilink-dev-secret-key-minimum-256-bits-long-for-hmac
-    expiry-ms: 86400000
+    expiry-ms: 900000
   encryption:
     key: credilink-dev-encryption-key-32b
+  google:
+    client-id: 77908423316-ujif5s0lhjl1o7cifnk2q495s1hn78m1.apps.googleusercontent.com

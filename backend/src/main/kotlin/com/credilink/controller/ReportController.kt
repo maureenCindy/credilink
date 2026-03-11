@@ -20,7 +20,7 @@ class ReportController(
 ) {
 
     @GetMapping("/types")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getReportTypes(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<ReportTypesResponse>> {
@@ -29,7 +29,7 @@ class ReportController(
     }
 
     @PostMapping("/generate")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun generateReport(
         @Valid @RequestBody request: GenerateReportRequest,
         @AuthenticationPrincipal user: CustomUserDetails

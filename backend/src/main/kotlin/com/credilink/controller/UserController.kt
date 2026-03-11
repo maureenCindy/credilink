@@ -5,6 +5,7 @@ import com.credilink.dto.request.InviteUserRequest
 import com.credilink.dto.request.Setup2faResponse
 import com.credilink.dto.request.Verify2faRequest
 import com.credilink.dto.response.ApiResponse
+import com.credilink.dto.response.AuthResponse
 import com.credilink.dto.response.UserResponse
 import com.credilink.exception.BadRequestException
 import com.credilink.exception.UnauthorizedException
@@ -12,6 +13,8 @@ import com.credilink.repository.UserRepository
 import com.credilink.security.CustomUserDetails
 import com.credilink.service.TotpService
 import com.credilink.service.UserService
+import jakarta.servlet.http.Cookie
+import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
@@ -29,7 +32,7 @@ class UserController(
     private val userRepository: UserRepository
 ) {
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getUsers(
         @AuthenticationPrincipal user: CustomUserDetails,
         @PageableDefault(size = 20) pageable: Pageable
@@ -41,7 +44,7 @@ class UserController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getUser(
         @PathVariable id: java.util.UUID,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -51,7 +54,7 @@ class UserController(
     }
 
     @PostMapping("/invite")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun inviteUser(
         @Valid @RequestBody request: InviteUserRequest,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -63,9 +66,14 @@ class UserController(
     }
 
     @PostMapping("/accept-invite")
-    fun acceptInvite(@Valid @RequestBody request: AcceptInviteRequest): ResponseEntity<ApiResponse<UserResponse>> {
+    fun acceptInvite(
+        @Valid @RequestBody request: AcceptInviteRequest,
+        response: HttpServletResponse
+    ): ResponseEntity<ApiResponse<AuthResponse>> {
         val result = userService.acceptInvite(request)
-        return ResponseEntity.ok(ApiResponse(data = result, message = "Account activated", status = 200))
+        addRefreshTokenCookie(response, result.refreshToken)
+        val responseBody = result.copy(refreshToken = "")
+        return ResponseEntity.ok(ApiResponse(data = responseBody, message = "Account activated", status = 200))
     }
 
     @GetMapping("/me")
@@ -150,5 +158,16 @@ class UserController(
         return ResponseEntity.ok(
             ApiResponse(data = null, message = "Two-factor authentication disabled successfully", status = 200)
         )
+    }
+
+    private fun addRefreshTokenCookie(response: HttpServletResponse, refreshToken: String) {
+        val cookie = Cookie("refresh_token", refreshToken).apply {
+            isHttpOnly = true
+            secure = false // Set to true in production with HTTPS
+            path = "/api/v1/auth"
+            maxAge = 7 * 24 * 60 * 60 // 7 days
+            setAttribute("SameSite", "Lax")
+        }
+        response.addCookie(cookie)
     }
 }

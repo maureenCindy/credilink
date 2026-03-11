@@ -184,8 +184,8 @@ function BillingTab() {
 
   const planDescriptions: Record<string, string> = {
     STARTER: '5 investors, 10 loans, 2 users',
-    PROFESSIONAL: '25 investors, unlimited loans, 5 users',
-    ENTERPRISE: 'Unlimited investors, loans, and users',
+    PRO: '25 investors, unlimited loans, 5 users',
+    MAX: 'Unlimited investors, loans, and users',
   }
 
   return (
@@ -379,7 +379,6 @@ function TwoFactorSection() {
       // Update user state
       useAuthStore.getState().setAuth(
         useAuthStore.getState().accessToken!,
-        useAuthStore.getState().refreshToken!,
         { ...user, is2faEnabled: true },
         useAuthStore.getState().tenant!
       )
@@ -403,7 +402,6 @@ function TwoFactorSection() {
       toast.success('Two-factor authentication disabled')
       useAuthStore.getState().setAuth(
         useAuthStore.getState().accessToken!,
-        useAuthStore.getState().refreshToken!,
         { ...user, is2faEnabled: false },
         useAuthStore.getState().tenant!
       )

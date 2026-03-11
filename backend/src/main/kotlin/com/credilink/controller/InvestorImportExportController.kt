@@ -25,7 +25,7 @@ class InvestorImportExportController(
 ) {
 
     @GetMapping("/sections")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getAllowedSections(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<AllowedSectionsResponse>> {
@@ -51,7 +51,7 @@ class InvestorImportExportController(
     }
 
     @PostMapping("/export")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun exportInvestors(
         @Valid @RequestBody request: ExportRequest,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -96,7 +96,7 @@ class InvestorImportExportController(
     }
 
     @GetMapping("/import/template")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun downloadTemplate(
         @RequestParam(defaultValue = "CSV") format: String,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -116,7 +116,7 @@ class InvestorImportExportController(
     }
 
     @PostMapping("/import")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun importInvestors(
         @RequestParam("file") file: MultipartFile,
         @AuthenticationPrincipal user: CustomUserDetails

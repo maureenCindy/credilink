@@ -21,7 +21,7 @@ class StaffGroupController(
 ) {
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun getGroups(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<List<StaffGroupResponse>>> {
@@ -32,7 +32,7 @@ class StaffGroupController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun getGroup(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -44,7 +44,7 @@ class StaffGroupController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun createGroup(
         @Valid @RequestBody request: CreateStaffGroupRequest,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -55,7 +55,7 @@ class StaffGroupController(
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun updateGroup(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateStaffGroupRequest,
@@ -68,7 +68,7 @@ class StaffGroupController(
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun deleteGroup(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails

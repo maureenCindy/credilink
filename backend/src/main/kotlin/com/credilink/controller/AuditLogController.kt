@@ -22,7 +22,7 @@ class AuditLogController(
 ) {
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun getAuditLogs(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) entityType: String?,

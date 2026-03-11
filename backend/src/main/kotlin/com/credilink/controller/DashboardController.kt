@@ -19,7 +19,7 @@ class DashboardController(
 ) {
 
     @GetMapping("/admin")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun getAdminDashboard(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<AdminDashboardResponse>> {
@@ -28,7 +28,7 @@ class DashboardController(
     }
 
     @GetMapping("/loan-officer")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLoanOfficerDashboard(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanOfficerDashboardResponse>> {

@@ -1,7 +1,6 @@
 package com.credilink.service
 
 import com.credilink.dto.request.SignupRequest
-import com.credilink.dto.response.AuthResponse
 import com.credilink.dto.response.PlanUsageResponse
 import com.credilink.dto.response.TenantResponse
 import com.credilink.entity.Tenant
@@ -20,10 +19,10 @@ import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.security.JwtTokenProvider
 import com.credilink.util.SlugGenerator
-import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
+import com.credilink.dto.response.AuthResponse
 
 @Service
 class TenantService(
@@ -32,13 +31,18 @@ class TenantService(
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
     private val investorRepository: InvestorRepository,
     private val loanRepository: LoanRepository,
-    private val passwordEncoder: PasswordEncoder,
     private val jwtTokenProvider: JwtTokenProvider,
-    private val auditService: AuditService
+    private val auditService: AuditService,
+    private val otpService: OtpService
 ) {
     @Transactional
     fun signup(request: SignupRequest): AuthResponse {
         val slug = generateUniqueSlug(request.orgName)
+
+        // Check if email already exists globally
+        if (userRepository.findByEmail(request.email) != null) {
+            throw DuplicateResourceException("An account with this email already exists")
+        }
 
         // Create tenant
         val tenant = Tenant().apply {
@@ -49,19 +53,13 @@ class TenantService(
         }
         val savedTenant = tenantRepository.save(tenant)
 
-        // Create owner user
+        // Create owner user (no password — passwordless)
         val user = User().apply {
             tenantId = savedTenant.id
             email = request.email
-            passwordHash = passwordEncoder.encode(request.password)
             firstName = request.firstName
             lastName = request.lastName
             role = Role.OWNER
-        }
-
-        // Check if email already exists globally (for login uniqueness)
-        if (userRepository.findByEmail(request.email) != null) {
-            throw DuplicateResourceException("An account with this email already exists")
         }
 
         val savedUser = userRepository.save(user)
@@ -79,7 +77,7 @@ class TenantService(
             description = "Created tenant: ${savedTenant.name} (${savedTenant.slug})"
         )
 
-        // Generate tokens
+        // Generate tokens (auto-login after signup)
         val accessToken = jwtTokenProvider.generateAccessToken(
             savedUser.id!!, savedTenant.id!!, savedUser.email!!, savedUser.role!!.name
         )

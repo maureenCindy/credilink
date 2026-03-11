@@ -25,7 +25,7 @@ class PaymentController(
 ) {
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPayments(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) status: PaymentStatus?,
@@ -38,7 +38,7 @@ class PaymentController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPayment(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -48,7 +48,7 @@ class PaymentController(
     }
 
     @GetMapping("/loan/{loanId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPaymentsByLoan(
         @PathVariable loanId: UUID
     ): ResponseEntity<ApiResponse<List<PaymentResponse>>> {
@@ -57,7 +57,7 @@ class PaymentController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun recordPayment(
         @Valid @RequestBody request: RecordPaymentRequest,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -68,7 +68,7 @@ class PaymentController(
     }
 
     @PatchMapping("/{id}/approve")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun approvePayment(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -78,7 +78,7 @@ class PaymentController(
     }
 
     @PatchMapping("/{id}/reject")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun rejectPayment(
         @PathVariable id: UUID,
         @Valid @RequestBody request: RejectPaymentRequest,
@@ -89,7 +89,7 @@ class PaymentController(
     }
 
     @GetMapping("/dashboard")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getFinanceDashboard(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<FinanceDashboardResponse>> {

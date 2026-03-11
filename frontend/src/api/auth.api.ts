@@ -12,33 +12,26 @@ interface AuthResponse {
 interface SignupPayload {
   orgName: string
   email: string
-  password: string
   firstName: string
   lastName: string
 }
 
-interface LoginPayload {
-  email: string
-  password: string
-  totpCode?: string
-}
-
 export const authApi = {
+  requestOtp: (email: string) =>
+    apiClient.post<ApiResponse<{ expiresInSeconds: number; resendCooldownSeconds: number }>>('/auth/otp/request', { email }),
+
+  verifyOtp: (email: string, code: string) =>
+    apiClient.post<ApiResponse<AuthResponse>>('/auth/otp/verify', { email, code }),
+
+  googleAuth: (idToken: string) =>
+    apiClient.post<ApiResponse<AuthResponse>>('/auth/google', { idToken }),
+
   signup: (data: SignupPayload) =>
     apiClient.post<ApiResponse<AuthResponse>>('/tenants/signup', data),
 
-  login: (data: LoginPayload) =>
-    apiClient.post<ApiResponse<AuthResponse>>('/auth/login', data),
-
-  refresh: (refreshToken: string) =>
-    apiClient.post<ApiResponse<AuthResponse>>('/auth/refresh', { refreshToken }),
+  refresh: () =>
+    apiClient.post<ApiResponse<AuthResponse>>('/auth/refresh'),
 
   logout: () =>
     apiClient.post('/auth/logout'),
-
-  forgotPassword: (email: string) =>
-    apiClient.post<ApiResponse<null>>('/auth/forgot-password', { email }),
-
-  resetPassword: (data: { token: string; newPassword: string }) =>
-    apiClient.post<ApiResponse<null>>('/auth/reset-password', data),
 }

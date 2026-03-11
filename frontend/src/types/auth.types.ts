@@ -1,4 +1,4 @@
-export type Role = 'OWNER' | 'ADMIN' | 'LOAN_OFFICER' | 'FINANCE' | 'INVESTOR'
+export type Role = 'OWNER' | 'STAFF' | 'INVESTOR'
 
 export interface User {
   id: string
@@ -15,7 +15,7 @@ export interface User {
 
 export interface AuthResponse {
   accessToken: string
-  refreshToken: string
+  refreshToken: string  // Will be empty string (actual token is in httpOnly cookie)
   expiresIn: number
   user: User
   tenant: TenantInfo
@@ -28,11 +28,10 @@ export interface TenantInfo {
   subscriptionTier: SubscriptionTier
 }
 
-export type SubscriptionTier = 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE'
+export type SubscriptionTier = 'STARTER' | 'PRO' | 'MAX'
 
 export interface AuthState {
   accessToken: string | null
-  refreshToken: string | null
   user: User | null
   tenant: TenantInfo | null
   isAuthenticated: boolean

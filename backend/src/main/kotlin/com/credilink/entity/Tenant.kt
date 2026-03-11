@@ -25,4 +25,16 @@ class Tenant : BaseEntity() {
 
     @Column(name = "owner_user_id")
     var ownerUserId: UUID? = null
+
+    @Column(name = "preferred_currency", length = 3)
+    var preferredCurrency: String = "USD"
+
+    @Column(name = "country", length = 50)
+    var country: String? = null
+
+    @Column(name = "phone", length = 20)
+    var phone: String? = null
+
+    @Column(name = "auto_send_agreement", nullable = false)
+    var autoSendAgreement: Boolean = true
 }

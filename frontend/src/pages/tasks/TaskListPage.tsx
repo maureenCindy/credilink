@@ -62,8 +62,8 @@ export default function TaskListPage() {
   const [form, setForm] = useState<TaskFormData>(EMPTY_FORM)
 
   const user = useAuthStore((s) => s.user)
-  const canCreate = user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.role === 'LOAN_OFFICER'
-  const canDelete = user?.role === 'OWNER' || user?.role === 'ADMIN'
+  const canCreate = user?.role === 'OWNER' || user?.role === 'STAFF'
+  const canDelete = user?.role === 'OWNER'
 
   const { data, isLoading } = useTasks({ page, size: 20, status: status || undefined })
   const { data: summaryData } = useTaskSummary()

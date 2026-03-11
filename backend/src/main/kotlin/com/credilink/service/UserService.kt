@@ -2,6 +2,7 @@ package com.credilink.service
 
 import com.credilink.dto.request.AcceptInviteRequest
 import com.credilink.dto.request.InviteUserRequest
+import com.credilink.dto.response.AuthResponse
 import com.credilink.dto.response.PaginationInfo
 import com.credilink.dto.response.UserResponse
 import com.credilink.entity.User
@@ -11,15 +12,16 @@ import com.credilink.exception.BadRequestException
 import com.credilink.exception.DuplicateResourceException
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
+import com.credilink.mapper.toSummary
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.security.CustomUserDetails
+import com.credilink.security.JwtTokenProvider
 import com.credilink.tenant.PlanEnforcementService
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.domain.Pageable
 import org.springframework.security.core.context.SecurityContextHolder
-import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -29,13 +31,14 @@ import java.util.UUID
 class UserService(
     private val userRepository: UserRepository,
     private val tenantRepository: TenantRepository,
-    private val passwordEncoder: PasswordEncoder,
     private val planEnforcementService: PlanEnforcementService,
     private val auditService: AuditService,
     private val emailService: EmailService,
+    private val jwtTokenProvider: JwtTokenProvider,
     @Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional(readOnly = true)
     fun getUsers(tenantId: UUID, pageable: Pageable): Pair<List<UserResponse>, PaginationInfo> {
         val page = userRepository.findByTenantId(tenantId, pageable)
@@ -69,7 +72,6 @@ class UserService(
             throw DuplicateResourceException("User with this email already exists in your organization")
         }
 
-        // Validate role - can't invite OWNER
         if (request.role == Role.OWNER) {
             throw BadRequestException("Cannot invite a user with OWNER role")
         }
@@ -78,13 +80,12 @@ class UserService(
         val user = User().apply {
             this.tenantId = tenantId
             email = request.email
-            passwordHash = "" // Will be set on invite accept
             firstName = request.firstName
             lastName = request.lastName
             role = request.role
-            isActive = false // Activated on invite accept
+            isActive = false
             this.inviteToken = inviteToken
-            inviteTokenExpiresAt = Instant.now().plusSeconds(7 * 24 * 3600) // 7 days
+            inviteTokenExpiresAt = Instant.now().plusSeconds(7 * 24 * 3600)
         }
 
         val savedUser = userRepository.save(user)
@@ -101,7 +102,6 @@ class UserService(
             )
         }
 
-        // Send invite email
         try {
             val inviteLink = "$frontendUrl/invite/$inviteToken"
             val currentUserEntity = currentUser?.let { userRepository.findById(it.id).orElse(null) }
@@ -125,7 +125,7 @@ class UserService(
     }
 
     @Transactional
-    fun acceptInvite(request: AcceptInviteRequest): UserResponse {
+    fun acceptInvite(request: AcceptInviteRequest): AuthResponse {
         val user = userRepository.findByInviteToken(request.token)
             ?: throw BadRequestException("Invalid invite token")
 
@@ -133,12 +133,18 @@ class UserService(
             throw BadRequestException("Invite token has expired")
         }
 
-        user.passwordHash = passwordEncoder.encode(request.password)
+        // Activate user (passwordless — no password to set)
         user.isActive = true
         user.inviteToken = null
         user.inviteTokenExpiresAt = null
+        if (!request.firstName.isNullOrBlank()) user.firstName = request.firstName
+        if (!request.lastName.isNullOrBlank()) user.lastName = request.lastName
+        user.lastLoginAt = Instant.now()
 
         val savedUser = userRepository.save(user)
+
+        val tenant = tenantRepository.findById(savedUser.tenantId!!)
+            .orElseThrow { BadRequestException("Tenant not found") }
 
         auditService.log(
             tenantId = savedUser.tenantId!!,
@@ -149,7 +155,19 @@ class UserService(
             description = "User accepted invite and activated account: ${savedUser.email}"
         )
 
-        return savedUser.toResponse()
+        // Auto-login: return tokens
+        val accessToken = jwtTokenProvider.generateAccessToken(
+            savedUser.id!!, savedUser.tenantId!!, savedUser.email!!, savedUser.role!!.name
+        )
+        val refreshToken = jwtTokenProvider.generateRefreshToken(savedUser.id!!, savedUser.tenantId!!)
+
+        return AuthResponse(
+            accessToken = accessToken,
+            refreshToken = refreshToken,
+            expiresIn = jwtTokenProvider.getExpiryMs(),
+            user = savedUser.toResponse(),
+            tenant = tenant.toSummary()
+        )
     }
 
     @Transactional(readOnly = true)

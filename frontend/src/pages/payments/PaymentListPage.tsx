@@ -35,7 +35,7 @@ export default function PaymentListPage() {
   const [viewPayment, setViewPayment] = useState<Payment | null>(null)
 
   const user = useAuthStore((s) => s.user)
-  const canApprove = user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.role === 'FINANCE'
+  const canApprove = user?.role === 'OWNER' || user?.role === 'STAFF'
 
   const { data, isLoading } = usePayments({
     page,

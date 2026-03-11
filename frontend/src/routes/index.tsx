@@ -3,13 +3,11 @@ import { lazy, Suspense } from 'react'
 import { ProtectedRoute } from './ProtectedRoute'
 
 // Lazy loaded pages
-const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
+const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
 const SignupPage = lazy(() => import('@/pages/auth/SignupPage'))
 const InviteAcceptPage = lazy(() => import('@/pages/auth/InviteAcceptPage'))
 const AppLayout = lazy(() => import('@/components/layout/AppLayout'))
 const AdminDashboardPage = lazy(() => import('@/pages/dashboard/AdminDashboardPage'))
-const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
-const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'))
 const InvestorListPage = lazy(() => import('@/pages/investors/InvestorListPage'))
 const InvestorOnboardingPage = lazy(() => import('@/pages/investors/InvestorOnboardingPage'))
 const InvestorDetailPage = lazy(() => import('@/pages/investors/InvestorDetailPage'))
@@ -26,6 +24,8 @@ const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'))
 const StaffGroupListPage = lazy(() => import('@/pages/staff-groups/StaffGroupListPage'))
 const AuditLogPage = lazy(() => import('@/pages/audit/AuditLogPage'))
 const NotificationListPage = lazy(() => import('@/pages/notifications/NotificationListPage'))
+const TermsPage = lazy(() => import('@/pages/legal/TermsPage'))
+const PrivacyPolicyPage = lazy(() => import('@/pages/legal/PrivacyPolicyPage'))
 const NotFoundPage = lazy(() => import('@/pages/errors/NotFoundPage'))
 const UnauthorizedPage = lazy(() => import('@/pages/errors/UnauthorizedPage'))
 
@@ -45,8 +45,12 @@ function SuspenseWrapper({ children }: { children: React.ReactNode }) {
 
 export const router = createBrowserRouter([
   {
+    path: '/',
+    element: <SuspenseWrapper><LandingPage /></SuspenseWrapper>,
+  },
+  {
     path: '/login',
-    element: <SuspenseWrapper><LoginPage /></SuspenseWrapper>,
+    element: <SuspenseWrapper><LandingPage /></SuspenseWrapper>,
   },
   {
     path: '/signup',
@@ -57,12 +61,12 @@ export const router = createBrowserRouter([
     element: <SuspenseWrapper><InviteAcceptPage /></SuspenseWrapper>,
   },
   {
-    path: '/forgot-password',
-    element: <SuspenseWrapper><ForgotPasswordPage /></SuspenseWrapper>,
+    path: '/terms',
+    element: <SuspenseWrapper><TermsPage /></SuspenseWrapper>,
   },
   {
-    path: '/reset-password',
-    element: <SuspenseWrapper><ResetPasswordPage /></SuspenseWrapper>,
+    path: '/privacy-policy',
+    element: <SuspenseWrapper><PrivacyPolicyPage /></SuspenseWrapper>,
   },
   {
     element: <ProtectedRoute />,
@@ -71,7 +75,7 @@ export const router = createBrowserRouter([
         element: <SuspenseWrapper><AppLayout /></SuspenseWrapper>,
         children: [
           {
-            path: '/',
+            path: '/app',
             element: <Navigate to="/dashboard" replace />,
           },
           {

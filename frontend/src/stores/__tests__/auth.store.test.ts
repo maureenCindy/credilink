@@ -8,7 +8,7 @@ const mockUser: User = {
   email: 'test@example.com',
   firstName: 'John',
   lastName: 'Doe',
-  role: 'ADMIN',
+  role: 'OWNER',
   isActive: true,
   is2faEnabled: false,
   tenantId: 'tenant-1',
@@ -18,7 +18,7 @@ const mockTenant: TenantInfo = {
   id: 'tenant-1',
   name: 'Test Org',
   slug: 'test-org',
-  subscriptionTier: 'PROFESSIONAL',
+  subscriptionTier: 'STARTER',
 }
 
 describe('useAuthStore', () => {
@@ -26,7 +26,6 @@ describe('useAuthStore', () => {
     // Reset store to initial state
     useAuthStore.setState({
       accessToken: null,
-      refreshToken: null,
       user: null,
       tenant: null,
       isAuthenticated: false,
@@ -38,36 +37,33 @@ describe('useAuthStore', () => {
     expect(state.isAuthenticated).toBe(false)
     expect(state.user).toBeNull()
     expect(state.accessToken).toBeNull()
-    expect(state.refreshToken).toBeNull()
     expect(state.tenant).toBeNull()
   })
 
-  it('setAuth sets user, tokens, tenant, and isAuthenticated', () => {
+  it('setAuth sets user, token, tenant, and isAuthenticated', () => {
     const { setAuth } = useAuthStore.getState()
     act(() => {
-      setAuth('access-token', 'refresh-token', mockUser, mockTenant)
+      setAuth('access-token', mockUser, mockTenant)
     })
 
     const state = useAuthStore.getState()
     expect(state.isAuthenticated).toBe(true)
     expect(state.user).toEqual(mockUser)
     expect(state.accessToken).toBe('access-token')
-    expect(state.refreshToken).toBe('refresh-token')
     expect(state.tenant).toEqual(mockTenant)
   })
 
-  it('setTokens updates only tokens', () => {
-    const { setAuth, setTokens } = useAuthStore.getState()
+  it('setAccessToken updates only access token', () => {
+    const { setAuth, setAccessToken } = useAuthStore.getState()
     act(() => {
-      setAuth('old-access', 'old-refresh', mockUser, mockTenant)
+      setAuth('old-access', mockUser, mockTenant)
     })
     act(() => {
-      setTokens('new-access', 'new-refresh')
+      setAccessToken('new-access')
     })
 
     const state = useAuthStore.getState()
     expect(state.accessToken).toBe('new-access')
-    expect(state.refreshToken).toBe('new-refresh')
     expect(state.user).toEqual(mockUser)
     expect(state.isAuthenticated).toBe(true)
   })
@@ -75,7 +71,7 @@ describe('useAuthStore', () => {
   it('logout resets everything to initial state', () => {
     const { setAuth, logout } = useAuthStore.getState()
     act(() => {
-      setAuth('access-token', 'refresh-token', mockUser, mockTenant)
+      setAuth('access-token', mockUser, mockTenant)
     })
     act(() => {
       logout()
@@ -85,7 +81,6 @@ describe('useAuthStore', () => {
     expect(state.isAuthenticated).toBe(false)
     expect(state.user).toBeNull()
     expect(state.accessToken).toBeNull()
-    expect(state.refreshToken).toBeNull()
     expect(state.tenant).toBeNull()
   })
 })
@@ -94,7 +89,6 @@ describe('auth selectors', () => {
   beforeEach(() => {
     useAuthStore.setState({
       accessToken: null,
-      refreshToken: null,
       user: null,
       tenant: null,
       isAuthenticated: false,
@@ -123,7 +117,7 @@ describe('auth selectors', () => {
 
   it('selectors reflect state after setAuth', () => {
     act(() => {
-      useAuthStore.getState().setAuth('access', 'refresh', mockUser, mockTenant)
+      useAuthStore.getState().setAuth('access', mockUser, mockTenant)
     })
 
     const { result: authResult } = renderHook(() => useIsAuthenticated())
@@ -134,6 +128,6 @@ describe('auth selectors', () => {
     expect(authResult.current).toBe(true)
     expect(userResult.current).toEqual(mockUser)
     expect(tenantResult.current).toEqual(mockTenant)
-    expect(roleResult.current).toBe('ADMIN')
+    expect(roleResult.current).toBe('OWNER')
   })
 })

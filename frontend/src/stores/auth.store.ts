@@ -3,35 +3,32 @@ import { subscribeWithSelector } from 'zustand/middleware'
 import type { User, TenantInfo, AuthState } from '@/types/auth.types'
 
 interface AuthStore extends AuthState {
-  setAuth: (accessToken: string, refreshToken: string, user: User, tenant: TenantInfo) => void
-  setTokens: (accessToken: string, refreshToken: string) => void
+  setAuth: (accessToken: string, user: User, tenant: TenantInfo) => void
+  setAccessToken: (accessToken: string) => void
   logout: () => void
 }
 
 export const useAuthStore = create<AuthStore>()(
   subscribeWithSelector((set) => ({
     accessToken: null,
-    refreshToken: null,
     user: null,
     tenant: null,
     isAuthenticated: false,
 
-    setAuth: (accessToken, refreshToken, user, tenant) =>
+    setAuth: (accessToken, user, tenant) =>
       set({
         accessToken,
-        refreshToken,
         user,
         tenant,
         isAuthenticated: true,
       }),
 
-    setTokens: (accessToken, refreshToken) =>
-      set({ accessToken, refreshToken }),
+    setAccessToken: (accessToken) =>
+      set({ accessToken }),
 
     logout: () =>
       set({
         accessToken: null,
-        refreshToken: null,
         user: null,
         tenant: null,
         isAuthenticated: false,

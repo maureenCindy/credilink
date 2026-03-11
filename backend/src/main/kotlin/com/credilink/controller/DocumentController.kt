@@ -18,7 +18,7 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/api/v1/documents")
-@PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+@PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
 class DocumentController(
     private val documentService: DocumentService
 ) {

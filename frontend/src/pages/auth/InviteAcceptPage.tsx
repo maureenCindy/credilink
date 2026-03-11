@@ -1,51 +1,99 @@
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
-import { acceptInviteSchema, type AcceptInviteFormData } from '@/schemas/auth.schema'
-import { usersApi } from '@/api/users.api'
+import { toast } from 'sonner'
+import { useAuthStore } from '@/stores/auth.store'
+import apiClient from '@/api/client'
 
 export default function InviteAcceptPage() {
   const { token } = useParams<{ token: string }>()
   const navigate = useNavigate()
+  const setAuth = useAuthStore((s) => s.setAuth)
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
 
-  const accept = useMutation({
-    mutationFn: (data: { token: string; password: string }) =>
-      usersApi.acceptInvite(data),
-    onSuccess: () => navigate('/login'),
+  const acceptInvite = useMutation({
+    mutationFn: (data: { token: string; firstName?: string; lastName?: string }) =>
+      apiClient.post('/users/accept-invite', data),
+    onSuccess: (response) => {
+      const { accessToken, user, tenant } = response.data.data
+      setAuth(accessToken, user, tenant)
+      toast.success('Welcome to the team!')
+      navigate('/dashboard')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to accept invitation'
+      toast.error(message)
+    },
   })
 
-  const { register, handleSubmit, formState: { errors } } = useForm<AcceptInviteFormData>({
-    resolver: zodResolver(acceptInviteSchema),
-    defaultValues: { token: token || '' },
-  })
-
-  const onSubmit = (data: AcceptInviteFormData) => {
-    accept.mutate({ token: data.token, password: data.password })
+  if (!token) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-4">
+        <div className="text-center">
+          <h1 className="text-xl font-bold text-foreground">Invalid invitation link</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            This link is invalid or has expired.
+          </p>
+        </div>
+      </div>
+    )
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="w-full max-w-md space-y-8">
+    <div className="flex min-h-screen items-center justify-center bg-background p-4">
+      <div className="w-full max-w-md space-y-6">
         <div className="text-center">
-          <h1 className="text-3xl font-bold tracking-tight">Tenora</h1>
-          <p className="mt-2 text-muted-foreground">Set your password to join the team</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Accept Invitation</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Complete your profile to join the workspace.
+          </p>
         </div>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <input type="hidden" {...register('token')} />
-          <div className="space-y-2">
-            <label htmlFor="password" className="text-sm font-medium">Password</label>
-            <input id="password" type="password" {...register('password')} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-            {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            acceptInvite.mutate({
+              token,
+              firstName: firstName || undefined,
+              lastName: lastName || undefined,
+            })
+          }}
+          className="space-y-4"
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="firstName" className="block text-sm font-medium text-foreground">
+                First name
+              </label>
+              <input
+                id="firstName"
+                type="text"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                className="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
+            <div>
+              <label htmlFor="lastName" className="block text-sm font-medium text-foreground">
+                Last name
+              </label>
+              <input
+                id="lastName"
+                type="text"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                className="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
           </div>
-          <div className="space-y-2">
-            <label htmlFor="confirmPassword" className="text-sm font-medium">Confirm Password</label>
-            <input id="confirmPassword" type="password" {...register('confirmPassword')} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-            {errors.confirmPassword && <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>}
-          </div>
-          {accept.isError && <p className="text-sm text-destructive">Failed to activate account</p>}
-          <button type="submit" disabled={accept.isPending} className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-            {accept.isPending ? 'Activating...' : 'Activate Account'}
+
+          <button
+            type="submit"
+            disabled={acceptInvite.isPending}
+            className="w-full rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
+          >
+            {acceptInvite.isPending ? 'Joining...' : 'Join Workspace'}
           </button>
         </form>
       </div>

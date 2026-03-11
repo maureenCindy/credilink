@@ -15,25 +15,9 @@ export const ROLE_ROUTE_ACCESS: Record<Role, string[]> = {
     '/audit-log',
     '/settings',
   ],
-  ADMIN: [
+  STAFF: [
     '/dashboard',
     '/investors',
-    '/loans',
-    '/payments',
-    '/tasks',
-    '/reports',
-    '/audit-log',
-    '/settings',
-  ],
-  LOAN_OFFICER: [
-    '/dashboard',
-    '/investors',
-    '/loans',
-    '/tasks',
-    '/settings/profile',
-  ],
-  FINANCE: [
-    '/dashboard',
     '/loans',
     '/payments',
     '/tasks',

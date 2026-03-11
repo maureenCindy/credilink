@@ -1,89 +1,125 @@
 package com.credilink.service
 
-import com.credilink.dto.request.ForgotPasswordRequest
-import com.credilink.dto.request.LoginRequest
-import com.credilink.dto.request.ResetPasswordRequest
 import com.credilink.dto.response.AuthResponse
+import com.credilink.entity.Tenant
+import com.credilink.entity.User
+import com.credilink.enums.AuditAction
+import com.credilink.enums.Role
+import com.credilink.enums.SubscriptionTier
+import com.credilink.enums.TenantStatus
 import com.credilink.exception.BadRequestException
-import com.credilink.exception.TwoFactorRequiredException
 import com.credilink.exception.UnauthorizedException
 import com.credilink.mapper.toResponse
 import com.credilink.mapper.toSummary
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.security.JwtTokenProvider
-import com.credilink.enums.AuditAction
+import com.credilink.util.SlugGenerator
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
-import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
-import java.util.UUID
 
 @Service
 class AuthService(
     private val userRepository: UserRepository,
     private val tenantRepository: TenantRepository,
-    private val passwordEncoder: PasswordEncoder,
     private val jwtTokenProvider: JwtTokenProvider,
     private val auditService: AuditService,
-    private val emailService: EmailService,
-    private val totpService: TotpService,
-    @Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String
+    private val otpService: OtpService,
+    private val googleAuthService: GoogleAuthService
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional
-    fun login(request: LoginRequest): AuthResponse {
-        val user = userRepository.findByEmail(request.email)
-            ?: throw UnauthorizedException("Invalid email or password")
+    fun requestOtp(email: String): String? {
+        val user = userRepository.findByEmail(email)
+        if (user == null || !user.isActive) {
+            log.info("OTP requested for unknown/inactive email: {}", email)
+            return null
+        }
+        return otpService.sendOtp(user)
+    }
+
+    @Transactional
+    fun verifyOtp(email: String, code: String): AuthResponse {
+        val user = userRepository.findByEmail(email)
+            ?: throw UnauthorizedException("Invalid email or OTP")
 
         if (!user.isActive) {
             throw UnauthorizedException("Account is disabled")
         }
 
-        if (!passwordEncoder.matches(request.password, user.passwordHash)) {
-            throw UnauthorizedException("Invalid email or password")
+        if (!otpService.verifyOtp(user, code)) {
+            throw UnauthorizedException("Invalid or expired OTP")
         }
 
-        // Two-factor authentication check
-        if (user.is2faEnabled && user.totpSecret != null) {
-            if (request.totpCode.isNullOrBlank()) {
-                throw TwoFactorRequiredException()
-            }
-            if (!totpService.verifyCode(user.totpSecret!!, request.totpCode)) {
-                throw UnauthorizedException("Invalid two-factor authentication code")
-            }
+        otpService.clearOtp(user)
+        return generateAuthResponse(user)
+    }
+
+    @Transactional
+    fun googleAuth(idToken: String): AuthResponse {
+        val googleUser = googleAuthService.verifyIdToken(idToken)
+
+        if (!googleUser.emailVerified) {
+            throw UnauthorizedException("Google email not verified")
         }
 
-        val tenant = tenantRepository.findById(user.tenantId!!)
-            .orElseThrow { UnauthorizedException("Tenant not found") }
+        // Try to find existing user by Google ID first, then by email
+        var user = googleUser.sub.let { googleId ->
+            userRepository.findByGoogleId(googleId)
+        } ?: userRepository.findByEmail(googleUser.email)
 
-        // Update last login
-        user.lastLoginAt = Instant.now()
-        userRepository.save(user)
+        if (user != null) {
+            // Link Google ID if not already linked
+            if (user.googleId == null) {
+                user.googleId = googleUser.sub
+                userRepository.save(user)
+            }
 
-        val accessToken = jwtTokenProvider.generateAccessToken(
-            user.id!!, user.tenantId!!, user.email!!, user.role!!.name
-        )
-        val refreshToken = jwtTokenProvider.generateRefreshToken(user.id!!, user.tenantId!!)
+            if (!user.isActive) {
+                throw UnauthorizedException("Account is disabled")
+            }
+
+            return generateAuthResponse(user)
+        }
+
+        // New user — create tenant + owner (auto-signup via Google)
+        val slug = generateUniqueSlug(googleUser.givenName ?: googleUser.email.substringBefore("@"))
+
+        val tenant = Tenant().apply {
+            name = "${googleUser.givenName ?: googleUser.email.substringBefore("@")}'s Workspace"
+            this.slug = slug
+            subscriptionTier = SubscriptionTier.STARTER
+            status = TenantStatus.ACTIVE
+        }
+        val savedTenant = tenantRepository.save(tenant)
+
+        user = User().apply {
+            tenantId = savedTenant.id
+            email = googleUser.email
+            firstName = googleUser.givenName ?: googleUser.email.substringBefore("@")
+            lastName = googleUser.familyName ?: ""
+            role = Role.OWNER
+            googleId = googleUser.sub
+            isActive = true
+        }
+        val savedUser = userRepository.save(user)
+
+        savedTenant.ownerUserId = savedUser.id
+        tenantRepository.save(savedTenant)
 
         auditService.log(
-            tenantId = user.tenantId!!,
-            userId = user.id!!,
-            action = AuditAction.LOGIN,
-            entityType = "User",
-            entityId = user.id,
-            description = "User logged in: ${user.email}"
+            tenantId = savedTenant.id!!,
+            userId = savedUser.id!!,
+            action = AuditAction.CREATE,
+            entityType = "Tenant",
+            entityId = savedTenant.id,
+            description = "Created tenant via Google OAuth: ${savedTenant.name}"
         )
 
-        return AuthResponse(
-            accessToken = accessToken,
-            refreshToken = refreshToken,
-            expiresIn = jwtTokenProvider.getExpiryMs(),
-            user = user.toResponse(),
-            tenant = tenant.toSummary()
-        )
+        return generateAuthResponse(savedUser)
     }
 
     fun refresh(refreshToken: String): AuthResponse {
@@ -116,56 +152,43 @@ class AuthService(
         )
     }
 
-    @Transactional
-    fun forgotPassword(request: ForgotPasswordRequest) {
-        val user = userRepository.findByEmail(request.email)
-        if (user == null || !user.isActive) {
-            // Always return success to prevent email enumeration
-            log.info("Password reset requested for unknown/inactive email: {}", request.email)
-            return
-        }
+    private fun generateAuthResponse(user: User): AuthResponse {
+        val tenant = tenantRepository.findById(user.tenantId!!)
+            .orElseThrow { UnauthorizedException("Tenant not found") }
 
-        val token = UUID.randomUUID().toString()
-        user.passwordResetToken = token
-        user.passwordResetTokenExpiresAt = Instant.now().plusSeconds(3600) // 1 hour
+        user.lastLoginAt = Instant.now()
         userRepository.save(user)
 
-        val resetLink = "$frontendUrl/reset-password?token=$token"
-        try {
-            emailService.sendPasswordResetEmail(
-                to = user.email!!,
-                userName = "${user.firstName} ${user.lastName}",
-                resetLink = resetLink
-            )
-            log.info("Password reset email sent to {}", user.email)
-        } catch (e: Exception) {
-            log.error("Failed to send password reset email to {}: {}", user.email, e.message)
-        }
-    }
-
-    @Transactional
-    fun resetPassword(request: ResetPasswordRequest) {
-        val user = userRepository.findByPasswordResetToken(request.token)
-            ?: throw BadRequestException("Invalid or expired reset token")
-
-        if (user.passwordResetTokenExpiresAt == null || user.passwordResetTokenExpiresAt!!.isBefore(Instant.now())) {
-            throw BadRequestException("Reset token has expired")
-        }
-
-        user.passwordHash = passwordEncoder.encode(request.newPassword)
-        user.passwordResetToken = null
-        user.passwordResetTokenExpiresAt = null
-        userRepository.save(user)
+        val accessToken = jwtTokenProvider.generateAccessToken(
+            user.id!!, user.tenantId!!, user.email!!, user.role!!.name
+        )
+        val refreshToken = jwtTokenProvider.generateRefreshToken(user.id!!, user.tenantId!!)
 
         auditService.log(
             tenantId = user.tenantId!!,
             userId = user.id!!,
-            action = AuditAction.UPDATE,
+            action = AuditAction.LOGIN,
             entityType = "User",
             entityId = user.id,
-            description = "Password reset via email for: ${user.email}"
+            description = "User logged in: ${user.email}"
         )
 
-        log.info("Password reset successful for {}", user.email)
+        return AuthResponse(
+            accessToken = accessToken,
+            refreshToken = refreshToken,
+            expiresIn = jwtTokenProvider.getExpiryMs(),
+            user = user.toResponse(),
+            tenant = tenant.toSummary()
+        )
+    }
+
+    private fun generateUniqueSlug(name: String): String {
+        var slug = SlugGenerator.generate(name)
+        var counter = 1
+        while (tenantRepository.existsBySlug(slug)) {
+            slug = "${SlugGenerator.generate(name)}-$counter"
+            counter++
+        }
+        return slug
     }
 }

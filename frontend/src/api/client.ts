@@ -7,6 +7,7 @@ const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+  withCredentials: true, // Send cookies with requests
 })
 
 // Request interceptor: attach JWT
@@ -18,35 +19,29 @@ apiClient.interceptors.request.use((config) => {
   return config
 })
 
-// Response interceptor: handle 401 + auto-refresh
+// Response interceptor: handle 401 + auto-refresh via cookie
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    const isAuthEndpoint = originalRequest.url?.startsWith('/auth/')
+    if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
       originalRequest._retry = true
 
-      const refreshToken = useAuthStore.getState().refreshToken
-      if (refreshToken) {
-        try {
-          const response = await axios.post('/api/v1/auth/refresh', {
-            refreshToken,
-          })
-          const { accessToken, refreshToken: newRefreshToken, user, tenant } =
-            response.data.data
-          useAuthStore.getState().setAuth(accessToken, newRefreshToken, user, tenant)
-          originalRequest.headers.Authorization = `Bearer ${accessToken}`
-          return apiClient(originalRequest)
-        } catch {
-          useAuthStore.getState().logout()
-          queryClient.clear()
-          window.location.href = '/login'
-        }
-      } else {
+      try {
+        // Refresh token is in httpOnly cookie — no body needed
+        const response = await axios.post('/api/v1/auth/refresh', {}, {
+          withCredentials: true,
+        })
+        const { accessToken, user, tenant } = response.data.data
+        useAuthStore.getState().setAuth(accessToken, user, tenant)
+        originalRequest.headers.Authorization = `Bearer ${accessToken}`
+        return apiClient(originalRequest)
+      } catch {
         useAuthStore.getState().logout()
         queryClient.clear()
-        window.location.href = '/login'
+        window.location.href = '/'
       }
     }
 

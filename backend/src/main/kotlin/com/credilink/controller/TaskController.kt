@@ -26,7 +26,7 @@ class TaskController(
 ) {
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getTasks(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) status: TaskStatus?,
@@ -40,7 +40,7 @@ class TaskController(
     }
 
     @GetMapping("/my")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getMyTasks(
         @AuthenticationPrincipal user: CustomUserDetails,
         @PageableDefault(size = 20) pageable: Pageable
@@ -52,7 +52,7 @@ class TaskController(
     }
 
     @GetMapping("/summary")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getTaskSummary(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TaskSummaryResponse>> {
@@ -61,7 +61,7 @@ class TaskController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getTask(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -71,7 +71,7 @@ class TaskController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun createTask(
         @Valid @RequestBody request: CreateTaskRequest,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -82,7 +82,7 @@ class TaskController(
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun updateTask(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateTaskRequest,
@@ -93,7 +93,7 @@ class TaskController(
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun updateTaskStatus(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateTaskStatusRequest,
@@ -104,7 +104,7 @@ class TaskController(
     }
 
     @PatchMapping("/{id}/claim")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun claimTask(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -114,7 +114,7 @@ class TaskController(
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun deleteTask(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails

@@ -7,6 +7,8 @@ import com.credilink.dto.response.PlanUsageResponse
 import com.credilink.dto.response.TenantResponse
 import com.credilink.security.CustomUserDetails
 import com.credilink.service.TenantService
+import jakarta.servlet.http.Cookie
+import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -20,15 +22,20 @@ class TenantController(
     private val tenantService: TenantService
 ) {
     @PostMapping("/signup")
-    fun signup(@Valid @RequestBody request: SignupRequest): ResponseEntity<ApiResponse<AuthResponse>> {
+    fun signup(
+        @Valid @RequestBody request: SignupRequest,
+        response: HttpServletResponse
+    ): ResponseEntity<ApiResponse<AuthResponse>> {
         val result = tenantService.signup(request)
+        addRefreshTokenCookie(response, result.refreshToken)
+        val responseBody = result.copy(refreshToken = "")
         return ResponseEntity.status(HttpStatus.CREATED).body(
-            ApiResponse(data = result, message = "Organization registered successfully", status = 201)
+            ApiResponse(data = responseBody, message = "Organization registered successfully", status = 201)
         )
     }
 
     @GetMapping("/me")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getCurrentTenant(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TenantResponse>> {
@@ -37,11 +44,22 @@ class TenantController(
     }
 
     @GetMapping("/me/usage")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getUsage(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<PlanUsageResponse>> {
         val usage = tenantService.getUsage(user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = usage, message = "Success", status = 200))
+    }
+
+    private fun addRefreshTokenCookie(response: HttpServletResponse, refreshToken: String) {
+        val cookie = Cookie("refresh_token", refreshToken).apply {
+            isHttpOnly = true
+            secure = false // Set to true in production with HTTPS
+            path = "/api/v1/auth"
+            maxAge = 7 * 24 * 60 * 60 // 7 days
+            setAttribute("SameSite", "Lax")
+        }
+        response.addCookie(cookie)
     }
 }

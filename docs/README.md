@@ -1,21 +1,21 @@
-# CrediLink - Multi-Tenant Credit Management Platform
+# Tenora (CrediLink) - Multi-Tenant Investment & Loan Management Platform
 
-CrediLink is a SaaS platform for managing investor-funded loans. It supports multiple tenants (lending organizations), each with their own isolated data, users, investors, and loan portfolios.
+Tenora is a SaaS platform for managing investor-funded loans. It supports multiple tenants (lending organizations), each with their own isolated data, users, investors, and loan portfolios.
 
 ## Architecture Overview
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │                        Frontend (SPA)                        │
-│          React 19 · TypeScript · Vite · Tailwind CSS v4      │
-│      TanStack Query · Zustand · React Hook Form + Zod v4     │
+│          React 18 · TypeScript · Vite · Tailwind CSS v4      │
+│      TanStack Query · Zustand · React Hook Form + Zod        │
 │                    http://localhost:5173                      │
-└──────────────────────┬───────────────────────────────────────┘
-                       │ REST API (JSON)
-┌──────────────────────▼───────────────────────────────────────┐
+└──────────────────────┬──────────────────┬────────────────────┘
+                       │ REST API (JSON)  │ WebSocket (STOMP)
+┌──────────────────────▼──────────────────▼────────────────────┐
 │                     Backend (API Server)                      │
 │      Kotlin 1.9 · Spring Boot 3.4.3 · Spring Security        │
-│        JWT Auth · JPA/Hibernate · Flyway Migrations           │
+│   JWT Auth · JPA/Hibernate · Flyway · WebSocket (STOMP)      │
 │                    http://localhost:8080                      │
 └──────────────────────┬───────────────────────────────────────┘
                        │ JDBC
@@ -26,20 +26,67 @@ CrediLink is a SaaS platform for managing investor-funded loans. It supports mul
 └──────────────────────────────────────────────────────────────┘
 ```
 
-## Key Features (Phase 1 MVP)
+## Features
 
+### Core Platform
 - **Multi-tenancy** — Shared database with `tenant_id` row-level isolation, enforced by Hibernate interceptor
 - **Subscription plans** — STARTER (5 investors, 10 loans, 2 users), PROFESSIONAL (25/unlimited/5), ENTERPRISE (unlimited)
 - **Role-based access** — OWNER, ADMIN, LOAN_OFFICER, FINANCE, INVESTOR
 - **JWT authentication** — Stateless tokens with tenant-aware claims
-- **Investor onboarding** — Full investor profiles with KYC document upload and next-of-kin
-- **Loan management** — Create loans, track status (PENDING → ACTIVE → CLOSED), multiple interest models
-- **Interest models** — Compounded Bullet, Non-Compound Monthly, Non-Compound Bullet
-- **Repayment scheduling** — Auto-generated schedules with payment tracking
-- **Dashboards** — Role-specific dashboards (Admin overview, Loan Officer portfolio)
+- **Two-factor authentication (2FA)** — TOTP-based via Google Authenticator or any TOTP app
+- **Password reset** — Email-based password reset with time-limited tokens
 - **Audit trail** — Immutable append-only audit log for all operations
 - **Data encryption** — AES-256-GCM encryption for sensitive fields (bank account numbers)
-- **Plan enforcement** — Server-side checks before create operations
+
+### Investor Management
+- **Investor onboarding** — Full profiles with KYC document upload and next-of-kin
+- **KYC documents** — Upload, download, delete (JPEG, PNG, PDF, DOC/DOCX, up to 10MB)
+- **Investor import/export** — CSV and XLSX bulk import/export
+
+### Loan Management
+- **Loan lifecycle** — DRAFT → ACTIVE → COMPLETED / DEFAULTED / SETTLED
+- **Interest models** — Compounded Bullet, Non-Compound Monthly, Non-Compound Bullet
+- **Repayment scheduling** — Auto-generated schedules with payment tracking
+- **Loan documents** — Upload agreements, disbursement proofs, correspondence, amendments
+- **Loan export** — Export loan portfolio as CSV via the reports system
+
+### Payment Workflow
+- **Payment recording** — Loan officers record payments (PENDING_APPROVAL)
+- **Approval workflow** — Finance/Admin approve or reject payments with reasons
+- **Repayment reconciliation** — Auto-updates repayment schedule status (PAID/PARTIAL) on approval
+- **Finance dashboard** — Aggregated monthly metrics, pending/approved/rejected counts
+
+### Notifications
+- **In-app notifications** — Bell icon dropdown with unread badge
+- **Email notifications** — HTML email templates for reminders, alerts, invites, password resets
+- **Real-time WebSocket** — STOMP over SockJS for instant push notifications
+- **Scheduled reminders** — Repayment reminders (3 days before due), overdue alerts
+- **Polling fallback** — 2-minute polling as backup when WebSocket is unavailable
+
+### Task Management
+- **Task CRUD** — Create, edit, assign, complete, cancel tasks
+- **Task claiming** — Group-assigned tasks can be claimed by any group member
+- **Auto-task creation** — Repayment tasks auto-created when loans are activated (if group assigned)
+- **Task summary** — Dashboard cards showing open, in-progress, completed, overdue, and personal counts
+
+### Staff Groups
+- **Group management** — Create groups of loan officers, finance, auditors
+- **Member management** — Add/remove users from groups
+- **Loan group assignment** — Assign loans to a staff group
+- **Group-based reminders** — All group members notified of upcoming repayment tasks
+- **Task claiming workflow** — Any group member can claim and process group-assigned tasks
+
+### Multi-Currency & Reporting
+- **Exchange rates** — Track currency exchange rates with plan-gated currency limits
+- **Report generation** — Loan portfolio, repayment summary, payment history, investor summary
+- **Plan-gated formats** — CSV (all), XLSX (Professional+), PDF (Enterprise)
+
+### Settings
+- **Tenant settings** — Organization details, appearance (light/dark/system)
+- **Plan usage** — Visual resource usage bars with upgrade prompts
+- **2FA management** — Enable/disable with QR code setup flow
+
+---
 
 ## Tech Stack
 
@@ -48,33 +95,39 @@ CrediLink is a SaaS platform for managing investor-funded loans. It supports mul
 |---|---|---|
 | Kotlin | 1.9.25 | Language |
 | Spring Boot | 3.4.3 | Framework |
-| Spring Security | — | Authentication & authorization |
-| Spring Data JPA | — | Data access |
+| Spring Security | 6.x | Authentication & authorization |
+| Spring WebSocket | 6.x | Real-time notifications (STOMP) |
+| Spring Data JPA | 3.x | Data access |
+| Spring Mail | 3.x | Email delivery |
 | PostgreSQL | 16 | Database |
-| Flyway | — | Database migrations (12 migrations) |
+| Flyway | 10.x | Database migrations (17 migrations) |
 | JJWT | 0.12.6 | JWT token handling |
+| TOTP | 1.7.1 | Two-factor authentication |
+| Apache POI | 5.3.0 | XLSX report generation |
+| OpenCSV | 5.9 | CSV import/export |
 | springdoc-openapi | 2.8.4 | Swagger/OpenAPI documentation |
-| MockK | 1.13.13 | Kotlin mocking (tests) |
 | Gradle Kotlin DSL | 8.12 | Build tool |
 | Java | 17 | Runtime |
 
 ### Frontend
 | Technology | Version | Purpose |
 |---|---|---|
-| React | 19.2 | UI framework |
+| React | 18 | UI framework |
 | TypeScript | 5.9 | Language |
 | Vite | 7.3 | Bundler & dev server |
-| Tailwind CSS | 4.2 | Styling |
-| TanStack Query | 5.90 | Server state management |
-| TanStack Table | 8.21 | Data tables |
-| Zustand | 5.0 | Client state management |
-| React Hook Form | 7.71 | Forms |
-| Zod | 4.3 | Schema validation |
-| React Router | 7.13 | Routing |
-| Recharts | 3.8 | Charts |
-| Axios | 1.13 | HTTP client |
-| Sonner | 2.0 | Toast notifications |
-| Vitest | 4.0 | Unit testing |
+| Tailwind CSS | 4.x | Styling |
+| TanStack Query | 5.x | Server state management |
+| Zustand | 5.x | Client state management |
+| React Hook Form + Zod | 7.x / 4.x | Forms & validation |
+| React Router | 7.x | Routing |
+| Axios | 1.x | HTTP client |
+| @stomp/stompjs | latest | WebSocket STOMP client |
+| sockjs-client | latest | WebSocket SockJS fallback |
+| Recharts | 3.x | Charts |
+| Sonner | 2.x | Toast notifications |
+| Lucide React | latest | Icons |
+
+---
 
 ## Project Structure
 
@@ -82,71 +135,90 @@ CrediLink is a SaaS platform for managing investor-funded loans. It supports mul
 credilink/
 ├── backend/
 │   └── src/main/kotlin/com/credilink/
-│       ├── config/          # Spring config (Security, CORS, OpenAPI, Hibernate)
-│       ├── controller/      # REST controllers (7)
+│       ├── config/          # Security, CORS, WebSocket, OpenAPI, Hibernate
+│       ├── controller/      # REST controllers (12)
 │       ├── dto/             # Request/response DTOs
-│       ├── entity/          # JPA entities (16)
-│       ├── enums/           # Enumerations (17)
+│       ├── entity/          # JPA entities (18)
+│       ├── enums/           # Enumerations (17+)
 │       ├── exception/       # Custom exceptions & global handler
-│       ├── mapper/          # Entity ↔ DTO mappers
-│       ├── notification/    # Notification service
-│       ├── repository/      # Spring Data repositories (14)
-│       ├── scheduler/       # Scheduled tasks
-│       ├── security/        # JWT filter, encryption converter
-│       ├── service/         # Business logic (9 services)
-│       ├── tenant/          # Multi-tenancy (TenantContext, TenantFilter)
-│       └── util/            # Utilities
+│       ├── mapper/          # Entity → DTO mappers
+│       ├── repository/      # Spring Data repositories (16)
+│       ├── scheduler/       # Cron jobs (repayment reminders, overdue alerts)
+│       ├── security/        # JWT filter, TOTP service, encryption converter
+│       ├── service/         # Business logic (14 services)
+│       └── tenant/          # Multi-tenancy (TenantContext, TenantFilter, PlanEnforcement)
 ├── frontend/
 │   └── src/
-│       ├── api/             # Axios client & API modules
+│       ├── api/             # Axios client & API modules (10)
 │       ├── components/      # Reusable UI components
-│       ├── hooks/           # Custom React hooks
-│       ├── lib/             # Utilities (currency, date formatting)
-│       ├── pages/           # Page components (14+)
-│       ├── routes/          # Route definitions
+│       │   ├── common/      # StatusBadge, SearchInput, FileUpload, etc.
+│       │   ├── documents/   # DocumentUploadSection
+│       │   ├── investors/   # KycDocumentList
+│       │   ├── layout/      # AppLayout, Sidebar, Header
+│       │   └── notifications/ # NotificationDropdown
+│       ├── hooks/           # Custom React hooks (15+)
+│       ├── lib/             # Utilities, constants, query keys
+│       ├── pages/           # Page components (20+)
+│       ├── routes/          # Route definitions + ProtectedRoute
 │       ├── schemas/         # Zod validation schemas
-│       ├── stores/          # Zustand stores (auth, tenant, ui)
-│       └── types/           # TypeScript type definitions
+│       ├── stores/          # Zustand stores (auth, tenant, notification, ui)
+│       └── types/           # TypeScript type definitions (10+)
 ├── docs/                    # Documentation
-├── docker-compose.yml       # Full-stack Docker setup
-└── .env.example             # Environment variable template
+└── docker-compose.yml       # Full-stack Docker setup
 ```
+
+---
 
 ## API Endpoints
 
 All endpoints are prefixed with `/api/v1/`.
 
-| Controller | Endpoints | Auth |
+| Controller | Key Endpoints | Auth |
 |---|---|---|
-| **Auth** | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/forgot-password`, `POST /auth/reset-password` | Public |
+| **Auth** | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password` | Public |
 | **Tenants** | `POST /tenants/signup` (public), `GET /tenants/me`, `PUT /tenants/me`, `GET /tenants/me/usage` | Mixed |
-| **Users** | CRUD, `POST /users/invite`, `POST /users/accept-invite` (public) | Protected |
-| **Investors** | CRUD, KYC document upload | Protected |
-| **Loans** | CRUD, status transitions, repayment schedule management | Protected |
-| **Dashboard** | `GET /dashboard/admin`, `GET /dashboard/loan-officer` | Protected |
-| **Audit Logs** | `GET /audit-logs` (Admin/Owner only) | Protected |
+| **Users** | CRUD, `POST /users/invite`, `POST /users/accept-invite` (public), `/users/2fa/setup`, `/users/2fa/verify`, `/users/2fa/disable` | Mixed |
+| **Investors** | CRUD, search, import/export (CSV/XLSX) | Protected |
+| **Loans** | CRUD, `PATCH /{id}/activate`, `GET /{id}/repayments` | Protected |
+| **Payments** | CRUD, `PATCH /{id}/approve`, `PATCH /{id}/reject`, `GET /dashboard` | Protected |
+| **Tasks** | CRUD, `PATCH /{id}/status`, `PATCH /{id}/claim`, `GET /summary`, `GET /my` | Protected |
+| **Notifications** | `GET /`, `GET /unread-count`, `PATCH /{id}/read`, `PATCH /read-all` | Protected |
+| **Documents** | Upload/download/delete for KYC (`/documents/kyc/...`) and loan (`/documents/loan/...`) docs | Protected |
+| **Exchange Rates** | CRUD, `GET /latest`, `GET /limits` | Protected |
+| **Reports** | `GET /types`, `POST /generate` (returns file download) | Protected |
+| **Staff Groups** | CRUD at `/staff-groups` | Protected (Owner/Admin) |
+| **Dashboard** | `GET /dashboard/admin`, `/dashboard/loan-officer` | Protected |
+| **Audit Logs** | `GET /audit-logs` | Protected (Owner/Admin) |
+| **WebSocket** | `ws://localhost:8080/ws` (STOMP over SockJS) | JWT in STOMP headers |
+
+---
 
 ## Frontend Routes
 
 | Path | Page | Access |
 |---|---|---|
-| `/login` | Login | Public |
+| `/login` | Login (with 2FA support) | Public |
 | `/signup` | Tenant Signup | Public |
 | `/invite/:token` | Accept Invitation | Public |
 | `/forgot-password` | Forgot Password | Public |
-| `/reset-password` | Reset Password | Public |
+| `/reset-password?token=...` | Reset Password | Public |
 | `/dashboard` | Admin Dashboard | Protected |
 | `/dashboard/loan-officer` | Loan Officer Dashboard | Protected |
+| `/dashboard/finance` | Finance Dashboard | Protected |
 | `/investors` | Investor List | Protected |
 | `/investors/new` | Investor Onboarding | Protected |
 | `/investors/:id` | Investor Detail | Protected |
-| `/loans` | Loan List | Protected |
+| `/loans` | Loan List (with export) | Protected |
 | `/loans/new` | Create Loan | Protected |
 | `/loans/:id` | Loan Detail | Protected |
-| `/settings` | Tenant Settings | Protected |
-| `/settings/profile` | Profile Settings | Protected |
-| `/settings/subscription` | Subscription Management | Protected |
-| `/audit-logs` | Audit Log | Protected (Admin/Owner) |
+| `/payments` | Payment List | Protected |
+| `/tasks` | Task List (with claim) | Protected |
+| `/notifications` | Notification List | Protected |
+| `/staff-groups` | Staff Groups | Protected (Owner/Admin) |
+| `/exchange-rates` | Exchange Rates | Protected |
+| `/reports` | Reports | Protected |
+| `/settings` | Settings (General, Account, 2FA, Billing, Plan Usage, Privacy) | Protected |
+| `/audit-logs` | Audit Log | Protected (Owner/Admin) |
 
 ---
 
@@ -155,11 +227,10 @@ All endpoints are prefixed with `/api/v1/`.
 ### Prerequisites
 
 - **Java 17+** (for the backend)
-- **Node.js 18+** and **npm** (for the frontend)
+- **Node.js 18+** and **pnpm** (for the frontend)
 - **Docker** (for PostgreSQL, or a local PostgreSQL 16 instance)
-- **Gradle 8.12** (wrapper included in the project)
 
-### Option A: Docker PostgreSQL + Local Backend/Frontend (Recommended for dev)
+### Option A: Docker PostgreSQL + Local Backend/Frontend (Recommended)
 
 #### 1. Start PostgreSQL
 
@@ -176,14 +247,14 @@ cd backend
 ./gradlew bootRun
 ```
 
-The backend starts on **http://localhost:8080** with the `dev` profile. Flyway runs all 12 migrations automatically on startup.
+The backend starts on **http://localhost:8080** with the `dev` profile. Flyway runs all 17 migrations automatically.
 
 #### 3. Start the Frontend
 
 ```bash
 cd frontend
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 The frontend starts on **http://localhost:5173**.
@@ -191,10 +262,6 @@ The frontend starts on **http://localhost:5173**.
 ### Option B: Full Docker Compose
 
 ```bash
-# Copy environment template
-cp .env.example .env
-
-# Start all services
 docker compose up --build
 ```
 
@@ -214,18 +281,16 @@ Once the backend is running:
 To authenticate in Swagger:
 1. Call `POST /api/v1/auth/login` or `POST /api/v1/tenants/signup` to get a JWT token
 2. Click the **Authorize** button (lock icon) at the top
-3. Enter: `<your-jwt-token>` (without the "Bearer " prefix — it's added automatically)
-4. All subsequent requests will include the token
+3. Enter your JWT token (without the "Bearer " prefix)
 
 ---
 
-## Testing the MVP
+## Testing Features
 
-### Step 1: Create a Tenant (Sign Up)
-
-Use Swagger UI or curl:
+### Quick Start: Create a Tenant and Log In
 
 ```bash
+# 1. Sign up a new organization
 curl -X POST http://localhost:8080/api/v1/tenants/signup \
   -H "Content-Type: application/json" \
   -d '{
@@ -237,24 +302,25 @@ curl -X POST http://localhost:8080/api/v1/tenants/signup \
   }'
 ```
 
-This creates a new tenant on the STARTER plan and an OWNER user. Save the `token` from the response.
+Save the `accessToken` from the response. Then log in at http://localhost:5173/login.
 
-### Step 2: Log In (Frontend)
+### Testing Auth & Security
 
-1. Open http://localhost:5173/login
-2. Enter the email and password from signup
-3. You'll land on the Admin Dashboard
+| Feature | How to Test |
+|---|---|
+| **Login** | `POST /auth/login` with email + password, or use the login page |
+| **2FA Setup** | Settings → Account tab → Enable 2FA → scan QR code → enter TOTP code |
+| **2FA Login** | After enabling 2FA, next login will prompt for a 6-digit code |
+| **2FA Disable** | Settings → Account tab → Disable 2FA → enter current TOTP code |
+| **Forgot Password** | Login page → "Forgot your password?" → enter email (requires SMTP config) |
+| **Reset Password** | Click the link in the reset email → set new password |
+| **Invite User** | `POST /users/invite` with email, name, role → invitee gets email with accept link |
+| **Accept Invite** | Open `/invite/<token>` → set password → account activated |
 
-### Step 3: Onboard an Investor
-
-1. Navigate to **Investors** → **New Investor**
-2. Fill in the investor details (name, email, phone, national ID, etc.)
-3. Add next-of-kin information
-4. Submit the form
-
-Or via curl:
+### Testing Investor Management
 
 ```bash
+# Create an investor
 curl -X POST http://localhost:8080/api/v1/investors \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
@@ -264,54 +330,110 @@ curl -X POST http://localhost:8080/api/v1/investors \
     "email": "john@example.com",
     "phone": "+254712345678",
     "nationalId": "12345678",
-    "preferredCurrency": "KES",
-    "preferredChannel": "EMAIL"
+    "preferredCurrencies": "USD",
+    "preferredChannels": "EMAIL"
   }'
 ```
 
-### Step 4: Create a Loan
+| Feature | How to Test |
+|---|---|
+| **Onboarding** | Investors → New Investor → fill form with next-of-kin |
+| **KYC Upload** | On investor detail page, use the document upload section |
+| **KYC Download** | Click download icon on uploaded documents |
+| **Bulk Import** | Use CSV/XLSX import on investor list page |
 
-1. Navigate to **Loans** → **New Loan**
-2. Select the investor, set principal amount, interest rate, term, and interest model
-3. Submit — the loan starts in PENDING status
+### Testing Loan Management
 
-### Step 5: Explore the Dashboard
+| Feature | How to Test |
+|---|---|
+| **Create Loan** | Loans → Create Loan → select investor, set terms, choose interest model |
+| **Activate Loan** | On loan detail page, click "Activate" → generates repayment schedule |
+| **Auto Tasks** | Assign a group to the loan before activating — repayment tasks auto-create |
+| **Export Loans** | Select loans → click "Export CSV" in bulk actions bar |
+| **Loan Documents** | On loan detail page, upload agreements/disbursement proofs |
 
-- **Admin Dashboard** (`/dashboard`) — Shows total investors, active loans, portfolio value, collection rate
-- **Loan Officer Dashboard** (`/dashboard/loan-officer`) — Shows personal loan portfolio stats
+### Testing Payment Workflow
 
-### Step 6: Check Audit Logs
+| Feature | How to Test |
+|---|---|
+| **Record Payment** | Payments → Record Payment → select loan, enter amount, method |
+| **Approve Payment** | As FINANCE/ADMIN, click approve on pending payments |
+| **Reject Payment** | Click reject → enter rejection reason |
+| **Finance Dashboard** | Navigate to `/dashboard/finance` — see metrics and recent payments |
 
-Navigate to **Audit Logs** to see a trail of all create/update/delete operations.
-
-### Step 7: Manage Settings
-
-- **Tenant Settings** (`/settings`) — Update organization details
-- **Subscription** (`/settings/subscription`) — View current plan and limits
-- **Profile** (`/settings/profile`) — Update your profile
-
-### Step 8: Invite a User
-
-Via the API (user management UI is role-restricted):
+### Testing Tasks & Staff Groups
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/users/invite \
+# Create a staff group
+curl -X POST http://localhost:8080/api/v1/staff-groups \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
   -d '{
-    "email": "officer@acme.com",
-    "firstName": "Mike",
-    "lastName": "Johnson",
-    "role": "LOAN_OFFICER"
+    "name": "Loan Officers - Nairobi",
+    "description": "Nairobi branch loan officers",
+    "memberIds": ["<user-id-1>", "<user-id-2>"]
   }'
 ```
 
-### Plan Limits to Test
+| Feature | How to Test |
+|---|---|
+| **Create Group** | Staff Groups page → Create → add name, description, select members |
+| **Create Task** | Tasks → Create Task → assign to user, set priority and due date |
+| **Claim Task** | As a group member, click "Claim" on a group-assigned task |
+| **Task Status** | Use Start / Complete / Cancel actions in the row menu |
+| **Task Summary** | Check the summary cards at the top of the Tasks page |
 
-On the STARTER plan, try exceeding these limits to verify enforcement:
+### Testing Notifications
+
+| Feature | How to Test |
+|---|---|
+| **In-app** | Create a task assigned to another user → they see bell badge update |
+| **WebSocket** | Open browser DevTools → Network → WS → verify STOMP connection |
+| **Email** | Configure SMTP in application.yml, then trigger notifications |
+| **Polling Fallback** | Disconnect WebSocket → notifications still refresh every 2 min |
+
+### Testing Multi-Currency & Reports
+
+| Feature | How to Test |
+|---|---|
+| **Exchange Rates** | Exchange Rates page → add a rate (e.g., USD → ZAR) |
+| **Currency Limits** | STARTER: 1 currency, PROFESSIONAL: 3, ENTERPRISE: unlimited |
+| **Generate Report** | Reports page → select type (Loan Portfolio, etc.) → choose format → download |
+| **Format Gating** | STARTER: CSV only, PROFESSIONAL: CSV + XLSX, ENTERPRISE: CSV + XLSX + PDF |
+
+### Testing Plan Enforcement
+
+On the STARTER plan, try exceeding these limits:
 - **5 investors** — Creating a 6th should fail
 - **10 loans** — Creating an 11th should fail
 - **2 users** — Inviting a 3rd should fail
+- **1 currency** — Adding a second exchange rate currency should fail
+
+### Testing Document Upload/Download
+
+```bash
+# Upload a KYC document
+curl -X POST http://localhost:8080/api/v1/documents/kyc/<investor-id> \
+  -H "Authorization: Bearer <token>" \
+  -F "file=@/path/to/document.pdf" \
+  -F "documentType=NATIONAL_ID"
+
+# List KYC documents
+curl http://localhost:8080/api/v1/documents/kyc/<investor-id> \
+  -H "Authorization: Bearer <token>"
+
+# Download a document
+curl -O http://localhost:8080/api/v1/documents/kyc/<investor-id>/<document-id>/download \
+  -H "Authorization: Bearer <token>"
+
+# Upload a loan document
+curl -X POST http://localhost:8080/api/v1/documents/loan/<loan-id> \
+  -H "Authorization: Bearer <token>" \
+  -F "file=@/path/to/agreement.pdf" \
+  -F "documentType=AGREEMENT"
+```
+
+Allowed file types: JPEG, PNG, GIF, PDF, DOC, DOCX (max 10MB).
 
 ---
 
@@ -325,31 +447,41 @@ cd backend
 ```
 
 Tests include:
-- `InterestCalculatorTest` — 7 tests for all interest models
-- `AuthServiceTest` — 6 tests for authentication logic
-- `TenantServiceTest` — 3 tests for tenant operations
-- `PlanEnforcementTest` — 6 tests for subscription plan limits
-- `LoanServiceTest` — 4 tests for loan operations
-- `AuthControllerTest` — 4 controller integration tests
-- `TenantControllerTest` — 4 controller integration tests
+- `InterestCalculatorTest` — Interest calculation for all models
+- `AuthServiceTest` — Authentication logic
+- `TenantServiceTest` — Tenant operations
+- `PlanEnforcementTest` — Subscription plan limits
+- `LoanServiceTest` — Loan operations
+- `AuthControllerTest` — Controller integration tests
+- `TenantControllerTest` — Controller integration tests
 
 ### Frontend Tests
 
 ```bash
 cd frontend
-npm test          # Watch mode
-npm run test:run  # Single run
+pnpm test          # Watch mode
+pnpm run test:run  # Single run
 ```
 
 Tests include:
-- `auth.store.test.ts` — 9 tests for auth state management
-- `LoginPage.test.tsx` — 5 tests for login page rendering and interactions
+- `auth.store.test.ts` — Auth state management
+- `LoginPage.test.tsx` — Login page rendering and interactions
+
+### Type Checking
+
+```bash
+# Backend
+cd backend && ./gradlew compileKotlin
+
+# Frontend
+cd frontend && pnpm tsc --noEmit
+```
 
 ---
 
 ## Database Schema
 
-Flyway manages 12 migrations:
+Flyway manages 17 migrations:
 
 | Migration | Description |
 |---|---|
@@ -365,6 +497,11 @@ Flyway manages 12 migrations:
 | V10 | Exchange rates |
 | V11 | Loan documents |
 | V12 | Seed subscription plan data |
+| V13 | Alter investor preferences to arrays |
+| V14 | Add investor status field |
+| V15 | Add password reset token to users |
+| V16 | Add TOTP secret to users (2FA) |
+| V17 | Staff groups tables, loan/task group columns, task claiming |
 
 All tenant-scoped tables include a `tenant_id` column with a foreign key to the `tenants` table.
 
@@ -378,12 +515,13 @@ All tenant-scoped tables include a `tenant_id` column with a foreign key to the 
 | `JWT_SECRET` | dev key provided | HMAC-SHA256 signing key (min 256 bits) |
 | `JWT_EXPIRY_MS` | `86400000` (24h) | JWT token expiration |
 | `ENCRYPTION_KEY` | dev key provided | AES-256 key for sensitive field encryption (exactly 32 chars) |
+| `FRONTEND_URL` | `http://localhost:5173` | Frontend URL for email links (invite, password reset) |
 | `MAIL_HOST` | `smtp.gmail.com` | SMTP server host |
 | `MAIL_PORT` | `587` | SMTP server port |
 | `MAIL_USERNAME` | — | SMTP username |
 | `MAIL_PASSWORD` | — | SMTP password |
 
-For local development, the `dev` profile provides sensible defaults — no environment variables are required.
+For local development, the `dev` profile provides sensible defaults — no environment variables are required. Email features require SMTP configuration.
 
 ---
 
@@ -403,3 +541,23 @@ Request → JwtAuthFilter (extract tenantId from JWT)
 - `TenantInterceptor` automatically sets `tenant_id` on all entity saves
 - Hibernate `@Filter` ensures queries only return data for the current tenant
 - Cross-tenant data access is impossible at the ORM level
+
+---
+
+## Real-Time Architecture
+
+```
+Backend NotificationService
+    ↓ saves notification to DB
+    ↓ sends via SimpMessagingTemplate
+    ↓
+STOMP Broker (/topic/notifications/{userId})
+    ↓
+Frontend useWebSocket hook (SockJS + STOMP)
+    ↓ updates Zustand store (unread count)
+    ↓ invalidates TanStack Query cache
+    ↓
+UI updates (bell badge, notification list)
+```
+
+Fallback: TanStack Query polls `GET /notifications/unread-count` every 2 minutes.

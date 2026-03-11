@@ -25,7 +25,7 @@ class InvestorController(
     private val investorService: InvestorService
 ) {
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getInvestors(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) search: String?,
@@ -38,7 +38,7 @@ class InvestorController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getInvestor(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -48,7 +48,7 @@ class InvestorController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun createInvestor(
         @Valid @RequestBody request: CreateInvestorRequest,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -59,7 +59,7 @@ class InvestorController(
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun updateInvestor(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateInvestorRequest,
@@ -70,7 +70,7 @@ class InvestorController(
     }
 
     @PatchMapping("/batch/status")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun batchUpdateStatus(
         @Valid @RequestBody request: BatchUpdateStatusRequest,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -80,7 +80,7 @@ class InvestorController(
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun deleteInvestor(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -90,7 +90,7 @@ class InvestorController(
     }
 
     @DeleteMapping("/batch")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OWNER')")
     fun batchDeleteInvestors(
         @Valid @RequestBody request: BatchDeleteRequest,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -100,7 +100,7 @@ class InvestorController(
     }
 
     @GetMapping("/{id}/next-of-kin")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getNextOfKin(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<NextOfKinResponse>> {
@@ -109,7 +109,7 @@ class InvestorController(
     }
 
     @PutMapping("/{id}/next-of-kin")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'INVESTOR')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF', 'INVESTOR')")
     fun updateNextOfKin(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateNextOfKinRequest

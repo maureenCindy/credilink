@@ -23,7 +23,7 @@ class LoanController(
     private val repaymentService: RepaymentService
 ) {
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLoans(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) search: String?,
@@ -35,7 +35,7 @@ class LoanController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLoan(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -45,7 +45,7 @@ class LoanController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun createLoan(
         @Valid @RequestBody request: CreateLoanRequest,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -56,7 +56,7 @@ class LoanController(
     }
 
     @PatchMapping("/{id}/activate")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun activateLoan(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
@@ -66,7 +66,7 @@ class LoanController(
     }
 
     @GetMapping("/{id}/repayments")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'LOAN_OFFICER', 'FINANCE')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getRepaymentSchedule(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails

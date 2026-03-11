@@ -1,0 +1,324 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1400" width="800" height="1400">
+  <defs>
+    <!-- Core gradients -->
+    <linearGradient id="shield-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+    <linearGradient id="shield-grad-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#1e40af"/>
+    </linearGradient>
+    <linearGradient id="blue-edge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#0f3460"/>
+    </linearGradient>
+    <linearGradient id="green-edge" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%"   stop-color="#059669"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="word-blue" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+
+    <!-- Glow filter for pulse -->
+    <filter id="pulse-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="pulse-glow-sm" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="1.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="pulse-glow-lg" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="drop-sm" x="-5%" y="-5%" width="115%" height="125%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#0f3460" flood-opacity="0.18"/>
+    </filter>
+    <filter id="drop-md" x="-10%" y="-5%" width="125%" height="135%">
+      <feDropShadow dx="0" dy="6" stdDeviation="16" flood-color="#0f3460" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- ══ PAGE BACKGROUND ══ -->
+  <rect width="800" height="1400" fill="#f8fafc"/>
+
+  <!-- ══ HEADER BAR ══ -->
+  <rect width="800" height="64" fill="#0f3460"/>
+  <text x="400" y="22" font-family="Georgia,serif" font-size="10" fill="rgba(255,255,255,0.4)" text-anchor="middle" letter-spacing="3">BRAND KIT — REPAYINTEL</text>
+  <text x="400" y="46" font-family="Georgia,serif" font-size="18" font-weight="600" fill="white" text-anchor="middle" letter-spacing="0.5">Shield + Signal  ·  Full Identity System</text>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 1 — PRIMARY HORIZONTAL LOCKUP
+  ══════════════════════════════════════════════ -->
+  <text x="48" y="96" font-family="Georgia,serif" font-size="9" fill="#94a3b8" letter-spacing="2">01  PRIMARY LOCKUP</text>
+  <line x1="48" y1="102" x2="752" y2="102" stroke="#e2e8f0" stroke-width="1"/>
+
+  <!-- Light background card -->
+  <rect x="48" y="114" width="704" height="160" rx="14" fill="white" filter="url(#drop-sm)"/>
+  <text x="400" y="136" font-family="Georgia,serif" font-size="8.5" fill="#94a3b8" text-anchor="middle" letter-spacing="1.5">HORIZONTAL · LIGHT</text>
+
+  <!-- Shield mark — large -->
+  <!-- Shield body -->
+  <path d="M 172 152 L 120 168 L 120 204 C 120 236 146 256 172 263 C 198 256 224 236 224 204 L 224 168 Z"
+    fill="url(#shield-grad)" filter="url(#drop-sm)"/>
+  <!-- Left edge — blue glow line -->
+  <path d="M 172 152 L 120 168 L 120 204 C 120 236 146 256 172 263"
+    fill="none" stroke="#1d4ed8" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+  <!-- Right edge — emerald glow line -->
+  <path d="M 172 152 L 224 168 L 224 204 C 224 236 198 256 172 263"
+    fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>
+  <!-- Inner border subtle -->
+  <path d="M 172 158 L 126 172 L 126 204 C 126 232 149 251 172 257 C 195 251 218 232 218 204 L 218 172 Z"
+    fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+  <!-- Chevron at top — "upward intelligence" -->
+  <path d="M 162 166 L 172 157 L 182 166"
+    fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- ECG pulse line — full width -->
+  <polyline points="117,208 127,208 135,190 144,226 152,202 160,215 168,205 176,208 185,208 194,208 202,190 209,208 218,208 225,208"
+    fill="none" stroke="#10b981" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"
+    filter="url(#pulse-glow)"/>
+  <!-- Centre emerald node -->
+  <circle cx="172" cy="208" r="4.5" fill="#10b981" filter="url(#pulse-glow)"/>
+  <circle cx="172" cy="208" r="2" fill="white"/>
+
+  <!-- Wordmark -->
+  <text x="248" y="207" font-family="Georgia,'Times New Roman',serif" font-size="46" font-weight="700" fill="url(#word-blue)" letter-spacing="-1.5">Repay<tspan fill="#10b981">Intel</tspan></text>
+  <!-- Hairline rule -->
+  <line x1="248" y1="218" x2="710" y2="218" stroke="#e2e8f0" stroke-width="1"/>
+  <!-- Tagline -->
+  <text x="248" y="238" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b" letter-spacing="1.5">INTELLIGENT REPAYMENTS MANAGER</text>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 2 — REVERSED ON DARK
+  ══════════════════════════════════════════════ -->
+  <text x="48" y="302" font-family="Georgia,serif" font-size="9" fill="#94a3b8" letter-spacing="2">02  REVERSED / DARK BACKGROUND</text>
+  <line x1="48" y1="308" x2="752" y2="308" stroke="#e2e8f0" stroke-width="1"/>
+
+  <rect x="48" y="320" width="704" height="160" rx="14" fill="#0f2347" filter="url(#drop-sm)"/>
+  <!-- Subtle texture lines -->
+  <line x1="48" y1="380" x2="752" y2="380" stroke="rgba(255,255,255,0.03)" stroke-width="1"/>
+  <line x1="48" y1="440" x2="752" y2="440" stroke="rgba(255,255,255,0.03)" stroke-width="1"/>
+  <text x="400" y="342" font-family="Georgia,serif" font-size="8.5" fill="rgba(255,255,255,0.2)" text-anchor="middle" letter-spacing="1.5">HORIZONTAL · DARK</text>
+
+  <!-- Shield on dark -->
+  <path d="M 172 358 L 120 374 L 120 410 C 120 442 146 462 172 469 C 198 462 224 442 224 410 L 224 374 Z"
+    fill="rgba(255,255,255,0.07)"/>
+  <path d="M 172 358 L 120 374 L 120 410 C 120 442 146 462 172 469"
+    fill="none" stroke="#1d4ed8" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>
+  <path d="M 172 358 L 224 374 L 224 410 C 224 442 198 462 172 469"
+    fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
+  <path d="M 162 372 L 172 363 L 182 372"
+    fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="117,414 127,414 135,396 144,432 152,408 160,421 168,411 176,414 185,414 194,414 202,396 209,414 218,414 225,414"
+    fill="none" stroke="#10b981" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"
+    filter="url(#pulse-glow)"/>
+  <circle cx="172" cy="414" r="4.5" fill="#10b981" filter="url(#pulse-glow)"/>
+  <circle cx="172" cy="414" r="2" fill="white"/>
+
+  <!-- Reversed wordmark -->
+  <text x="248" y="413" font-family="Georgia,'Times New Roman',serif" font-size="46" font-weight="700" fill="white" letter-spacing="-1.5">Repay<tspan fill="#10b981">Intel</tspan></text>
+  <line x1="248" y1="424" x2="710" y2="424" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+  <text x="248" y="444" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="13" fill="rgba(255,255,255,0.4)" letter-spacing="1.5">INTELLIGENT REPAYMENTS MANAGER</text>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 3 — ICON / MARK VARIANTS
+  ══════════════════════════════════════════════ -->
+  <text x="48" y="510" font-family="Georgia,serif" font-size="9" fill="#94a3b8" letter-spacing="2">03  ICON MARK · ALL SIZES</text>
+  <line x1="48" y1="516" x2="752" y2="516" stroke="#e2e8f0" stroke-width="1"/>
+
+  <rect x="48" y="528" width="704" height="220" rx="14" fill="white" filter="url(#drop-sm)"/>
+
+  <!-- ── Extra Large (app icon 120px) ── -->
+  <g transform="translate(72, 548)">
+    <!-- Shield -->
+    <path d="M 60 0 L 8 18 L 8 58 C 8 92 34 112 60 119 C 86 112 112 92 112 58 L 112 18 Z" fill="url(#shield-grad)" filter="url(#drop-sm)"/>
+    <path d="M 60 0 L 8 18 L 8 58 C 8 92 34 112 60 119" fill="none" stroke="#1d4ed8" stroke-width="2.5" opacity="0.8"/>
+    <path d="M 60 0 L 112 18 L 112 58 C 112 92 86 112 60 119" fill="none" stroke="#10b981" stroke-width="2.5" opacity="0.9"/>
+    <path d="M 48 16 L 60 4 L 72 16" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Inner ring subtle -->
+    <path d="M 60 8 L 16 24 L 16 58 C 16 88 39 106 60 112 C 81 106 104 88 104 58 L 104 24 Z" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+    <!-- Pulse line -->
+    <polyline points="6,62 17,62 25,44 35,80 43,56 52,70 59,60 66,62 76,62 85,62 93,44 101,62 112,62 120,62"
+      fill="none" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#pulse-glow)"/>
+    <circle cx="60" cy="62" r="6" fill="#10b981" filter="url(#pulse-glow)"/>
+    <circle cx="60" cy="62" r="2.5" fill="white"/>
+    <text x="60" y="148" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">120px</text>
+  </g>
+
+  <!-- ── Large (64px) ── -->
+  <g transform="translate(228, 568)">
+    <path d="M 32 0 L 4 10 L 4 32 C 4 50 18 62 32 66 C 46 62 60 50 60 32 L 60 10 Z" fill="url(#shield-grad)" filter="url(#drop-sm)"/>
+    <path d="M 32 0 L 4 10 L 4 32 C 4 50 18 62 32 66" fill="none" stroke="#1d4ed8" stroke-width="1.8" opacity="0.8"/>
+    <path d="M 32 0 L 60 10 L 60 32 C 60 50 46 62 32 66" fill="none" stroke="#10b981" stroke-width="1.8" opacity="0.9"/>
+    <path d="M 26 8 L 32 2 L 38 8" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="3,35 9,35 14,24 19,45 23,31 27,38 31,33 35,35 40,35 45,35 49,24 54,35 60,35 65,35"
+      fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" filter="url(#pulse-glow-sm)"/>
+    <circle cx="32" cy="35" r="4" fill="#10b981" filter="url(#pulse-glow-sm)"/>
+    <circle cx="32" cy="35" r="1.8" fill="white"/>
+    <text x="32" y="82" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">64px</text>
+  </g>
+
+  <!-- ── Medium (40px) ── -->
+  <g transform="translate(344, 578)">
+    <path d="M 20 0 L 2 6 L 2 20 C 2 31 11 39 20 41 C 29 39 38 31 38 20 L 38 6 Z" fill="url(#shield-grad)" filter="url(#drop-sm)"/>
+    <path d="M 20 0 L 2 6 L 2 20 C 2 31 11 39 20 41" fill="none" stroke="#1d4ed8" stroke-width="1.5" opacity="0.8"/>
+    <path d="M 20 0 L 38 6 L 38 20 C 38 31 29 39 20 41" fill="none" stroke="#10b981" stroke-width="1.5" opacity="0.9"/>
+    <path d="M 15 5 L 20 1 L 25 5" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="1,22 6,22 9,15 13,29 16,20 19,24 21,21 24,22 27,22 31,22 34,15 37,22 40,22"
+      fill="none" stroke="#10b981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" filter="url(#pulse-glow-sm)"/>
+    <circle cx="20" cy="22" r="2.8" fill="#10b981"/>
+    <circle cx="20" cy="22" r="1.2" fill="white"/>
+    <text x="20" y="56" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">40px</text>
+  </g>
+
+  <!-- ── Small (24px) ── -->
+  <g transform="translate(434, 584)">
+    <path d="M 12 0 L 1 4 L 1 12 C 1 19 6 24 12 25 C 18 24 23 19 23 12 L 23 4 Z" fill="url(#shield-grad)"/>
+    <path d="M 12 0 L 1 4 L 1 12 C 1 19 6 24 12 25" fill="none" stroke="#1d4ed8" stroke-width="1" opacity="0.9"/>
+    <path d="M 12 0 L 23 4 L 23 12 C 23 19 18 24 12 25" fill="none" stroke="#10b981" stroke-width="1" opacity="0.9"/>
+    <polyline points="0,14 4,14 6,9 8,18 10,12 12,15 14,13 16,14 18,14 20,9 22,14 24,14"
+      fill="none" stroke="#10b981" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="12" cy="14" r="2" fill="#10b981"/>
+    <text x="12" y="38" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">24px</text>
+  </g>
+
+  <!-- ── Favicon square (16px context) ── -->
+  <g transform="translate(510, 582)">
+    <rect x="0" y="0" width="36" height="36" rx="7" fill="#0f3460"/>
+    <path d="M 18 2 L 4 7 L 4 18 C 4 27 10 33 18 35 C 26 33 32 27 32 18 L 32 7 Z" fill="url(#shield-grad-dark)"/>
+    <path d="M 18 2 L 4 7 L 4 18 C 4 27 10 33 18 35" fill="none" stroke="#1d4ed8" stroke-width="1.2" opacity="0.8"/>
+    <path d="M 18 2 L 32 7 L 32 18 C 32 27 26 33 18 35" fill="none" stroke="#10b981" stroke-width="1.2" opacity="0.9"/>
+    <polyline points="3,20 7,20 9,14 12,25 14,17 17,21 19,18 22,20 25,20 28,14 31,20 34,20"
+      fill="none" stroke="#10b981" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="18" cy="20" r="2" fill="#10b981"/>
+    <text x="18" y="50" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">Favicon</text>
+  </g>
+
+  <!-- ── Dark pill variant ── -->
+  <g transform="translate(584, 584)">
+    <rect x="0" y="0" width="120" height="36" rx="10" fill="#0f2347" filter="url(#drop-sm)"/>
+    <!-- Mini shield inside pill -->
+    <path d="M 18 4 L 8 8 L 8 18 C 8 26 13 31 18 32 C 23 31 28 26 28 18 L 28 8 Z" fill="rgba(255,255,255,0.07)"/>
+    <path d="M 18 4 L 8 8 L 8 18 C 8 26 13 31 18 32" fill="none" stroke="#1d4ed8" stroke-width="1.2" opacity="0.7"/>
+    <path d="M 18 4 L 28 8 L 28 18 C 28 26 23 31 18 32" fill="none" stroke="#10b981" stroke-width="1.2" opacity="0.9"/>
+    <polyline points="7,20 11,20 13,14 16,25 18,18 20,22 22,19 25,20 29,20"
+      fill="none" stroke="#10b981" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="18" cy="20" r="2" fill="#10b981"/>
+    <text x="58" y="15" font-family="Georgia,serif" font-size="12" font-weight="700" fill="white" text-anchor="middle">Repay<tspan fill="#10b981">Intel</tspan></text>
+    <text x="58" y="28" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="7.5" fill="rgba(255,255,255,0.35)" text-anchor="middle" letter-spacing="0.5">Intelligent repayments manager</text>
+    <text x="60" y="50" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9" fill="#94a3b8" text-anchor="middle">App pill</text>
+  </g>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 4 — STACKED / VERTICAL LOCKUP
+  ══════════════════════════════════════════════ -->
+  <text x="48" y="784" font-family="Georgia,serif" font-size="9" fill="#94a3b8" letter-spacing="2">04  STACKED LOCKUP</text>
+  <line x1="48" y1="790" x2="752" y2="790" stroke="#e2e8f0" stroke-width="1"/>
+
+  <!-- Light stacked -->
+  <rect x="48" y="802" width="340" height="220" rx="14" fill="white" filter="url(#drop-sm)"/>
+  <text x="218" y="824" font-family="Georgia,serif" font-size="8.5" fill="#94a3b8" text-anchor="middle" letter-spacing="1.5">STACKED · LIGHT</text>
+
+  <g transform="translate(158, 836)">
+    <path d="M 60 0 L 8 18 L 8 58 C 8 92 34 112 60 119 C 86 112 112 92 112 58 L 112 18 Z" fill="url(#shield-grad)" filter="url(#drop-sm)"/>
+    <path d="M 60 0 L 8 18 L 8 58 C 8 92 34 112 60 119" fill="none" stroke="#1d4ed8" stroke-width="2.5" opacity="0.8"/>
+    <path d="M 60 0 L 112 18 L 112 58 C 112 92 86 112 60 119" fill="none" stroke="#10b981" stroke-width="2.5" opacity="0.9"/>
+    <path d="M 48 16 L 60 4 L 72 16" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="6,62 17,62 25,44 35,80 43,56 52,70 59,60 66,62 76,62 85,62 93,44 101,62 112,62 120,62"
+      fill="none" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#pulse-glow)"/>
+    <circle cx="60" cy="62" r="6" fill="#10b981" filter="url(#pulse-glow)"/>
+    <circle cx="60" cy="62" r="2.5" fill="white"/>
+  </g>
+
+  <text x="218" y="974" font-family="Georgia,'Times New Roman',serif" font-size="30" font-weight="700" fill="url(#word-blue)" text-anchor="middle" letter-spacing="-0.5">Repay<tspan fill="#10b981">Intel</tspan></text>
+  <text x="218" y="993" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="10" fill="#64748b" text-anchor="middle" letter-spacing="1.2">INTELLIGENT REPAYMENTS MANAGER</text>
+
+  <!-- Dark stacked -->
+  <rect x="412" y="802" width="340" height="220" rx="14" fill="#0f2347" filter="url(#drop-sm)"/>
+  <text x="582" y="824" font-family="Georgia,serif" font-size="8.5" fill="rgba(255,255,255,0.2)" text-anchor="middle" letter-spacing="1.5">STACKED · DARK</text>
+
+  <g transform="translate(522, 836)">
+    <path d="M 60 0 L 8 18 L 8 58 C 8 92 34 112 60 119 C 86 112 112 92 112 58 L 112 18 Z" fill="rgba(255,255,255,0.07)"/>
+    <path d="M 60 0 L 8 18 L 8 58 C 8 92 34 112 60 119" fill="none" stroke="#1d4ed8" stroke-width="2.5" opacity="0.8"/>
+    <path d="M 60 0 L 112 18 L 112 58 C 112 92 86 112 60 119" fill="none" stroke="#10b981" stroke-width="2.5" opacity="0.9"/>
+    <path d="M 48 16 L 60 4 L 72 16" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="6,62 17,62 25,44 35,80 43,56 52,70 59,60 66,62 76,62 85,62 93,44 101,62 112,62 120,62"
+      fill="none" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#pulse-glow)"/>
+    <circle cx="60" cy="62" r="6" fill="#10b981" filter="url(#pulse-glow)"/>
+    <circle cx="60" cy="62" r="2.5" fill="white"/>
+  </g>
+
+  <text x="582" y="974" font-family="Georgia,'Times New Roman',serif" font-size="30" font-weight="700" fill="white" text-anchor="middle" letter-spacing="-0.5">Repay<tspan fill="#10b981">Intel</tspan></text>
+  <text x="582" y="993" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.4)" text-anchor="middle" letter-spacing="1.2">INTELLIGENT REPAYMENTS MANAGER</text>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 5 — COLOUR PALETTE
+  ══════════════════════════════════════════════ -->
+  <text x="48" y="1058" font-family="Georgia,serif" font-size="9" fill="#94a3b8" letter-spacing="2">05  BRAND COLOUR PALETTE</text>
+  <line x1="48" y1="1064" x2="752" y2="1064" stroke="#e2e8f0" stroke-width="1"/>
+
+  <rect x="48" y="1076" width="704" height="130" rx="14" fill="white" filter="url(#drop-sm)"/>
+
+  <!-- Swatch row -->
+  <!-- Deep Blue -->
+  <rect x="72"  y="1094" width="72" height="48" rx="9" fill="#0f3460"/>
+  <text x="108" y="1155" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9.5" fill="#334155" text-anchor="middle" font-weight="600">#0f3460</text>
+  <text x="108" y="1167" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="8.5" fill="#94a3b8" text-anchor="middle">Deep Blue</text>
+
+  <!-- Brand Blue -->
+  <rect x="164" y="1094" width="72" height="48" rx="9" fill="#1d4ed8"/>
+  <text x="200" y="1155" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9.5" fill="#334155" text-anchor="middle" font-weight="600">#1d4ed8</text>
+  <text x="200" y="1167" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="8.5" fill="#94a3b8" text-anchor="middle">Brand Blue</text>
+
+  <!-- Emerald -->
+  <rect x="256" y="1094" width="72" height="48" rx="9" fill="#10b981"/>
+  <text x="292" y="1155" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9.5" fill="#334155" text-anchor="middle" font-weight="600">#10b981</text>
+  <text x="292" y="1167" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="8.5" fill="#94a3b8" text-anchor="middle">Emerald</text>
+
+  <!-- Deep Emerald -->
+  <rect x="348" y="1094" width="72" height="48" rx="9" fill="#059669"/>
+  <text x="384" y="1155" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9.5" fill="#334155" text-anchor="middle" font-weight="600">#059669</text>
+  <text x="384" y="1167" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="8.5" fill="#94a3b8" text-anchor="middle">Deep Emerald</text>
+
+  <!-- Light BG -->
+  <rect x="440" y="1094" width="72" height="48" rx="9" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="476" y="1155" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9.5" fill="#334155" text-anchor="middle" font-weight="600">#f8fafc</text>
+  <text x="476" y="1167" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="8.5" fill="#94a3b8" text-anchor="middle">Light BG</text>
+
+  <!-- Neutral Grey -->
+  <rect x="532" y="1094" width="72" height="48" rx="9" fill="#64748b"/>
+  <text x="568" y="1155" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9.5" fill="#334155" text-anchor="middle" font-weight="600">#64748b</text>
+  <text x="568" y="1167" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="8.5" fill="#94a3b8" text-anchor="middle">Neutral Grey</text>
+
+  <!-- Navy Dark -->
+  <rect x="624" y="1094" width="72" height="48" rx="9" fill="#0f2347"/>
+  <text x="660" y="1155" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9.5" fill="#334155" text-anchor="middle" font-weight="600">#0f2347</text>
+  <text x="660" y="1167" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="8.5" fill="#94a3b8" text-anchor="middle">Navy Dark</text>
+
+  <!-- ══════════════════════════════════════════════
+       SECTION 6 — TYPOGRAPHY
+  ══════════════════════════════════════════════ -->
+  <text x="48" y="1236" font-family="Georgia,serif" font-size="9" fill="#94a3b8" letter-spacing="2">06  TYPOGRAPHY SYSTEM</text>
+  <line x1="48" y1="1242" x2="752" y2="1242" stroke="#e2e8f0" stroke-width="1"/>
+
+  <rect x="48" y="1254" width="704" height="128" rx="14" fill="white" filter="url(#drop-sm)"/>
+
+  <!-- Display / wordmark -->
+  <text x="72" y="1286" font-family="Georgia,'Times New Roman',serif" font-size="32" font-weight="700" fill="#0f3460" letter-spacing="-0.5">Georgia Bold — Wordmark</text>
+  <line x1="72" y1="1296" x2="728" y2="1296" stroke="#f1f5f9" stroke-width="1"/>
+
+  <!-- Body text sample -->
+  <text x="72" y="1316" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="14" fill="#334155" letter-spacing="0.2">Helvetica Neue Regular — Body &amp; UI text</text>
+  <line x1="72" y1="1326" x2="728" y2="1326" stroke="#f1f5f9" stroke-width="1"/>
+
+  <!-- Tagline all-caps -->
+  <text x="72" y="1346" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="11" fill="#64748b" letter-spacing="2.5">HELVETICA NEUE — TAGLINE / LABELS — ALL CAPS TRACKED</text>
+
+  <!-- ══ FOOTER ══ -->
+  <rect x="0" y="1380" width="800" height="20" fill="#0f3460" opacity="0.6"/>
+  <text x="400" y="1393" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-size="9" fill="rgba(255,255,255,0.4)" text-anchor="middle" letter-spacing="1">REPAYINTEL · BRAND KIT v1.0 · CONFIDENTIAL</text>
+</svg>

@@ -5,7 +5,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useNotificationStore } from '@/stores/notification.store'
 import { queryKeys } from '@/lib/query-keys'
 
-const WS_BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/api\/v1\/?$/, '') ?? 'http://localhost:8080'
+const WS_BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/api\/v1\/?$/, '') ?? 'http://localhost:8081'
 
 export function useWebSocket() {
   const clientRef = useRef<Client | null>(null)

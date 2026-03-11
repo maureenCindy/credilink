@@ -18,7 +18,6 @@ class CustomUserDetailsService(
             id = user.id!!,
             tenantId = user.tenantId!!,
             email = user.email!!,
-            passwordHash = user.passwordHash!!,
             role = user.role!!.name,
             isActive = user.isActive
         )
