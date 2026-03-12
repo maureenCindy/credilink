@@ -23,6 +23,7 @@ export function Sidebar() {
   const userRole = useAuthStore((s) => s.user?.role)
   const user = useAuthStore((s) => s.user)
   const tenantName = useAuthStore((s) => s.tenant?.name)
+  const planTier = useAuthStore((s) => s.tenant?.subscriptionTier)
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
 
@@ -112,6 +113,9 @@ export function Sidebar() {
           {!collapsed && (
             <div className="min-w-0 flex-1 text-left">
               <p className="truncate text-sm font-medium">{user?.firstName} {user?.lastName}</p>
+              {planTier && (
+                <p className="truncate text-xs text-muted-foreground">{planTier.charAt(0) + planTier.slice(1).toLowerCase()} Plan</p>
+              )}
             </div>
           )}
         </button>

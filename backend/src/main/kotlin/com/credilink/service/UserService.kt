@@ -176,4 +176,24 @@ class UserService(
             .orElseThrow { ResourceNotFoundException("User not found") }
         return user.toResponse()
     }
+
+    @Transactional
+    fun updateProfile(userId: UUID, phone: String?): UserResponse {
+        val user = userRepository.findById(userId)
+            .orElseThrow { ResourceNotFoundException("User not found") }
+
+        user.phone = phone?.trim()?.ifBlank { null }
+        val savedUser = userRepository.save(user)
+
+        auditService.log(
+            tenantId = savedUser.tenantId!!,
+            userId = savedUser.id!!,
+            action = AuditAction.UPDATE,
+            entityType = "User",
+            entityId = savedUser.id,
+            description = "User updated profile"
+        )
+
+        return savedUser.toResponse()
+    }
 }

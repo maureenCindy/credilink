@@ -7,7 +7,6 @@ interface AuthResponse {
   expiresIn: number
   user: import('@/types/auth.types').User
   tenant: import('@/types/auth.types').TenantInfo
-  onboardingCompleted?: boolean
 }
 
 interface SignupPayload {

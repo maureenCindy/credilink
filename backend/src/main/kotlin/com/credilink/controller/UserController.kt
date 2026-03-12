@@ -3,6 +3,7 @@ package com.credilink.controller
 import com.credilink.dto.request.AcceptInviteRequest
 import com.credilink.dto.request.InviteUserRequest
 import com.credilink.dto.request.Setup2faResponse
+import com.credilink.dto.request.UpdateProfileRequest
 import com.credilink.dto.request.Verify2faRequest
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.AuthResponse
@@ -82,6 +83,15 @@ class UserController(
     ): ResponseEntity<ApiResponse<UserResponse>> {
         val result = userService.getCurrentUser(user.id)
         return ResponseEntity.ok(ApiResponse(data = result, message = "Success", status = 200))
+    }
+
+    @PatchMapping("/me")
+    fun updateProfile(
+        @AuthenticationPrincipal user: CustomUserDetails,
+        @Valid @RequestBody request: UpdateProfileRequest
+    ): ResponseEntity<ApiResponse<UserResponse>> {
+        val result = userService.updateProfile(user.id, request.phone)
+        return ResponseEntity.ok(ApiResponse(data = result, message = "Profile updated", status = 200))
     }
 
     @PostMapping("/2fa/setup")

@@ -73,8 +73,8 @@ export default function OnboardingPage() {
       nextStep()
       scrollToTop()
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : 'Something went wrong. Please try again.'
+      const axiosMsg = (err as any)?.response?.data?.message
+      const msg = axiosMsg || (err instanceof Error ? err.message : 'Something went wrong. Please try again.')
       setError(msg)
     } finally {
       setSaving(false)

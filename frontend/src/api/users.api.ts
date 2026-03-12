@@ -44,4 +44,7 @@ export const usersApi = {
 
   disable2fa: (code: string) =>
     apiClient.post<ApiResponse<null>>('/users/2fa/disable', { code }),
+
+  updateProfile: (data: { phone?: string }) =>
+    apiClient.patch<ApiResponse<User>>('/users/me', data),
 }

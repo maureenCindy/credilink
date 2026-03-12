@@ -2,7 +2,6 @@ import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
-import { useOnboardingStore } from '@/stores/onboarding.store'
 import Navbar from './components/Navbar'
 import MobileDrawer from './components/MobileDrawer'
 import HeroSection from './components/HeroSection'
@@ -30,11 +29,9 @@ export default function LandingPage() {
   useEffect(() => {
     if (isBootstrapping) return
     if (token) {
-      const user = useAuthStore.getState().user
-      if (user?.role === 'OWNER') {
-        const { completedSteps } = useOnboardingStore.getState()
-        const onboardingDone = completedSteps.has(1) && completedSteps.has(2)
-        navigate(onboardingDone ? '/dashboard' : '/onboarding', { replace: true })
+      const { user, tenant } = useAuthStore.getState()
+      if (user?.role === 'OWNER' && !tenant?.onboardingCompleted) {
+        navigate('/onboarding', { replace: true })
       } else {
         navigate('/dashboard', { replace: true })
       }
