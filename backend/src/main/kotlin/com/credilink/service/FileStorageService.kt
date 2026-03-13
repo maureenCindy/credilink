@@ -40,6 +40,23 @@ class FileStorageService(
         return filePath.toString()
     }
 
+    fun storeBytes(bytes: ByteArray, tenantId: UUID, subDir: String, originalFilename: String): String {
+        val dir = Paths.get(storagePath, tenantId.toString(), subDir)
+        Files.createDirectories(dir)
+
+        val fileName = "${UUID.randomUUID()}_$originalFilename"
+        val filePath = dir.resolve(fileName)
+        Files.write(filePath, bytes)
+
+        return filePath.toString()
+    }
+
+    fun load(filePath: String): Path {
+        val path = Paths.get(filePath)
+        if (!Files.exists(path)) throw BadRequestException("File not found")
+        return path
+    }
+
     fun delete(filePath: String) {
         val path = Paths.get(filePath)
         if (Files.exists(path)) {

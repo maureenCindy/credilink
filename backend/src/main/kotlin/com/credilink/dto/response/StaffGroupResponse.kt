@@ -9,6 +9,7 @@ data class StaffGroupResponse(
     val featureAccess: Map<String, Map<String, Any>>,
     val fieldVisibility: Map<String, String>,
     val members: List<StaffGroupMemberResponse>,
+    val assignedStaffCount: Long,
     val createdAt: String,
 )
 

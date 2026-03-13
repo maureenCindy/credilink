@@ -37,10 +37,12 @@ export function useCreateInvestor() {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
+      queryClient.invalidateQueries({ queryKey: queryKeys.tenant.usage })
       toast.success('Investor created successfully')
     },
     onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to create investor'
+      console.error('Create investor error:', error?.response?.status, error?.response?.data ?? error?.message)
+      const message = error?.response?.data?.message || error?.message || 'Failed to create investor'
       toast.error(message)
     },
   })

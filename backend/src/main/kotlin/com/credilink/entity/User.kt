@@ -66,4 +66,10 @@ class User : TenantAwareBaseEntity() {
 
     @Column(name = "staff_group_id")
     var staffGroupId: UUID? = null
+
+    @Column(name = "status", length = 30)
+    var status: String = "Active"
+
+    @Column(name = "status_reason", length = 255)
+    var statusReason: String? = null
 }

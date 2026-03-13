@@ -17,5 +17,7 @@ data class InviteUserRequest(
     val lastName: String,
 
     @field:NotNull(message = "Role is required")
-    val role: Role
+    val role: Role,
+
+    val staffGroupId: java.util.UUID? = null
 )

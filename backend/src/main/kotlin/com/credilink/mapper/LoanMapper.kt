@@ -3,7 +3,7 @@ package com.credilink.mapper
 import com.credilink.dto.response.LoanResponse
 import com.credilink.entity.Loan
 
-fun Loan.toResponse() = LoanResponse(
+fun Loan.toResponse(officerName: String? = null) = LoanResponse(
     id = id.toString(),
     loanCode = loanCode!!,
     investorId = investor?.id.toString(),
@@ -25,5 +25,6 @@ fun Loan.toResponse() = LoanResponse(
     status = status!!.name,
     assetClass = assetClass,
     assignedOfficerId = assignedOfficerId?.toString(),
+    assignedOfficerName = officerName,
     createdAt = createdAt.toString()
 )

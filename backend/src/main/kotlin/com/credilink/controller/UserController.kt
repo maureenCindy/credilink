@@ -85,6 +85,28 @@ class UserController(
         return ResponseEntity.ok(ApiResponse(data = result, message = "Success", status = 200))
     }
 
+    @PatchMapping("/remove-from-group")
+    @PreAuthorize("hasRole('OWNER')")
+    fun removeFromGroup(
+        @RequestBody body: Map<String, List<String>>,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<Map<String, Int>>> {
+        val userIds = (body["userIds"] ?: emptyList()).map { java.util.UUID.fromString(it) }
+        if (userIds.isEmpty()) throw BadRequestException("No user IDs provided")
+        val count = userService.removeFromGroup(userIds, user.tenantId, user.id)
+        return ResponseEntity.ok(ApiResponse(data = mapOf("removed" to count), message = "$count user(s) removed from group", status = 200))
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('OWNER')")
+    fun deleteUser(
+        @PathVariable id: java.util.UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        userService.deleteUser(id, user.tenantId, user.id)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "User deleted", status = 200))
+    }
+
     @PatchMapping("/me")
     fun updateProfile(
         @AuthenticationPrincipal user: CustomUserDetails,

@@ -14,6 +14,8 @@ data class TenantResponse(
     val numberFormat: String,
     val agreementMode: String,
     val allowExternalUpload: Boolean,
+    val agreementTemplateFileName: String?,
+    val agreementTemplateUploadedAt: String?,
     val onboardingCompleted: Boolean,
     val createdAt: String,
 )

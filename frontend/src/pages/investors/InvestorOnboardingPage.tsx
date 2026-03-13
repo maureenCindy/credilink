@@ -42,7 +42,11 @@ function ReviewTagList({ label, items }: { label: string; items?: string[] }) {
 const STEPS = ['Investor Profile', 'Next of Kin', 'Review & Submit'] as const
 type Step = 0 | 1 | 2
 
-export default function InvestorOnboardingPage() {
+interface InvestorOnboardingProps {
+  onComplete?: () => void
+}
+
+export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardingProps = {}) {
   const [step, setStep] = useState<Step>(0)
   const navigate = useNavigate()
   const createInvestor = useCreateInvestor()
@@ -99,7 +103,11 @@ export default function InvestorOnboardingPage() {
   const onSubmit = (data: CreateInvestorFormData) => {
     createInvestor.mutate(data, {
       onSuccess: (response) => {
-        navigate(`/investors/${response.data.id}`)
+        if (onComplete) {
+          onComplete()
+        } else {
+          navigate(`/investors/${response.data.id}`)
+        }
       },
     })
   }
@@ -228,6 +236,7 @@ export default function InvestorOnboardingPage() {
         {createInvestor.isError && (
           <p className="mt-4 text-sm text-destructive">
             {(createInvestor.error as any)?.response?.data?.message ||
+              (createInvestor.error as any)?.message ||
               'Failed to create investor. Please try again.'}
           </p>
         )}

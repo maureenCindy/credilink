@@ -13,5 +13,8 @@ fun User.toResponse() = UserResponse(
     isActive = isActive,
     is2faEnabled = is2faEnabled,
     tenantId = tenantId.toString(),
-    lastLoginAt = lastLoginAt?.toString()
+    lastLoginAt = lastLoginAt?.toString(),
+    staffGroupId = staffGroupId?.toString(),
+    status = status,
+    statusReason = statusReason
 )

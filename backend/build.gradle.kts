@@ -44,9 +44,10 @@ dependencies {
     // TOTP (Two-Factor Authentication)
     implementation("dev.samstevens.totp:totp:1.7.1")
 
-    // Import/Export
+    // Import/Export & Document processing
     implementation("org.apache.poi:poi-ooxml:5.3.0")
     implementation("com.opencsv:opencsv:5.9")
+    implementation("org.apache.pdfbox:pdfbox:3.0.4")
 
     // Kotlin
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")

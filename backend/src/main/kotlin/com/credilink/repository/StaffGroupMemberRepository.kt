@@ -9,5 +9,6 @@ interface StaffGroupMemberRepository : JpaRepository<StaffGroupMember, UUID> {
     fun findByUserId(userId: UUID): List<StaffGroupMember>
     fun findByGroupIdAndUserId(groupId: UUID, userId: UUID): StaffGroupMember?
     fun existsByGroupIdAndUserId(groupId: UUID, userId: UUID): Boolean
+    fun countByGroupId(groupId: UUID): Long
     fun deleteByGroupId(groupId: UUID)
 }

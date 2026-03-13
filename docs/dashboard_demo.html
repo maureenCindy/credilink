@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CrediLink — Portfolio Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #F7F6F2;
+    --surface: #FFFFFF;
+    --surface-2: #F0EEE8;
+    --border: rgba(0,0,0,0.08);
+    --border-strong: rgba(0,0,0,0.14);
+    --text-primary: #1A1916;
+    --text-secondary: #6B6860;
+    --text-tertiary: #9E9C97;
+    --accent: #1A3A2A;
+    --accent-light: #E6EFE9;
+    --danger: #8B1A1A;
+    --danger-light: #FDF0F0;
+    --danger-mid: #E85555;
+    --warn: #7A4A00;
+    --warn-light: #FEF6E7;
+    --warn-mid: #F5A623;
+    --success: #0F5132;
+    --success-light: #EAF4EE;
+    --success-mid: #2EAE6B;
+    --purple: #3D2B7A;
+    --purple-light: #F0EEFF;
+    --blue: #1A3A6B;
+    --blue-light: #EBF2FF;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+    --radius-xl: 22px;
+    --mono: 'DM Mono', monospace;
+    --serif: 'Instrument Serif', serif;
+    --sans: 'DM Sans', sans-serif;
+    --sidebar-w: 220px;
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.5;
+    display: flex;
+    min-height: 100vh;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: var(--sidebar-w);
+    background: var(--accent);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+
+  .sidebar-logo {
+    padding: 28px 24px 20px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .logo-mark {
+    font-family: var(--serif);
+    font-size: 22px;
+    color: #fff;
+    letter-spacing: -0.3px;
+  }
+
+  .logo-tag {
+    font-size: 10px;
+    color: rgba(255,255,255,0.4);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .sidebar-nav { padding: 16px 12px; flex: 1; }
+
+  .nav-section-label {
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.3);
+    padding: 0 12px;
+    margin-bottom: 6px;
+    margin-top: 20px;
+  }
+
+  .nav-section-label:first-child { margin-top: 0; }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    color: rgba(255,255,255,0.55);
+    font-size: 13px;
+    font-weight: 400;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-decoration: none;
+    margin-bottom: 1px;
+  }
+
+  .nav-item:hover { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.85); }
+
+  .nav-item.active {
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .nav-icon {
+    width: 16px;
+    height: 16px;
+    opacity: 0.7;
+    flex-shrink: 0;
+  }
+
+  .nav-item.active .nav-icon { opacity: 1; }
+
+  .sidebar-footer {
+    padding: 16px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .user-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .user-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 500;
+    color: #fff;
+    flex-shrink: 0;
+  }
+
+  .user-name { font-size: 12px; color: rgba(255,255,255,0.75); font-weight: 500; }
+  .user-role { font-size: 10px; color: rgba(255,255,255,0.35); margin-top: 1px; }
+
+  /* ── Main ── */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-x: hidden;
+  }
+
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+
+  .topbar-left { display: flex; align-items: center; gap: 16px; }
+
+  .page-title { font-size: 15px; font-weight: 500; }
+
+  .topbar-date {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-family: var(--mono);
+  }
+
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+
+  .currency-badge {
+    font-size: 11px;
+    font-family: var(--mono);
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: var(--surface-2);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+  }
+
+  .health-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 5px 14px 5px 10px;
+  }
+
+  .health-label { font-size: 11px; color: var(--text-secondary); }
+
+  .health-score {
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--warn);
+    font-family: var(--mono);
+  }
+
+  .health-max { font-size: 11px; color: var(--text-tertiary); }
+
+  .health-sub { font-size: 10px; color: var(--text-tertiary); margin-left: 2px; }
+
+  /* ── Content ── */
+  .content { padding: 28px 32px; flex: 1; }
+
+  .section-label {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+    margin-bottom: 10px;
+  }
+
+  /* ── Metric cards ── */
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-bottom: 24px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-bottom: 24px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; margin-bottom: 24px; }
+
+  .mcard {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .mcard::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background: var(--border);
+  }
+
+  .mcard.danger::before { background: var(--danger-mid); }
+  .mcard.warn::before { background: var(--warn-mid); }
+  .mcard.good::before { background: var(--success-mid); }
+  .mcard.neutral::before { background: var(--accent); }
+
+  .mcard-label {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+    font-weight: 400;
+  }
+
+  .mcard-value {
+    font-size: 26px;
+    font-weight: 300;
+    color: var(--text-primary);
+    font-family: var(--serif);
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+
+  .mcard.danger .mcard-value { color: var(--danger); }
+  .mcard.warn .mcard-value { color: var(--warn); }
+  .mcard.good .mcard-value { color: var(--success); }
+
+  .mcard-sub {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+
+  .mcard-tag {
+    display: inline-block;
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    margin-top: 8px;
+    font-weight: 500;
+  }
+
+  .tag-danger { background: var(--danger-light); color: var(--danger); }
+  .tag-warn { background: var(--warn-light); color: var(--warn); }
+  .tag-ok { background: var(--success-light); color: var(--success); }
+  .tag-gray { background: var(--surface-2); color: var(--text-secondary); }
+  .tag-purple { background: var(--purple-light); color: var(--purple); }
+  .tag-blue { background: var(--blue-light); color: var(--blue); }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 20px 22px;
+    margin-bottom: 0;
+  }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .drill-btn {
+    font-size: 11px;
+    padding: 5px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 20px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: var(--sans);
+  }
+
+  .drill-btn:hover { background: var(--surface-2); color: var(--text-primary); }
+
+  /* ── Chart legends ── */
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-secondary); }
+
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  /* ── Table rows ── */
+  .trow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+
+  .trow:last-child { border-bottom: none; }
+
+  .trow-code {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-tertiary);
+    min-width: 108px;
+  }
+
+  .trow-name { flex: 1; color: var(--text-primary); }
+
+  .trow-amt {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-primary);
+    text-align: right;
+    min-width: 76px;
+  }
+
+  /* ── Forecast bars ── */
+  .frow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+
+  .frow:last-child { border-bottom: none; }
+
+  .frow-period { color: var(--text-secondary); min-width: 90px; font-size: 11px; }
+
+  .frow-bar-wrap {
+    flex: 1;
+    background: var(--surface-2);
+    border-radius: 4px;
+    height: 6px;
+    overflow: hidden;
+  }
+
+  .frow-bar { height: 6px; border-radius: 4px; transition: width 0.4s ease; }
+
+  .frow-amt {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-primary);
+    min-width: 76px;
+    text-align: right;
+  }
+
+  .frow-note { font-size: 10px; color: var(--danger); }
+
+  /* ── Concentration bar ── */
+  .conc-bar-wrap {
+    background: var(--surface-2);
+    border-radius: 4px;
+    height: 8px;
+    overflow: hidden;
+    margin: 10px 0;
+  }
+
+  .conc-bar { height: 8px; border-radius: 4px; background: var(--warn-mid); }
+
+  /* ── Placeholder ── */
+  .placeholder {
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 20px;
+    text-align: center;
+    background: var(--surface-2);
+  }
+
+  .placeholder-title { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-bottom: 4px; }
+  .placeholder-sub { font-size: 11px; color: var(--text-tertiary); }
+  .placeholder-dot {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: var(--border);
+    margin: 0 auto 10px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* ── Overdue severity rows ── */
+  .severity-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+
+  .severity-row:last-child { border-bottom: none; }
+
+  .severity-days {
+    font-family: var(--mono);
+    font-size: 11px;
+    min-width: 60px;
+  }
+
+  /* ── Alert banner ── */
+  .alert-banner {
+    background: var(--danger-light);
+    border: 1px solid rgba(232,85,85,0.2);
+    border-radius: var(--radius-md);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .alert-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--danger-mid);
+    flex-shrink: 0;
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  .alert-text { font-size: 12px; color: var(--danger); flex: 1; }
+  .alert-text strong { font-weight: 500; }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .grid-4 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .grid-3 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .grid-2 { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .content { padding: 20px 16px; }
+    .topbar { padding: 0 16px; }
+  }
+
+  @media (max-width: 560px) {
+    .grid-4 { grid-template-columns: 1fr; }
+    .grid-3 { grid-template-columns: 1fr; }
+  }
+
+  /* ── Animations ── */
+  .fade-up {
+    animation: fadeUp 0.4s ease both;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-up:nth-child(1) { animation-delay: 0.05s; }
+  .fade-up:nth-child(2) { animation-delay: 0.10s; }
+  .fade-up:nth-child(3) { animation-delay: 0.15s; }
+  .fade-up:nth-child(4) { animation-delay: 0.20s; }
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">CrediLink</div>
+    <div class="logo-tag">Investment platform</div>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-section-label">Overview</div>
+    <a class="nav-item active" href="#">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
+      Dashboard
+    </a>
+    <div class="nav-section-label">Portfolio</div>
+    <a class="nav-item" href="#">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 12V6l6-4 6 4v6"/><rect x="5" y="8" width="3" height="4"/><rect x="8" y="6" width="3" height="6"/></svg>
+      Loans
+    </a>
+    <a class="nav-item" href="#">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="6" r="3"/><path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>
+      Investors
+    </a>
+    <a class="nav-item" href="#">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 11l4-4 3 3 4-5 3 3"/></svg>
+      Repayments
+    </a>
+    <div class="nav-section-label">Finance</div>
+    <a class="nav-item" href="#">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1v14M3 4h10M3 12h10"/></svg>
+      Payments
+    </a>
+    <a class="nav-item" href="#">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1"/><path d="M5 6h6M5 9h4"/></svg>
+      Reports
+    </a>
+    <div class="nav-section-label">System</div>
+    <a class="nav-item" href="#">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.2 3.2l1.4 1.4M11.4 11.4l1.4 1.4M3.2 12.8l1.4-1.4M11.4 4.6l1.4-1.4"/></svg>
+      Settings
+    </a>
+    <a class="nav-item" href="#">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 2H3a1 1 0 00-1 1v10a1 1 0 001 1h10a1 1 0 001-1V3a1 1 0 00-1-1z"/><path d="M8 5v6M5 8h6"/></svg>
+      Audit log
+    </a>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="user-chip">
+      <div class="user-avatar">HM</div>
+      <div>
+        <div class="user-name">Hopewell M.</div>
+        <div class="user-role">Administrator</div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- Main -->
+<div class="main">
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="page-title">Portfolio overview</span>
+      <span class="topbar-date" id="todayDate"></span>
+    </div>
+    <div class="topbar-right">
+      <span class="currency-badge">USD</span>
+      <div class="health-badge">
+        <div class="health-label">Health score</div>
+        <div class="health-score">62</div>
+        <div class="health-max"><span class="health-sub">/100</span></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Content -->
+  <div class="content">
+
+    <!-- Alert banner -->
+    <div class="alert-banner">
+      <div class="alert-dot"></div>
+      <div class="alert-text"><strong>4 loans are past maturity</strong> — $85,532 outstanding. Oldest overdue loan: 57 days (LNQQ070824).</div>
+      <button class="drill-btn">View all overdue</button>
+    </div>
+
+    <!-- KPI row -->
+    <div class="section-label">At a glance</div>
+    <div class="grid-4">
+      <div class="mcard danger fade-up">
+        <div class="mcard-label">Overdue amount</div>
+        <div class="mcard-value">$85,532</div>
+        <div class="mcard-sub">4 loans past maturity</div>
+        <span class="mcard-tag tag-danger">Action required</span>
+      </div>
+      <div class="mcard warn fade-up">
+        <div class="mcard-label">Due this month</div>
+        <div class="mcard-value">$22,100</div>
+        <div class="mcard-sub">3 repayments pending</div>
+        <span class="mcard-tag tag-warn">Cash needed</span>
+      </div>
+      <div class="mcard neutral fade-up">
+        <div class="mcard-label">Total principal</div>
+        <div class="mcard-value">$160,211</div>
+        <div class="mcard-sub">6 loans · 1 investor</div>
+        <span class="mcard-tag tag-gray">Under management</span>
+      </div>
+      <div class="mcard good fade-up">
+        <div class="mcard-label">Blended eff. rate</div>
+        <div class="mcard-value">6.48%</div>
+        <div class="mcard-sub">Weighted by principal</div>
+        <span class="mcard-tag tag-ok">Cost of capital</span>
+      </div>
+    </div>
+
+    <!-- Charts row -->
+    <div class="grid-2">
+
+      <div>
+        <div class="section-label">Loan status breakdown</div>
+        <div class="card">
+          <div class="legend">
+            <span class="legend-item"><span class="legend-dot" style="background:#2EAE6B"></span>Active — $53,203 (33%)</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#E85555"></span>Overdue — $107,009 (67%)</span>
+          </div>
+          <div style="position:relative;width:100%;height:200px">
+            <canvas id="statusChart"></canvas>
+          </div>
+          <button class="drill-btn" style="margin-top:14px">View overdue detail</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">Interest model mix</div>
+        <div class="card">
+          <div class="legend">
+            <span class="legend-item"><span class="legend-dot" style="background:#534AB7"></span>Compounded bullet 33%</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#2EAE6B"></span>Non-compound monthly 33%</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#F5A623"></span>Non-compound bullet 33%</span>
+          </div>
+          <div style="position:relative;width:100%;height:200px">
+            <canvas id="modelChart"></canvas>
+          </div>
+          <button class="drill-btn" style="margin-top:14px">Understand cash flow impact</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Forecast -->
+    <div class="section-label">Cash flow forecast — next 90 days</div>
+    <div class="card" style="margin-bottom:24px">
+      <div class="card-title">
+        Upcoming repayment obligations
+        <button class="drill-btn">Export forecast</button>
+      </div>
+      <div class="frow">
+        <div class="frow-period">Next 30 days</div>
+        <div class="frow-bar-wrap"><div class="frow-bar" style="width:34%;background:#2EAE6B"></div></div>
+        <div class="frow-amt">$22,100</div>
+      </div>
+      <div class="frow">
+        <div class="frow-period">31 – 60 days</div>
+        <div class="frow-bar-wrap"><div class="frow-bar" style="width:28%;background:#2EAE6B"></div></div>
+        <div class="frow-amt">$18,450</div>
+      </div>
+      <div class="frow">
+        <div class="frow-period">61 – 90 days</div>
+        <div class="frow-bar-wrap"><div class="frow-bar" style="width:100%;background:#E85555"></div></div>
+        <div class="frow-amt">$65,250</div>
+      </div>
+      <div style="margin-top:10px;padding:8px 12px;background:var(--danger-light);border-radius:var(--radius-sm)">
+        <span style="font-size:11px;color:var(--danger)">Large spike in 61–90 days includes $60,304 bullet maturity — LNMV150424 matures in 45 days. Plan now.</span>
+      </div>
+    </div>
+
+    <!-- Maturing soon + Overdue detail -->
+    <div class="grid-2">
+
+      <div>
+        <div class="section-label">Maturing soon</div>
+        <div class="card">
+          <div class="card-title">Loans approaching maturity</div>
+          <div class="trow">
+            <div class="trow-code">LNMV150424</div>
+            <div class="trow-name">Mutanda, Hopewell</div>
+            <div class="trow-amt">$60,304</div>
+            <span class="mcard-tag tag-warn" style="margin:0">45 days</span>
+          </div>
+          <div class="trow">
+            <div class="trow-code">LNMT310124</div>
+            <div class="trow-name">Mutanda, Hopewell</div>
+            <div class="trow-amt">$5,300</div>
+            <span class="mcard-tag tag-ok" style="margin:0">302 days</span>
+          </div>
+          <button class="drill-btn" style="margin-top:14px">Plan for LNMV150424 maturity</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">Overdue severity</div>
+        <div class="card">
+          <div class="card-title">Days past maturity</div>
+          <div class="severity-row">
+            <div class="trow-code">LNMH090224</div>
+            <div style="flex:1;font-size:12px;color:var(--text-secondary)">Compounded bullet</div>
+            <span class="severity-days" style="color:var(--danger)">35 days</span>
+            <span class="mcard-tag tag-danger" style="margin:0">Overdue</span>
+          </div>
+          <div class="severity-row">
+            <div class="trow-code">LNQQ070824</div>
+            <div style="flex:1;font-size:12px;color:var(--text-secondary)">Non-compound monthly</div>
+            <span class="severity-days" style="color:var(--danger)">57 days</span>
+            <span class="mcard-tag tag-danger" style="margin:0">Overdue</span>
+          </div>
+          <div class="severity-row">
+            <div class="trow-code">LNNP310524</div>
+            <div style="flex:1;font-size:12px;color:var(--text-secondary)">Non-compound bullet</div>
+            <span class="severity-days" style="color:var(--danger)">35 days</span>
+            <span class="mcard-tag tag-danger" style="margin:0">Overdue</span>
+          </div>
+          <div class="severity-row">
+            <div class="trow-code">LNMA310524</div>
+            <div style="flex:1;font-size:12px;color:var(--text-secondary)">Non-compound bullet</div>
+            <span class="severity-days" style="color:var(--danger)">35 days</span>
+            <span class="mcard-tag tag-danger" style="margin:0">Overdue</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Concentration + Renewal -->
+    <div class="grid-2">
+
+      <div>
+        <div class="section-label">Investor concentration</div>
+        <div class="card">
+          <div class="card-title">Portfolio exposure by investor</div>
+          <div class="trow" style="border-bottom:none">
+            <div style="flex:1;font-size:13px;font-weight:500">Mutanda, Hopewell</div>
+            <div class="trow-amt">$160,211</div>
+            <span class="mcard-tag tag-warn" style="margin:0">100%</span>
+          </div>
+          <div class="conc-bar-wrap">
+            <div class="conc-bar" style="width:100%"></div>
+          </div>
+          <div style="font-size:11px;color:var(--text-tertiary);margin-top:6px">Single investor holds entire portfolio. Risk reduces as more investors are onboarded.</div>
+          <button class="drill-btn" style="margin-top:12px">Understand concentration risk</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">Renewal candidates</div>
+        <div class="card">
+          <div class="card-title">Loans near maturity</div>
+          <div class="trow">
+            <div style="flex:1">
+              <div style="font-size:12px;font-weight:500;color:var(--text-primary)">LNMV150424</div>
+              <div style="font-size:11px;color:var(--text-secondary);margin-top:2px">Matures in 45 days · $45,000 principal</div>
+              <span class="mcard-tag tag-gray" style="margin:4px 0 0">Track record: awaiting payments</span>
+            </div>
+            <button class="drill-btn">Draft terms</button>
+          </div>
+          <div class="placeholder" style="margin-top:12px">
+            <div class="placeholder-dot">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#9E9C97" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v4l2 2"/></svg>
+            </div>
+            <div class="placeholder-title">Collection rate activates this signal</div>
+            <div class="placeholder-sub">Record first payment to see repayment track record per loan</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Activating metrics -->
+    <div class="section-label">Activating as payments are recorded</div>
+    <div class="grid-3">
+      <div class="placeholder">
+        <div class="placeholder-dot">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#9E9C97" stroke-width="1.5"><path d="M1 11l4-4 3 3 4-5 3 3"/></svg>
+        </div>
+        <div class="placeholder-title">Collection rate</div>
+        <div class="placeholder-sub">% repayments received on time — activates on first approved payment</div>
+      </div>
+      <div class="placeholder">
+        <div class="placeholder-dot">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#9E9C97" stroke-width="1.5"><path d="M8 1v14M3 4h10M3 12h10"/></svg>
+        </div>
+        <div class="placeholder-title">Interest accrued vs remaining</div>
+        <div class="placeholder-sub">Split view of cost to date vs outstanding — activates with payment dates</div>
+      </div>
+      <div class="placeholder">
+        <div class="placeholder-dot">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#9E9C97" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v3l3 1.5"/></svg>
+        </div>
+        <div class="placeholder-title">Full health score</div>
+        <div class="placeholder-sub">Composite 0–100 score — requires collection rate history (currently partial)</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  document.getElementById('todayDate').textContent = new Date().toLocaleDateString('en-US', { weekday:'short', year:'numeric', month:'short', day:'numeric' });
+
+  new Chart(document.getElementById('statusChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Active', 'Overdue'],
+      datasets: [{
+        data: [53203, 107009],
+        backgroundColor: ['#2EAE6B', '#E85555'],
+        borderWidth: 0,
+        hoverOffset: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '70%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function(c) {
+              return ' $' + c.raw.toLocaleString();
+            }
+          }
+        }
+      }
+    }
+  });
+
+  new Chart(document.getElementById('modelChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Compounded bullet', 'Non-compound monthly', 'Non-compound bullet'],
+      datasets: [{
+        data: [79000, 65000, 16211],
+        backgroundColor: ['#534AB7', '#2EAE6B', '#F5A623'],
+        borderWidth: 0,
+        hoverOffset: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '70%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function(c) {
+              return ' $' + c.raw.toLocaleString();
+            }
+          }
+        }
+      }
+    }
+  });
+</script>
+</body>
+</html>

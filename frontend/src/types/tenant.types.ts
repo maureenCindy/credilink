@@ -2,7 +2,7 @@ import type { SubscriptionTier } from './auth.types'
 
 export type TenantStatus = 'ACTIVE' | 'SUSPENDED' | 'CANCELLED'
 
-export type AgreementMode = 'BUILDER_FULL' | 'BUILDER_TRACK' | 'EXTERNAL_TRACK'
+export type AgreementMode = 'NONE' | 'TEMPLATE' | 'UPLOAD'
 
 export interface Tenant {
   id: string
@@ -10,12 +10,14 @@ export interface Tenant {
   slug: string
   country?: string
   timezone?: string
-  preferredCurrency?: string
+  currency?: string
   notificationChannel?: string
   dateFormat?: string
   numberFormat?: string
   agreementMode?: AgreementMode
   allowExternalUpload?: boolean
+  agreementTemplateFileName?: string
+  agreementTemplateUploadedAt?: string
   onboardingCompleted: boolean
   subscriptionTier: SubscriptionTier
   status: TenantStatus
@@ -37,6 +39,7 @@ export interface PlanUsage {
   maxInvestors: number
   currentLoans: number
   maxLoans: number
+  activeLoans: number
   currentUsers: number
   maxUsers: number
   tier: SubscriptionTier

@@ -13,37 +13,24 @@ export interface WorkspaceData {
   numberFormat: string
 }
 
-export type AgreementMode = 'BUILDER_FULL' | 'BUILDER_TRACK' | 'EXTERNAL_TRACK'
+export type AgreementMode = 'NONE' | 'TEMPLATE' | 'UPLOAD'
 
-export interface ClauseData {
-  id: string
-  order: number
-  title: string
-  body: string
-}
-
-export interface PageConfig {
-  paperSize: 'a4' | 'letter'
-  marginTop: number
-  marginBottom: number
-  marginLeft: number
-  marginRight: number
-  fontScale: number
+export interface TagAnalysis {
+  fileName: string
+  fileSize: number
+  fileType: string
+  recognizedTags: string[]
+  unrecognizedTags: string[]
+  totalSupported: number
 }
 
 export interface AgreementData {
-  agreementMode: AgreementMode
+  agreementMode: AgreementMode | ''
   allowExternalUpload: boolean
-  // Legacy fields (kept for migration)
-  mode: 'starter' | 'upload'
-  starterTemplate: string | null
-  uploadedFile: File | null
-  uploadedFileName: string | null
-  // Builder fields
-  tagline: string
-  jurisdiction: string
-  clauses: ClauseData[]
-  pageConfig: PageConfig
+  // Template file (local state — File not persisted)
+  templateFile: File | null
+  templateFileName: string | null
+  tagAnalysis: TagAnalysis | null
 }
 
 export interface EntityAccess {
@@ -100,26 +87,12 @@ const defaultWorkspace: WorkspaceData = {
   numberFormat: '1,234.56',
 }
 
-const defaultPageConfig: PageConfig = {
-  paperSize: 'a4',
-  marginTop: 20,
-  marginBottom: 20,
-  marginLeft: 25,
-  marginRight: 25,
-  fontScale: 100,
-}
-
 const defaultAgreement: AgreementData = {
-  agreementMode: 'BUILDER_FULL',
+  agreementMode: '',
   allowExternalUpload: false,
-  mode: 'starter',
-  starterTemplate: null,
-  uploadedFile: null,
-  uploadedFileName: null,
-  tagline: '',
-  jurisdiction: '',
-  clauses: [],
-  pageConfig: { ...defaultPageConfig },
+  templateFile: null,
+  templateFileName: null,
+  tagAnalysis: null,
 }
 
 const defaultStaffGroups: StaffGroup[] = [
@@ -236,19 +209,17 @@ export const useOnboardingStore = create<OnboardingState>()(
             parsed.state.skippedSteps = new Set(parsed.state.skippedSteps || [])
             // Ensure agreement has all required fields (handles schema migration)
             if (parsed.state.agreement) {
-              parsed.state.agreement.uploadedFile = null
-              if (!('clauses' in parsed.state.agreement)) parsed.state.agreement.clauses = []
-              // Migrate old Record<number, ClauseData> to ordered array
-              if (parsed.state.agreement.clauses && !Array.isArray(parsed.state.agreement.clauses)) {
-                parsed.state.agreement.clauses = []
+              parsed.state.agreement.templateFile = null
+              // Migrate old builder-based modes to new document workflow modes
+              const mode = parsed.state.agreement.agreementMode
+              if (mode === 'BUILDER_FULL' || mode === 'BUILDER_TRACK') {
+                parsed.state.agreement.agreementMode = 'TEMPLATE'
+              } else if (mode === 'EXTERNAL_TRACK') {
+                parsed.state.agreement.agreementMode = 'NONE'
               }
-              if (!('tagline' in parsed.state.agreement)) parsed.state.agreement.tagline = ''
-              if (!('jurisdiction' in parsed.state.agreement)) parsed.state.agreement.jurisdiction = ''
-              if (!('agreementMode' in parsed.state.agreement)) parsed.state.agreement.agreementMode = 'BUILDER_FULL'
               if (!('allowExternalUpload' in parsed.state.agreement)) parsed.state.agreement.allowExternalUpload = false
-              if (!('pageConfig' in parsed.state.agreement)) {
-                parsed.state.agreement.pageConfig = { paperSize: 'a4', marginTop: 20, marginBottom: 20, marginLeft: 25, marginRight: 25, fontScale: 100 }
-              }
+              if (!('tagAnalysis' in parsed.state.agreement)) parsed.state.agreement.tagAnalysis = null
+              if (!('templateFileName' in parsed.state.agreement)) parsed.state.agreement.templateFileName = null
             }
             // Migrate old StaffGroup schema (permissions-based) to new entity-based model
             if (parsed.state.staffGroups && Array.isArray(parsed.state.staffGroups)) {
@@ -271,7 +242,7 @@ export const useOnboardingStore = create<OnboardingState>()(
               skippedSteps: [...(value.state.skippedSteps || [])],
               agreement: {
                 ...value.state.agreement,
-                uploadedFile: null, // Don't persist File objects
+                templateFile: null, // Don't persist File objects
               },
             },
           }

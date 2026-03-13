@@ -18,11 +18,29 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
     fun countByTenantId(tenantId: UUID): Long
     fun countByTenantIdAndStatusNot(tenantId: UUID, status: LoanStatus): Long
     fun countByTenantIdAndStatus(tenantId: UUID, status: LoanStatus): Long
+    fun countByTenantIdAndStatusIn(tenantId: UUID, statuses: List<LoanStatus>): Long
     fun existsByLoanCodeAndTenantId(loanCode: String, tenantId: UUID): Boolean
     fun findByTenantIdOrderByCreatedAtDesc(tenantId: UUID, pageable: Pageable): Page<Loan>
 
     @Query("SELECT COALESCE(SUM(l.principalAmount), 0) FROM Loan l WHERE l.tenantId = :tenantId AND l.status <> :status")
     fun sumPrincipalAmountByTenantIdAndStatusNot(@Param("tenantId") tenantId: UUID, @Param("status") status: LoanStatus): BigDecimal?
+
+    fun findByTenantIdAndStatusNot(tenantId: UUID, status: LoanStatus): List<Loan>
+
+    @Query("SELECT l FROM Loan l JOIN FETCH l.investor WHERE l.tenantId = :tenantId AND l.status <> :status")
+    fun findByTenantIdAndStatusNotWithInvestor(
+        @Param("tenantId") tenantId: UUID,
+        @Param("status") status: LoanStatus
+    ): List<Loan>
+
+    @Query("SELECT l FROM Loan l JOIN FETCH l.investor WHERE l.tenantId = :tenantId AND l.status IN :statuses")
+    fun findByTenantIdAndStatusInWithInvestor(
+        @Param("tenantId") tenantId: UUID,
+        @Param("statuses") statuses: List<LoanStatus>
+    ): List<Loan>
+
+    @Query("SELECT COALESCE(SUM(l.principalAmount), 0) FROM Loan l WHERE l.tenantId = :tenantId AND l.status IN :statuses")
+    fun sumPrincipalByTenantIdAndStatusIn(@Param("tenantId") tenantId: UUID, @Param("statuses") statuses: List<LoanStatus>): BigDecimal?
 
     fun countByTenantIdAndCreatedBy(tenantId: UUID, createdBy: UUID): Long
     fun countByTenantIdAndCreatedByAndStatusNot(tenantId: UUID, createdBy: UUID, status: LoanStatus): Long

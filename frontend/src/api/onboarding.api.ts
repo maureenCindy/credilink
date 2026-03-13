@@ -3,6 +3,7 @@ import type { ApiResponse } from '@/types/api.types'
 import type {
   WorkspaceData,
   AgreementData,
+  TagAnalysis,
   StaffGroup as OnboardingStaffGroup,
   Invitee,
 } from '@/stores/onboarding.store'
@@ -15,11 +16,23 @@ export const onboardingApi = {
     apiClient.post<ApiResponse<null>>('/onboarding/agreement', {
       agreementMode: data.agreementMode,
       allowExternalUpload: data.allowExternalUpload,
-      tagline: data.tagline,
-      jurisdiction: data.jurisdiction,
-      clauses: data.clauses,
-      pageConfig: data.pageConfig,
     }),
+
+  analyzeTemplate: (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return apiClient.post<ApiResponse<TagAnalysis>>('/onboarding/agreement/analyze-template', formData, {
+      headers: { 'Content-Type': undefined },
+    })
+  },
+
+  uploadTemplate: (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return apiClient.post<ApiResponse<TagAnalysis>>('/onboarding/agreement/upload-template', formData, {
+      headers: { 'Content-Type': undefined },
+    })
+  },
 
   saveStaffGroups: (groups: OnboardingStaffGroup[]) =>
     apiClient.post<ApiResponse<null>>('/onboarding/staff-groups', {

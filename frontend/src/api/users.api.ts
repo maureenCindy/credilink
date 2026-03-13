@@ -7,6 +7,7 @@ interface InvitePayload {
   firstName: string
   lastName: string
   role: Role
+  staffGroupId?: string
 }
 
 interface AcceptInvitePayload {
@@ -44,6 +45,12 @@ export const usersApi = {
 
   disable2fa: (code: string) =>
     apiClient.post<ApiResponse<null>>('/users/2fa/disable', { code }),
+
+  removeFromGroup: (userIds: string[]) =>
+    apiClient.patch<ApiResponse<{ removed: number }>>('/users/remove-from-group', { userIds }),
+
+  delete: (id: string) =>
+    apiClient.delete<ApiResponse<null>>(`/users/${id}`),
 
   updateProfile: (data: { phone?: string }) =>
     apiClient.patch<ApiResponse<User>>('/users/me', data),

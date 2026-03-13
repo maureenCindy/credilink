@@ -58,8 +58,8 @@ export function LoanForm({ register, errors, investors = [], investorsLoading }:
         )}
       </div>
 
-      {/* Principal, Proceeds & Currency */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      {/* Principal & Currency */}
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <label htmlFor="principalAmount" className="text-sm font-medium">
             Principal Amount <span className="text-destructive">*</span>
@@ -74,23 +74,6 @@ export function LoanForm({ register, errors, investors = [], investorsLoading }:
           />
           {errors.principalAmount && (
             <p className="text-sm text-destructive">{errors.principalAmount.message}</p>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <label htmlFor="proceeds" className="text-sm font-medium">
-            Proceeds <span className="text-destructive">*</span>
-          </label>
-          <input
-            id="proceeds"
-            type="number"
-            step="0.01"
-            {...register('proceeds', { valueAsNumber: true })}
-            className={inputClass}
-            placeholder="e.g. 500000"
-          />
-          {errors.proceeds && (
-            <p className="text-sm text-destructive">{errors.proceeds.message}</p>
           )}
         </div>
 

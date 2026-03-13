@@ -15,7 +15,6 @@ const LoanListPage = lazy(() => import('@/pages/loans/LoanListPage'))
 const CreateLoanPage = lazy(() => import('@/pages/loans/CreateLoanPage'))
 const LoanDetailPage = lazy(() => import('@/pages/loans/LoanDetailPage'))
 const LoanOfficerDashboardPage = lazy(() => import('@/pages/dashboard/LoanOfficerDashboardPage'))
-const FinanceDashboardPage = lazy(() => import('@/pages/dashboard/FinanceDashboardPage'))
 const PaymentListPage = lazy(() => import('@/pages/payments/PaymentListPage'))
 const TaskListPage = lazy(() => import('@/pages/tasks/TaskListPage'))
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'))
@@ -23,6 +22,7 @@ const ExchangeRatesPage = lazy(() => import('@/pages/settings/ExchangeRatesPage'
 const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'))
 const StaffGroupListPage = lazy(() => import('@/pages/staff-groups/StaffGroupListPage'))
 const AuditLogPage = lazy(() => import('@/pages/audit/AuditLogPage'))
+const LoanPreviewCalculatorPage = lazy(() => import('@/pages/loans/LoanPreviewCalculatorPage'))
 const NotificationListPage = lazy(() => import('@/pages/notifications/NotificationListPage'))
 const TermsPage = lazy(() => import('@/pages/legal/TermsPage'))
 const PrivacyPolicyPage = lazy(() => import('@/pages/legal/PrivacyPolicyPage'))
@@ -122,10 +122,6 @@ export const router = createBrowserRouter([
             element: <SuspenseWrapper><LoanOfficerDashboardPage /></SuspenseWrapper>,
           },
           {
-            path: '/dashboard/finance',
-            element: <SuspenseWrapper><FinanceDashboardPage /></SuspenseWrapper>,
-          },
-          {
             path: '/payments',
             element: <SuspenseWrapper><PaymentListPage /></SuspenseWrapper>,
           },
@@ -156,6 +152,10 @@ export const router = createBrowserRouter([
           {
             path: '/audit-logs',
             element: <SuspenseWrapper><AuditLogPage /></SuspenseWrapper>,
+          },
+          {
+            path: '/loan-preview',
+            element: <SuspenseWrapper><LoanPreviewCalculatorPage /></SuspenseWrapper>,
           },
         ],
       },

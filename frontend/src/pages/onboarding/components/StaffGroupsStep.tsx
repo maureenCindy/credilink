@@ -4,7 +4,7 @@ import StepPanel, { StepFooter } from './StepPanel'
 import {
   Plus, Copy, Trash2, ChevronDown, ChevronLeft,
   Users, FileText, CreditCard, CheckCircle, ListTodo, BarChart3, Search,
-  Eye, Check,
+  Eye, Check, ClipboardList,
 } from 'lucide-react'
 
 /* ════════════════════════════════════════════
@@ -105,6 +105,17 @@ const ENTITIES: EntityDef[] = [
       { key: 'full', label: 'Full', fields: ['All report data'] },
     ],
     allFields: ['All report data'],
+  },
+  {
+    key: 'agreements', icon: ClipboardList, name: 'Loan Agreement Docs',
+    actions: ['View', 'Create', 'Edit', 'Delete', 'Download'],
+    deps: { Edit: 'View', Delete: 'View', Download: 'View', Create: 'View' },
+    tiers: [
+      { key: 'none', label: 'None', fields: [] },
+      { key: 'basic', label: 'Basic', fields: ['Agreement Ref', 'Investor', 'Status'] },
+      { key: 'full', label: 'Full', fields: ['Agreement Ref', 'Investor', 'Status', 'Signed Date', 'Document', 'Notes'] },
+    ],
+    allFields: ['Agreement Ref', 'Investor', 'Status', 'Signed Date', 'Document', 'Notes'],
   },
   {
     key: 'auditlogs', icon: Search, name: 'Audit Logs',

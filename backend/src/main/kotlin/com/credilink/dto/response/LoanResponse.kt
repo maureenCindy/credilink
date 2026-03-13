@@ -22,5 +22,6 @@ data class LoanResponse(
     val status: String,
     val assetClass: String?,
     val assignedOfficerId: String?,
+    val assignedOfficerName: String?,
     val createdAt: String
 )

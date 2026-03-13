@@ -1,9 +1,11 @@
 package com.credilink.controller
 
 import com.credilink.dto.request.CreateLoanRequest
+import com.credilink.dto.request.LoanPreviewRequest
 import com.credilink.dto.response.*
 import com.credilink.security.CustomUserDetails
 import com.credilink.enums.LoanStatus
+import com.credilink.service.LoanPreviewService
 import com.credilink.service.LoanService
 import com.credilink.service.RepaymentService
 import jakarta.validation.Valid
@@ -20,7 +22,8 @@ import java.util.UUID
 @RequestMapping("/api/v1/loans")
 class LoanController(
     private val loanService: LoanService,
-    private val repaymentService: RepaymentService
+    private val repaymentService: RepaymentService,
+    private val loanPreviewService: LoanPreviewService
 ) {
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
@@ -32,6 +35,15 @@ class LoanController(
     ): ResponseEntity<ApiResponse<List<LoanResponse>>> {
         val (loans, pagination) = loanService.getLoans(user.tenantId, search, status, pageable)
         return ResponseEntity.ok(ApiResponse(data = loans, message = "Success", status = 200, pagination = pagination))
+    }
+
+    @GetMapping("/status-counts")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun getStatusCounts(
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<Map<String, Long>>> {
+        val counts = loanService.getStatusCounts(user.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = counts, message = "Success", status = 200))
     }
 
     @GetMapping("/{id}")
@@ -63,6 +75,26 @@ class LoanController(
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val loan = loanService.activateLoan(id, user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan activated and repayment schedule generated", status = 200))
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun deleteLoan(
+        @PathVariable id: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        loanService.deleteLoan(id, user.tenantId, user.id)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Loan deleted successfully", status = 200))
+    }
+
+    @PostMapping("/preview")
+    @PreAuthorize("hasRole('OWNER')")
+    fun previewLoan(
+        @Valid @RequestBody request: LoanPreviewRequest,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<LoanPreviewResponse>> {
+        val preview = loanPreviewService.calculate(user.tenantId, request)
+        return ResponseEntity.ok(ApiResponse(data = preview, message = "Preview calculated successfully", status = 200))
     }
 
     @GetMapping("/{id}/repayments")

@@ -1,13 +1,123 @@
 import type { Loan } from './loan.types'
 
 export interface AdminDashboard {
-  totalInvestors: number
-  totalActiveLoans: number
-  totalPortfolioValue: number
-  totalRepaymentsDue: number
-  overdueLoans: number
-  collectionRate: number
-  recentLoans: Loan[]
+  kpis: DashboardKpis
+  cashFlowForecast: ForecastBand[]
+  maturingSoon: MaturityBand[]
+  statusBreakdown: StatusSegment[]
+  interestModelMix: ModelSegment[]
+  overdueSeverity: OverdueLoan[]
+  investorConcentration: InvestorExposure[]
+  collectionRate: CollectionRateMetric
+  totalInterestCost: InterestCostMetric
+  renewalCandidates: RenewalCandidate[]
+  healthScore: HealthScoreMetric
+  portfolioTiming: PortfolioTimingMetric
+}
+
+export interface DashboardKpis {
+  overdueAmount: number
+  overdueCount: number
+  dueThisMonth: number
+  dueThisMonthCount: number
+  totalPrincipal: number
+  activeLoanCount: number
+  investorCount: number
+  blendedEffectiveRate: number
+}
+
+export interface ForecastBand {
+  label: string
+  amount: number
+  count: number
+  bulletMaturities: BulletMaturity[]
+}
+
+export interface BulletMaturity {
+  loanCode: string
+  maturityAmount: number
+}
+
+export interface MaturityBand {
+  label: string
+  loans: MaturityLoan[]
+}
+
+export interface MaturityLoan {
+  loanCode: string
+  investorName: string
+  maturityAmount: number
+  daysRemaining: number
+  isBullet: boolean
+}
+
+export interface StatusSegment {
+  status: string
+  loanCount: number
+  principalTotal: number
+  percentage: number
+}
+
+export interface ModelSegment {
+  model: string
+  loanCount: number
+  principalTotal: number
+  percentage: number
+}
+
+export interface OverdueLoan {
+  loanCode: string
+  interestModel: string
+  maturityAmount: number
+  daysOverdue: number
+  severity: 'WARNING' | 'DANGER' | 'ESCALATE'
+}
+
+export interface InvestorExposure {
+  investorName: string
+  principalTotal: number
+  percentage: number
+}
+
+export interface CollectionRateMetric {
+  rate: number | null
+  activated: boolean
+}
+
+export interface InterestCostMetric {
+  totalInterest: number
+  interestAccrued: number | null
+  interestRemaining: number | null
+  activated: boolean
+}
+
+export interface RenewalCandidate {
+  loanCode: string
+  investorName: string
+  principalAmount: number
+  daysToMaturity: number
+  collectionRate: number | null
+}
+
+export interface HealthScoreMetric {
+  score: number
+  label: string
+  isPartial: boolean
+  components: HealthScoreComponents
+}
+
+export interface HealthScoreComponents {
+  collectionRateScore: number | null
+  nonOverdueScore: number
+  onTimeMaturityScore: number | null
+}
+
+export interface PortfolioTimingMetric {
+  weightedAvgDaysRun: number
+  weightedAvgDaysToMaturity: number
+  oldestDisbursement: string | null
+  nearestMaturity: string | null
+  activeLoanCount: number
 }
 
 export interface LoanOfficerDashboard {

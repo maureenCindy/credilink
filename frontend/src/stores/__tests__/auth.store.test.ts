@@ -12,6 +12,7 @@ const mockUser: User = {
   isActive: true,
   is2faEnabled: false,
   tenantId: 'tenant-1',
+  status: 'Active',
 }
 
 const mockTenant: TenantInfo = {

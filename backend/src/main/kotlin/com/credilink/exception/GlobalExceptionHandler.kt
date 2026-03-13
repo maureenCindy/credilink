@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(ResourceNotFoundException::class)
     fun handleNotFound(ex: ResourceNotFoundException): ResponseEntity<ApiResponse<Nothing>> =
@@ -77,8 +78,10 @@ class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception::class)
-    fun handleGeneral(ex: Exception): ResponseEntity<ApiResponse<Nothing>> =
-        ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
+    fun handleGeneral(ex: Exception): ResponseEntity<ApiResponse<Nothing>> {
+        log.error("Unhandled exception: ${ex.javaClass.name}: ${ex.message}", ex)
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
             ApiResponse(data = null, message = "An unexpected error occurred", status = 500)
         )
+    }
 }

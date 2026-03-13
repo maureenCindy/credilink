@@ -24,6 +24,7 @@ export interface Loan {
   status: LoanStatus
   assetClass?: string
   assignedOfficerId?: string
+  assignedOfficerName?: string
   createdAt: string
 }
 

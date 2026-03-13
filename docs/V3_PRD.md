@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| **Document Version** | 2.9 |
+| **Document Version** | 3.0 |
 | **Date** | March 2026 |
 | **Classification** | Confidential |
 | **Audience** | Stakeholders, Product Team, Engineering |
@@ -25,6 +25,7 @@
 | **2.7** | **Mar 2026** | **Introduced Agreement Mode — a two-dimension workspace setting (Template Source × Document Handling) that collapses into 3 operational modes: Builder + Full Workflow, Builder + Track Only, External + Track Only. Rewrote Section 8.3 entirely, updated Section 7.3 Step 3 onboarding, updated tenants schema (Section 9.1), updated agreement_templates and loan_agreements schemas (Sections 9.17–9.18), added document access control setting. All clauses now fully optional with defaults as suggestions; + Add Clause and drag-to-reorder added to builder.** |
 | **2.8** | **Mar 2026** | **Moved Document Access Control from template Page tab to Staff Groups & Permissions (Section 6.4, Section 8.3.11). Added Investor Next of Kin as 11th default clause in the template builder (Sections 7.3, 8.3.5) with tokens `{{investor_next_of_kin_name}}`, `{{investor_next_of_kin_relationship}}`, `{{investor_next_of_kin_contact}}`. Added Section 1.1 (Investor Next of Kin) to the document preview layout. Removed `agreement_doc_access` from tenants table (Section 9.1); added `view_agreements` permission to staff_groups feature_permissions (Section 9.3). Updated page_config to no longer include doc_access.** |
 | **2.9** | **Mar 2026** | **Redesigned Staff Groups (Section 6.3, 6.4, 6.5, 7.3 Step 4, 9.3). Replaced flat permission list with entity-based access model: 7 entities (Investors, Loans, Repayments, Payments, Tasks, Reports, Audit Logs) each with a master toggle and action-level checkboxes with dependency auto-enabling. Field visibility now uses 5 tier presets (None/Reference/Basic/Standard/Full) per entity rather than per-entity-type only. Onboarding Step 4 redesigned with group list view + slide-in editor overlay with 3 tabs (Identity, Feature Access, Field Visibility). Staff group identity now includes description and colour. Updated staff_groups schema (Section 9.3) with new columns: description, colour, feature_access (JSONB entity→actions map), field_visibility (JSONB entity→tier map).** |
+| **3.0** | **Mar 2026** | **Replaced in-app template builder and Puppeteer PDF generation with a document-upload workflow. Agreement Mode now has three modes: NONE (no document management — loans activate immediately), TEMPLATE (org uploads Word/PDF template with `{{PLACEHOLDER}}` tags — system generates pre-filled drafts per loan, signed copy required before activation), UPLOAD (no template — signed document uploaded per loan before activation). Removed agreement_templates table, clause editor, live preview, generation wizard, Puppeteer microservice. Added template file columns to tenants table, new loan_documents table for per-loan document state tracking. Rewrote Section 8.3 entirely, updated Section 7.3 Step 3, updated Sections 9.1, 9.17, 9.18, and 10.1. Tag analysis (recognised/unrecognised placeholder scanning) added to template upload flow.** |
 
 ---
 
@@ -50,19 +51,15 @@
 8. [Feature Requirements](#8-feature-requirements)
    - 8.1 Investor Profile Management
    - 8.2 Loan Agreement Management
-   - 8.3 Loan Agreement Settings & Workflow *(updated v2.7)*
+   - 8.3 Loan Agreement Document Workflow *(updated v3.0)*
      - 8.3.1 Agreement Mode — Three Operational Modes
-     - 8.3.2 Mode 1: Builder + Full Workflow
-     - 8.3.3 Mode 2: Builder + Track Only
-     - 8.3.4 Mode 3: External + Track Only
-     - 8.3.5 Template Builder — Editor & Clauses
-     - 8.3.6 Agreement Generation Wizard
-     - 8.3.7 Signature Task & Distribution
-     - 8.3.8 Signed Agreement Upload & Loan Activation
-     - 8.3.9 Loan Agreement Lifecycle Diagrams
-     - 8.3.10 Template Storage & PDF Generation Architecture
-     - 8.3.11 Document Access Control *(updated v2.8)*
-     - 8.3.12 Workspace Setting — Auto-Send Agreement
+     - 8.3.2 Mode: NONE — No Document Management
+     - 8.3.3 Mode: TEMPLATE — Upload Template with Placeholders
+     - 8.3.4 Mode: UPLOAD — Upload Signed Documents Per Loan
+     - 8.3.5 Supported Placeholder Tags
+     - 8.3.6 Loan Document States & Lifecycle
+     - 8.3.7 Loan Creation & Activation Flow
+     - 8.3.8 Document Access Control
    - 8.4 Repayment Schedule & Task Workflow
    - 8.5 Owner Dashboard
    - 8.6 Staff Dashboard
@@ -418,144 +415,47 @@ The Owner cannot proceed without completing all required fields. There is no Ski
 
 ---
 
-#### Step 3 — Loan Agreement Setup *(Required — updated v2.7)*
+#### Step 3 — Loan Agreement Documents *(Required — updated v3.0)*
 
-Defines how the workspace produces and handles loan agreements. This step has two sub-states.
+Defines how the workspace handles loan agreement documents. The Owner selects one of three modes.
 
----
-
-**Sub-state 3a — Agreement Mode Picker**
-
-Three cards are presented. The Owner selects one and clicks **Continue →**.
+Three radio cards are presented. The Owner selects one and clicks **Save & Continue →**.
 
 | Mode | Card Label | Description |
 |---|---|---|
-| 1 | **Builder + Full Workflow** | RepayIntel generates agreements from your configured template. Signed copies are uploaded and stored in-app. Full document trail. |
-| 2 | **Builder + Track Only** | RepayIntel generates agreements from your template. You handle signing offline. App tracks status only — no file storage. |
-| 3 | **External + Track Only** | You produce agreements outside RepayIntel using your own template or lawyer. App tracks loans and repayments only. Optionally upload signed copies per loan. |
+| `NONE` | **We manage agreements outside the system** | Loans are activated without document upload. Agreement handling stays entirely in the Owner's hands. |
+| `TEMPLATE` | **Use a template with placeholders** *(Recommended)* | Upload a Word/PDF agreement template with `{{PLACEHOLDER}}` tags. The system generates pre-filled drafts per loan. Signed copy required before activation. |
+| `UPLOAD` | **Upload signed documents per loan** | No template needed. A signed agreement document must be uploaded for each loan before it can be activated. |
 
-A small explanatory note beneath the cards explains that this setting can be changed later in Settings → Loan Agreements.
-
-**Privacy note** (shown for Mode 3): *"Your agreement documents stay entirely in your hands — RepayIntel never stores them unless you choose to upload."*
+A note beneath the cards explains that this setting can be changed later in Settings.
 
 ---
 
-**Sub-state 3b — Mode-specific Configuration**
+**If TEMPLATE selected:**
 
-**If Mode 1 or Mode 2 selected (Builder modes):**
+A file upload zone appears below the radio cards:
+- Drag & drop or click to upload · `.docx`, `.pdf` — Max 10MB
+- After upload, the server performs **tag analysis**: scanning the document for `{{TAG_NAME}}` patterns and classifying them as recognised or unrecognised
+- A compact file info bar shows the uploaded file name, size, and a tag summary badge (e.g. "15/28 tags", "2 unknown")
+- A **document preview panel** appears on the right side of the step, rendering the uploaded template (PDF via iframe, DOCX via HTML conversion)
+- A **Download supported placeholder tags** link generates a CSV with all 28 supported tags, their category, and description
+- "Save & Continue" is disabled until a template file is uploaded and analysed
 
-Full-page split screen. Left: configuration form. Right: live document preview.
+**If UPLOAD selected:**
 
-*Header tab:*
-- **Workspace Tagline** — optional; shown in the agreement header below the workspace name. If blank, the line is hidden with no gap.
-- **Governing Law & Jurisdiction** — required; used in the governing law clause.
-- Read-only reference grid of all auto-fill tokens.
+An info note: *"A signed agreement document must be uploaded for each loan before it can be activated."*
 
-*Clauses tab:*
+**If NONE selected:**
 
-An accordion list of clauses. All clauses are optional — there are no required clauses. Sensible defaults are pre-loaded as a starting point; the Owner can edit, delete, reorder, or add custom clauses freely.
-
-- Each clause has a title field, body textarea, and a drag handle for reordering
-- A **+ Add Clause** button appends a new blank clause at the end of the list
-- Deleting a clause removes it entirely from the stored template
-- A clause is only included in generated documents if both its title and body are non-empty
-- If title is filled but body is empty (or vice versa), a validation warning is shown on Save
-
-**Default clauses pre-loaded (all deletable and editable):**
-1. Purpose of Loan
-2. Repayment Obligation
-3. Late Payment Penalty
-4. Default
-5. Early Repayment
-6. Confidentiality
-7. Representations & Warranties
-8. Amendments
-9. Investor Next of Kin *(references `{{investor_next_of_kin_name}}`, `{{investor_next_of_kin_relationship}}`, `{{investor_next_of_kin_contact}}`)*
-10. Governing Law & Jurisdiction *(references `{{governing_law_jurisdiction}}`)*
-11. Entire Agreement
-
-*Page tab:*
-- Paper size: A4 (default) or Letter
-- Margins: top, bottom, left, right (in mm)
-- Font scale: 0.85× to 1.15×
-
-> **Note:** Document Access Control is configured per Staff Group in Settings → Staff Groups & Permissions (see Section 6.4 and Section 8.3.11), not in the template builder.
-
-**Right panel:** Live document preview — same HTML/CSS as the Puppeteer PDF generator. Updates in real time. Token placeholders highlighted in light blue. Includes a Section 1.1 (Investor Next of Kin) sub-section under Parties displaying next-of-kin token placeholders.
+An info note: *"Loans will be activated immediately upon creation. No document management required."*
 
 **Footer:** ← Back · **Save & Continue →**
 
 ---
 
-**If Mode 3 selected (External):**
+**Supported placeholder tags (TEMPLATE mode):**
 
-A simple confirmation screen (no split-screen, no template editor). Displays:
-- A summary of what the loan workflow will look like without in-app agreement generation
-- One toggle: **Allow optional upload of signed agreements per loan** (default: OFF)
-  - If ON: a file upload slot appears on each loan's detail page; uploaded files are subject to the document access control setting configured per Staff Group in Settings → Staff Groups & Permissions (see Section 8.3.11)
-  - If OFF: the agreement step is skipped entirely in the loan workflow; the loan can be activated directly
-
-**Footer:** ← Back · **Save & Continue →**
-
----
-
-**Supported merge tokens (Builder modes only):**
-
-*Template-level tokens (configured in this step):*
-
-| Token | Resolves To |
-|---|---|
-| `{{workspace_tagline}}` | Tagline; hidden if blank |
-| `{{governing_law_jurisdiction}}` | Governing jurisdiction |
-| `{{clause_N_title}}` | Title of clause at position N |
-| `{{clause_N_body}}` | Body text of clause at position N |
-
-*Workspace auto-fill tokens:*
-
-| Token | Resolves To |
-|---|---|
-| `{{workspace_name}}` | Workspace / organisation name |
-| `{{owner_name}}` | Owner full name |
-| `{{owner_email}}` | Owner email |
-| `{{owner_phone}}` | Owner phone |
-| `{{owner_address}}` | Owner address |
-
-*Loan auto-fill tokens:*
-
-| Token | Resolves To |
-|---|---|
-| `{{loan_code}}` | Unique loan code |
-| `{{principal_amount}}` | Principal with currency symbol |
-| `{{proceeds}}` | Disbursement proceeds |
-| `{{interest_rate}}` | Nominal annual rate |
-| `{{effective_rate}}` | Effective rate |
-| `{{interest_model}}` | Interest model name — always auto-filled from loan |
-| `{{disbursement_date}}` | Disbursement date |
-| `{{maturity_date}}` | Maturity date |
-| `{{maturity_amount}}` | Principal + total interest |
-| `{{total_interest}}` | Total interest |
-| `{{monthly_repayment}}` | Monthly repayment amount |
-| `{{tenor_months}}` | Tenor in months |
-| `{{repayment_periods}}` | Number of periods |
-| `{{currency}}` | ISO 4217 currency code |
-| `{{agreement_date}}` | Date of document generation |
-
-*Investor auto-fill tokens:*
-
-| Token | Resolves To |
-|---|---|
-| `{{investor_full_name}}` | Investor surname + first name |
-| `{{investor_code}}` | Unique investor code |
-| `{{investor_address}}` | Physical address |
-| `{{investor_id_number}}` | National ID or passport number |
-| `{{investor_email}}` | Email address |
-
-*Per-generation tokens (entered at generation time):*
-
-| Token | Resolves To |
-|---|---|
-| `{{witness_name}}` | Witness full name |
-| `{{witness_email}}` | Witness email address |
+See Section 8.3.5 for the full tag reference. Tags use the format `{{TAG_NAME}}` and are case-sensitive. 28 tags are supported across four categories: Investor (7), Loan (16), Organisation (3), and Date (2).
 
 ---
 
@@ -799,337 +699,235 @@ maturityAmount = principal + totalInterest
 
 ---
 
-### 8.3 Loan Agreement Settings & Workflow *(updated v2.7)*
+### 8.3 Loan Agreement Document Workflow *(updated v3.0)*
 
 #### Overview
 
-RepayIntel recognises that loan agreements are sensitive legal documents. Different owners have fundamentally different needs — some want end-to-end digital management; others want to keep agreements entirely in their own hands. Section 8.3 defines the Agreement Mode system, which lets each workspace choose how agreements are produced, handled, and stored.
-
-**The loan agreement step is always optional from a system standpoint** — no agreement upload is required to activate a loan unless the workspace is in a Builder mode and document handling includes upload. Owners in External mode can activate loans directly.
+CrediLink supports a configurable, workspace-level document workflow for loan agreements. The workflow mode is set once during organisation onboarding (Step 3) and can be updated at any time via the Settings page. The selected mode applies to all new loans created in the workspace.
 
 ---
 
-#### 8.3.1 Agreement Mode — Three Operational Modes *(new v2.7)*
+#### 8.3.1 Agreement Mode — Three Operational Modes *(updated v3.0)*
 
-Agreement behaviour is controlled by a single workspace-level setting: **Agreement Mode**. This setting has three options, configured during onboarding Step 3 and editable at any time in Settings → Loan Agreements.
+Agreement behaviour is controlled by a single workspace-level setting: **Agreement Mode**. This setting has three options, configured during onboarding Step 3 and editable at any time in Settings → Loan Agreement.
 
----
+| Mode | Description |
+|---|---|
+| `NONE` | No document management. Loans are activated immediately upon creation. |
+| `TEMPLATE` | Organisation uploads a Word/PDF template with supported `{{PLACEHOLDER}}` tags. The system generates a pre-filled draft for each loan. A signed copy must be uploaded before the loan can be activated. |
+| `UPLOAD` | No template. A signed agreement document must be uploaded for each loan before it can be activated. |
 
-**Mode 1 — Builder + Full Workflow**
-
-RepayIntel generates agreement PDFs from the workspace's configured template. Signed copies are uploaded back into the app and stored in S3. The full document trail — generated agreement, signed copy, token snapshot, rendered HTML — is retained in-app.
-
-- Loan workflow: Draft → Generate Agreement → Send → Upload Signed Copy → Verify → Active
-- Generated and signed files stored in S3, access controlled by `view_agreements` staff group permission (Section 8.3.11)
-- Full reproducibility: `rendered_html` + `token_snapshot` retained at generation time
-- Suitable for: owners who want complete digitisation and an auditable document trail
-
----
-
-**Mode 2 — Builder + Track Only**
-
-RepayIntel generates agreement PDFs from the workspace's configured template. The Owner downloads and handles distribution and signing entirely offline. The app records status only — no files are stored in-app.
-
-- Loan workflow: Draft → Generate Agreement (download) → [offline signing] → Mark as Signed → Active
-- No files stored server-side; generated PDF is delivered to the Owner as a download only
-- `rendered_html` and `token_snapshot` are still saved for audit and reproducibility
-- Suitable for: owners who want professional document generation but handle signing offline for privacy or operational reasons
-
----
-
-**Mode 3 — External + Track Only**
-
-The Owner produces agreements entirely outside RepayIntel using their own template, a lawyer-drafted document, or any other external process. RepayIntel plays no role in document production.
-
-- Loan workflow: Draft → [agreement handled externally] → Active *(agreement step skipped)*
-- The loan can be activated directly without any in-app agreement action
-- **Optional per-loan upload:** If the Owner enables the *Allow optional upload* toggle in Settings, a file upload slot appears on each loan's detail page. The Owner can upload signed agreements voluntarily — it is never required. Uploaded files are subject to the `view_agreements` staff group permission (Section 8.3.11).
-- No generated files, no template configuration required
-- Suitable for: owners with existing legal templates, those using lawyers, or anyone with a strong preference to keep sensitive documents out of third-party systems
-
----
+**Hard Rule:** In `TEMPLATE` and `UPLOAD` modes, a loan **cannot be activated** until a signed document has been uploaded. The activation button is disabled and gated at both the UI and API level.
 
 **Mode comparison summary:**
 
-| | Mode 1 | Mode 2 | Mode 3 |
+| | NONE | TEMPLATE | UPLOAD |
 |---|---|---|---|
-| Agreement production | In-app (Builder) | In-app (Builder) | External |
-| Template configuration required | Yes | Yes | No |
-| Files stored in-app | Yes (generated + signed) | No | Optional |
-| Loan activation gate | Signed copy verified | Manually marked signed | Direct activation |
-| Audit trail | Full document trail | Status + token snapshot | Status only |
-
----
+| Template required | No | Yes (file upload) | No |
+| Draft generated per loan | No | Yes (placeholder fill) | No |
+| Signed doc required for activation | No | Yes | Yes |
+| Loan activation | Immediate | After signed upload | After signed upload |
 
 **Changing modes mid-operation:**
 
-Owners can change Agreement Mode at any time in Settings → Loan Agreements. A warning is displayed:
-- *Switching from Mode 1 → Mode 2 or 3:* "Existing stored documents will be retained but future loans will follow the updated workflow."
-- *Switching from Mode 3 → Mode 1 or 2:* "Future loans will require agreement generation or upload. Existing active loans are unaffected."
+Owners can change Agreement Mode at any time in Settings → Loan Agreement. A confirmation modal is displayed:
+- *"You are changing the document workflow from [current] to [new]. This will apply to all new loans. Loans already in progress will not be affected."*
+- Switching away from `TEMPLATE` does **not** delete the uploaded template — it is retained in case the Owner switches back.
 
 ---
 
-#### 8.3.2 Mode 1: Builder + Full Workflow *(updated v2.7)*
+#### 8.3.2 Mode: NONE — No Document Management *(updated v3.0)*
 
-The full end-to-end digital agreement lifecycle:
-
-1. Owner or staff clicks **Generate Agreement** on a Draft loan
-2. A lightweight generation wizard appears (witness name + email only — all other values auto-filled)
-3. System assembles the full token map, renders the HTML, passes it to Puppeteer → PDF generated
-4. PDF stored in S3; `loan_agreements` record created at status `Generated`
-5. `rendered_html` and `token_snapshot` saved for reproducibility and auditing
-6. Depending on **Auto-Send Agreement** setting (see 8.3.12):
-   - **ON:** System emails agreement to investor (TO) and witness (CC); status → `Sent`; Signature Collection Task auto-created
-   - **OFF:** Send Reminder Task created for Owner; Owner sends manually; marks task complete; status → `Sent`; Signature Collection Task auto-created
-7. All parties sign the printed document
-8. Owner or authorised staff uploads scanned signed copy against the Signature Collection Task
-9. Owner verifies the uploaded document:
-   - **Approve:** Signature Task → `Completed`; `loan_agreements.status` → `Signed`; loan → `Active`; repayment schedule generated; disbursement notification sent
-   - **Reject:** Owner provides reason; task returns to `Assigned` for re-upload
-
----
-
-#### 8.3.3 Mode 2: Builder + Track Only *(new v2.7)*
-
-Agreement generation with offline signing:
-
-1. Owner or staff clicks **Generate Agreement** on a Draft loan
-2. Witness name + email entered in the generation wizard
-3. System generates PDF → delivered as a direct download to the Owner
-4. `rendered_html` and `token_snapshot` saved (no PDF stored in S3)
-5. Owner distributes and collects signatures entirely offline
-6. Owner returns to the loan record and clicks **Mark as Signed** → loan → `Active`; repayment schedule generated
-7. No file upload step; no Signature Collection Task
-
----
-
-#### 8.3.4 Mode 3: External + Track Only *(new v2.7)*
-
-Loan management without in-app agreement involvement:
-
-1. Loan is created in `Draft` status
-2. The agreement step is absent from the loan workflow UI entirely
-3. Owner activates the loan directly by clicking **Activate Loan** → loan → `Active`; repayment schedule generated
-4. If optional upload is enabled in Settings: a **Upload Agreement** button is visible on the loan detail page at any time. Uploading a file does not affect loan status — it is purely for record-keeping.
-5. All uploaded files are subject to the `view_agreements` staff group permission (Section 8.3.11) and are accessible only to authorised roles
-
----
-
-#### 8.3.5 Template Builder — Editor & Clauses *(updated v2.7)*
-
-The Template Editor is used during onboarding Step 3 (Builder modes) and is accessible from Settings → Loan Agreements → Edit Template. It is a full-page split-screen interface.
-
-**Left panel — three tabs:**
-
-*Header tab:*
-- **Template Name** — display name (e.g. "Standard Loan Agreement")
-- **Workspace Tagline** — optional; shown in the agreement header. If blank, the tagline line is hidden with no gap.
-- **Governing Law & Jurisdiction** — the jurisdiction for the governing law clause (e.g. "Zimbabwe", "South Africa", "England and Wales")
-- Read-only auto-fill token reference grid
-
-*Clauses tab:*
-
-An accordion list with full editorial control. **All clauses are optional** — there are no hard-required clauses. The system provides 11 default clauses as a starting point; the Owner can modify, delete, reorder, or add their own.
-
-- Each clause: title field, body textarea, drag handle (⠿) for reorder, delete button (×)
-- **+ Add Clause** button appends a new blank clause
-- Clause included in generated documents if and only if both title and body are non-empty
-- If title is filled but body is empty (or vice versa): a validation warning shown on Save — Owner must either complete or clear the clause
-- Clause order in the stored array determines rendering order in the document; the Owner controls order freely
-
-**Default clauses (pre-loaded, all editable and deletable):**
-1. Purpose of Loan
-2. Repayment Obligation *(references `{{loan_code}}`)*
-3. Late Payment Penalty
-4. Default
-5. Early Repayment
-6. Confidentiality
-7. Representations & Warranties
-8. Amendments
-9. Investor Next of Kin *(references `{{investor_next_of_kin_name}}`, `{{investor_next_of_kin_relationship}}`, `{{investor_next_of_kin_contact}}`)*
-10. Governing Law & Jurisdiction *(references `{{governing_law_jurisdiction}}`)*
-11. Entire Agreement
-
-*Page tab:*
-- Paper size: A4 (default) or Letter
-- Margins: top, bottom, left, right (in mm)
-- Font scale: 0.85× to 1.15×
-
-> **Note:** Document Access Control has moved to Staff Groups & Permissions (see Section 6.4 and Section 8.3.11).
-
-**Right panel:** Scaled live preview of the agreement document — same HTML/CSS as Puppeteer output. Updates in real time. Token placeholders rendered as highlighted spans.
-
-**Save behaviour:**
-- Autosave draft every 30 seconds
-- **Save & Activate** validates and sets template status to `Active`
-- Unsaved changes indicated by a visual badge in the editor header
-
----
-
-#### 8.3.6 Agreement Generation Wizard *(updated v2.7)*
-
-A lightweight modal triggered when the Owner or authorised staff clicks **Generate Agreement** on a Draft loan (Builder modes only).
-
-The wizard collects only the values that cannot be resolved automatically:
-- **Witness Name** — full name of the signing witness
-- **Witness Email** — used for CC on the email send (Mode 1 only)
-
-All other values — loan terms, investor details, workspace details, template content — are resolved automatically from their respective records.
-
-A preview button is available in the wizard to open a full-screen read-only preview of the document before generating.
-
----
-
-#### 8.3.7 Signature Task & Distribution *(renumbered)*
-
-*(Mode 1 only)*
-
-Refer to Section 8.3.2 for the full flow. Summary of task behaviour:
-
-- **Auto-Send ON:** Email dispatched immediately → `Sent` status → Signature Collection Task auto-created
-- **Auto-Send OFF:** Send Reminder Task created → Owner sends manually → marks complete → `Sent` status → Signature Collection Task auto-created
-- Manual send from within the app is always available regardless of Auto-Send setting
-
-**Agreement email:**
-- Subject: `Loan Agreement — {{loan_code}} — Action Required`
-- Body: Agreement attached; request to sign and return; Owner contact details
-- Attachment: Generated PDF
-- CC: Witness email
-
----
-
-#### 8.3.8 Signed Agreement Upload & Loan Activation *(renumbered)*
-
-*(Mode 1 only)*
-
-Once all parties have signed physically:
-
-1. Authorised staff or Owner uploads the scanned signed agreement against the Signature Collection Task
-2. Owner reviews and either:
-   - **Verifies** → Task `Completed` → `loan_agreements.status = Signed` → Loan → `Active` → repayment schedule generated → disbursement notification sent
-   - **Rejects** → Owner provides rejection reason → task returns to `Assigned` for re-upload
-
-**Mode 2 equivalent:** Owner clicks **Mark as Signed** on the loan detail page → Loan → `Active` immediately (no upload, no task).
-
-**Mode 3 equivalent:** Owner clicks **Activate Loan** → Loan → `Active` immediately.
-
----
-
-#### 8.3.9 Loan Agreement Lifecycle Diagrams *(updated v2.7)*
-
-**Mode 1 — Builder + Full Workflow:**
 ```
-Draft
-  │
-  ├─ [Generate Agreement → witness details]
-  │         │
-  │    ┌────┴──────────────────────────────────┐
-  │    │ Auto-Send ON                          │ Auto-Send OFF
-  │    │                                       │
-  │  [Email → investor + witness CC]        [Send Reminder Task]
-  │  [Status → Sent]                        [Owner sends manually]
-  │  [Signature Task auto-created]          [Mark Send Task complete]
-  │    │                                    [Status → Sent]
-  │    │                                    [Signature Task auto-created]
-  │    └───────────────────┬────────────────────┘
-  │                        │
-  │           [Signed doc uploaded by staff/Owner]
-  │                        │
-  │           [Owner verifies → Approve / Reject]
-  │                        │
-  └──────────────────────► Active
-                             │
-                     [Repayment schedule generated]
-                     [Disbursement notification sent]
+Loan Created → DRAFT → Activated (ACTIVE)
 ```
 
-**Mode 2 — Builder + Track Only:**
+- Loans are activated directly without any document workflow
+- No agreement generation, no file upload required
+- Suitable for: owners who manage agreements entirely outside the system
+
+---
+
+#### 8.3.3 Mode: TEMPLATE — Upload Template with Placeholders *(updated v3.0)*
+
+The organisation uploads a `.docx` or `.pdf` template containing `{{PLACEHOLDER}}` tags. When a loan is created, the system fills the placeholders with actual loan/investor data and generates a pre-filled draft document. A signed copy must be uploaded before the loan can be activated.
+
 ```
-Draft
-  │
-  ├─ [Generate Agreement → download PDF]
-  │  [token_snapshot + rendered_html saved; no S3 file]
-  │
-  ├─ [Owner distributes and collects signatures offline]
-  │
-  ├─ [Owner clicks Mark as Signed]
-  │
-  └─► Active
-        │
-    [Repayment schedule generated]
+Loan Created → DRAFT
+→ System fills placeholders in template
+→ Draft document generated & stored
+→ AWAITING_SIGNED_DOC
+→ Loan Officer uploads signed document
+→ SIGNED_DOC_UPLOADED
+→ Loan Officer activates loan
+→ ACTIVE
 ```
 
-**Mode 3 — External + Track Only:**
+**Template upload:**
+- Supported formats: `.docx`, `.pdf` — Max 10MB
+- On upload, the server performs **tag analysis**: scanning for `{{TAG_NAME}}` patterns and returning recognised vs unrecognised tags
+- Template is stored on disk in a tenant-scoped directory
+- Template can be replaced at any time from Settings → Loan Agreement
+- A **Preview** action allows the Owner to view the current template in a new browser tab
+- A **Download supported placeholder tags** action generates a CSV reference of all 28 supported tags
+
+**Placeholder filling:**
+- For `.docx`: Apache POI replaces `{{TAG}}` patterns in paragraphs and table cells
+- For `.pdf`: Apache PDFBox extracts and replaces text
+- If a tag's source field is `null` or empty, the tag is replaced with a blank space — no error thrown
+- Unrecognised tags are left unchanged in the output document
+
+---
+
+#### 8.3.4 Mode: UPLOAD — Upload Signed Documents Per Loan *(updated v3.0)*
+
 ```
-Draft
-  │
-  ├─ [Agreement handled entirely outside RepayIntel]
-  │  [Optional: upload signed copy at any time — no effect on status]
-  │
-  ├─ [Owner clicks Activate Loan]
-  │
-  └─► Active
-        │
-    [Repayment schedule generated]
+Loan Created → DRAFT
+→ AWAITING_SIGNED_DOC
+→ Loan Officer uploads signed document
+→ SIGNED_DOC_UPLOADED
+→ Loan Officer activates loan
+→ ACTIVE
+```
+
+- No template configuration required
+- A signed agreement document must be uploaded for each loan before it can be activated
+- Suitable for: owners who produce agreements externally but want the system to enforce document collection
+
+---
+
+#### 8.3.5 Supported Placeholder Tags *(new v3.0)*
+
+The system maintains a **fixed list** of 28 supported placeholder tags. Tags use the format `{{TAG_NAME}}` and are **case-sensitive**.
+
+**Investor tags (7):**
+
+| Tag | Source Field |
+|---|---|
+| `{{INVESTOR_FULL_NAME}}` | Investor full name |
+| `{{INVESTOR_CODE}}` | Unique investor code |
+| `{{INVESTOR_ID_NUMBER}}` | National ID or passport number |
+| `{{INVESTOR_EMAIL}}` | Email address |
+| `{{INVESTOR_PHONE}}` | Phone number |
+| `{{INVESTOR_ADDRESS}}` | Physical address |
+| `{{INVESTOR_NATIONALITY}}` | Nationality |
+
+**Loan tags (16):**
+
+| Tag | Source Field |
+|---|---|
+| `{{LOAN_CODE}}` | Unique loan reference code |
+| `{{LOAN_CURRENCY}}` | Loan currency (e.g. USD, KES) |
+| `{{LOAN_PRINCIPAL_AMOUNT}}` | Principal amount invested |
+| `{{LOAN_PROCEEDS}}` | Net proceeds after fees |
+| `{{LOAN_INTEREST_RATE}}` | Nominal interest rate |
+| `{{LOAN_EFFECTIVE_RATE}}` | Effective annual rate |
+| `{{LOAN_DISBURSEMENT_DATE}}` | Date of disbursement |
+| `{{LOAN_MATURITY_DATE}}` | Maturity / end date |
+| `{{LOAN_TENOR_MONTHS}}` | Tenor in months |
+| `{{LOAN_TENOR_DAYS}}` | Tenor in days |
+| `{{LOAN_TOTAL_INTEREST}}` | Total interest amount |
+| `{{LOAN_MATURITY_AMOUNT}}` | Amount at maturity |
+| `{{LOAN_MONTHLY_REPAYMENT}}` | Monthly repayment amount |
+| `{{LOAN_REPAYMENT_PERIODS}}` | Number of repayment periods |
+| `{{LOAN_INTEREST_MODEL}}` | Interest calculation model |
+| `{{LOAN_ASSET_CLASS}}` | Asset class / product type |
+
+**Organisation tags (3):**
+
+| Tag | Source Field |
+|---|---|
+| `{{ORG_NAME}}` | Organisation name |
+| `{{ORG_ADDRESS}}` | Organisation address |
+| `{{ORG_REG_NUMBER}}` | Registration number |
+
+**Date tags (2):**
+
+| Tag | Source Field |
+|---|---|
+| `{{AGREEMENT_DATE}}` | Date the agreement is generated |
+| `{{AGREEMENT_YEAR}}` | Year the agreement is generated |
+
+**Placeholder behaviour rules:**
+- Tags are case-sensitive and must match exactly (including double curly braces)
+- If a tag's source field is `null` or empty, the tag is replaced with a blank space
+- Unrecognised tags (not in the supported list) are left unchanged in the output document
+- A downloadable **Placeholder Reference CSV** is available from both the onboarding step and the Settings page
+
+---
+
+#### 8.3.6 Loan Document States & Lifecycle *(new v3.0)*
+
+These are document-specific sub-states that exist alongside the main loan status (`DRAFT`, `ACTIVE`, etc.):
+
+| Document State | Applicable Modes | Description |
+|---|---|---|
+| `NOT_REQUIRED` | `NONE` | No document workflow; loan activates directly |
+| `DRAFT_GENERATED` | `TEMPLATE` | System has generated a pre-filled draft from the template |
+| `AWAITING_SIGNED_DOC` | `TEMPLATE`, `UPLOAD` | Waiting for signed document to be uploaded |
+| `SIGNED_DOC_UPLOADED` | `TEMPLATE`, `UPLOAD` | Signed document received; loan ready for activation |
+
+**Lifecycle state machine:**
+
+```
+                          ┌─────────────────────────────────────┐
+                          │           LOAN CREATED               │
+                          └──────────────┬──────────────────────┘
+                                         │
+                    ┌────────────────────┼────────────────────┐
+                    │                    │                     │
+              Mode: NONE          Mode: TEMPLATE         Mode: UPLOAD
+                    │                    │                     │
+                    ▼                    ▼                     ▼
+                 ACTIVE          DRAFT_GENERATED        AWAITING_SIGNED
+                              → AWAITING_SIGNED              _DOC
+                                     _DOC                     │
+                                      │                       │
+                                      └──────────┬────────────┘
+                                                 │
+                                    Signed doc uploaded
+                                                 │
+                                                 ▼
+                                      SIGNED_DOC_UPLOADED
+                                                 │
+                                    Loan Officer activates
+                                                 │
+                                                 ▼
+                                              ACTIVE
 ```
 
 ---
 
-#### 8.3.10 Template Storage & PDF Generation Architecture *(updated v2.7)*
+#### 8.3.7 Loan Creation & Activation Flow *(new v3.0)*
 
-*(Applies to Builder modes only)*
+Loan creation form is the same across all modes. After creation:
 
-**Template storage:**
+- **NONE**: Loan moves directly to `ACTIVE`; "Activate Loan" button is enabled
+- **TEMPLATE**: System generates draft in the background; loan enters `AWAITING_SIGNED_DOC`; status banner shown
+- **UPLOAD**: Loan enters `AWAITING_SIGNED_DOC`; status banner shown
 
-Template configuration is stored in `agreement_templates` as three JSONB columns:
-- `header_config` — `{ workspace_tagline, governing_law_jurisdiction }`
-- `clause_config` — ordered array of clause objects (see below)
-- `page_config` — `{ paper_size, margin_top_mm, margin_bottom_mm, margin_left_mm, margin_right_mm, font_scale }`
+**Activation gate:**
 
-**Clause array format:**
+| Mode | Condition | Button State |
+|---|---|---|
+| `NONE` | Always | Enabled |
+| `TEMPLATE` | No signed doc uploaded | Disabled + tooltip: *"Upload the signed agreement to activate this loan"* |
+| `TEMPLATE` | Signed doc uploaded | Enabled |
+| `UPLOAD` | No signed doc uploaded | Disabled + tooltip: *"Upload the signed agreement to activate this loan"* |
+| `UPLOAD` | Signed doc uploaded | Enabled |
 
-Only included clauses are stored — deleted or blank clauses are absent from the array entirely.
+The activation gate is enforced at both the UI and service layer. The backend throws `LoanActivationBlockedException` (HTTP 422) if activation is attempted without a signed document in `TEMPLATE` or `UPLOAD` modes.
 
-```json
-{
-  "clauses": [
-    { "id": "clause_1", "order": 1, "title": "Purpose of Loan", "body": "..." },
-    { "id": "clause_2", "order": 2, "title": "Repayment Obligation", "body": "..." },
-    { "id": "custom_1", "order": 3, "title": "My Custom Clause", "body": "..." }
-  ]
-}
-```
-
-The `id` field is stable for auditing. Custom clauses use a generated `custom_N` id. The `order` field reflects rendering sequence. There are no required/optional flags — all stored clauses are included in the document.
-
-**PDF generation pipeline (Mode 1 — files stored; Mode 2 — download only):**
-
-1. Load `agreement_templates` → `header_config`, `clause_config`, `page_config`
-2. Load `loans`, `investors`, `tenants` records
-3. Accept `witness_name`, `witness_email` from generation wizard
-4. Build flat `token_map` merging all sources
-5. Render clause array into `{{terms_clauses}}` section of base HTML template
-6. Inject all `{{token}}` placeholders using `token_map`
-7. Apply tagline rule: if blank → remove tagline element before rendering
-8. Send assembled HTML + `page_config` to Puppeteer microservice → receive PDF bytes
-9. **Mode 1:** Upload PDF to tenant-scoped S3 path → store key in `loan_agreements.generated_file_path`
-10. **Mode 2:** Return PDF bytes directly to frontend as a download response
-11. Save `rendered_html` and `token_snapshot` to `loan_agreements` record (both modes)
-12. Set `loan_agreements.status = GENERATED`
-
-**Puppeteer microservice:** A lightweight Node.js Docker container. Single endpoint: `POST /render` accepting `{ html: string, pageConfig: object }` → returns PDF bytes. No business logic.
-
-**Frontend live preview:** Template Editor right panel renders an iframe using `srcdoc` with the same HTML/CSS source. Pixel-accurate to the generated output.
-
-**Reproducibility:** `rendered_html` + `token_snapshot` saved at generation time allow exact reproduction of any agreement regardless of future template or record changes.
+**Loan detail page — Agreement Document section** (shown when mode is `TEMPLATE` or `UPLOAD`):
+- Document state badge
+- Draft document download link (TEMPLATE mode only)
+- Signed document upload zone or file info (with Replace/Download)
 
 ---
 
-#### 8.3.11 Document Access Control *(updated v2.8)*
+#### 8.3.8 Document Access Control *(updated v3.0)*
 
-Applies to any agreement file stored in-app — generated agreements (Mode 1), signed agreements (Mode 1), and voluntarily uploaded files (Mode 3 with optional upload enabled).
-
-Document access is controlled **per Staff Group** via the `view_agreements` feature permission, configured in Settings → Staff Groups & Permissions (see Section 6.4). This follows the same pattern as other feature permissions rather than being a separate workspace-level setting.
+Document access is controlled **per Staff Group** via the `view_agreements` feature permission, configured in Settings → Staff Groups & Permissions (see Section 6.4).
 
 | Staff Group Permission | Who Can View Stored Agreement Files |
 |---|---|
@@ -1137,29 +935,7 @@ Document access is controlled **per Staff Group** via the `view_agreements` feat
 | `view_agreements` **not granted** *(default)* | No access to agreement files |
 | **Owner** | Always has full access to all agreement files |
 
-Investors never have access to the raw agreement files through this permission — they receive their copy by email at send time (Mode 1) or via direct delivery from the Owner.
-
-Files are served via presigned S3 URLs that expire after 15 minutes. Direct S3 paths are never exposed to the frontend.
-
----
-
-#### 8.3.12 Workspace Setting — Auto-Send Agreement *(renumbered)*
-
-*(Mode 1 only — has no effect in Mode 2 or Mode 3)*
-
-Configured in Settings → Loan Agreements.
-
-| Setting | Behaviour |
-|---|---|
-| **Auto-Send: ON** *(default)* | System emails the generated PDF to investor (TO) and witness (CC) immediately upon generation |
-| **Auto-Send: OFF** | Agreement saved; Send Reminder Task created for Owner; no email dispatched until Owner acts |
-
-
-**Access:** Owner only. Staff cannot view or change this setting.
-
-**Audit logging:** Any change to this setting is recorded in the audit log with the previous and new value, timestamp, and the Owner's user ID.
-
-> **Recommended default:** ON. Owners who prefer manual control can disable it during initial workspace setup or at any time thereafter.
+Files are served via authenticated endpoints. Direct storage paths are never exposed to the frontend.
 
 ---
 
@@ -1327,9 +1103,11 @@ The following tables define CrediLink's core data schema. All tenant-scoped tabl
 | subscription_plan | ENUM | STARTER, PRO, MAX |
 | preferred_currency | VARCHAR(3) | ISO 4217 default currency |
 | country | VARCHAR(50) | |
-| agreement_mode | ENUM | `BUILDER_FULL`, `BUILDER_TRACK`, `EXTERNAL_TRACK` — see Section 8.3.1 (default: `BUILDER_FULL`) |
-| allow_external_upload | BOOLEAN | Mode 3 only: allow optional signed copy upload per loan (default: false) |
-| auto_send_agreement | BOOLEAN | Mode 1 only: auto-email agreement to investor on generation (default: true) |
+| agreement_mode | ENUM | `NONE`, `TEMPLATE`, `UPLOAD` — see Section 8.3.1 (default: `NONE`) |
+| allow_external_upload | BOOLEAN | Legacy; retained for compatibility (default: false) |
+| agreement_template_file_name | VARCHAR(255) | Original filename of uploaded template (TEMPLATE mode) |
+| agreement_template_file_path | VARCHAR(500) | Storage path for uploaded template file |
+| agreement_template_uploaded_at | TIMESTAMPTZ | When template was last uploaded |
 | is_active | BOOLEAN | |
 | created_at | TIMESTAMP | |
 | updated_at | TIMESTAMP | |
@@ -1607,52 +1385,28 @@ The following tables define CrediLink's core data schema. All tenant-scoped tabl
 | uploaded_by | UUID (FK) | |
 | uploaded_at | TIMESTAMP | |
 
-### 9.17 agreement_templates *(updated v2.7)*
+### 9.17 ~~agreement_templates~~ *(removed v3.0)*
 
-Stores the structured configuration for each agreement template. Only relevant when `tenants.agreement_mode` is `BUILDER_FULL` or `BUILDER_TRACK`. Templates are built within RepayIntel using the Template Editor and rendered to PDF at generation time.
+This table has been removed. Agreement templates are now uploaded as files (.docx/.pdf) and stored on disk. Template metadata (file name, file path, upload timestamp) is stored directly on the `tenants` table. See Section 9.1.
 
-| Column | Type | Notes |
-|---|---|---|
-| id | UUID (PK) | |
-| tenant_id | UUID (FK) | |
-| name | VARCHAR(100) | Template display name (e.g. "Standard Loan Agreement") |
-| description | VARCHAR(255) | Optional internal note |
-| is_default | BOOLEAN | One default per tenant; pre-selected at generation |
-| header_config | JSONB | `{ workspace_tagline, governing_law_jurisdiction }` |
-| clause_config | JSONB | Ordered clause array — see Section 8.3.10 for structure. All clauses optional; no required/optional distinction. 11 defaults pre-loaded. |
-| page_config | JSONB | `{ paper_size, margin_top_mm, margin_bottom_mm, margin_left_mm, margin_right_mm, font_scale }` |
-| status | ENUM | `DRAFT`, `ACTIVE`, `ARCHIVED` |
-| created_by | UUID (FK) | Owner who created the template |
-| created_at | TIMESTAMP | |
-| updated_at | TIMESTAMP | |
+### 9.18 loan_documents *(updated v3.0)*
 
-### 9.18 loan_agreements *(updated v2.7)*
-
-One record per loan. Created when an agreement action is first taken (generation for Builder modes; manual upload for External mode). For Mode 2, `generated_file_path` is null (PDF delivered as download only). For Mode 3, `template_id`, `generated_file_path`, `rendered_html`, and `token_snapshot` are null unless the Owner uploads a file.
+One record per loan. Tracks the document state for each loan based on the workspace's agreement mode at the time the loan was created.
 
 | Column | Type | Notes |
 |---|---|---|
 | id | UUID (PK) | |
 | tenant_id | UUID (FK) | |
 | loan_id | UUID (FK) | References loans.id |
-| agreement_mode | ENUM | `BUILDER_FULL`, `BUILDER_TRACK`, `EXTERNAL_TRACK` — snapshot of mode at time of record creation |
-| template_id | UUID (FK) | Template used (Builder modes only; null for External) |
-| witness_name | VARCHAR(200) | Witness full name (Builder modes only) |
-| witness_email | VARCHAR(255) | Witness email (Builder modes only) |
-| rendered_html | TEXT | Final assembled HTML after token injection — saved for reproducibility (Builder modes) |
-| token_snapshot | JSONB | All token values at generation time (Builder modes) |
-| generated_file_path | VARCHAR(500) | S3 path of generated PDF (Mode 1 only; null for Mode 2 and 3) |
-| signed_file_path | VARCHAR(500) | S3 path of uploaded signed agreement (Mode 1 + Mode 3 optional upload) |
-| status | ENUM | `GENERATED`, `SEND_PENDING`, `SENT`, `SIGNED`, `VERIFIED`, `REJECTED`, `EXTERNAL` |
-| sent_at | TIMESTAMP | When email was dispatched (Mode 1) |
-| signed_uploaded_at | TIMESTAMP | When signed copy was uploaded |
-| signed_uploaded_by | UUID (FK) | User who uploaded the signed copy |
-| verified_by | UUID (FK) | Owner who verified the signed agreement |
-| verified_at | TIMESTAMP | |
-| rejection_reason | TEXT | Populated if Owner rejects the upload |
-| generated_by | UUID (FK) | User who triggered generation or upload |
-| created_at | TIMESTAMP | |
-| updated_at | TIMESTAMP | |
+| document_state | ENUM | `NOT_REQUIRED`, `DRAFT_GENERATED`, `AWAITING_SIGNED_DOC`, `SIGNED_DOC_UPLOADED` |
+| draft_file_path | VARCHAR(500) | Path to system-generated draft (TEMPLATE mode only) |
+| draft_generated_at | TIMESTAMP | When draft was generated |
+| signed_file_path | VARCHAR(500) | Path to uploaded signed document |
+| signed_file_name | VARCHAR(255) | Original filename of signed document |
+| signed_uploaded_at | TIMESTAMP | When signed document was uploaded |
+| signed_uploaded_by | UUID (FK) | User who uploaded the signed document |
+| created_at | TIMESTAMP | Record creation timestamp |
+| updated_at | TIMESTAMP | Last modification timestamp |
 
 ### 9.19 onboarding_progress *(new v2.4)*
 
@@ -1689,7 +1443,7 @@ Stores per-tenant state of the Owner onboarding wizard and Getting Started check
 | Email | Spring Mail + SendGrid or AWS SES | Transactional email with delivery tracking |
 | SMS | Twilio or Africa's Talking | International SMS with delivery receipts |
 | File Storage | AWS S3 or compatible | Tenant-scoped object storage for documents and proofs |
-| PDF Generation | Puppeteer (Node.js, headless Chromium) — separate Docker container | Server-side HTML-to-PDF conversion; pixel-perfect match to browser preview; independently deployable and scalable |
+| Document Processing | Apache POI (DOCX) + Apache PDFBox (PDF) | Server-side placeholder tag extraction and replacement in uploaded Word/PDF templates |
 | Scheduler | Spring `@Scheduled` | Cron-based daily/weekly checks for overdue and reminder events |
 | Containerisation | Docker + Docker Compose | Consistent dev and production environments |
 | CI/CD | GitHub Actions | Automated test, build, and deploy pipeline |
@@ -1735,14 +1489,14 @@ Stores per-tenant state of the Owner onboarding wizard and Getting Started check
 
 ### Phase 1 — Core Platform MVP (Weeks 1–8)
 - Tenant registration, Owner authentication (email OTP + Google OAuth)
-- **Owner onboarding wizard** (Welcome → Workspace Setup → Agreement Template → Staff Groups → Invite Staff → Setup Complete) with wizard progress persistence
+- **Owner onboarding wizard** (Welcome → Workspace Setup → Loan Agreement Documents → Staff Groups → Invite Staff → Setup Complete) with wizard progress persistence
 - **Getting Started Checklist** widget on Owner Dashboard
 - Staff invitation, Staff Groups, and permission assignment (including field-level presets)
 - Investor onboarding with full profile, next-of-kin, and KYC document upload
-- Loan agreement template builder (structured JSONB configuration, clause editor, live preview) and PDF generation via Puppeteer microservice
+- Loan agreement document workflow: three modes (NONE, TEMPLATE, UPLOAD) with template file upload, placeholder tag analysis, and document preview
 - Loan agreement creation with all 3 interest models and auto-calculated fields
-- Agreement generation, email distribution (investor + witness CC), and Signature Task workflow
-- Signed agreement upload and Owner verification → loan activation gate
+- Per-loan document state tracking (draft generation, signed document upload, activation gate)
+- Template placeholder filling via Apache POI (DOCX) and Apache PDFBox (PDF)
 - Repayment schedule auto-generation on loan activation
 - Basic Owner and Staff dashboards (KPI cards, task list including signature tasks)
 - Subscription plan enforcement (Starter / Pro / Max limits)
@@ -2020,7 +1774,7 @@ New users proceed to the Owner onboarding wizard (Section 7.3) after verificatio
 | Subscription limit hit mid-workflow | Poor user experience; data loss risk | Medium | Enforce limits at creation point only; existing records remain accessible; clear upgrade prompt |
 | Multi-tenancy data leak | Critical security and compliance failure | Low | Tenant scoping enforced at service layer on every query; automated integration tests covering cross-tenant isolation |
 | OTP delivery failure | Staff or Owner locked out | Medium | Retry logic; fallback to alternative email; support contact for manual unlock |
-| Auto-Send OFF but Owner forgets to send manually | Loan stuck in Awaiting Signature indefinitely | Low | Send Reminder Task is created immediately with a due date; overdue task notification escalates to Owner at +3 days |
+| Signed document not uploaded (TEMPLATE/UPLOAD mode) | Loan stuck in AWAITING_SIGNED_DOC indefinitely | Low | Dashboard indicators highlight loans awaiting documents; activation gate prevents accidental activation without signed doc |
 | Merge field errors in generated agreement | Incorrect data in legal document | Medium | Preview step before sending; unit tests for all merge fields; Owner reviews generated PDF before dispatch |
 | Signed agreement upload rejected repeatedly | Loan stuck in Awaiting Signature | Low | Clear rejection reason from Owner; task re-opens immediately; escalation notification at 7+ days |
 | Agreement email not received by investor | Loan activation blocked | Medium | In-app copy of generated PDF accessible to Owner for manual forwarding; delivery status tracked |
@@ -2035,19 +1789,19 @@ New users proceed to the Owner onboarding wizard (Section 7.3) after verificatio
 
 | Term | Definition |
 |---|---|
-| Auto-Send Agreement | A workspace-level setting that controls whether CrediLink automatically emails a generated loan agreement to the investor and witness, or creates a Send Reminder Task for the Owner to dispatch it manually. |
-| Send Reminder Task | A system-generated task of type `SEND_REMINDER` created when Auto-Send Agreement is OFF. It prompts the Owner to send the agreement through their preferred channel and mark it as sent. |
-| Agreement Template | A named document configuration stored within RepayIntel containing clause content, header variables, and page settings. At generation time, RepayIntel assembles the full agreement HTML from this configuration, injects loan and investor token values, and converts it to PDF via the Puppeteer service. |
-| Merge Field | A token in an agreement template (e.g. `{{investor_full_name}}`) that is replaced with actual data during agreement generation. |
-| Signature Task | A system-generated task of type `SIGNATURE_COLLECTION` created when a loan agreement is generated. It tracks the collection and upload of the signed agreement. |
-| Awaiting Signature | A loan status indicating that an agreement has been generated and sent but a verified signed copy has not yet been received. |
+| Agreement Mode | A workspace-level setting (`NONE`, `TEMPLATE`, `UPLOAD`) that controls how loan agreement documents are handled. Set during onboarding and editable in Settings. |
+| Agreement Template | A Word (.docx) or PDF (.pdf) file uploaded by the Owner containing `{{PLACEHOLDER}}` tags. The system scans for recognised tags and uses the template to generate pre-filled draft documents per loan. |
+| Placeholder Tag | A token in an agreement template (e.g. `{{INVESTOR_FULL_NAME}}`) that is replaced with actual loan/investor data during draft generation. 28 tags are supported across Investor, Loan, Organisation, and Date categories. |
+| Tag Analysis | The server-side process of scanning an uploaded template for `{{TAG_NAME}}` patterns and classifying them as recognised (supported) or unrecognised. Results are shown to the user after template upload. |
+| Document State | A per-loan sub-state tracking agreement document progress: `NOT_REQUIRED`, `DRAFT_GENERATED`, `AWAITING_SIGNED_DOC`, `SIGNED_DOC_UPLOADED`. |
+| Activation Gate | The enforcement rule that prevents loan activation in `TEMPLATE` and `UPLOAD` modes until a signed document has been uploaded. Enforced at both UI and API level. |
 | Field-Level Permission | A permission control that restricts which individual fields within an entity (e.g. investor profile, loan record) are visible to a Staff Group. |
 | Field Preset Tier | A named bundle of fields representing a visibility level for an entity. Owners assign a preset tier per Staff Group (e.g. Contact, Standard). |
 | Granular Override | A Max plan feature allowing the Owner to toggle individual fields on or off on top of a selected preset tier. |
 | FieldVisibilityService | The backend service responsible for resolving the effective list of visible fields for a given Staff Group and applying it at the DTO serialization layer. |
 | Getting Started Checklist | A persistent, collapsible widget on the Owner Dashboard that guides the Owner through the first 5 meaningful actions in their workspace. Items are checked off automatically as actions are completed. |
 | Product Tour | A guided, overlay-based walkthrough of the Owner Dashboard, available from the Setup Complete screen and the Getting Started Checklist widget. |
-| Onboarding Wizard | The structured multi-step setup flow presented to new Owners after authentication. Consists of 6 steps: Welcome, Workspace Setup, Agreement Template, Staff Groups, Invite Staff, and Setup Complete. |
+| Onboarding Wizard | The structured multi-step setup flow presented to new Owners after authentication. Consists of 6 steps: Welcome, Workspace Setup, Loan Agreement Documents, Staff Groups, Invite Staff, and Setup Complete. |
 | ui_theme | A per-user preference stored in the users table controlling the application's colour scheme. Values: LIGHT, DARK, SYSTEM. |
 | Tenant | An isolated workspace belonging to one Owner. All data in CrediLink is scoped to a tenant. |
 | Owner | The subscribing user who created the tenant workspace. Has full administrative control. |

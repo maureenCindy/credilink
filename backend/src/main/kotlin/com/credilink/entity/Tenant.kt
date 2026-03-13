@@ -51,10 +51,19 @@ class Tenant : BaseEntity() {
     var numberFormat: String = "1,234.56"
 
     @Column(name = "agreement_mode", length = 30)
-    var agreementMode: String = "BUILDER_FULL"
+    var agreementMode: String = "NONE"
 
     @Column(name = "allow_external_upload", nullable = false)
     var allowExternalUpload: Boolean = false
+
+    @Column(name = "agreement_template_file_name", length = 255)
+    var agreementTemplateFileName: String? = null
+
+    @Column(name = "agreement_template_file_path", length = 500)
+    var agreementTemplateFilePath: String? = null
+
+    @Column(name = "agreement_template_uploaded_at")
+    var agreementTemplateUploadedAt: java.time.Instant? = null
 
     @Column(name = "onboarding_completed", nullable = false)
     var onboardingCompleted: Boolean = false

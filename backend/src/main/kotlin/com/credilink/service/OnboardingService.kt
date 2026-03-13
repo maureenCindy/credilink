@@ -1,12 +1,10 @@
 package com.credilink.service
 
 import com.credilink.dto.request.*
-import com.credilink.entity.AgreementTemplate
 import com.credilink.entity.StaffGroup
 import com.credilink.enums.AuditAction
 import com.credilink.enums.Role
 import com.credilink.exception.BadRequestException
-import com.credilink.repository.AgreementTemplateRepository
 import com.credilink.repository.StaffGroupRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
@@ -19,7 +17,6 @@ import java.util.UUID
 class OnboardingService(
     private val tenantRepository: TenantRepository,
     private val staffGroupRepository: StaffGroupRepository,
-    private val agreementTemplateRepository: AgreementTemplateRepository,
     private val userRepository: UserRepository,
     private val emailService: EmailService,
     private val auditService: AuditService,
@@ -55,34 +52,10 @@ class OnboardingService(
         tenant.allowExternalUpload = request.allowExternalUpload
         tenantRepository.save(tenant)
 
-        // Upsert agreement template (one per tenant)
-        val template = agreementTemplateRepository.findByTenantId(tenantId) ?: AgreementTemplate().apply {
-            this.tenantId = tenantId
-        }
-
-        template.apply {
-            tagline = request.tagline
-            jurisdiction = request.jurisdiction
-            clauses = request.clauses.map { c ->
-                mapOf("id" to c.id, "order" to c.order, "title" to c.title, "body" to c.body)
-            }
-            pageConfig = request.pageConfig.let { p ->
-                mapOf(
-                    "paperSize" to p.paperSize,
-                    "marginTop" to p.marginTop,
-                    "marginBottom" to p.marginBottom,
-                    "marginLeft" to p.marginLeft,
-                    "marginRight" to p.marginRight,
-                    "fontScale" to p.fontScale,
-                )
-            }
-        }
-        agreementTemplateRepository.save(template)
-
         auditService.log(
             tenantId = tenantId, userId = userId,
-            action = AuditAction.UPDATE, entityType = "AgreementTemplate",
-            entityId = template.id, description = "Onboarding: agreement template saved",
+            action = AuditAction.UPDATE, entityType = "Tenant",
+            entityId = tenantId, description = "Onboarding: agreement mode set to ${request.agreementMode}",
         )
     }
 
@@ -146,6 +119,9 @@ class OnboardingService(
                 this.firstName = firstName
                 this.lastName = lastName
                 role = Role.STAFF
+                isActive = false
+                status = "Pending"
+                statusReason = "Invitation sent"
                 this.inviteToken = inviteToken
                 staffGroup?.id?.let { this.staffGroupId = it }
             }

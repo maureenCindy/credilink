@@ -18,6 +18,8 @@ interface UserRepository : JpaRepository<User, UUID> {
     fun findByPasswordResetToken(token: String): User?
     fun findByGoogleId(googleId: String): User?
 
+    fun countByStaffGroupIdAndTenantId(staffGroupId: UUID, tenantId: UUID): Long
+
     @Modifying
     @Query("UPDATE User u SET u.staffGroupId = null WHERE u.tenantId = :tenantId AND u.staffGroupId IS NOT NULL")
     fun clearStaffGroupAssignments(tenantId: UUID)

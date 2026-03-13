@@ -10,5 +10,8 @@ data class UserResponse(
     val isActive: Boolean,
     val is2faEnabled: Boolean,
     val tenantId: String,
-    val lastLoginAt: String?
+    val lastLoginAt: String?,
+    val staffGroupId: String?,
+    val status: String,
+    val statusReason: String?
 )

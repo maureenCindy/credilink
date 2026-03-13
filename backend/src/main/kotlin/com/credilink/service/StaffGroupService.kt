@@ -97,6 +97,17 @@ class StaffGroupService(
     @Transactional
     fun deleteGroup(id: UUID, tenantId: UUID, userId: UUID) {
         val group = findByIdAndTenant(id, tenantId)
+
+        if (group.isSystem) {
+            throw BadRequestException("System groups cannot be deleted")
+        }
+
+        val assignedUsers = userRepository.countByStaffGroupIdAndTenantId(id, tenantId)
+        val groupMembers = staffGroupMemberRepository.countByGroupId(id)
+        if (assignedUsers > 0 || groupMembers > 0) {
+            throw BadRequestException("Cannot delete a group that has members. Remove all members first.")
+        }
+
         staffGroupRepository.delete(group)
 
         auditService.log(
@@ -146,7 +157,8 @@ class StaffGroupService(
         } else {
             emptyMap()
         }
-        return group.toResponse(usersMap)
+        val assignedCount = userRepository.countByStaffGroupIdAndTenantId(group.id!!, group.tenantId!!)
+        return group.toResponse(usersMap, assignedCount)
     }
 
     companion object {

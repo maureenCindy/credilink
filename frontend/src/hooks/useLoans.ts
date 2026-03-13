@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { loansApi } from '@/api/loans.api'
 import { queryKeys } from '@/lib/query-keys'
@@ -30,19 +29,37 @@ export function useLoan(id: string) {
 
 export function useCreateLoan() {
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
 
   return useMutation({
     mutationFn: loansApi.create,
-    onSuccess: (response) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
+      queryClient.invalidateQueries({ queryKey: queryKeys.tenant.usage })
       toast.success('Loan created successfully')
-      navigate(`/loans/${response.data.data.id}`)
     },
     onError: (error: any) => {
       const message = error?.response?.data?.message || 'Failed to create loan'
+      toast.error(message)
+    },
+  })
+}
+
+export function useDeleteLoan() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => loansApi.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
+      queryClient.invalidateQueries({ queryKey: queryKeys.tenant.usage })
+      toast.success('Loan deleted successfully')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to delete loan'
       toast.error(message)
     },
   })
@@ -63,6 +80,13 @@ export function useActivateLoan() {
       const message = error?.response?.data?.message || 'Failed to activate loan'
       toast.error(message)
     },
+  })
+}
+
+export function useLoanStatusCounts() {
+  return useQuery({
+    queryKey: queryKeys.loans.statusCounts,
+    queryFn: () => loansApi.getStatusCounts().then((res) => res.data),
   })
 }
 

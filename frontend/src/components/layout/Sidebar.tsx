@@ -8,12 +8,12 @@ import { cn } from '@/lib/utils'
 import {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
   BarChart3, ScrollText, Settings, ChevronLeft, ChevronRight,
-  LogOut, UsersRound,
+  LogOut, UsersRound, Calculator,
 } from 'lucide-react'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
-  BarChart3, ScrollText, Settings, UsersRound,
+  BarChart3, ScrollText, Settings, UsersRound, Calculator,
 }
 
 export function Sidebar() {
@@ -74,27 +74,76 @@ export function Sidebar() {
         </button>
       </div>
 
-      <nav className="flex-1 space-y-1 px-2 py-4">
-        {visibleItems.map((item) => {
-          const Icon = iconMap[item.icon]
-          const isActive = location.pathname.startsWith(item.path)
+      <nav className="flex-1 overflow-y-auto px-2 py-4">
+        {(() => {
+          const ungrouped = visibleItems.filter((item) => !item.group)
+          const groups = visibleItems.reduce<Record<string, typeof visibleItems>>((acc, item) => {
+            if (item.group) {
+              ;(acc[item.group] ??= []).push(item)
+            }
+            return acc
+          }, {})
+
           return (
-            <Link
-              key={item.path}
-              to={item.path}
-              className={cn(
-                'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                isActive
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                  : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-                collapsed && 'justify-center px-2'
-              )}
-            >
-              {Icon && <Icon className="h-5 w-5 shrink-0" />}
-              {!collapsed && <span>{item.label}</span>}
-            </Link>
+            <>
+              <div className="space-y-1">
+                {ungrouped.map((item) => {
+                  const Icon = iconMap[item.icon]
+                  const isActive = location.pathname.startsWith(item.path)
+                  return (
+                    <Link
+                      key={item.path}
+                      to={item.path}
+                      className={cn(
+                        'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                        isActive
+                          ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                          : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+                        collapsed && 'justify-center px-2'
+                      )}
+                    >
+                      {Icon && <Icon className="h-5 w-5 shrink-0" />}
+                      {!collapsed && <span>{item.label}</span>}
+                    </Link>
+                  )
+                })}
+              </div>
+
+              {Object.entries(groups).map(([groupName, items]) => (
+                <div key={groupName} className="mt-4">
+                  <hr className="mb-3 border-sidebar-border" />
+                  {!collapsed && (
+                    <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/60">
+                      {groupName}
+                    </p>
+                  )}
+                  <div className="space-y-1">
+                    {items.map((item) => {
+                      const Icon = iconMap[item.icon]
+                      const isActive = location.pathname.startsWith(item.path)
+                      return (
+                        <Link
+                          key={item.path}
+                          to={item.path}
+                          className={cn(
+                            'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                            isActive
+                              ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                              : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+                            collapsed && 'justify-center px-2'
+                          )}
+                        >
+                          {Icon && <Icon className="h-5 w-5 shrink-0" />}
+                          {!collapsed && <span>{item.label}</span>}
+                        </Link>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+            </>
           )
-        })}
+        })()}
       </nav>
 
       {/* Bottom settings popover trigger */}

@@ -1,11 +1,13 @@
 package com.credilink.service
 
 import com.credilink.dto.request.SignupRequest
+import com.credilink.dto.request.UpdateTenantRequest
 import com.credilink.dto.response.PlanUsageResponse
 import com.credilink.dto.response.TenantResponse
 import com.credilink.entity.Tenant
 import com.credilink.entity.User
 import com.credilink.enums.AuditAction
+import com.credilink.enums.LoanStatus
 import com.credilink.enums.Role
 import com.credilink.enums.SubscriptionTier
 import com.credilink.enums.TenantStatus
@@ -104,15 +106,47 @@ class TenantService(
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier!!)
             ?: throw IllegalStateException("No plan found")
 
+        val activeStatuses = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.RESTRUCTURED)
+
         return PlanUsageResponse(
             tier = tenant.subscriptionTier!!.name,
             currentInvestors = investorRepository.countByTenantId(tenantId),
             maxInvestors = plan.maxInvestors!!,
             currentLoans = loanRepository.countByTenantId(tenantId),
             maxLoans = plan.maxLoans!!,
+            activeLoans = loanRepository.countByTenantIdAndStatusIn(tenantId, activeStatuses),
             currentUsers = userRepository.countByTenantId(tenantId),
             maxUsers = plan.maxUsers!!
         )
+    }
+
+    @Transactional
+    fun updateTenant(tenantId: UUID, userId: UUID, request: UpdateTenantRequest): TenantResponse {
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+
+        request.name?.let { tenant.name = it.trim() }
+        request.slug?.let { tenant.slug = it.trim() }
+        request.country?.let { tenant.country = it.trim() }
+        request.timezone?.let { tenant.timezone = it.trim() }
+        request.preferredCurrency?.let { tenant.preferredCurrency = it.trim() }
+        request.notificationChannel?.let { tenant.notificationChannel = it.trim() }
+        request.dateFormat?.let { tenant.dateFormat = it.trim() }
+        request.numberFormat?.let { tenant.numberFormat = it.trim() }
+        request.agreementMode?.let { tenant.agreementMode = it.trim() }
+        request.allowExternalUpload?.let { tenant.allowExternalUpload = it }
+
+        val saved = tenantRepository.save(tenant)
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = userId,
+            action = AuditAction.UPDATE,
+            entityType = "Tenant",
+            entityId = tenantId,
+            description = "Updated tenant settings"
+        )
+
+        return saved.toResponse()
     }
 
     private fun generateUniqueSlug(name: String): String {

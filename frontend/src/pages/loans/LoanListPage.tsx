@@ -1,6 +1,6 @@
-import { useState, useDeferredValue } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { useLoans } from '@/hooks/useLoans'
+import { useState, useDeferredValue, lazy, Suspense } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useLoans, useLoanStatusCounts, useDeleteLoan } from '@/hooks/useLoans'
 import { useGenerateReport } from '@/hooks/useReports'
 import { useTenantStore } from '@/stores/tenant.store'
 import { StatusBadge } from '@/components/common/StatusBadge'
@@ -12,13 +12,17 @@ import { AdvancedFilterPanel, type FilterValues } from '@/components/common/Adva
 import {
   Eye,
   Pencil,
+  Trash2,
   Printer,
   Download,
   Filter,
   ArrowUpDown,
   Plus,
+  X,
 } from 'lucide-react'
 import type { Loan } from '@/types/loan.types'
+
+const CreateLoanPage = lazy(() => import('@/pages/loans/CreateLoanPage'))
 
 const STATUS_OPTIONS = [
   { label: 'All Statuses', value: '' },
@@ -76,6 +80,21 @@ function formatCurrency(amount: number, currency: string) {
   }).format(amount)
 }
 
+function computeDaysToRun(disbursementDate: string): number {
+  const start = new Date(disbursementDate)
+  const now = new Date()
+  return Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
+}
+
+const STATUS_CARD_CONFIG: { key: string; label: string; color: string }[] = [
+  { key: 'ACTIVE', label: 'Active', color: 'text-emerald-600' },
+  { key: 'DRAFT', label: 'Draft', color: 'text-slate-500' },
+  { key: 'MATURED', label: 'Matured', color: 'text-blue-600' },
+  { key: 'DEFAULTED', label: 'Defaulted', color: 'text-red-600' },
+  { key: 'CLOSED', label: 'Closed', color: 'text-gray-500' },
+  { key: 'RESTRUCTURED', label: 'Restructured', color: 'text-amber-600' },
+]
+
 function formatInterestModel(model: string) {
   const labels: Record<string, string> = {
     COMPOUNDED_BULLET: 'Compounded Bullet',
@@ -92,6 +111,7 @@ export default function LoanListPage() {
   const [status, setStatus] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false)
+  const [showCreateModal, setShowCreateModal] = useState(false)
   const [advancedFilters, setAdvancedFilters] = useState<FilterValues>(DEFAULT_FILTERS)
   const deferredSearch = useDeferredValue(search)
 
@@ -107,6 +127,10 @@ export default function LoanListPage() {
     sort: (advancedFilters.sort as string) || undefined,
   })
 
+  const { data: statusCountsData } = useLoanStatusCounts()
+  const statusCounts = statusCountsData?.data ?? {}
+
+  const deleteLoan = useDeleteLoan()
   const generateReport = useGenerateReport()
   const usage = useTenantStore((s) => s.usage)
   const canCreateLoan = useTenantStore((s) => s.canCreateLoan)
@@ -143,6 +167,15 @@ export default function LoanListPage() {
         icon: Pencil,
         onClick: () => navigate(`/loans/${loan.id}`),
       })
+      actions.push({
+        label: 'Delete',
+        icon: Trash2,
+        onClick: () => {
+          if (window.confirm(`Delete draft loan ${loan.loanCode}?`)) {
+            deleteLoan.mutate(loan.id)
+          }
+        },
+      })
     }
     return actions
   }
@@ -172,15 +205,14 @@ export default function LoanListPage() {
             <p className="text-muted-foreground">Manage and track all loan records</p>
           </div>
           <div className="flex items-center gap-2">
-            <Link
-              to="/loans/new"
-              className={`inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 ${
-                !canCreateLoan() ? 'pointer-events-none opacity-50' : ''
-              }`}
+            <button
+              onClick={() => setShowCreateModal(true)}
+              disabled={!canCreateLoan()}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               Create Loan
-            </Link>
+            </button>
           </div>
         </div>
 
@@ -191,6 +223,21 @@ export default function LoanListPage() {
             plan to create more.
           </div>
         )}
+
+        {/* Status Count Cards */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {STATUS_CARD_CONFIG.map(({ key, label, color }) => (
+            <div
+              key={key}
+              className="rounded-lg border bg-card p-3 text-center shadow-sm"
+            >
+              <p className={`text-2xl font-bold tabular-nums ${color}`}>
+                {statusCounts[key] ?? 0}
+              </p>
+              <p className="text-xs text-muted-foreground">{label}</p>
+            </div>
+          ))}
+        </div>
 
         {/* Filters */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -233,12 +280,12 @@ export default function LoanListPage() {
                 : 'Create your first loan to get started'}
             </p>
             {!search && !status && (
-              <Link
-                to="/loans/new"
+              <button
+                onClick={() => setShowCreateModal(true)}
                 className="mt-4 inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
               >
                 Create Loan
-              </Link>
+              </button>
             )}
           </div>
         ) : (
@@ -267,7 +314,9 @@ export default function LoanListPage() {
                     <th className="px-4 py-3 text-right font-medium">Rate</th>
                     <th className="px-4 py-3 text-left font-medium">Interest Model</th>
                     <th className="px-4 py-3 text-left font-medium">Status</th>
-                    <th className="px-4 py-3 text-right font-medium">Duration</th>
+                    <th className="px-4 py-3 text-left font-medium">Maturity Date</th>
+                    <th className="px-4 py-3 text-right font-medium">Days Run</th>
+                    <th className="px-4 py-3 text-left font-medium">Assigned To</th>
                     <th className="w-12 px-4 py-3" />
                   </tr>
                 </thead>
@@ -297,8 +346,14 @@ export default function LoanListPage() {
                       <td className="px-4 py-3">
                         <StatusBadge status={loan.status} variant="loan" />
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        {loan.tenorMonths ? `${loan.tenorMonths}mo` : `${loan.repaymentPeriods}p`}
+                      <td className="px-4 py-3 tabular-nums">
+                        {new Date(loan.maturityDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {computeDaysToRun(loan.disbursementDate)}d
+                      </td>
+                      <td className="px-4 py-3 text-sm text-muted-foreground">
+                        {loan.assignedOfficerName ?? '—'}
                       </td>
                       <td className="px-4 py-3">
                         <RowActionMenu actions={getRowActions(loan)} />
@@ -337,6 +392,32 @@ export default function LoanListPage() {
           </>
         )}
       </div>
+
+      {/* Create Loan Modal */}
+      {showCreateModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowCreateModal(false) }}
+        >
+          <div className="relative my-8 w-full max-w-3xl animate-in fade-in slide-in-from-bottom-4 duration-200">
+            <button
+              onClick={() => setShowCreateModal(false)}
+              className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-lg border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center rounded-2xl border bg-card py-20">
+                  <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+                </div>
+              }
+            >
+              <CreateLoanPage onComplete={() => setShowCreateModal(false)} />
+            </Suspense>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

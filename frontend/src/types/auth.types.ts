@@ -1,5 +1,7 @@
 export type Role = 'OWNER' | 'STAFF' | 'INVESTOR'
 
+export type UserStatus = 'Active' | 'Pending' | 'Suspended'
+
 export interface User {
   id: string
   email: string
@@ -11,6 +13,9 @@ export interface User {
   is2faEnabled: boolean
   tenantId: string
   lastLoginAt?: string
+  staffGroupId?: string
+  status: UserStatus
+  statusReason?: string
 }
 
 export interface AuthResponse {

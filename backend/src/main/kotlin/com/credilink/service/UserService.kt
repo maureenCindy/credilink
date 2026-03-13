@@ -86,6 +86,9 @@ class UserService(
             isActive = false
             this.inviteToken = inviteToken
             inviteTokenExpiresAt = Instant.now().plusSeconds(7 * 24 * 3600)
+            staffGroupId = request.staffGroupId
+            status = "Pending"
+            statusReason = "Invitation sent"
         }
 
         val savedUser = userRepository.save(user)
@@ -135,6 +138,8 @@ class UserService(
 
         // Activate user (passwordless — no password to set)
         user.isActive = true
+        user.status = "Active"
+        user.statusReason = null
         user.inviteToken = null
         user.inviteTokenExpiresAt = null
         if (!request.firstName.isNullOrBlank()) user.firstName = request.firstName
@@ -175,6 +180,47 @@ class UserService(
         val user = userRepository.findById(userId)
             .orElseThrow { ResourceNotFoundException("User not found") }
         return user.toResponse()
+    }
+
+    @Transactional
+    fun removeFromGroup(userIds: List<UUID>, tenantId: UUID, actorId: UUID): Int {
+        var count = 0
+        for (uid in userIds) {
+            val user = userRepository.findById(uid).orElse(null) ?: continue
+            if (user.tenantId != tenantId) continue
+            if (user.staffGroupId == null) continue
+            user.staffGroupId = null
+            userRepository.save(user)
+            count++
+        }
+        if (count > 0) {
+            auditService.log(
+                tenantId = tenantId, userId = actorId,
+                action = AuditAction.UPDATE, entityType = "User",
+                entityId = null,
+                description = "Removed $count user(s) from their staff group"
+            )
+        }
+        return count
+    }
+
+    @Transactional
+    fun deleteUser(userId: UUID, tenantId: UUID, actorId: UUID) {
+        val user = userRepository.findById(userId)
+            .orElseThrow { ResourceNotFoundException("User not found") }
+        if (user.tenantId != tenantId) throw ResourceNotFoundException("User not found")
+        if (user.id == actorId) throw BadRequestException("You cannot delete your own account from here")
+        if (user.role == Role.OWNER) throw BadRequestException("Cannot delete an owner account")
+        if (user.staffGroupId != null) throw BadRequestException("Remove user from their group before deleting")
+
+        userRepository.delete(user)
+
+        auditService.log(
+            tenantId = tenantId, userId = actorId,
+            action = AuditAction.DELETE, entityType = "User",
+            entityId = userId,
+            description = "Deleted user: ${user.email}"
+        )
     }
 
     @Transactional

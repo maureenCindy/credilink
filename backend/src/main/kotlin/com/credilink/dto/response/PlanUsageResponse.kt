@@ -6,6 +6,7 @@ data class PlanUsageResponse(
     val maxInvestors: Int,
     val currentLoans: Long,
     val maxLoans: Int,
+    val activeLoans: Long,
     val currentUsers: Long,
     val maxUsers: Int
 )

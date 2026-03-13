@@ -19,28 +19,8 @@ data class OnboardingWorkspaceRequest(
 )
 
 data class OnboardingAgreementRequest(
-    @field:NotBlank val agreementMode: String,
+    @field:NotBlank val agreementMode: String, // NONE, TEMPLATE, UPLOAD
     val allowExternalUpload: Boolean = false,
-    val tagline: String = "",
-    val jurisdiction: String = "",
-    val clauses: List<ClausePayload> = emptyList(),
-    val pageConfig: PageConfigPayload = PageConfigPayload(),
-)
-
-data class ClausePayload(
-    val id: String,
-    val order: Int,
-    val title: String,
-    val body: String,
-)
-
-data class PageConfigPayload(
-    val paperSize: String = "a4",
-    val marginTop: Int = 20,
-    val marginBottom: Int = 20,
-    val marginLeft: Int = 25,
-    val marginRight: Int = 25,
-    val fontScale: Int = 100,
 )
 
 data class OnboardingStaffGroupPayload(

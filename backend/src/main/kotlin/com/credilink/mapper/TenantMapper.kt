@@ -18,6 +18,8 @@ fun Tenant.toResponse() = TenantResponse(
     numberFormat = numberFormat,
     agreementMode = agreementMode,
     allowExternalUpload = allowExternalUpload,
+    agreementTemplateFileName = agreementTemplateFileName,
+    agreementTemplateUploadedAt = agreementTemplateUploadedAt?.toString(),
     onboardingCompleted = onboardingCompleted,
     createdAt = createdAt.toString(),
 )

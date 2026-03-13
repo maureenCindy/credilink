@@ -20,6 +20,7 @@ export interface StaffGroup {
   featureAccess: Record<string, EntityAccess>
   fieldVisibility: Record<string, string>
   members: StaffGroupMember[]
+  assignedStaffCount: number
   createdAt: string
   /** @deprecated Legacy field — kept for StaffGroupListPage until migrated */
   permissions?: string[]

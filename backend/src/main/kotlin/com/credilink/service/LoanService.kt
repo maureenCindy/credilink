@@ -15,6 +15,7 @@ import com.credilink.enums.TaskStatus
 import com.credilink.repository.InvestorRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.TaskRepository
+import com.credilink.repository.UserRepository
 import com.credilink.security.CustomUserDetails
 import com.credilink.tenant.PlanEnforcementService
 import com.credilink.util.InterestCalculator
@@ -36,16 +37,31 @@ class LoanService(
     private val repaymentScheduleRepository: com.credilink.repository.RepaymentScheduleRepository,
     private val planEnforcementService: PlanEnforcementService,
     private val auditService: AuditService,
-    private val taskRepository: TaskRepository
+    private val taskRepository: TaskRepository,
+    private val userRepository: UserRepository
 ) {
     @Transactional(readOnly = true)
     fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable): Pair<List<LoanResponse>, PaginationInfo> {
         val spec = LoanSearchSpecification(tenantId, search, status).toSpec()
         val page = loanRepository.findAll(spec, pageable)
+
+        // Resolve officer names in batch
+        val officerIds = page.content.mapNotNull { it.assignedOfficerId }.distinct()
+        val officerNames = if (officerIds.isNotEmpty()) {
+            userRepository.findAllById(officerIds).associate { it.id!! to "${it.firstName ?: ""} ${it.lastName ?: ""}".trim() }
+        } else emptyMap()
+
         return Pair(
-            page.content.map { it.toResponse() },
+            page.content.map { it.toResponse(officerNames[it.assignedOfficerId]) },
             PaginationInfo(page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast)
         )
+    }
+
+    @Transactional(readOnly = true)
+    fun getStatusCounts(tenantId: UUID): Map<String, Long> {
+        return LoanStatus.entries.associate { status ->
+            status.name to loanRepository.countByTenantIdAndStatus(tenantId, status)
+        }
     }
 
     @Transactional(readOnly = true)
@@ -73,11 +89,14 @@ class LoanService(
         val tenorDays = ChronoUnit.DAYS.between(disbursementDate, maturityDate).toInt()
         val tenorMonths = BigDecimal(tenorDays).divide(BigDecimal("30.44"), 2, java.math.RoundingMode.HALF_UP)
 
+        // Convert percentage rate to decimal (e.g. 12.5% → 0.125)
+        val annualRateDecimal = request.interestRate.divide(BigDecimal("100"), 10, java.math.RoundingMode.HALF_UP)
+
         // Calculate interest
         val calcResult = InterestCalculator.calculate(
             model = request.interestModel,
             principal = request.principalAmount,
-            annualRate = request.interestRate,
+            annualRate = annualRateDecimal,
             tenorMonths = tenorMonths,
             repaymentPeriods = request.repaymentPeriods
         )
@@ -163,6 +182,27 @@ class LoanService(
         }
 
         return savedLoan.toResponse()
+    }
+
+    @Transactional
+    fun deleteLoan(id: UUID, tenantId: UUID, deletedBy: UUID) {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        if (loan.status != LoanStatus.DRAFT) {
+            throw BadRequestException("Only DRAFT loans can be deleted")
+        }
+
+        loanRepository.delete(loan)
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = deletedBy,
+            action = AuditAction.DELETE,
+            entityType = "Loan",
+            entityId = id,
+            description = "Deleted draft loan: ${loan.loanCode}"
+        )
     }
 
     @Transactional(readOnly = true)

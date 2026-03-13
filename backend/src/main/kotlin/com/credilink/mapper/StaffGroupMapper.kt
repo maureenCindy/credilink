@@ -6,7 +6,7 @@ import com.credilink.entity.StaffGroup
 import com.credilink.entity.StaffGroupMember
 import com.credilink.entity.User
 
-fun StaffGroup.toResponse(memberUsers: Map<java.util.UUID, User> = emptyMap()) = StaffGroupResponse(
+fun StaffGroup.toResponse(memberUsers: Map<java.util.UUID, User> = emptyMap(), assignedStaffCount: Long = 0) = StaffGroupResponse(
     id = id.toString(),
     name = name!!,
     description = description,
@@ -15,6 +15,7 @@ fun StaffGroup.toResponse(memberUsers: Map<java.util.UUID, User> = emptyMap()) =
     featureAccess = featureAccess,
     fieldVisibility = fieldVisibility,
     members = members.map { it.toResponse(memberUsers[it.userId]) },
+    assignedStaffCount = assignedStaffCount,
     createdAt = createdAt.toString(),
 )
 
