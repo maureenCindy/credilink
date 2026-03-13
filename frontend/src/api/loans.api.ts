@@ -78,6 +78,9 @@ export const loansApi = {
   activate: (id: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/activate`),
 
+  confirmAgreement: (id: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/confirm-agreement`),
+
   delete: (id: string) =>
     apiClient.delete<ApiResponse<null>>(`/loans/${id}`),
 

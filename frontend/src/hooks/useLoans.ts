@@ -74,10 +74,32 @@ export function useActivateLoan() {
       const loan = response.data.data
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
-      toast.success('Loan activated successfully')
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
+      const isAwaiting = loan.status === 'AWAITING_AGREEMENT'
+      toast.success(isAwaiting ? 'Loan awaiting signed agreement' : 'Loan activated successfully')
     },
     onError: (error: any) => {
       const message = error?.response?.data?.message || 'Failed to activate loan'
+      toast.error(message)
+    },
+  })
+}
+
+export function useConfirmAgreement() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => loansApi.confirmAgreement(id),
+    onSuccess: (response) => {
+      const loan = response.data.data
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
+      queryClient.invalidateQueries({ queryKey: queryKeys.documents.loan(loan.id) })
+      toast.success('Agreement confirmed — loan activated')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to confirm agreement'
       toast.error(message)
     },
   })

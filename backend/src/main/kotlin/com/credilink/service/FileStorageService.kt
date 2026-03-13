@@ -30,7 +30,7 @@ class FileStorageService(
             throw BadRequestException("File type not allowed: $mimeType")
         }
 
-        val dir = Paths.get(storagePath, tenantId.toString(), subDir)
+        val dir = Paths.get(storagePath, tenantId.toString(), subDir).toAbsolutePath()
         Files.createDirectories(dir)
 
         val fileName = "${UUID.randomUUID()}_${file.originalFilename}"
@@ -41,7 +41,7 @@ class FileStorageService(
     }
 
     fun storeBytes(bytes: ByteArray, tenantId: UUID, subDir: String, originalFilename: String): String {
-        val dir = Paths.get(storagePath, tenantId.toString(), subDir)
+        val dir = Paths.get(storagePath, tenantId.toString(), subDir).toAbsolutePath()
         Files.createDirectories(dir)
 
         val fileName = "${UUID.randomUUID()}_$originalFilename"

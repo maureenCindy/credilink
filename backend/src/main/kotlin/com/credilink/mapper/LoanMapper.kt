@@ -23,6 +23,7 @@ fun Loan.toResponse(officerName: String? = null) = LoanResponse(
     maturityAmount = maturityAmount?.toPlainString(),
     monthlyRepayment = monthlyRepayment?.toPlainString(),
     status = status!!.name,
+    documentState = documentState,
     assetClass = assetClass,
     assignedOfficerId = assignedOfficerId?.toString(),
     assignedOfficerName = officerName,

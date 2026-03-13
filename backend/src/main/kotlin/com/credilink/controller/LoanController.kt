@@ -77,6 +77,16 @@ class LoanController(
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan activated and repayment schedule generated", status = 200))
     }
 
+    @PatchMapping("/{id}/confirm-agreement")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun confirmAgreement(
+        @PathVariable id: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val loan = loanService.confirmAgreement(id, user.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Agreement confirmed and loan activated", status = 200))
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun deleteLoan(

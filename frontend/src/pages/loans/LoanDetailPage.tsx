@@ -1,17 +1,16 @@
-import { useState, useMemo } from 'react'
-import { Link, useParams, useNavigate } from 'react-router-dom'
+import { useState, useMemo, useCallback } from 'react'
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { useLoan, useRepayments, useActivateLoan } from '@/hooks/useLoans'
+import { useLoan, useRepayments, useActivateLoan, useConfirmAgreement } from '@/hooks/useLoans'
 import { investorsApi } from '@/api/investors.api'
 import { StatusBadge } from '@/components/common/StatusBadge'
-import {
-  ChevronLeft,
-  FileText,
-  Download,
-  Plus,
-  ArrowRight,
-  Info,
-} from 'lucide-react'
+import { ScheduleTab } from './tabs/ScheduleTab'
+import { PaymentsTab } from './tabs/PaymentsTab'
+import { DocumentsTab } from './tabs/DocumentsTab'
+import { ActivityTab } from './tabs/ActivityTab'
+import { RecordPaymentModal } from './tabs/RecordPaymentModal'
+import type { RepaymentScheduleEntry } from '@/types/loan.types'
+import { Download, ArrowRight, ChevronLeft, FileCheck, Upload } from 'lucide-react'
 
 // ── Helpers ──
 
@@ -77,16 +76,97 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'activity', label: 'Activity' },
 ]
 
+function isValidTab(tab: string | null): tab is TabId {
+  return tab === 'schedule' || tab === 'payments' || tab === 'documents' || tab === 'activity'
+}
+
+// ── Skeleton ──
+
+function LoanDetailSkeleton() {
+  return (
+    <div className="flex h-[calc(100vh-64px)] flex-col overflow-hidden">
+      <div className="flex shrink-0 items-center justify-between border-b bg-card px-6 py-3">
+        <div className="h-5 w-40 animate-pulse rounded bg-muted" />
+        <div className="h-8 w-24 animate-pulse rounded bg-muted" />
+      </div>
+      <div className="flex flex-1 overflow-hidden">
+        <div className="w-[320px] shrink-0 space-y-0 overflow-hidden border-r bg-card max-lg:hidden">
+          <div className="border-b px-5 py-5">
+            <div className="h-6 w-32 animate-pulse rounded bg-muted" />
+            <div className="mt-3 flex gap-2">
+              <div className="h-5 w-16 animate-pulse rounded-full bg-muted" />
+              <div className="h-5 w-28 animate-pulse rounded-full bg-muted" />
+            </div>
+            <div className="mt-4 flex gap-4">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="space-y-1.5">
+                  <div className="h-3 w-14 animate-pulse rounded bg-muted" />
+                  <div className="h-4 w-20 animate-pulse rounded bg-muted" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="border-b px-5 py-4 space-y-2">
+            <div className="h-3 w-24 animate-pulse rounded bg-muted" />
+            <div className="h-1.5 w-full animate-pulse rounded-full bg-muted" />
+            <div className="flex justify-between">
+              <div className="h-3 w-20 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-20 animate-pulse rounded bg-muted" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 border-b" style={{ gap: '1px' }}>
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="bg-card px-4 py-3.5 space-y-1.5">
+                <div className="h-3 w-16 animate-pulse rounded bg-muted" />
+                <div className="h-5 w-24 animate-pulse rounded bg-muted" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-1 flex-col">
+          <div className="flex shrink-0 gap-4 border-b bg-card px-6 py-3">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-5 w-16 animate-pulse rounded bg-muted" />
+            ))}
+          </div>
+          <div className="flex-1 p-6 space-y-3">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-10 animate-pulse rounded-md bg-muted" />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ── Component ──
 
 export default function LoanDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const [activeTab, setActiveTab] = useState<TabId>('schedule')
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  // URL-synced tab
+  const tabParam = searchParams.get('tab')
+  const activeTab: TabId = isValidTab(tabParam) ? tabParam : 'schedule'
+  const setActiveTab = useCallback(
+    (tab: TabId) => {
+      setSearchParams(tab === 'schedule' ? {} : { tab }, { replace: true })
+    },
+    [setSearchParams],
+  )
+
+  // Record payment modal
+  const [paymentEntry, setPaymentEntry] = useState<RepaymentScheduleEntry | null>(null)
+
+  // Mobile sidebar toggle
+  const [showSidebar, setShowSidebar] = useState(false)
 
   const { data: loanData, isLoading, isError } = useLoan(id!)
   const { data: repaymentsData, isLoading: repaymentsLoading } = useRepayments(id!)
   const activateLoan = useActivateLoan()
+  const confirmAgreement = useConfirmAgreement()
 
   const loan = loanData?.data
   const repayments = repaymentsData?.data ?? []
@@ -104,25 +184,17 @@ export default function LoanDetailPage() {
     if (!repayments.length) return null
     const paid = repayments.filter((r) => r.status === 'PAID')
     const overdue = repayments.filter((r) => r.status === 'OVERDUE')
-    const partial = repayments.filter((r) => r.status === 'PARTIAL')
     const totalExpected = repayments.reduce((s, r) => s + r.expectedAmount, 0)
     const totalPaid = repayments.reduce((s, r) => s + (r.actualAmountPaid ?? 0), 0)
     const progressPct = totalExpected > 0 ? Math.min(100, (totalPaid / totalExpected) * 100) : 0
-    const nextDue = repayments.find((r) => r.status === 'OVERDUE' || r.status === 'PENDING')
-    return { paid: paid.length, overdue: overdue.length, partial: partial.length, totalPaid, totalExpected, progressPct, nextDue }
+    return { paid: paid.length, overdue: overdue.length, totalPaid, totalExpected, progressPct }
   }, [repayments])
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    )
-  }
+  if (isLoading) return <LoanDetailSkeleton />
 
   if (isError || !loan) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 p-6">
         <Link to="/loans" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
           <ChevronLeft className="mr-1 h-4 w-4" /> Back to Loans
         </Link>
@@ -136,28 +208,156 @@ export default function LoanDetailPage() {
   const overdueDays = daysOverdue(loan.maturityDate, loan.status)
   const dtm = daysToMaturity(loan.maturityDate)
   const currency = loan.currency
+  const isActive = loan.status === 'ACTIVE'
+
+  // ── Sidebar content (shared between desktop & mobile) ──
+  const sidebarContent = (
+    <>
+      {/* Hero */}
+      <div className="border-b px-5 pb-4 pt-5">
+        <p className="font-mono text-lg font-medium tracking-wide">{loan.loanCode}</p>
+        <div className="mt-2 flex items-center gap-2">
+          <StatusBadge status={loan.status} variant="loan" />
+          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+            {fmtInterestModel(loan.interestModel)}
+          </span>
+        </div>
+        <div className="mt-3 flex gap-4">
+          <div>
+            <p className="text-[11px] text-muted-foreground">Disbursed</p>
+            <p className="text-[12.5px] font-medium">{fmtDate(loan.disbursementDate)}</p>
+          </div>
+          <div>
+            <p className="text-[11px] text-muted-foreground">Maturity</p>
+            <p className={`text-[12.5px] font-medium ${overdueDays ? 'text-destructive' : ''}`}>
+              {fmtDate(loan.maturityDate)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] text-muted-foreground">
+              {overdueDays ? 'Days overdue' : 'Days to maturity'}
+            </p>
+            <p className={`text-[12.5px] font-semibold ${overdueDays ? 'text-destructive' : ''}`}>
+              {overdueDays ? `${overdueDays} days` : loan.status === 'DRAFT' ? '—' : `${Math.max(0, dtm)} days`}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Progress */}
+      {scheduleStats && (
+        <div className="border-b px-5 py-4">
+          <div className="mb-2 flex items-baseline justify-between">
+            <span className="text-[11.5px] text-muted-foreground">Repayment progress</span>
+            <span className="text-[13px] font-semibold text-emerald-600">
+              {scheduleStats.progressPct.toFixed(0)}%
+            </span>
+          </div>
+          <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+              style={{ width: `${scheduleStats.progressPct}%` }}
+            />
+          </div>
+          <div className="flex justify-between text-[11px] text-muted-foreground">
+            <span>{fmtCurrency(scheduleStats.totalPaid, currency)} repaid</span>
+            <span>of {fmtCurrency(scheduleStats.totalExpected, currency)}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Key metrics */}
+      <div className="grid grid-cols-2 border-b" style={{ gap: '1px', background: 'var(--border, hsl(var(--border)))' }}>
+        <MetricCell label="Principal" value={fmtCurrency(loan.principalAmount, currency)} />
+        <MetricCell label="Maturity amount" value={loan.maturityAmount ? fmtCurrency(loan.maturityAmount, currency) : '—'} accent />
+        <MetricCell label="Total interest" value={loan.totalInterest ? fmtCurrency(loan.totalInterest, currency) : '—'} />
+        <MetricCell label="Monthly repayment" value={loan.monthlyRepayment ? fmtCurrency(loan.monthlyRepayment, currency) : '—'} />
+        <MetricCell label="Interest rate" value={`${loan.interestRate}%`} />
+        <MetricCell label="Effective rate" value={loan.effectiveRate ? `${loan.effectiveRate}%` : '—'} />
+      </div>
+
+      {/* Loan details */}
+      <div className="border-b px-5 py-4">
+        <p className="mb-3 text-[10.5px] font-medium uppercase tracking-widest text-muted-foreground">Loan details</p>
+        <DetailRow label="Tenor" value={`${loan.tenorMonths ?? '—'} months / ${loan.tenorDays ?? '—'} days`} />
+        <DetailRow label="Repayment periods" value={String(loan.repaymentPeriods)} />
+        <DetailRow label="Currency" value={loan.currency} />
+        <DetailRow label="Loan code" value={loan.loanCode} mono />
+      </div>
+
+      {/* Assigned officer */}
+      {loan.assignedOfficerName && (
+        <div className="border-b px-5 py-4">
+          <p className="mb-3 text-[10.5px] font-medium uppercase tracking-widest text-muted-foreground">Assigned officer</p>
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-xs font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-400">
+              {initials(loan.assignedOfficerName)}
+            </div>
+            <div>
+              <p className="text-[13px] font-medium">{loan.assignedOfficerName}</p>
+              <p className="text-[11.5px] text-muted-foreground">Loan Officer</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Investor */}
+      <button
+        onClick={() => navigate(`/investors/${loan.investorId}`)}
+        className="flex w-full items-center gap-3 border-b px-5 py-4 text-left transition-colors hover:bg-muted/50"
+      >
+        <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[13px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+          {initials(loan.investorName)}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13.5px] font-medium">{loan.investorName}</p>
+          <p className="truncate text-[11.5px] text-muted-foreground">
+            {investor ? `${investor.investorCode} · ${investor.email}` : loan.investorId}
+          </p>
+        </div>
+        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      </button>
+    </>
+  )
 
   return (
     <div className="flex h-[calc(100vh-64px)] flex-col overflow-hidden">
       {/* Top bar */}
-      <div className="flex shrink-0 items-center justify-between border-b bg-card px-6 py-3">
+      <div className="flex shrink-0 items-center justify-between border-b bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
           <Link to="/loans" className="hover:text-foreground">← Loans</Link>
           <span>/</span>
           <span className="font-mono font-medium text-foreground">{loan.loanCode}</span>
         </div>
         <div className="flex items-center gap-2">
+          {/* Mobile sidebar toggle */}
+          <button
+            onClick={() => setShowSidebar(!showSidebar)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted lg:hidden"
+          >
+            Details
+          </button>
           {loan.status === 'DRAFT' && (
             <button
               onClick={() => activateLoan.mutate(id!)}
               disabled={activateLoan.isPending}
               className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
             >
-              {activateLoan.isPending ? 'Activating...' : 'Activate Loan'}
+              {activateLoan.isPending ? 'Processing...' : 'Activate Loan'}
+            </button>
+          )}
+          {loan.status === 'AWAITING_AGREEMENT' && (
+            <button
+              onClick={() => confirmAgreement.mutate(id!)}
+              disabled={confirmAgreement.isPending}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+            >
+              <FileCheck className="h-3 w-3" />
+              {confirmAgreement.isPending ? 'Confirming...' : 'Confirm & Activate'}
             </button>
           )}
           <button className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted">
-            <Download className="h-3 w-3" /> Export PDF
+            <Download className="h-3 w-3" /> <span className="hidden sm:inline">Export PDF</span>
           </button>
         </div>
       </div>
@@ -168,125 +368,69 @@ export default function LoanDetailPage() {
         </div>
       )}
 
+      {confirmAgreement.isError && (
+        <div className="shrink-0 border-b border-red-200 bg-red-50 px-6 py-2 text-sm text-red-700">
+          {(confirmAgreement.error as any)?.response?.data?.message ?? 'Failed to confirm agreement.'}
+        </div>
+      )}
+
+      {/* Agreement workflow banner */}
+      {loan.status === 'AWAITING_AGREEMENT' && (
+        <div className="shrink-0 border-b border-orange-200 bg-orange-50 px-6 py-3 dark:border-orange-800 dark:bg-orange-950/30">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Upload className="h-4 w-4 text-orange-600 dark:text-orange-400" />
+              <div>
+                <p className="text-sm font-medium text-orange-800 dark:text-orange-300">
+                  {loan.documentState === 'DRAFT_GENERATED'
+                    ? 'Agreement generated — upload signed copy to activate'
+                    : 'Upload signed agreement to activate this loan'}
+                </p>
+                <p className="text-xs text-orange-700/70 dark:text-orange-400/70">
+                  Go to the Documents tab to upload the signed agreement, then click "Confirm & Activate".
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setActiveTab('documents')}
+              className="shrink-0 rounded-md border border-orange-300 bg-white px-3 py-1.5 text-xs font-medium text-orange-700 hover:bg-orange-50 dark:border-orange-700 dark:bg-orange-950 dark:text-orange-300"
+            >
+              Go to Documents
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Content: Left panel + Right panel */}
       <div className="flex flex-1 overflow-hidden">
 
-        {/* ── Left Panel ── */}
-        <div className="w-[320px] shrink-0 overflow-y-auto border-r bg-card">
-
-          {/* Hero */}
-          <div className="border-b px-5 pb-4 pt-5">
-            <p className="font-mono text-lg font-medium tracking-wide">{loan.loanCode}</p>
-            <div className="mt-2 flex items-center gap-2">
-              <StatusBadge status={loan.status} variant="loan" />
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                {fmtInterestModel(loan.interestModel)}
-              </span>
-            </div>
-            <div className="mt-3 flex gap-4">
-              <div>
-                <p className="text-[11px] text-muted-foreground">Disbursed</p>
-                <p className="text-[12.5px] font-medium">{fmtDate(loan.disbursementDate)}</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-muted-foreground">Maturity</p>
-                <p className={`text-[12.5px] font-medium ${overdueDays ? 'text-destructive' : ''}`}>
-                  {fmtDate(loan.maturityDate)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-muted-foreground">
-                  {overdueDays ? 'Days overdue' : 'Days to maturity'}
-                </p>
-                <p className={`text-[12.5px] font-semibold ${overdueDays ? 'text-destructive' : ''}`}>
-                  {overdueDays ? `${overdueDays} days` : loan.status === 'DRAFT' ? '—' : `${Math.max(0, dtm)} days`}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Progress */}
-          {scheduleStats && (
-            <div className="border-b px-5 py-4">
-              <div className="mb-2 flex items-baseline justify-between">
-                <span className="text-[11.5px] text-muted-foreground">Repayment progress</span>
-                <span className="text-[13px] font-semibold text-emerald-600">
-                  {scheduleStats.progressPct.toFixed(0)}%
-                </span>
-              </div>
-              <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                  style={{ width: `${scheduleStats.progressPct}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-[11px] text-muted-foreground">
-                <span>{fmtCurrency(scheduleStats.totalPaid, currency)} repaid</span>
-                <span>of {fmtCurrency(scheduleStats.totalExpected, currency)}</span>
-              </div>
-            </div>
-          )}
-
-          {/* Key metrics */}
-          <div className="grid grid-cols-2 border-b" style={{ gap: '1px', background: 'var(--border, hsl(var(--border)))' }}>
-            <MetricCell label="Principal" value={fmtCurrency(loan.principalAmount, currency)} />
-            <MetricCell label="Maturity amount" value={loan.maturityAmount ? fmtCurrency(loan.maturityAmount, currency) : '—'} accent />
-            <MetricCell label="Total interest" value={loan.totalInterest ? fmtCurrency(loan.totalInterest, currency) : '—'} />
-            <MetricCell label="Monthly repayment" value={loan.monthlyRepayment ? fmtCurrency(loan.monthlyRepayment, currency) : '—'} />
-            <MetricCell label="Interest rate" value={`${loan.interestRate}%`} />
-            <MetricCell label="Effective rate" value={loan.effectiveRate ? `${loan.effectiveRate}%` : '—'} />
-          </div>
-
-          {/* Loan details */}
-          <div className="border-b px-5 py-4">
-            <p className="mb-3 text-[10.5px] font-medium uppercase tracking-widest text-muted-foreground">Loan details</p>
-            <DetailRow label="Tenor" value={`${loan.tenorMonths ?? '—'} months / ${loan.tenorDays ?? '—'} days`} />
-            <DetailRow label="Repayment periods" value={String(loan.repaymentPeriods)} />
-            <DetailRow label="Currency" value={loan.currency} />
-            <DetailRow label="Loan code" value={loan.loanCode} mono />
-          </div>
-
-          {/* Assigned officer */}
-          {loan.assignedOfficerName && (
-            <div className="border-b px-5 py-4">
-              <p className="mb-3 text-[10.5px] font-medium uppercase tracking-widest text-muted-foreground">Assigned officer</p>
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-xs font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-400">
-                  {initials(loan.assignedOfficerName)}
-                </div>
-                <div>
-                  <p className="text-[13px] font-medium">{loan.assignedOfficerName}</p>
-                  <p className="text-[11.5px] text-muted-foreground">Loan Officer</p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Investor */}
-          <button
-            onClick={() => navigate(`/investors/${loan.investorId}`)}
-            className="flex w-full items-center gap-3 border-b px-5 py-4 text-left transition-colors hover:bg-muted/50"
-          >
-            <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[13px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
-              {initials(loan.investorName)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[13.5px] font-medium">{loan.investorName}</p>
-              <p className="truncate text-[11.5px] text-muted-foreground">
-                {investor ? `${investor.investorCode} · ${investor.email}` : loan.investorId}
-              </p>
-            </div>
-            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          </button>
+        {/* ── Left Panel (desktop) ── */}
+        <div className="hidden w-[320px] shrink-0 overflow-y-auto border-r bg-card lg:block">
+          {sidebarContent}
         </div>
+
+        {/* ── Left Panel (mobile overlay) ── */}
+        {showSidebar && (
+          <div
+            className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+            onClick={() => setShowSidebar(false)}
+          >
+            <div
+              className="absolute inset-y-0 left-0 w-[320px] max-w-[85vw] overflow-y-auto bg-card shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {sidebarContent}
+            </div>
+          </div>
+        )}
 
         {/* ── Right Panel ── */}
         <div className="flex flex-1 flex-col overflow-hidden">
 
           {/* Tab bar */}
-          <div className="flex shrink-0 items-center gap-0 border-b bg-card px-6">
+          <div className="flex shrink-0 items-center gap-0 overflow-x-auto border-b bg-card px-4 sm:px-6">
             {TABS.map((tab) => {
-              const isActive = activeTab === tab.id
+              const isActiveTab = activeTab === tab.id
               let badge: string | null = null
               if (tab.id === 'schedule' && scheduleStats?.overdue) badge = `${scheduleStats.overdue} overdue`
               if (tab.id === 'schedule' && repayments.length) badge = badge ?? `${repayments.length}`
@@ -296,8 +440,8 @@ export default function LoanDetailPage() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`-mb-px flex items-center gap-1.5 border-b-2 px-3.5 py-3 text-[13.5px] transition-colors ${
-                    isActive
+                  className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-3 text-[13.5px] transition-colors ${
+                    isActiveTab
                       ? 'border-primary font-medium text-primary'
                       : 'border-transparent text-muted-foreground hover:text-foreground'
                   }`}
@@ -306,7 +450,7 @@ export default function LoanDetailPage() {
                   {badge && (
                     <span
                       className={`rounded-full px-1.5 py-px text-[10.5px] font-medium ${
-                        isActive
+                        isActiveTab
                           ? scheduleStats?.overdue && tab.id === 'schedule'
                             ? 'bg-destructive/10 text-destructive'
                             : 'bg-primary/10 text-primary'
@@ -322,203 +466,54 @@ export default function LoanDetailPage() {
           </div>
 
           {/* Tab content */}
-          <div className="flex-1 overflow-y-auto p-6">
-
-            {/* Schedule tab */}
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             {activeTab === 'schedule' && (
-              <div>
-                {/* Next due banner */}
-                {scheduleStats?.nextDue && (
-                  <div className="mb-4 flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/30">
-                    <div className="flex items-center gap-2.5">
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
-                      <div>
-                        <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
-                          {scheduleStats.nextDue.status === 'OVERDUE'
-                            ? `Next payment overdue`
-                            : `Next payment due`}
-                        </p>
-                        <p className="text-[11.5px] text-muted-foreground">
-                          Period {scheduleStats.nextDue.periodNumber} · Due {fmtDate(scheduleStats.nextDue.dueDate)}
-                        </p>
-                      </div>
-                    </div>
-                    <p className="text-base font-semibold tabular-nums text-amber-800 dark:text-amber-300">
-                      {fmtCurrency(scheduleStats.nextDue.expectedAmount, currency)}
-                    </p>
-                  </div>
-                )}
-
-                {/* Toolbar */}
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-[13px]">
-                    <span className="font-medium">{repayments.length} periods</span>
-                    {scheduleStats && (
-                      <span className="text-muted-foreground">
-                        · {scheduleStats.paid} paid
-                        {scheduleStats.overdue > 0 && ` · ${scheduleStats.overdue} overdue`}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Schedule table */}
-                {repaymentsLoading ? (
-                  <div className="flex items-center justify-center py-12">
-                    <div className="h-6 w-6 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-                  </div>
-                ) : repayments.length === 0 ? (
-                  <div className="rounded-lg border border-dashed py-12 text-center">
-                    <p className="text-muted-foreground">No repayment schedule generated yet.</p>
-                    {loan.status === 'DRAFT' && (
-                      <p className="mt-1 text-xs text-muted-foreground">Activate the loan to generate the schedule.</p>
-                    )}
-                  </div>
-                ) : (
-                  <div className="overflow-hidden rounded-lg border">
-                    <table className="w-full text-[13px]">
-                      <thead>
-                        <tr className="border-b bg-muted">
-                          <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground" style={{ width: 40 }}>#</th>
-                          <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Due date</th>
-                          <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Expected</th>
-                          <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Paid</th>
-                          <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Variance</th>
-                          <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Balance</th>
-                          <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {repayments.map((entry) => {
-                          const variance = entry.actualAmountPaid != null ? entry.actualAmountPaid - entry.expectedAmount : null
-                          const isOverdue = entry.status === 'OVERDUE'
-                          const isPaid = entry.status === 'PAID'
-                          return (
-                            <tr
-                              key={entry.id}
-                              className={`border-b last:border-0 ${
-                                isOverdue
-                                  ? 'bg-destructive/5'
-                                  : isPaid
-                                    ? 'opacity-60'
-                                    : 'hover:bg-muted/30'
-                              }`}
-                            >
-                              <td className="px-3.5 py-2.5 font-mono text-[11.5px] text-muted-foreground">{entry.periodNumber}</td>
-                              <td className="px-3.5 py-2.5">{fmtDate(entry.dueDate)}</td>
-                              <td className="px-3.5 py-2.5 text-right tabular-nums">{fmtCurrency(entry.expectedAmount, currency)}</td>
-                              <td className="px-3.5 py-2.5 text-right tabular-nums">
-                                {entry.actualAmountPaid != null ? fmtCurrency(entry.actualAmountPaid, currency) : <span className="text-muted-foreground">—</span>}
-                              </td>
-                              <td className="px-3.5 py-2.5 text-right text-xs tabular-nums">
-                                {variance != null ? (
-                                  <span className={variance >= 0 ? 'text-emerald-600' : 'text-destructive'}>
-                                    {variance >= 0 ? '+' : ''}{fmtCurrency(variance, currency)}
-                                  </span>
-                                ) : (
-                                  <span className="text-muted-foreground">—</span>
-                                )}
-                              </td>
-                              <td className="px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">
-                                {fmtCurrency(entry.outstandingBalance, currency)}
-                              </td>
-                              <td className="px-3.5 py-2.5">
-                                <StatusBadge status={entry.status} variant="repayment" />
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
+              <ScheduleTab
+                repayments={repayments}
+                repaymentsLoading={repaymentsLoading}
+                currency={currency}
+                loanStatus={loan.status}
+                fmtCurrency={fmtCurrency}
+                fmtDate={fmtDate}
+                onRecordPayment={isActive ? setPaymentEntry : undefined}
+              />
             )}
 
-            {/* Payments tab */}
             {activeTab === 'payments' && (
-              <div>
-                <div className="mb-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-[15px] font-semibold">Payment history</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {repayments.filter((r) => r.actualAmountPaid).length} payments ·{' '}
-                      {fmtCurrency(repayments.reduce((s, r) => s + (r.actualAmountPaid ?? 0), 0), currency)} total received
-                    </p>
-                  </div>
-                </div>
-
-                {repayments.filter((r) => r.actualAmountPaid != null).length === 0 ? (
-                  <div className="rounded-lg border border-dashed py-12 text-center">
-                    <p className="text-muted-foreground">No payments recorded yet.</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {repayments
-                      .filter((r) => r.actualAmountPaid != null)
-                      .map((entry) => (
-                        <div key={entry.id} className="overflow-hidden rounded-lg border transition-colors hover:border-border/80">
-                          <div className="flex items-center justify-between border-b bg-muted/50 px-4 py-2.5">
-                            <div className="flex items-center gap-2.5">
-                              <span className="font-mono text-[12.5px] text-muted-foreground">Period {entry.periodNumber}</span>
-                              <span className="text-[13px] font-semibold tabular-nums">{fmtCurrency(entry.actualAmountPaid!, currency)}</span>
-                            </div>
-                            <StatusBadge status={entry.status} variant="repayment" />
-                          </div>
-                          <div className="grid grid-cols-3 gap-3 px-4 py-3">
-                            <div>
-                              <p className="text-[11px] text-muted-foreground">Due date</p>
-                              <p className="text-[13px] font-medium">{fmtDate(entry.dueDate)}</p>
-                            </div>
-                            <div>
-                              <p className="text-[11px] text-muted-foreground">Payment date</p>
-                              <p className="text-[13px] font-medium">{entry.paymentDate ? fmtDate(entry.paymentDate) : '—'}</p>
-                            </div>
-                            <div>
-                              <p className="text-[11px] text-muted-foreground">Expected</p>
-                              <p className="text-[13px] font-medium tabular-nums">{fmtCurrency(entry.expectedAmount, currency)}</p>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-                )}
-              </div>
+              <PaymentsTab
+                repayments={repayments}
+                currency={currency}
+                fmtCurrency={fmtCurrency}
+                fmtDate={fmtDate}
+              />
             )}
 
-            {/* Documents tab */}
             {activeTab === 'documents' && (
-              <div>
-                <div className="mb-4 flex items-center justify-between">
-                  <p className="text-[15px] font-semibold">Loan documents</p>
-                </div>
-
-                <div className="mb-4 cursor-pointer rounded-lg border-2 border-dashed border-border px-7 py-7 text-center transition-colors hover:border-primary hover:bg-primary/5">
-                  <Plus className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
-                  <p className="text-[13.5px] font-medium">Drop files here or click to upload</p>
-                  <p className="text-xs text-muted-foreground">PDF, JPG, PNG up to 10MB</p>
-                </div>
-
-                <div className="rounded-lg border border-dashed py-10 text-center">
-                  <FileText className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
-                  <p className="text-muted-foreground">No documents uploaded yet.</p>
-                </div>
-              </div>
+              <DocumentsTab
+                loanId={id!}
+                documentState={loan.documentState}
+                loanStatus={loan.status}
+              />
             )}
 
-            {/* Activity tab */}
             {activeTab === 'activity' && (
-              <div>
-                <p className="mb-4 text-[15px] font-semibold">Audit & activity log</p>
-                <div className="rounded-lg border border-dashed py-10 text-center">
-                  <Info className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
-                  <p className="text-muted-foreground">Activity log coming soon.</p>
-                </div>
-              </div>
+              <ActivityTab loanId={id!} />
             )}
           </div>
         </div>
       </div>
+
+      {/* Record Payment Modal */}
+      {paymentEntry && (
+        <RecordPaymentModal
+          entry={paymentEntry}
+          loanId={id!}
+          currency={currency}
+          fmtCurrency={fmtCurrency}
+          fmtDate={fmtDate}
+          onClose={() => setPaymentEntry(null)}
+        />
+      )}
     </div>
   )
 }

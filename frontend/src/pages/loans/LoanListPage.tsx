@@ -27,6 +27,7 @@ const CreateLoanPage = lazy(() => import('@/pages/loans/CreateLoanPage'))
 const STATUS_OPTIONS = [
   { label: 'All Statuses', value: '' },
   { label: 'Draft', value: 'DRAFT' },
+  { label: 'Awaiting Agreement', value: 'AWAITING_AGREEMENT' },
   { label: 'Active', value: 'ACTIVE' },
   { label: 'Matured', value: 'MATURED' },
   { label: 'Closed', value: 'CLOSED' },
@@ -88,6 +89,7 @@ function computeDaysToRun(disbursementDate: string): number {
 
 const STATUS_CARD_CONFIG: { key: string; label: string; color: string }[] = [
   { key: 'ACTIVE', label: 'Active', color: 'text-emerald-600' },
+  { key: 'AWAITING_AGREEMENT', label: 'Awaiting Agreement', color: 'text-orange-600' },
   { key: 'DRAFT', label: 'Draft', color: 'text-slate-500' },
   { key: 'MATURED', label: 'Matured', color: 'text-blue-600' },
   { key: 'DEFAULTED', label: 'Defaulted', color: 'text-red-600' },
@@ -161,7 +163,7 @@ export default function LoanListPage() {
     const actions = [
       { label: 'View', icon: Eye, onClick: () => navigate(`/loans/${loan.id}`) },
     ]
-    if (loan.status === 'DRAFT') {
+    if (loan.status === 'DRAFT' || loan.status === 'AWAITING_AGREEMENT') {
       actions.push({
         label: 'Edit',
         icon: Pencil,

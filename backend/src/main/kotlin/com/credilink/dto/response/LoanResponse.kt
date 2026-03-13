@@ -20,6 +20,7 @@ data class LoanResponse(
     val maturityAmount: String?,
     val monthlyRepayment: String?,
     val status: String,
+    val documentState: String?,
     val assetClass: String?,
     val assignedOfficerId: String?,
     val assignedOfficerName: String?,

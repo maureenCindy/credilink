@@ -12,9 +12,12 @@ import com.credilink.specification.LoanSearchSpecification
 import com.credilink.entity.Task
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
+import com.credilink.enums.LoanDocumentType
 import com.credilink.repository.InvestorRepository
+import com.credilink.repository.LoanDocumentRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.TaskRepository
+import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.security.CustomUserDetails
 import com.credilink.tenant.PlanEnforcementService
@@ -38,7 +41,10 @@ class LoanService(
     private val planEnforcementService: PlanEnforcementService,
     private val auditService: AuditService,
     private val taskRepository: TaskRepository,
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val tenantRepository: TenantRepository,
+    private val loanDocumentRepository: LoanDocumentRepository,
+    private val agreementGenerationService: AgreementGenerationService
 ) {
     @Transactional(readOnly = true)
     fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable): Pair<List<LoanResponse>, PaginationInfo> {
@@ -157,13 +163,69 @@ class LoanService(
             throw BadRequestException("Only DRAFT loans can be activated")
         }
 
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        val currentUser = SecurityContextHolder.getContext().authentication?.principal as? CustomUserDetails
+
+        return when (tenant.agreementMode) {
+            "TEMPLATE", "UPLOAD" -> {
+                // Move to AWAITING_AGREEMENT — loan cannot go ACTIVE until signed doc is uploaded
+                loan.status = LoanStatus.AWAITING_AGREEMENT
+                loan.documentState = if (tenant.agreementMode == "TEMPLATE") "DRAFT_GENERATED" else "AWAITING_SIGNED_DOC"
+                val savedLoan = loanRepository.save(loan)
+
+                // For TEMPLATE mode, generate the pre-filled agreement document
+                if (tenant.agreementMode == "TEMPLATE") {
+                    agreementGenerationService.generateForLoan(savedLoan, tenant)
+                }
+
+                if (currentUser != null) {
+                    auditService.log(
+                        tenantId = tenantId,
+                        userId = currentUser.id,
+                        action = AuditAction.UPDATE,
+                        entityType = "Loan",
+                        entityId = savedLoan.id,
+                        description = "Loan moved to awaiting agreement: ${savedLoan.loanCode} (agreement mode: ${tenant.agreementMode})"
+                    )
+                }
+
+                savedLoan.toResponse()
+            }
+            else -> {
+                // NONE mode — activate directly
+                loan.documentState = "NOT_REQUIRED"
+                performActivation(loan, tenantId, currentUser)
+            }
+        }
+    }
+
+    @Transactional
+    fun confirmAgreement(id: UUID, tenantId: UUID): LoanResponse {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        if (loan.status != LoanStatus.AWAITING_AGREEMENT) {
+            throw BadRequestException("Loan is not awaiting agreement confirmation")
+        }
+
+        // Verify a signed AGREEMENT document has been uploaded
+        val hasAgreement = loanDocumentRepository.existsByLoanIdAndDocumentType(loan.id!!, LoanDocumentType.AGREEMENT)
+        if (!hasAgreement) {
+            throw BadRequestException("A signed agreement document must be uploaded before activation")
+        }
+
+        loan.documentState = "SIGNED_DOC_UPLOADED"
+        val currentUser = SecurityContextHolder.getContext().authentication?.principal as? CustomUserDetails
+
+        return performActivation(loan, tenantId, currentUser)
+    }
+
+    private fun performActivation(loan: Loan, tenantId: UUID, currentUser: CustomUserDetails?): LoanResponse {
         loan.status = LoanStatus.ACTIVE
         val savedLoan = loanRepository.save(loan)
 
         // Generate repayment schedule
         repaymentService.generateSchedule(savedLoan)
-
-        val currentUser = SecurityContextHolder.getContext().authentication?.principal as? CustomUserDetails
 
         // Auto-create repayment tasks for each schedule entry
         if (currentUser != null) {
@@ -177,7 +239,7 @@ class LoanService(
                 action = AuditAction.UPDATE,
                 entityType = "Loan",
                 entityId = savedLoan.id,
-                description = "Activated loan: ${savedLoan.loanCode} (status changed from DRAFT to ACTIVE)"
+                description = "Activated loan: ${savedLoan.loanCode} (status changed to ACTIVE)"
             )
         }
 
@@ -189,8 +251,8 @@ class LoanService(
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
-        if (loan.status != LoanStatus.DRAFT) {
-            throw BadRequestException("Only DRAFT loans can be deleted")
+        if (loan.status != LoanStatus.DRAFT && loan.status != LoanStatus.AWAITING_AGREEMENT) {
+            throw BadRequestException("Only DRAFT or AWAITING_AGREEMENT loans can be deleted")
         }
 
         loanRepository.delete(loan)

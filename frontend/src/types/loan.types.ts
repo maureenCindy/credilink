@@ -1,4 +1,5 @@
-export type LoanStatus = 'DRAFT' | 'ACTIVE' | 'MATURED' | 'DEFAULTED' | 'CLOSED' | 'RESTRUCTURED'
+export type LoanStatus = 'DRAFT' | 'AWAITING_AGREEMENT' | 'ACTIVE' | 'MATURED' | 'DEFAULTED' | 'CLOSED' | 'RESTRUCTURED'
+export type DocumentState = 'NOT_REQUIRED' | 'DRAFT_GENERATED' | 'AWAITING_SIGNED_DOC' | 'SIGNED_DOC_UPLOADED'
 export type InterestModel = 'COMPOUNDED_BULLET' | 'NON_COMPOUND_MONTHLY' | 'NON_COMPOUND_BULLET'
 export type RepaymentStatus = 'PENDING' | 'PAID' | 'PARTIAL' | 'OVERDUE' | 'WAIVED'
 
@@ -22,6 +23,7 @@ export interface Loan {
   maturityAmount?: number
   monthlyRepayment?: number
   status: LoanStatus
+  documentState?: DocumentState
   assetClass?: string
   assignedOfficerId?: string
   assignedOfficerName?: string

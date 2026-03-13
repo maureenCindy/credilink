@@ -65,6 +65,9 @@ class Loan : TenantAwareBaseEntity() {
     @Column(name = "status", nullable = false)
     var status: LoanStatus = LoanStatus.DRAFT
 
+    @Column(name = "document_state", length = 30)
+    var documentState: String = "NOT_REQUIRED"
+
     @Column(name = "asset_class", length = 50)
     var assetClass: String? = null
 

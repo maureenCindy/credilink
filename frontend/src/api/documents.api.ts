@@ -2,6 +2,15 @@ import apiClient from './client'
 import type { ApiResponse } from '@/types/api.types'
 import type { KycDocumentResponse, LoanDocumentResponse } from '@/types/document.types'
 
+function multipartConfig() {
+  return {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+    transformRequest: [(data: FormData) => data],
+  }
+}
+
 export const documentsApi = {
   // ── KYC Documents ──────────────────────────────────────────────────
 
@@ -12,7 +21,7 @@ export const documentsApi = {
     return apiClient.post<ApiResponse<KycDocumentResponse>>(
       `/documents/kyc/${investorId}`,
       formData,
-      { headers: { 'Content-Type': 'multipart/form-data' } }
+      multipartConfig(),
     )
   },
 
@@ -36,7 +45,7 @@ export const documentsApi = {
     return apiClient.post<ApiResponse<LoanDocumentResponse>>(
       `/documents/loan/${loanId}`,
       formData,
-      { headers: { 'Content-Type': 'multipart/form-data' } }
+      multipartConfig(),
     )
   },
 
