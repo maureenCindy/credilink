@@ -19,7 +19,6 @@ export interface ExportRequest {
   filters?: {
     status?: string
     search?: string
-    nationality?: string
   }
 }
 

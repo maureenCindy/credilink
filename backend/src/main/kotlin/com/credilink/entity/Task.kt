@@ -1,5 +1,6 @@
 package com.credilink.entity
 
+import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
 import jakarta.persistence.*
@@ -16,6 +17,13 @@ class Task : TenantAwareBaseEntity() {
 
     @Column(name = "description", columnDefinition = "TEXT")
     var description: String? = null
+
+    @Column(name = "parent_task_id")
+    var parentTaskId: UUID? = null
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", length = 20)
+    var category: TaskCategory? = null
 
     @Column(name = "assigned_to", nullable = false)
     var assignedTo: UUID? = null

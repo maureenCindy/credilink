@@ -14,8 +14,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.io.InputStream
 import java.io.InputStreamReader
-import java.time.LocalDate
-import java.time.format.DateTimeParseException
 import java.util.UUID
 
 @Service
@@ -99,7 +97,7 @@ class InvestorImportService(
 
         // Check for emails already in DB
         val existingEmails = investorRepository.findAll(
-            com.credilink.specification.InvestorSearchSpecification(tenantId, null, null, null).toSpec()
+            com.credilink.specification.InvestorSearchSpecification(tenantId, null).toSpec()
         ).mapNotNull { it.email?.lowercase() }.toSet()
 
         val seenEmails = mutableSetOf<String>()
@@ -147,16 +145,6 @@ class InvestorImportService(
                 }
             }
 
-            // Date of birth validation
-            val dob = fieldValues["dateOfBirth"]
-            if (!dob.isNullOrBlank()) {
-                try {
-                    LocalDate.parse(dob)
-                } catch (e: DateTimeParseException) {
-                    rowErrors.add(ImportRowError(rowNum, "Date of Birth", "Invalid date format (use YYYY-MM-DD)"))
-                }
-            }
-
             if (rowErrors.isNotEmpty()) {
                 errors.addAll(rowErrors)
             } else {
@@ -176,8 +164,6 @@ class InvestorImportService(
                     this.surname = surname
                     this.firstName = firstName
                     this.nationalId = fieldValues["nationalId"]
-                    this.nationality = fieldValues["nationality"]
-                    this.dateOfBirth = fieldValues["dateOfBirth"]?.let { LocalDate.parse(it) }
                     this.email = fieldValues["email"]
                     this.phone = fieldValues["phone"]
                     this.physicalAddress = fieldValues["physicalAddress"]

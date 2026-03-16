@@ -1,12 +1,18 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
-import type { Task, CreateTaskRequest, UpdateTaskRequest, TaskSummary } from '@/types/task.types'
+import type { Task, CreateTaskRequest, UpdateTaskRequest, TaskSummary, TaskComment, TaskAttachment } from '@/types/task.types'
 
-interface TaskListParams {
+export interface TaskListParams {
   page?: number
   size?: number
   status?: string
+  priority?: string
   assignedTo?: string
+  loanId?: string
+  search?: string
+  sort?: string
+  parentOnly?: boolean
+  category?: string
 }
 
 export const tasksApi = {
@@ -22,6 +28,9 @@ export const tasksApi = {
   getSummary: () =>
     apiClient.get<ApiResponse<TaskSummary>>('/tasks/summary'),
 
+  getSubTasks: (taskId: string) =>
+    apiClient.get<ApiResponse<Task[]>>(`/tasks/${taskId}/subtasks`),
+
   create: (data: CreateTaskRequest) =>
     apiClient.post<ApiResponse<Task>>('/tasks', data),
 
@@ -36,4 +45,38 @@ export const tasksApi = {
 
   claim: (id: string) =>
     apiClient.patch<ApiResponse<Task>>(`/tasks/${id}/claim`),
+
+  // Comments
+  getComments: (taskId: string) =>
+    apiClient.get<ApiResponse<TaskComment[]>>(`/tasks/${taskId}/comments`),
+
+  addComment: (taskId: string, data: { content: string }) =>
+    apiClient.post<ApiResponse<TaskComment>>(`/tasks/${taskId}/comments`, data),
+
+  updateComment: (taskId: string, commentId: string, data: { content: string }) =>
+    apiClient.put<ApiResponse<TaskComment>>(`/tasks/${taskId}/comments/${commentId}`, data),
+
+  deleteComment: (taskId: string, commentId: string) =>
+    apiClient.delete<ApiResponse<null>>(`/tasks/${taskId}/comments/${commentId}`),
+
+  // Attachments
+  getAttachments: (taskId: string) =>
+    apiClient.get<ApiResponse<TaskAttachment[]>>(`/tasks/${taskId}/attachments`),
+
+  uploadAttachment: (taskId: string, file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return apiClient.post<ApiResponse<TaskAttachment>>(`/tasks/${taskId}/attachments`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      transformRequest: [(data: FormData) => data],
+    })
+  },
+
+  downloadAttachment: (taskId: string, attachmentId: string) =>
+    apiClient.get<Blob>(`/tasks/${taskId}/attachments/${attachmentId}/download`, {
+      responseType: 'blob',
+    }),
+
+  deleteAttachment: (taskId: string, attachmentId: string) =>
+    apiClient.delete<ApiResponse<null>>(`/tasks/${taskId}/attachments/${attachmentId}`),
 }

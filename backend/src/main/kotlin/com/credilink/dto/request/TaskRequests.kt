@@ -16,7 +16,11 @@ data class CreateTaskRequest(
     val dueDate: String? = null,
 
     @field:NotBlank(message = "Priority is required")
-    val priority: String
+    val priority: String,
+
+    val parentTaskId: String? = null,
+
+    val category: String? = null
 )
 
 data class UpdateTaskRequest(

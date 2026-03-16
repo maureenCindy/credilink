@@ -51,14 +51,8 @@ const SORT_OPTIONS = [
   { value: 'surname,desc', label: 'Surname (Z-A)' },
   { value: 'firstName,asc', label: 'First Name (A-Z)' },
   { value: 'firstName,desc', label: 'First Name (Z-A)' },
-  { value: 'nationality,asc', label: 'Nationality (A-Z)' },
   { value: 'createdAt,desc', label: 'Newest First' },
   { value: 'createdAt,asc', label: 'Oldest First' },
-]
-
-const NATIONALITY_OPTIONS = [
-  'Kenyan', 'Ugandan', 'Tanzanian', 'Rwandan', 'Ethiopian',
-  'Nigerian', 'South African', 'Ghanaian', 'British', 'American', 'Other',
 ]
 
 const FILTER_SECTIONS = [
@@ -68,12 +62,6 @@ const FILTER_SECTIONS = [
     icon: <ArrowUpDown className="h-4 w-4" />,
     type: 'single-select' as const,
     options: SORT_OPTIONS,
-  },
-  {
-    key: 'nationality',
-    label: 'Nationality',
-    type: 'multi-select' as const,
-    options: NATIONALITY_OPTIONS.map((n) => ({ value: n, label: n })),
   },
   {
     key: 'currencies',
@@ -91,7 +79,6 @@ const FILTER_SECTIONS = [
 
 const DEFAULT_FILTERS: FilterValues = {
   sort: '',
-  nationality: [],
   currencies: [],
   channels: [],
 }
@@ -117,7 +104,6 @@ export default function InvestorListPage() {
 
   const advancedFilterCount =
     (advancedFilters.sort ? 1 : 0) +
-    ((advancedFilters.nationality as string[])?.length || 0) +
     ((advancedFilters.currencies as string[])?.length || 0) +
     ((advancedFilters.channels as string[])?.length || 0)
 
@@ -127,10 +113,6 @@ export default function InvestorListPage() {
     search: deferredSearch || undefined,
     status: status || undefined,
     sort: (advancedFilters.sort as string) || undefined,
-    nationality:
-      (advancedFilters.nationality as string[])?.length > 0
-        ? (advancedFilters.nationality as string[]).join(',')
-        : undefined,
   })
   const usage = useTenantStore((s) => s.usage)
   const canCreate = useTenantStore((s) => s.canCreateInvestor)
@@ -264,10 +246,6 @@ export default function InvestorListPage() {
             filters={{
               status: status || undefined,
               search: deferredSearch || undefined,
-              nationality:
-                (advancedFilters.nationality as string[])?.length > 0
-                  ? (advancedFilters.nationality as string[]).join(',')
-                  : undefined,
             }}
           />
         )}
@@ -324,7 +302,7 @@ export default function InvestorListPage() {
           <SearchInput
             value={search}
             onChange={(v) => { setSearch(v); setPage(0) }}
-            placeholder="Search by name, email or code..."
+            placeholder="Search"
             className="sm:max-w-sm"
           />
           <button
@@ -387,7 +365,6 @@ export default function InvestorListPage() {
                     <th className="px-4 py-3 text-left font-medium">Email</th>
                     <th className="px-4 py-3 text-left font-medium">Phone</th>
                     <th className="px-4 py-3 text-left font-medium">Status</th>
-                    <th className="px-4 py-3 text-left font-medium">Nationality</th>
                     <th className="w-12 px-4 py-3" />
                   </tr>
                 </thead>
@@ -416,7 +393,6 @@ export default function InvestorListPage() {
                       <td className="px-4 py-3">
                         <StatusBadge status={investor.status} variant="investor" />
                       </td>
-                      <td className="px-4 py-3">{investor.nationality || '-'}</td>
                       <td className="px-4 py-3">
                         <RowActionMenu actions={getRowActions(investor)} />
                       </td>

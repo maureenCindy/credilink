@@ -167,7 +167,7 @@ export default function GetStartedPage({ hasInvestors, hasLoans, hasActiveLoans 
       {/* Investor Onboarding Modal */}
       {showInvestorModal && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-12 backdrop-blur-sm">
-          <div className="relative w-full max-w-2xl rounded-xl border bg-background shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="relative w-full max-w-5xl rounded-xl border bg-background shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <button
               onClick={() => setShowInvestorModal(false)}
               className="absolute right-4 top-4 z-10 rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"

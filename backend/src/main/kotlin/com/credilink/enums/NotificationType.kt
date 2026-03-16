@@ -7,5 +7,6 @@ enum class NotificationType {
     PAYMENT_RECEIVED,
     DISBURSEMENT_CONFIRM,
     TASK_ASSIGNED,
+    TASK_REMINDER,
     SYSTEM_ALERT
 }

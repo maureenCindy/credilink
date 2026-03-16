@@ -105,6 +105,42 @@ export function useConfirmAgreement() {
   })
 }
 
+export function useUpdateNotes() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ id, notes }: { id: string; notes: string }) => loansApi.updateNotes(id, notes),
+    onSuccess: (response) => {
+      const loan = response.data.data
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
+      toast.success('Notes saved')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to save notes')
+    },
+  })
+}
+
+export function useCloseLoan() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => loansApi.close(id),
+    onSuccess: (response) => {
+      const loan = response.data.data
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
+      toast.success('Loan closed successfully')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || 'Failed to close loan'
+      toast.error(message)
+    },
+  })
+}
+
 export function useLoanStatusCounts() {
   return useQuery({
     queryKey: queryKeys.loans.statusCounts,

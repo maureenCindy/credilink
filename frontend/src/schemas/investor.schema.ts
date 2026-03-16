@@ -8,6 +8,18 @@ export const nextOfKinSchema = z.object({
   physicalAddress: z.string().optional(),
 })
 
+export const paymentMethodSchema = z.object({
+  method: z.string().min(1, 'Payment method is required'),
+  label: z.string().min(1, 'Label is required'),
+  accountName: z.string().optional(),
+  accountNumber: z.string().optional(),
+  bankName: z.string().optional(),
+  branchCode: z.string().optional(),
+  mobileProvider: z.string().optional(),
+  currency: z.string().min(1, 'Currency is required'),
+  isDefault: z.boolean(),
+})
+
 export const createInvestorSchema = z.object({
   firstName: z.string().min(1, 'First name is required'),
   surname: z.string().min(1, 'Last name is required'),
@@ -22,6 +34,7 @@ export const createInvestorSchema = z.object({
   bankBranchCode: z.string().optional(),
   taxId: z.string().optional(),
   nextOfKin: nextOfKinSchema,
+  paymentMethods: z.array(paymentMethodSchema).optional(),
 })
 
 export const updateInvestorSchema = z.object({

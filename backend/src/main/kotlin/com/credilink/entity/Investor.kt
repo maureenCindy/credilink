@@ -2,7 +2,6 @@ package com.credilink.entity
 
 import com.credilink.enums.InvestorStatus
 import jakarta.persistence.*
-import java.time.LocalDate
 import java.util.UUID
 
 @Entity
@@ -23,12 +22,6 @@ class Investor : TenantAwareBaseEntity() {
 
     @Column(name = "national_id", length = 50)
     var nationalId: String? = null
-
-    @Column(name = "nationality", length = 50)
-    var nationality: String? = null
-
-    @Column(name = "date_of_birth")
-    var dateOfBirth: LocalDate? = null
 
     @Column(name = "email", nullable = false, length = 255)
     var email: String? = null

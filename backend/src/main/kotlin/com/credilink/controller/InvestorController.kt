@@ -30,10 +30,9 @@ class InvestorController(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) status: InvestorStatus?,
-        @RequestParam(required = false) nationality: String?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<InvestorResponse>>> {
-        val (investors, pagination) = investorService.getInvestors(user.tenantId, search, status, nationality, pageable)
+        val (investors, pagination) = investorService.getInvestors(user.tenantId, search, status, pageable)
         return ResponseEntity.ok(ApiResponse(data = investors, message = "Success", status = 200, pagination = pagination))
     }
 

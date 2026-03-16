@@ -14,5 +14,4 @@ data class ExportRequest(
 data class ExportFilters(
     val status: InvestorStatus? = null,
     val search: String? = null,
-    val nationality: String? = null
 )

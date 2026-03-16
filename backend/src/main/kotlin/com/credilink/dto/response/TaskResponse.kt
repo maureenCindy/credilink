@@ -19,7 +19,13 @@ data class TaskResponse(
     val assignedGroupName: String? = null,
     val claimedBy: String? = null,
     val claimedByName: String? = null,
-    val claimedAt: String? = null
+    val claimedAt: String? = null,
+    val parentTaskId: String? = null,
+    val category: String? = null,
+    val subTaskCount: Long = 0,
+    val commentCount: Long = 0,
+    val attachmentCount: Long = 0,
+    val paymentInstructions: PaymentInstructionsResponse? = null
 )
 
 data class TaskSummaryResponse(

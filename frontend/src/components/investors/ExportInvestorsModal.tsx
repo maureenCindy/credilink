@@ -8,7 +8,6 @@ interface ExportInvestorsModalProps {
   filters?: {
     status?: string
     search?: string
-    nationality?: string
   }
 }
 
@@ -44,7 +43,6 @@ export function ExportInvestorsModal({ onClose, filters }: ExportInvestorsModalP
           ? {
               status: filters.status || undefined,
               search: filters.search || undefined,
-              nationality: filters.nationality || undefined,
             }
           : undefined,
       },

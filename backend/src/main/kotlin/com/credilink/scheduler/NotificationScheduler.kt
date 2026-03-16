@@ -7,12 +7,15 @@ import com.credilink.enums.TaskStatus
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.repository.StaffGroupMemberRepository
 import com.credilink.repository.TaskRepository
+import com.credilink.repository.TaskReminderRepository
 import com.credilink.service.EmailService
 import com.credilink.service.NotificationService
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 import java.text.NumberFormat
+import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
 
@@ -22,7 +25,8 @@ class NotificationScheduler(
     private val notificationService: NotificationService,
     private val emailService: EmailService,
     private val taskRepository: TaskRepository,
-    private val staffGroupMemberRepository: StaffGroupMemberRepository
+    private val staffGroupMemberRepository: StaffGroupMemberRepository,
+    private val taskReminderRepository: TaskReminderRepository
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -165,6 +169,49 @@ class NotificationScheduler(
                 }
             } catch (e: Exception) {
                 log.error("Failed to send group task reminder for task {}: {}", task.id, e.message)
+            }
+        }
+    }
+
+    /**
+     * Runs every 5 minutes. Finds unsent task reminders where scheduledAt <= now
+     * and sends in-app notifications.
+     */
+    @Scheduled(cron = "0 */5 * * * *")
+    @Transactional
+    fun processTaskReminders() {
+        val now = Instant.now()
+        val reminders = taskReminderRepository.findByScheduledAtBeforeAndSentAtIsNull(now)
+
+        log.info("Found {} task reminders to process", reminders.size)
+
+        for (reminder in reminders) {
+            try {
+                val task = reminder.taskId?.let { taskRepository.findById(it).orElse(null) } ?: continue
+                val tenantId = reminder.tenantId ?: continue
+                val userId = reminder.userId ?: continue
+
+                // Skip completed or cancelled tasks
+                if (task.status == TaskStatus.COMPLETED || task.status == TaskStatus.CANCELLED) {
+                    reminder.sentAt = now
+                    taskReminderRepository.save(reminder)
+                    continue
+                }
+
+                notificationService.sendInApp(
+                    tenantId = tenantId,
+                    userId = userId,
+                    type = NotificationType.TASK_REMINDER,
+                    title = "Task Reminder - ${task.title}",
+                    message = "Task \"${task.title}\" is due on ${task.dueDate}",
+                    referenceType = "TASK",
+                    referenceId = task.id
+                )
+
+                reminder.sentAt = now
+                taskReminderRepository.save(reminder)
+            } catch (e: Exception) {
+                log.error("Failed to process task reminder {}: {}", reminder.id, e.message)
             }
         }
     }

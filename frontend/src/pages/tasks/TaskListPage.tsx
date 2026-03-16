@@ -1,11 +1,18 @@
-import { useState } from 'react'
+import { useState, useDeferredValue } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useTasks, useTaskSummary, useCreateTask, useUpdateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask } from '@/hooks/useTasks'
 import { useAuthStore } from '@/stores/auth.store'
 import { StatusFilter } from '@/components/common/StatusFilter'
+import { SearchInput } from '@/components/common/SearchInput'
 import { RowActionMenu } from '@/components/common/RowActionMenu'
+import { BulkActionsBar } from '@/components/common/BulkActionsBar'
+import { AdvancedFilterPanel, type FilterValues } from '@/components/common/AdvancedFilterPanel'
+import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import {
   Plus, Pencil, Trash2, Play, CheckCircle, XCircle,
   CircleDot, Clock, AlertTriangle, ListChecks, Hand,
+  Filter, ArrowUpDown, Printer, Download, X,
+  ListTree, MessageSquare, Eye, Paperclip,
 } from 'lucide-react'
 import type { Task, CreateTaskRequest, UpdateTaskRequest } from '@/types/task.types'
 import { useQuery } from '@tanstack/react-query'
@@ -19,6 +26,28 @@ const STATUS_OPTIONS = [
   { label: 'Completed', value: 'COMPLETED' },
   { label: 'Cancelled', value: 'CANCELLED' },
 ] as const
+
+const PRIORITY_FILTER_OPTIONS = [
+  { label: 'All Priorities', value: '' },
+  { label: 'Low', value: 'LOW' },
+  { label: 'Medium', value: 'MEDIUM' },
+  { label: 'High', value: 'HIGH' },
+  { label: 'Urgent', value: 'URGENT' },
+] as const
+
+const CATEGORY_FILTER_OPTIONS = [
+  { label: 'All Categories', value: '' },
+  { label: 'Document', value: 'DOCUMENT' },
+  { label: 'Repayment', value: 'REPAYMENT' },
+  { label: 'Custom', value: 'CUSTOM' },
+] as const
+
+const CATEGORY_OPTIONS = [
+  { label: 'None', value: '' },
+  { label: 'Document', value: 'DOCUMENT' },
+  { label: 'Repayment', value: 'REPAYMENT' },
+  { label: 'Custom', value: 'CUSTOM' },
+]
 
 const PRIORITY_OPTIONS = [
   { label: 'Low', value: 'LOW' },
@@ -41,6 +70,37 @@ const STATUS_COLORS: Record<string, string> = {
   CANCELLED: 'bg-muted text-muted-foreground',
 }
 
+const STATUS_CARD_CONFIG: { key: string; label: string; icon: typeof CircleDot; color: string }[] = [
+  { key: 'totalOpen', label: 'Open', icon: CircleDot, color: 'text-blue-600' },
+  { key: 'totalInProgress', label: 'In Progress', icon: Clock, color: 'text-yellow-600' },
+  { key: 'totalCompleted', label: 'Completed', icon: CheckCircle, color: 'text-green-600' },
+  { key: 'totalOverdue', label: 'Overdue', icon: AlertTriangle, color: 'text-red-600' },
+  { key: 'myOpen', label: 'My Open', icon: ListChecks, color: 'text-primary' },
+]
+
+const SORT_OPTIONS = [
+  { value: 'createdAt,desc', label: 'Newest First' },
+  { value: 'createdAt,asc', label: 'Oldest First' },
+  { value: 'dueDate,asc', label: 'Due Date (Soonest)' },
+  { value: 'dueDate,desc', label: 'Due Date (Latest)' },
+  { value: 'priority,desc', label: 'Highest Priority' },
+  { value: 'priority,asc', label: 'Lowest Priority' },
+]
+
+const FILTER_SECTIONS = [
+  {
+    key: 'sort',
+    label: 'Sort',
+    icon: <ArrowUpDown className="h-4 w-4" />,
+    type: 'single-select' as const,
+    options: SORT_OPTIONS,
+  },
+]
+
+const DEFAULT_FILTERS: FilterValues = {
+  sort: '',
+}
+
 interface TaskFormData {
   title: string
   description: string
@@ -48,24 +108,61 @@ interface TaskFormData {
   loanId: string
   dueDate: string
   priority: string
+  category: string
 }
 
 const EMPTY_FORM: TaskFormData = {
-  title: '', description: '', assignedTo: '', loanId: '', dueDate: '', priority: 'MEDIUM',
+  title: '', description: '', assignedTo: '', loanId: '', dueDate: '', priority: 'MEDIUM', category: '',
+}
+
+function formatDueDate(dateStr: string | null | undefined) {
+  if (!dateStr) return '—'
+  return new Date(dateStr).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+function isOverdue(task: Task): boolean {
+  if (!task.dueDate) return false
+  if (task.status === 'COMPLETED' || task.status === 'CANCELLED') return false
+  return new Date(task.dueDate) < new Date(new Date().toDateString())
 }
 
 export default function TaskListPage() {
+  const navigate = useNavigate()
   const [page, setPage] = useState(0)
+  const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
+  const [priority, setPriority] = useState('')
+  const [category, setCategory] = useState('')
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [showAdvancedFilter, setShowAdvancedFilter] = useState(false)
+  const [advancedFilters, setAdvancedFilters] = useState<FilterValues>(DEFAULT_FILTERS)
   const [showForm, setShowForm] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [form, setForm] = useState<TaskFormData>(EMPTY_FORM)
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
+  const deferredSearch = useDeferredValue(search)
 
   const user = useAuthStore((s) => s.user)
   const canCreate = user?.role === 'OWNER' || user?.role === 'STAFF'
   const canDelete = user?.role === 'OWNER'
 
-  const { data, isLoading } = useTasks({ page, size: 20, status: status || undefined })
+  const advancedFilterCount = advancedFilters.sort ? 1 : 0
+
+  const { data, isLoading } = useTasks({
+    page,
+    size: 20,
+    search: deferredSearch || undefined,
+    status: status || undefined,
+    priority: priority || undefined,
+    category: category || undefined,
+    parentOnly: true,
+    sort: (advancedFilters.sort as string) || undefined,
+  })
+
   const { data: summaryData } = useTaskSummary()
   const { data: usersData } = useQuery({
     queryKey: queryKeys.users.list(),
@@ -83,6 +180,25 @@ export default function TaskListPage() {
   const summary = summaryData?.data
   const users = usersData?.data ?? []
 
+  const allSelected = tasks.length > 0 && tasks.every((t) => selectedIds.has(t.id))
+
+  function toggleAll() {
+    if (allSelected) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(tasks.map((t) => t.id)))
+    }
+  }
+
+  function toggleOne(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
   function openCreate() {
     setEditingTask(null)
     setForm(EMPTY_FORM)
@@ -98,11 +214,12 @@ export default function TaskListPage() {
       loanId: task.loanId ?? '',
       dueDate: task.dueDate ?? '',
       priority: task.priority,
+      category: task.category ?? '',
     })
     setShowForm(true)
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const payload = {
       title: form.title,
@@ -117,7 +234,11 @@ export default function TaskListPage() {
         onSuccess: () => setShowForm(false),
       })
     } else {
-      createTask.mutate(payload as CreateTaskRequest, {
+      const createPayload = {
+        ...payload,
+        category: form.category || undefined,
+      }
+      createTask.mutate(createPayload as CreateTaskRequest, {
         onSuccess: () => setShowForm(false),
       })
     }
@@ -126,11 +247,12 @@ export default function TaskListPage() {
   function getRowActions(task: Task) {
     const actions: Array<{ label: string; icon: typeof Pencil; onClick: () => void; destructive?: boolean }> = []
 
+    actions.push({ label: 'View', icon: Eye, onClick: () => navigate(`/tasks/${task.id}`) })
+
     if (canCreate) {
       actions.push({ label: 'Edit', icon: Pencil, onClick: () => openEdit(task) })
     }
 
-    // Claim action for group tasks that are OPEN and not yet claimed
     if (task.assignedGroupId && task.status === 'OPEN' && !task.claimedBy) {
       actions.push({ label: 'Claim', icon: Hand, onClick: () => claimTask.mutate(task.id) })
     }
@@ -151,96 +273,204 @@ export default function TaskListPage() {
     return actions
   }
 
-  const summaryCards = summary ? [
-    { label: 'Open', value: summary.totalOpen, icon: CircleDot, color: 'text-blue-600' },
-    { label: 'In Progress', value: summary.totalInProgress, icon: Clock, color: 'text-yellow-600' },
-    { label: 'Completed', value: summary.totalCompleted, icon: CheckCircle, color: 'text-green-600' },
-    { label: 'Overdue', value: summary.totalOverdue, icon: AlertTriangle, color: 'text-red-600' },
-    { label: 'My Open', value: summary.myOpen, icon: ListChecks, color: 'text-primary' },
-  ] : []
+  function handleBulkComplete() {
+    selectedIds.forEach((id) => updateStatus.mutate({ id, status: 'COMPLETED' }))
+    setSelectedIds(new Set())
+  }
+
+  function handleBulkCancel() {
+    selectedIds.forEach((id) => updateStatus.mutate({ id, status: 'CANCELLED' }))
+    setSelectedIds(new Set())
+  }
+
+  const bulkActions = [
+    { icon: CheckCircle, label: 'Complete', onClick: handleBulkComplete },
+    { icon: XCircle, label: 'Cancel', onClick: handleBulkCancel },
+    { icon: Printer, label: 'Print', onClick: () => window.print() },
+    { icon: Download, label: 'Export CSV', onClick: () => {} },
+  ]
 
   return (
-    <div className="space-y-6">
-      {/* Summary Cards */}
-      {summary && (
-        <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-5">
-          {summaryCards.map((card) => (
-            <div key={card.label} className="rounded-lg border bg-card p-4 shadow-sm">
-              <div className="flex items-center gap-2">
-                <card.icon className={`h-5 w-5 ${card.color}`} />
-                <span className="text-sm text-muted-foreground">{card.label}</span>
-              </div>
-              <p className="mt-2 text-2xl font-bold">{card.value}</p>
-            </div>
-          ))}
-        </div>
-      )}
+    <div className="rounded-lg border bg-card p-6 shadow-sm">
+      <div className="space-y-6">
+        {/* Advanced Filter Panel */}
+        {showAdvancedFilter && (
+          <AdvancedFilterPanel
+            sections={FILTER_SECTIONS}
+            values={advancedFilters}
+            onApply={(f) => { setAdvancedFilters(f); setPage(0) }}
+            onClose={() => setShowAdvancedFilter(false)}
+          />
+        )}
 
-      <div className="rounded-lg border bg-card p-6 shadow-sm">
-        <div className="space-y-6">
-          {/* Header */}
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
-              <p className="text-muted-foreground">Manage and track team tasks</p>
-            </div>
-            {canCreate && (
+        {/* Page Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
+            <p className="text-muted-foreground">Manage and track team tasks</p>
+          </div>
+          {canCreate && (
+            <button
+              onClick={openCreate}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              <Plus className="h-4 w-4" />
+              Create Task
+            </button>
+          )}
+        </div>
+
+        {/* Status Count Cards */}
+        {summary && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {STATUS_CARD_CONFIG.map(({ key, label, color }) => (
+              <div
+                key={key}
+                className="rounded-lg border bg-card p-3 text-center shadow-sm"
+              >
+                <p className={`text-2xl font-bold tabular-nums ${color}`}>
+                  {(summary as unknown as Record<string, number>)[key] ?? 0}
+                </p>
+                <p className="text-xs text-muted-foreground">{label}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Filters */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <StatusFilter
+            value={status}
+            onChange={(v) => { setStatus(v); setPage(0) }}
+            options={STATUS_OPTIONS}
+            className="sm:w-44"
+          />
+          <StatusFilter
+            value={priority}
+            onChange={(v) => { setPriority(v); setPage(0) }}
+            options={PRIORITY_FILTER_OPTIONS}
+            className="sm:w-40"
+          />
+          <StatusFilter
+            value={category}
+            onChange={(v) => { setCategory(v); setPage(0) }}
+            options={CATEGORY_FILTER_OPTIONS}
+            className="sm:w-40"
+          />
+          <SearchInput
+            value={search}
+            onChange={(v) => { setSearch(v); setPage(0) }}
+            placeholder="Search by title..."
+            className="sm:max-w-sm"
+          />
+          <button
+            onClick={() => setShowAdvancedFilter(true)}
+            className="relative inline-flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background hover:bg-muted"
+          >
+            <Filter className="h-4 w-4" />
+            {advancedFilterCount > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
+                {advancedFilterCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Table */}
+        {isLoading ? (
+          <div className="flex items-center justify-center py-12">
+            <p className="text-muted-foreground">Loading tasks...</p>
+          </div>
+        ) : tasks.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12">
+            <p className="text-lg font-medium">No tasks found</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {search || status || priority || category
+                ? 'Try adjusting your search or filters'
+                : 'Create your first task to get started'}
+            </p>
+            {!search && !status && !priority && !category && canCreate && (
               <button
                 onClick={openCreate}
-                className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                className="mt-4 inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
               >
-                <Plus className="h-4 w-4" />
                 Create Task
               </button>
             )}
           </div>
-
-          {/* Filters */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <StatusFilter
-              value={status}
-              onChange={(v) => { setStatus(v); setPage(0) }}
-              options={STATUS_OPTIONS}
-              className="sm:w-44"
+        ) : (
+          <>
+            <BulkActionsBar
+              selectedCount={selectedIds.size}
+              onClearSelection={() => setSelectedIds(new Set())}
+              actions={bulkActions}
             />
-          </div>
 
-          {/* Table */}
-          {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <p className="text-muted-foreground">Loading tasks...</p>
-            </div>
-          ) : tasks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12">
-              <p className="text-lg font-medium">No tasks found</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {status ? 'Try adjusting your filter' : 'Create your first task to get started'}
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="rounded-md border">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/50">
-                      <th className="px-4 py-3 text-left font-medium">Title</th>
-                      <th className="px-4 py-3 text-left font-medium">Assigned To</th>
-                      <th className="px-4 py-3 text-left font-medium">Group</th>
-                      <th className="px-4 py-3 text-left font-medium">Loan</th>
-                      <th className="px-4 py-3 text-left font-medium">Priority</th>
-                      <th className="px-4 py-3 text-left font-medium">Status</th>
-                      <th className="px-4 py-3 text-left font-medium">Due Date</th>
-                      <th className="w-12 px-4 py-3" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {tasks.map((task) => (
-                      <tr key={task.id} className="border-b last:border-0 hover:bg-muted/30">
+            <div className="rounded-md border">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-muted/50">
+                    <th className="w-10 px-4 py-3">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={toggleAll}
+                        className="h-4 w-4 rounded border-input"
+                      />
+                    </th>
+                    <th className="px-4 py-3 text-left font-medium">Title</th>
+                    <th className="px-4 py-3 text-left font-medium">Assigned To</th>
+                    <th className="px-4 py-3 text-left font-medium">Priority</th>
+                    <th className="px-4 py-3 text-left font-medium">Status</th>
+                    <th className="px-4 py-3 text-left font-medium">Due Date</th>
+                    <th className="w-12 px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {tasks.map((task) => (
+                    <>
+                      <tr
+                        key={task.id}
+                        className={`border-b last:border-0 hover:bg-muted/30 cursor-pointer ${
+                          selectedIds.has(task.id) ? 'bg-muted/20' : ''
+                        }`}
+                        onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
+                      >
+                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(task.id)}
+                            onChange={() => toggleOne(task.id)}
+                            className="h-4 w-4 rounded border-input"
+                          />
+                        </td>
                         <td className="px-4 py-3">
-                          <p className="font-medium">{task.title}</p>
-                          {task.description && (
-                            <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{task.description}</p>
-                          )}
+                          <div className="flex items-center gap-2">
+                            <div>
+                              <p className="font-medium">{task.title}</p>
+                              {task.description && (
+                                <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{task.description}</p>
+                              )}
+                            </div>
+                            {task.subTaskCount > 0 && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                <ListTree className="h-3 w-3" />
+                                {task.subTaskCount}
+                              </span>
+                            )}
+                            {task.commentCount > 0 && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                <MessageSquare className="h-3 w-3" />
+                                {task.commentCount}
+                              </span>
+                            )}
+                            {task.attachmentCount > 0 && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                <Paperclip className="h-3 w-3" />
+                                {task.attachmentCount}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           {task.assignedToName ?? '—'}
@@ -248,8 +478,6 @@ export default function TaskListPage() {
                             <span className="ml-1 text-xs text-muted-foreground">(claimed by {task.claimedByName})</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-xs">{task.assignedGroupName ?? '—'}</td>
-                        <td className="px-4 py-3 font-mono text-xs">{task.loanCode ?? '—'}</td>
                         <td className="px-4 py-3">
                           <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${PRIORITY_COLORS[task.priority]}`}>
                             {task.priority}
@@ -260,51 +488,67 @@ export default function TaskListPage() {
                             {task.status.replace(/_/g, ' ')}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
-                          {task.dueDate ?? '—'}
+                        <td className={`px-4 py-3 tabular-nums ${isOverdue(task) ? 'font-medium text-red-600' : ''}`}>
+                          {formatDueDate(task.dueDate)}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <RowActionMenu actions={getRowActions(task)} />
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                      {expandedTaskId === task.id && (
+                        <tr key={`${task.id}-detail`}>
+                          <td colSpan={7}>
+                            <TaskDetailPanel task={task} />
+                          </td>
+                        </tr>
+                      )}
+                    </>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-              {/* Pagination */}
-              {pagination && pagination.totalPages > 1 && (
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-muted-foreground">
-                    Page {pagination.page + 1} of {pagination.totalPages} ({pagination.totalElements} total)
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      disabled={pagination.isFirst}
-                      onClick={() => setPage((p) => Math.max(0, p - 1))}
-                      className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      disabled={pagination.isLast}
-                      onClick={() => setPage((p) => p + 1)}
-                      className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                    >
-                      Next
-                    </button>
-                  </div>
+            {/* Pagination */}
+            {pagination && pagination.totalPages > 1 && (
+              <div className="flex items-center justify-between">
+                <p className="text-sm text-muted-foreground">
+                  Page {pagination.page + 1} of {pagination.totalPages} ({pagination.totalElements} total)
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    disabled={pagination.isFirst}
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                    className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    disabled={pagination.isLast}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                  >
+                    Next
+                  </button>
                 </div>
-              )}
-            </>
-          )}
-        </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="w-full max-w-lg rounded-lg border bg-card p-6 shadow-lg">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowForm(false) }}
+        >
+          <div className="relative w-full max-w-lg animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-lg border bg-card p-6 shadow-lg">
+            <button
+              onClick={() => setShowForm(false)}
+              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-lg border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
             <h2 className="text-lg font-semibold">{editingTask ? 'Edit Task' : 'Create Task'}</h2>
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               <div>
@@ -356,14 +600,30 @@ export default function TaskListPage() {
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="text-sm font-medium">Due Date</label>
-                <input
-                  type="date"
-                  value={form.dueDate}
-                  onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
-                  className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm"
-                />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="text-sm font-medium">Due Date</label>
+                  <input
+                    type="date"
+                    value={form.dueDate}
+                    onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+                    className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  />
+                </div>
+                {!editingTask && (
+                  <div>
+                    <label className="text-sm font-medium">Category</label>
+                    <select
+                      value={form.category}
+                      onChange={(e) => setForm({ ...form, category: e.target.value })}
+                      className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    >
+                      {CATEGORY_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button

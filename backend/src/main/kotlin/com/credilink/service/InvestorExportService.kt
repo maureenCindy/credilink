@@ -26,13 +26,11 @@ class InvestorExportService(
         sections: Set<DataSection>,
         status: InvestorStatus? = null,
         search: String? = null,
-        nationality: String? = null
     ): ByteArray {
         fieldAccessConfig.validateRequestedSections(role, sections)
         val fields = fieldAccessConfig.getFieldsForSections(sections)
 
-        val nationalities = nationality?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }
-        val spec = InvestorSearchSpecification(tenantId, search, status, nationalities).toSpec()
+        val spec = InvestorSearchSpecification(tenantId, search, status).toSpec()
         val investors = investorRepository.findAll(spec)
 
         val sw = StringWriter()
@@ -67,13 +65,11 @@ class InvestorExportService(
         sections: Set<DataSection>,
         status: InvestorStatus? = null,
         search: String? = null,
-        nationality: String? = null
     ): ByteArray {
         fieldAccessConfig.validateRequestedSections(role, sections)
         val fields = fieldAccessConfig.getFieldsForSections(sections)
 
-        val nationalities = nationality?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }
-        val spec = InvestorSearchSpecification(tenantId, search, status, nationalities).toSpec()
+        val spec = InvestorSearchSpecification(tenantId, search, status).toSpec()
         val investors = investorRepository.findAll(spec)
 
         val workbook = XSSFWorkbook()

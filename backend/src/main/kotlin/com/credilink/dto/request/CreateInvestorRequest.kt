@@ -7,8 +7,6 @@ data class CreateInvestorRequest(
     @field:NotBlank val surname: String,
     @field:NotBlank val firstName: String,
     val nationalId: String? = null,
-    val nationality: String? = null,
-    val dateOfBirth: String? = null,
     @field:NotBlank @field:Email val email: String,
     @field:NotBlank val phone: String,
     val physicalAddress: String? = null,
@@ -18,7 +16,8 @@ data class CreateInvestorRequest(
     val bankAccountNumber: String? = null,
     val bankBranchCode: String? = null,
     val taxId: String? = null,
-    @field:Valid val nextOfKin: CreateNextOfKinRequest
+    @field:Valid val nextOfKin: CreateNextOfKinRequest,
+    @field:Valid val paymentMethods: List<CreateInvestorPaymentMethodRequest>? = null
 )
 
 data class CreateNextOfKinRequest(

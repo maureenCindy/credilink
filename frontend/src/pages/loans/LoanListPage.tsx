@@ -30,9 +30,7 @@ const STATUS_OPTIONS = [
   { label: 'Awaiting Agreement', value: 'AWAITING_AGREEMENT' },
   { label: 'Active', value: 'ACTIVE' },
   { label: 'Matured', value: 'MATURED' },
-  { label: 'Closed', value: 'CLOSED' },
-  { label: 'Defaulted', value: 'DEFAULTED' },
-  { label: 'Restructured', value: 'RESTRUCTURED' },
+  { label: 'Closed', value: 'CLOSED' }
 ] as const
 
 const SORT_OPTIONS = [
@@ -92,9 +90,7 @@ const STATUS_CARD_CONFIG: { key: string; label: string; color: string }[] = [
   { key: 'AWAITING_AGREEMENT', label: 'Awaiting Agreement', color: 'text-orange-600' },
   { key: 'DRAFT', label: 'Draft', color: 'text-slate-500' },
   { key: 'MATURED', label: 'Matured', color: 'text-blue-600' },
-  { key: 'DEFAULTED', label: 'Defaulted', color: 'text-red-600' },
   { key: 'CLOSED', label: 'Closed', color: 'text-gray-500' },
-  { key: 'RESTRUCTURED', label: 'Restructured', color: 'text-amber-600' },
 ]
 
 function formatInterestModel(model: string) {

@@ -27,8 +27,6 @@ export function InvestorProfileCard({ investor }: InvestorProfileCardProps) {
         <Field label="First Name" value={investor.firstName} />
         <Field label="Surname" value={investor.surname} />
         <Field label="National ID" value={investor.nationalId} />
-        <Field label="Nationality" value={investor.nationality} />
-        <Field label="Date of Birth" value={investor.dateOfBirth} />
       </dl>
 
       <div className="mt-6 border-t pt-4 text-xs text-muted-foreground">

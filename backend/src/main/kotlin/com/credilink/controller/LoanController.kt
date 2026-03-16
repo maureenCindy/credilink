@@ -11,7 +11,9 @@ import com.credilink.service.RepaymentService
 import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -87,6 +89,27 @@ class LoanController(
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Agreement confirmed and loan activated", status = 200))
     }
 
+    @PatchMapping("/{id}/notes")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun updateNotes(
+        @PathVariable id: UUID,
+        @RequestBody body: Map<String, String?>,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val loan = loanService.updateNotes(id, user.tenantId, body["notes"], user.id)
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Notes updated", status = 200))
+    }
+
+    @PatchMapping("/{id}/close")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun closeLoan(
+        @PathVariable id: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val loan = loanService.closeLoan(id, user.tenantId, user.id)
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan closed", status = 200))
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun deleteLoan(
@@ -105,6 +128,19 @@ class LoanController(
     ): ResponseEntity<ApiResponse<LoanPreviewResponse>> {
         val preview = loanPreviewService.calculate(user.tenantId, request)
         return ResponseEntity.ok(ApiResponse(data = preview, message = "Preview calculated successfully", status = 200))
+    }
+
+    @GetMapping("/{id}/statement")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun getLoanStatement(
+        @PathVariable id: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ByteArray> {
+        val (bytes, filename) = loanService.generateStatement(id, user.tenantId)
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"$filename\"")
+            .contentType(MediaType.parseMediaType("text/csv"))
+            .body(bytes)
     }
 
     @GetMapping("/{id}/repayments")

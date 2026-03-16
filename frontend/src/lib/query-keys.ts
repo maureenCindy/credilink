@@ -15,6 +15,7 @@ export const queryKeys = {
     all: ['investors'] as const,
     list: (filters?: Record<string, unknown>) => [...queryKeys.investors.all, 'list', filters] as const,
     detail: (id: string) => [...queryKeys.investors.all, 'detail', id] as const,
+    paymentMethods: (investorId: string) => [...queryKeys.investors.all, 'payment-methods', investorId] as const,
   },
   loans: {
     all: ['loans'] as const,
@@ -36,6 +37,9 @@ export const queryKeys = {
   tasks: {
     all: ['tasks'] as const,
     list: (filters?: Record<string, unknown>) => [...queryKeys.tasks.all, 'list', filters] as const,
+    subtasks: (taskId: string) => [...queryKeys.tasks.all, 'subtasks', taskId] as const,
+    comments: (taskId: string) => [...queryKeys.tasks.all, 'comments', taskId] as const,
+    attachments: (taskId: string) => [...queryKeys.tasks.all, 'attachments', taskId] as const,
   },
   staffGroups: {
     all: ['staff-groups'] as const,

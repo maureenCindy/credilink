@@ -22,7 +22,6 @@ export const NAV_ITEMS: Array<{
   { label: 'Dashboard', path: '/dashboard', icon: 'LayoutDashboard', roles: ['OWNER', 'STAFF', 'INVESTOR'] },
   { label: 'Investors', path: '/investors', icon: 'Users', roles: ['OWNER', 'STAFF'] },
   { label: 'Loans', path: '/loans', icon: 'Landmark', roles: ['OWNER', 'STAFF'] },
-  { label: 'Payments', path: '/payments', icon: 'CreditCard', roles: ['OWNER', 'STAFF'] },
   { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', roles: ['OWNER', 'STAFF'] },
   { label: 'Reports', path: '/reports', icon: 'BarChart3', roles: ['OWNER', 'STAFF'], group: 'Insights' },
   { label: 'Audit Log', path: '/audit-logs', icon: 'ScrollText', roles: ['OWNER'], group: 'Insights' },

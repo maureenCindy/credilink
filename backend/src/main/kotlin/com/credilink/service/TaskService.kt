@@ -6,23 +6,34 @@ import com.credilink.dto.response.PaginationInfo
 import com.credilink.dto.response.TaskResponse
 import com.credilink.dto.response.TaskSummaryResponse
 import com.credilink.entity.Task
+import com.credilink.entity.TaskReminder
 import com.credilink.enums.AuditAction
+import com.credilink.enums.NotificationChannel
 import com.credilink.enums.NotificationType
+import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
+import com.credilink.dto.response.PaymentInstructionsResponse
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
 import com.credilink.exception.BadRequestException
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.StaffGroupMemberRepository
 import com.credilink.repository.StaffGroupRepository
+import com.credilink.repository.TaskAttachmentRepository
+import com.credilink.repository.TaskCommentRepository
+import com.credilink.repository.TaskReminderRepository
 import com.credilink.repository.TaskRepository
+import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
+import com.credilink.specification.TaskSearchSpecification
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.UUID
 
 @Service
@@ -33,21 +44,37 @@ class TaskService(
     private val notificationService: NotificationService,
     private val auditService: AuditService,
     private val staffGroupMemberRepository: StaffGroupMemberRepository,
-    private val staffGroupRepository: StaffGroupRepository
+    private val staffGroupRepository: StaffGroupRepository,
+    private val taskCommentRepository: TaskCommentRepository,
+    private val taskReminderRepository: TaskReminderRepository,
+    private val taskAttachmentRepository: TaskAttachmentRepository,
+    private val tenantRepository: TenantRepository,
+    private val investorPaymentMethodService: InvestorPaymentMethodService
 ) {
 
     @Transactional(readOnly = true)
     fun getTasks(
         tenantId: UUID,
+        search: String?,
         status: TaskStatus?,
+        priority: TaskPriority?,
         assignedTo: UUID?,
-        pageable: Pageable
+        loanId: UUID?,
+        pageable: Pageable,
+        parentOnly: Boolean = false,
+        category: TaskCategory? = null
     ): Pair<List<TaskResponse>, PaginationInfo> {
-        val page = when {
-            assignedTo != null -> taskRepository.findByAssignedToAndTenantId(assignedTo, tenantId, pageable)
-            status != null -> taskRepository.findByTenantIdAndStatus(tenantId, status, pageable)
-            else -> taskRepository.findByTenantId(tenantId, pageable)
-        }
+        val spec = TaskSearchSpecification(
+            tenantId = tenantId,
+            search = search,
+            status = status,
+            priority = priority,
+            assignedTo = assignedTo,
+            loanId = loanId,
+            category = category,
+            parentOnly = parentOnly,
+        ).toSpec()
+        val page = taskRepository.findAll(spec, pageable)
         val responses = page.content.map { enrichTaskResponse(it) }
         val pagination = PaginationInfo(
             page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
@@ -62,6 +89,14 @@ class TaskService(
         return enrichTaskResponse(task)
     }
 
+    @Transactional(readOnly = true)
+    fun getSubTasks(parentTaskId: UUID, tenantId: UUID): List<TaskResponse> {
+        taskRepository.findByIdAndTenantId(parentTaskId, tenantId)
+            ?: throw ResourceNotFoundException("Task not found")
+        val subTasks = taskRepository.findByParentTaskIdAndTenantId(parentTaskId, tenantId)
+        return subTasks.map { enrichTaskResponse(it) }
+    }
+
     @Transactional
     fun createTask(tenantId: UUID, request: CreateTaskRequest, createdBy: UUID): TaskResponse {
         val task = Task().apply {
@@ -73,8 +108,15 @@ class TaskService(
             loanId = request.loanId?.let { UUID.fromString(it) }
             dueDate = request.dueDate?.let { LocalDate.parse(it) }
             priority = TaskPriority.valueOf(request.priority)
+            parentTaskId = request.parentTaskId?.let { UUID.fromString(it) }
+            category = request.category?.let { TaskCategory.valueOf(it) }
         }
         val saved = taskRepository.save(task)
+
+        // Create reminder if task has a due date
+        if (saved.dueDate != null) {
+            createTaskReminder(saved, tenantId)
+        }
 
         // Notify the assignee
         if (saved.assignedTo != createdBy) {
@@ -250,19 +292,53 @@ class TaskService(
         return enrichTaskResponse(saved)
     }
 
+    fun createTaskReminder(task: Task, tenantId: UUID) {
+        val tenant = tenantRepository.findById(tenantId).orElse(null) ?: return
+        val daysBefore = tenant.taskReminderDaysBefore.toLong()
+        val tz = ZoneId.of(tenant.timezone)
+        val reminderDate = task.dueDate!!.minusDays(daysBefore)
+        val scheduledAt = reminderDate.atTime(LocalTime.of(8, 0)).atZone(tz).toInstant()
+
+        if (scheduledAt.isBefore(Instant.now())) return
+
+        val reminder = TaskReminder().apply {
+            this.tenantId = tenantId
+            this.taskId = task.id
+            this.userId = task.assignedTo
+            this.scheduledAt = scheduledAt
+            this.channel = NotificationChannel.IN_APP
+        }
+        taskReminderRepository.save(reminder)
+    }
+
     private fun enrichTaskResponse(task: Task): TaskResponse {
         val assignedToUser = task.assignedTo?.let { userRepository.findById(it).orElse(null) }
         val assignedByUser = task.assignedBy?.let { userRepository.findById(it).orElse(null) }
         val loan = task.loanId?.let { loanRepository.findById(it).orElse(null) }
         val groupName = task.assignedGroupId?.let { staffGroupRepository.findById(it).orElse(null)?.name }
         val claimedByUser = task.claimedBy?.let { userRepository.findById(it).orElse(null) }
+        val subTaskCount = taskRepository.countByParentTaskIdAndTenantId(task.id!!, task.tenantId!!)
+        val commentCount = taskCommentRepository.countByTaskIdAndTenantId(task.id!!, task.tenantId!!)
+        val attachmentCount = taskAttachmentRepository.countByTaskIdAndTenantId(task.id!!, task.tenantId!!)
+
+        // Enrich repayment tasks with payment instructions
+        val paymentInstructions: PaymentInstructionsResponse? =
+            if (task.category == TaskCategory.REPAYMENT && loan != null) {
+                loan.investor?.id?.let { investorId ->
+                    investorPaymentMethodService.getPaymentInstructions(investorId, task.tenantId!!)
+                }
+            } else null
 
         return task.toResponse(
             assignedToName = assignedToUser?.let { "${it.firstName} ${it.lastName}" },
             assignedByName = assignedByUser?.let { "${it.firstName} ${it.lastName}" },
             loanCode = loan?.loanCode,
             assignedGroupName = groupName,
-            claimedByName = claimedByUser?.let { "${it.firstName} ${it.lastName}" }
+            claimedByName = claimedByUser?.let { "${it.firstName} ${it.lastName}" },
+            subTaskCount = subTaskCount,
+            commentCount = commentCount,
+            attachmentCount = attachmentCount,
+            paymentInstructions = paymentInstructions
         )
     }
 }

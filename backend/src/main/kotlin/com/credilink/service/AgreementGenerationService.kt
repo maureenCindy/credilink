@@ -51,7 +51,7 @@ class AgreementGenerationService(
             put("INVESTOR_EMAIL", investor.email ?: "")
             put("INVESTOR_PHONE", investor.phone ?: "")
             put("INVESTOR_ADDRESS", investor.physicalAddress ?: "")
-            put("INVESTOR_NATIONALITY", investor.nationality ?: "")
+            put("INVESTOR_NATIONALITY", "")
 
             // Loan tags
             put("LOAN_CODE", loan.loanCode ?: "")

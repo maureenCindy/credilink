@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { investorsApi } from '@/api/investors.api'
+import { investorsApi, type CreatePaymentMethodRequest } from '@/api/investors.api'
 import { queryKeys } from '@/lib/query-keys'
 
 interface UseInvestorsParams {
@@ -9,7 +9,6 @@ interface UseInvestorsParams {
   search?: string
   status?: string
   sort?: string
-  nationality?: string
 }
 
 export function useInvestors(params?: UseInvestorsParams) {
@@ -142,6 +141,64 @@ export function useBatchDeleteInvestors() {
     onError: (error: any) => {
       const message = error?.response?.data?.message || 'Failed to delete investors'
       toast.error(message)
+    },
+  })
+}
+
+// ── Payment Methods ─────────────────────────────────────────────────
+
+export function usePaymentMethods(investorId: string) {
+  return useQuery({
+    queryKey: queryKeys.investors.paymentMethods(investorId),
+    queryFn: () => investorsApi.getPaymentMethods(investorId).then((res) => res.data),
+    enabled: !!investorId,
+  })
+}
+
+export function useCreatePaymentMethod(investorId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (data: CreatePaymentMethodRequest) =>
+      investorsApi.createPaymentMethod(investorId, data).then((res) => res.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.investors.paymentMethods(investorId) })
+      toast.success('Payment method added')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to add payment method')
+    },
+  })
+}
+
+export function useUpdatePaymentMethod(investorId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: CreatePaymentMethodRequest }) =>
+      investorsApi.updatePaymentMethod(investorId, id, data).then((res) => res.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.investors.paymentMethods(investorId) })
+      toast.success('Payment method updated')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to update payment method')
+    },
+  })
+}
+
+export function useDeletePaymentMethod(investorId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) =>
+      investorsApi.deletePaymentMethod(investorId, id).then((res) => res.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.investors.paymentMethods(investorId) })
+      toast.success('Payment method deleted')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to delete payment method')
     },
   })
 }

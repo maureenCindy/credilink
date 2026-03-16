@@ -24,6 +24,7 @@ export interface Loan {
   monthlyRepayment?: number
   status: LoanStatus
   documentState?: DocumentState
+  notes?: string
   assetClass?: string
   assignedOfficerId?: string
   assignedOfficerName?: string

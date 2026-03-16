@@ -67,4 +67,7 @@ class Tenant : BaseEntity() {
 
     @Column(name = "onboarding_completed", nullable = false)
     var onboardingCompleted: Boolean = false
+
+    @Column(name = "task_reminder_days_before", nullable = false)
+    var taskReminderDaysBefore: Int = 3
 }

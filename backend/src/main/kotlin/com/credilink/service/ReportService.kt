@@ -123,14 +123,14 @@ class ReportService(
     }
 
     private fun generateInvestorSummary(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
-        val headers = arrayOf("Investor Code", "Name", "Email", "Phone", "Nationality", "Status", "Active Loans")
+        val headers = arrayOf("Investor Code", "Name", "Email", "Phone", "Status", "Active Loans")
         val investors = investorRepository.findAll().filter { it.tenantId == tenantId }
         val data = investors.map { inv ->
             val loanCount = loanRepository.findByInvestorIdAndTenantId(inv.id!!, tenantId)
                 .count { it.status != LoanStatus.CLOSED }
             arrayOf(
                 inv.investorCode ?: "", "${inv.firstName} ${inv.surname}",
-                inv.email ?: "", inv.phone ?: "", inv.nationality ?: "",
+                inv.email ?: "", inv.phone ?: "",
                 inv.status.name, loanCount.toString()
             )
         }

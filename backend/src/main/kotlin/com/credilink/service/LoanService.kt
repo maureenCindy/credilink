@@ -10,6 +10,7 @@ import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
 import com.credilink.specification.LoanSearchSpecification
 import com.credilink.entity.Task
+import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
 import com.credilink.enums.LoanDocumentType
@@ -27,6 +28,8 @@ import org.springframework.data.domain.Pageable
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.io.ByteArrayOutputStream
+import java.io.OutputStreamWriter
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -44,7 +47,8 @@ class LoanService(
     private val userRepository: UserRepository,
     private val tenantRepository: TenantRepository,
     private val loanDocumentRepository: LoanDocumentRepository,
-    private val agreementGenerationService: AgreementGenerationService
+    private val agreementGenerationService: AgreementGenerationService,
+    private val taskService: TaskService
 ) {
     @Transactional(readOnly = true)
     fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable): Pair<List<LoanResponse>, PaginationInfo> {
@@ -273,10 +277,118 @@ class LoanService(
             .map { it.toResponse() }
     }
 
+    @Transactional
+    fun updateNotes(id: UUID, tenantId: UUID, notes: String?, userId: UUID): LoanResponse {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        loan.notes = notes
+        val saved = loanRepository.save(loan)
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = userId,
+            action = AuditAction.UPDATE,
+            entityType = "Loan",
+            entityId = saved.id,
+            description = "Updated notes for loan ${saved.loanCode}"
+        )
+
+        val officerName = saved.assignedOfficerId?.let {
+            userRepository.findById(it).orElse(null)?.let { u -> "${u.firstName ?: ""} ${u.lastName ?: ""}".trim() }
+        }
+        return saved.toResponse(officerName)
+    }
+
+    @Transactional(readOnly = true)
+    fun generateStatement(id: UUID, tenantId: UUID): Pair<ByteArray, String> {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        val investor = loan.investor
+        val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
+
+        val baos = ByteArrayOutputStream()
+        val writer = OutputStreamWriter(baos)
+
+        writer.write("Loan Statement\n")
+        writer.write("Loan Code,${loan.loanCode}\n")
+        writer.write("Investor,${investor?.firstName ?: "N/A"}\n")
+        writer.write("Status,${loan.status}\n")
+        writer.write("Principal,${loan.principalAmount}\n")
+        writer.write("Interest Rate,${loan.interestRate}%\n")
+        writer.write("Interest Model,${loan.interestModel}\n")
+        writer.write("Disbursement Date,${loan.disbursementDate}\n")
+        writer.write("Maturity Date,${loan.maturityDate}\n")
+        writer.write("Maturity Amount,${loan.maturityAmount ?: "N/A"}\n")
+        writer.write("Total Interest,${loan.totalInterest ?: "N/A"}\n")
+        writer.write("\n")
+        writer.write("Repayment Schedule\n")
+        writer.write("Period,Due Date,Expected Amount,Actual Paid,Status,Variance\n")
+
+        for (s in schedules) {
+            writer.write("${s.periodNumber},${s.dueDate},${s.expectedAmount ?: "0"},${s.actualAmountPaid ?: "0"},${s.status},${s.variance ?: "0"}\n")
+        }
+
+        writer.flush()
+        val filename = "statement_${loan.loanCode}_${LocalDate.now()}.csv"
+        return Pair(baos.toByteArray(), filename)
+    }
+
+    @Transactional
+    fun closeLoan(id: UUID, tenantId: UUID, userId: UUID): LoanResponse {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        if (loan.status != LoanStatus.MATURED && loan.status != LoanStatus.ACTIVE) {
+            throw BadRequestException("Only ACTIVE or MATURED loans can be closed")
+        }
+
+        loan.status = LoanStatus.CLOSED
+        val saved = loanRepository.save(loan)
+
+        // Auto-complete parent task
+        val parentTask = taskRepository.findByLoanIdAndTenantIdAndParentTaskIdIsNull(saved.id!!, tenantId)
+        if (parentTask != null && parentTask.status != TaskStatus.COMPLETED) {
+            parentTask.status = TaskStatus.COMPLETED
+            parentTask.completedAt = java.time.Instant.now()
+            taskRepository.save(parentTask)
+        }
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = userId,
+            action = AuditAction.UPDATE,
+            entityType = "Loan",
+            entityId = saved.id,
+            description = "Closed loan ${saved.loanCode}"
+        )
+
+        val officerName = saved.assignedOfficerId?.let {
+            userRepository.findById(it).orElse(null)?.let { u -> "${u.firstName ?: ""} ${u.lastName ?: ""}".trim() }
+        }
+        return saved.toResponse(officerName)
+    }
+
     private fun createRepaymentTasks(loan: Loan, createdBy: UUID) {
         val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
         if (schedules.isEmpty()) return
 
+        // Create parent task
+        val parentTask = Task().apply {
+            tenantId = loan.tenantId
+            title = "Manage loan ${loan.loanCode}"
+            description = "Parent task for all repayment tasks of loan ${loan.loanCode}"
+            assignedTo = loan.assignedOfficerId ?: createdBy
+            assignedBy = createdBy
+            loanId = loan.id
+            priority = TaskPriority.MEDIUM
+            status = TaskStatus.OPEN
+            assignedGroupId = loan.assignedGroupId
+        }
+        val savedParent = taskRepository.save(parentTask)
+
+        // Create sub-tasks for each repayment schedule
         for (schedule in schedules) {
             val task = Task().apply {
                 tenantId = loan.tenantId
@@ -289,8 +401,15 @@ class LoanService(
                 priority = TaskPriority.MEDIUM
                 status = TaskStatus.OPEN
                 assignedGroupId = loan.assignedGroupId
+                parentTaskId = savedParent.id
+                category = TaskCategory.REPAYMENT
             }
-            taskRepository.save(task)
+            val savedTask = taskRepository.save(task)
+
+            // Create reminder for each sub-task
+            if (savedTask.dueDate != null) {
+                taskService.createTaskReminder(savedTask, loan.tenantId!!)
+            }
         }
     }
 }

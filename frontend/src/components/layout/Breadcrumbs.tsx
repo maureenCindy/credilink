@@ -1,4 +1,6 @@
 import { Link, useLocation, useParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { queryKeys } from '@/lib/query-keys'
 import { ChevronRight } from 'lucide-react'
 
 const ROUTE_LABELS: Record<string, string> = {
@@ -17,8 +19,22 @@ const ROUTE_LABELS: Record<string, string> = {
 export function Breadcrumbs() {
   const location = useLocation()
   const params = useParams()
+  const queryClient = useQueryClient()
 
   const segments = location.pathname.split('/').filter(Boolean)
+
+  // Try to resolve a friendly label for detail pages from cached query data
+  function resolveIdLabel(id: string, parentSegment: string): string | null {
+    if (parentSegment === 'loans') {
+      const cached = queryClient.getQueryData<{ data?: { loanCode?: string } }>(queryKeys.loans.detail(id))
+      return cached?.data?.loanCode ?? null
+    }
+    if (parentSegment === 'investors') {
+      const cached = queryClient.getQueryData<{ data?: { investorCode?: string } }>(queryKeys.investors.detail(id))
+      return cached?.data?.investorCode ?? null
+    }
+    return null
+  }
 
   // Build crumbs: always start with Dashboard
   const crumbs: { label: string; path: string; isLast: boolean }[] = []
@@ -41,7 +57,8 @@ export function Breadcrumbs() {
       let label = ROUTE_LABELS[segment]
       if (!label) {
         if (isId) {
-          label = 'Details'
+          const parentSegment = segments[index - 1] ?? ''
+          label = resolveIdLabel(segment, parentSegment) ?? segment.slice(0, 8) + '…'
         } else {
           label = segment.charAt(0).toUpperCase() + segment.slice(1).replace(/-/g, ' ')
         }

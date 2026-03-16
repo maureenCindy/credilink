@@ -9,7 +9,6 @@ class InvestorSearchSpecification(
     tenantId: UUID,
     search: String?,
     private val status: InvestorStatus? = null,
-    private val nationalities: List<String>? = null,
 ) : TenantSearchSpecification<Investor>(tenantId, search) {
 
     override fun searchFilter(): Specification<Investor>? {
@@ -26,13 +25,7 @@ class InvestorSearchSpecification(
     }
 
     override fun additionalFilters(): Specification<Investor>? {
-        val specs = mutableListOf<Specification<Investor>>()
-        status?.let { s ->
-            specs.add(Specification { root, _, cb -> cb.equal(root.get<InvestorStatus>("status"), s) })
-        }
-        nationalities?.takeIf { it.isNotEmpty() }?.let { nats ->
-            specs.add(Specification { root, _, _ -> root.get<String>("nationality").`in`(nats) })
-        }
-        return specs.reduceOrNull { a, b -> a.and(b) }
+        if (status == null) return null
+        return Specification { root, _, cb -> cb.equal(root.get<InvestorStatus>("status"), status) }
     }
 }

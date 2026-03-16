@@ -1,5 +1,6 @@
 package com.credilink.mapper
 
+import com.credilink.dto.response.PaymentInstructionsResponse
 import com.credilink.dto.response.TaskResponse
 import com.credilink.entity.Task
 
@@ -8,7 +9,11 @@ fun Task.toResponse(
     assignedByName: String? = null,
     loanCode: String? = null,
     assignedGroupName: String? = null,
-    claimedByName: String? = null
+    claimedByName: String? = null,
+    subTaskCount: Long = 0,
+    commentCount: Long = 0,
+    attachmentCount: Long = 0,
+    paymentInstructions: PaymentInstructionsResponse? = null
 ) = TaskResponse(
     id = id.toString(),
     title = title!!,
@@ -28,5 +33,11 @@ fun Task.toResponse(
     assignedGroupName = assignedGroupName,
     claimedBy = claimedBy?.toString(),
     claimedByName = claimedByName,
-    claimedAt = claimedAt?.toString()
+    claimedAt = claimedAt?.toString(),
+    parentTaskId = parentTaskId?.toString(),
+    category = category?.name,
+    subTaskCount = subTaskCount,
+    commentCount = commentCount,
+    attachmentCount = attachmentCount,
+    paymentInstructions = paymentInstructions
 )

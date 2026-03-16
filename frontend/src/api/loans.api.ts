@@ -81,6 +81,15 @@ export const loansApi = {
   confirmAgreement: (id: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/confirm-agreement`),
 
+  updateNotes: (id: string, notes: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/notes`, { notes }),
+
+  close: (id: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/close`),
+
+  getStatement: (id: string) =>
+    apiClient.get<Blob>(`/loans/${id}/statement`, { responseType: 'blob' }),
+
   delete: (id: string) =>
     apiClient.delete<ApiResponse<null>>(`/loans/${id}`),
 

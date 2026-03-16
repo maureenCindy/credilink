@@ -1,15 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { tasksApi } from '@/api/tasks.api'
+import type { TaskListParams } from '@/api/tasks.api'
 import { queryKeys } from '@/lib/query-keys'
 import type { CreateTaskRequest, UpdateTaskRequest } from '@/types/task.types'
-
-interface TaskListParams {
-  page?: number
-  size?: number
-  status?: string
-  assignedTo?: string
-}
 
 export function useTasks(params?: TaskListParams) {
   return useQuery({
@@ -37,6 +31,22 @@ export function useTaskSummary() {
   return useQuery({
     queryKey: [...queryKeys.tasks.all, 'summary'],
     queryFn: () => tasksApi.getSummary().then((res) => res.data),
+  })
+}
+
+export function useSubTasks(taskId: string) {
+  return useQuery({
+    queryKey: queryKeys.tasks.subtasks(taskId),
+    queryFn: () => tasksApi.getSubTasks(taskId).then((res) => res.data),
+    enabled: !!taskId,
+  })
+}
+
+export function useTaskComments(taskId: string) {
+  return useQuery({
+    queryKey: queryKeys.tasks.comments(taskId),
+    queryFn: () => tasksApi.getComments(taskId).then((res) => res.data),
+    enabled: !!taskId,
   })
 }
 
@@ -115,5 +125,109 @@ export function useClaimTask() {
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || 'Failed to claim task')
     },
+  })
+}
+
+export function useAddComment() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ taskId, content }: { taskId: string; content: string }) =>
+      tasksApi.addComment(taskId, { content }),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.comments(variables.taskId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to add comment')
+    },
+  })
+}
+
+export function useUpdateComment() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ taskId, commentId, content }: { taskId: string; commentId: string; content: string }) =>
+      tasksApi.updateComment(taskId, commentId, { content }),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.comments(variables.taskId) })
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to update comment')
+    },
+  })
+}
+
+export function useDeleteComment() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ taskId, commentId }: { taskId: string; commentId: string }) =>
+      tasksApi.deleteComment(taskId, commentId),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.comments(variables.taskId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to delete comment')
+    },
+  })
+}
+
+// ── Task Attachments ─────────────────────────────────────────────────
+
+export function useTaskAttachments(taskId: string) {
+  return useQuery({
+    queryKey: queryKeys.tasks.attachments(taskId),
+    queryFn: () => tasksApi.getAttachments(taskId).then((res) => res.data),
+    enabled: !!taskId,
+  })
+}
+
+export function useUploadTaskAttachment() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ taskId, file }: { taskId: string; file: File }) =>
+      tasksApi.uploadAttachment(taskId, file),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.attachments(variables.taskId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
+      toast.success('Attachment uploaded')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to upload attachment')
+    },
+  })
+}
+
+export function useDeleteTaskAttachment() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ taskId, attachmentId }: { taskId: string; attachmentId: string }) =>
+      tasksApi.deleteAttachment(taskId, attachmentId),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.attachments(variables.taskId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
+      toast.success('Attachment deleted')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to delete attachment')
+    },
+  })
+}
+
+export function downloadTaskAttachment(taskId: string, attachmentId: string, fileName: string) {
+  return tasksApi.downloadAttachment(taskId, attachmentId).then((res) => {
+    const url = window.URL.createObjectURL(new Blob([res.data]))
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', fileName)
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.URL.revokeObjectURL(url)
   })
 }

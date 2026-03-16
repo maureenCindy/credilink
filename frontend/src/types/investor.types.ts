@@ -6,8 +6,6 @@ export interface Investor {
   surname: string
   firstName: string
   nationalId?: string
-  nationality?: string
-  dateOfBirth?: string
   email: string
   phone: string
   physicalAddress?: string

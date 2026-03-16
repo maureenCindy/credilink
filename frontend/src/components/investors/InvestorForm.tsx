@@ -1,3 +1,5 @@
+import { useState, useRef, useEffect } from 'react'
+import { ChevronDown, X } from 'lucide-react'
 import type { UseFormRegister, FieldErrors, UseFormWatch, UseFormSetValue } from 'react-hook-form'
 import type { CreateInvestorFormData } from '@/schemas/investor.schema'
 
@@ -18,6 +20,131 @@ export const CHANNELS = [
   { value: 'SMS', label: 'SMS' },
   { value: 'WHATSAPP', label: 'WhatsApp' },
 ]
+
+export const PAYMENT_METHODS = [
+  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+  { value: 'MOBILE_MONEY', label: 'Mobile Money' },
+  { value: 'CASH', label: 'Cash' },
+  { value: 'OTHER', label: 'Other' },
+]
+
+export const MOBILE_PROVIDERS = [
+  { value: 'ECOCASH', label: 'EcoCash' },
+  { value: 'M-PESA', label: 'M-Pesa' },
+  { value: 'AIRTEL_MONEY', label: 'Airtel Money' },
+  { value: 'T-KASH', label: 'T-Kash' },
+  { value: 'MTN_MONEY', label: 'MTN Money' },
+]
+
+function MultiSelect({
+  options,
+  selected,
+  onChange,
+  placeholder = 'Select...',
+  error,
+}: {
+  options: { value: string; label: string }[]
+  selected: string[]
+  onChange: (values: string[]) => void
+  placeholder?: string
+  error?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  const toggle = (value: string) => {
+    if (selected.includes(value)) {
+      onChange(selected.filter((v) => v !== value))
+    } else {
+      onChange([...selected, value])
+    }
+  }
+
+  const remove = (value: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    onChange(selected.filter((v) => v !== value))
+  }
+
+  const selectedLabels = selected
+    .map((v) => options.find((o) => o.value === v))
+    .filter(Boolean) as { value: string; label: string }[]
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className={`flex min-h-10 w-full items-center justify-between rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          error ? 'border-destructive' : 'border-input'
+        }`}
+      >
+        <div className="flex flex-1 flex-wrap gap-1">
+          {selectedLabels.length === 0 ? (
+            <span className="text-muted-foreground">{placeholder}</span>
+          ) : (
+            selectedLabels.map((item) => (
+              <span
+                key={item.value}
+                className="inline-flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+              >
+                {item.value}
+                <button
+                  type="button"
+                  onClick={(e) => remove(item.value, e)}
+                  className="rounded-full hover:bg-primary/20"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))
+          )}
+        </div>
+        <ChevronDown className={`ml-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md border bg-popover p-1 shadow-md">
+          {options.map((opt) => {
+            const isSelected = selected.includes(opt.value)
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => toggle(opt.value)}
+                className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors ${
+                  isSelected
+                    ? 'bg-primary/10 text-foreground'
+                    : 'text-foreground hover:bg-muted'
+                }`}
+              >
+                <span
+                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-xs ${
+                    isSelected
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-input'
+                  }`}
+                >
+                  {isSelected && '✓'}
+                </span>
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {error && <p className="mt-1.5 text-sm text-destructive">{error}</p>}
+    </div>
+  )
+}
 
 interface InvestorFormProps {
   register: UseFormRegister<CreateInvestorFormData>
@@ -190,10 +317,11 @@ export function InvestorForm({ register, errors, watch, setValue }: InvestorForm
         <p className="text-xs text-muted-foreground">
           Select the currencies this investor can transact in.
         </p>
-        <CheckboxGroup
+        <MultiSelect
           options={CURRENCIES}
           selected={selectedCurrencies}
           onChange={(vals) => setValue('preferredCurrencies', vals, { shouldValidate: true })}
+          placeholder="Select currencies..."
           error={errors.preferredCurrencies?.message}
         />
       </div>
@@ -211,52 +339,6 @@ export function InvestorForm({ register, errors, watch, setValue }: InvestorForm
           onChange={(vals) => setValue('preferredChannels', vals, { shouldValidate: true })}
           error={errors.preferredChannels?.message}
         />
-      </div>
-
-      <div className="border-t pt-4">
-        <h3 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-          Banking Details
-        </h3>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="space-y-2">
-            <label htmlFor="bankName" className="text-sm font-medium">
-              Bank Name
-            </label>
-            <input
-              id="bankName"
-              type="text"
-              {...register('bankName')}
-              className={inputClassName}
-              placeholder="Bank name"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label htmlFor="bankAccountNumber" className="text-sm font-medium">
-              Account Number
-            </label>
-            <input
-              id="bankAccountNumber"
-              type="text"
-              {...register('bankAccountNumber')}
-              className={inputClassName}
-              placeholder="Account number"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label htmlFor="bankBranchCode" className="text-sm font-medium">
-              Branch Code
-            </label>
-            <input
-              id="bankBranchCode"
-              type="text"
-              {...register('bankBranchCode')}
-              className={inputClassName}
-              placeholder="Branch code"
-            />
-          </div>
-        </div>
       </div>
 
       <div className="space-y-2">

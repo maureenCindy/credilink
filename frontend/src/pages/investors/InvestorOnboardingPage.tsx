@@ -6,6 +6,7 @@ import { Pencil } from 'lucide-react'
 import { createInvestorSchema, type CreateInvestorFormData } from '@/schemas/investor.schema'
 import { useCreateInvestor } from '@/hooks/useInvestors'
 import { InvestorForm } from '@/components/investors/InvestorForm'
+import { PaymentMethodsForm } from '@/components/investors/PaymentMethodsForm'
 import { NextOfKinForm } from '@/components/investors/NextOfKinForm'
 
 function ReviewField({ label, value }: { label: string; value?: string | null }) {
@@ -39,8 +40,8 @@ function ReviewTagList({ label, items }: { label: string; items?: string[] }) {
   )
 }
 
-const STEPS = ['Investor Profile', 'Next of Kin', 'Review & Submit'] as const
-type Step = 0 | 1 | 2
+const STEPS = ['Investor Profile', 'Payment Methods', 'Next of Kin', 'Review & Submit'] as const
+type Step = 0 | 1 | 2 | 3
 
 interface InvestorOnboardingProps {
   onComplete?: () => void
@@ -87,6 +88,9 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
           'taxId',
         ])
       } else if (step === 1) {
+        // Payment methods step — optional, always valid
+        valid = true
+      } else if (step === 2) {
         valid = await trigger([
           'nextOfKin.fullName',
           'nextOfKin.relationship',
@@ -115,7 +119,7 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
   const values = getValues()
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="mx-auto w-full space-y-6">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Onboard New Investor</h1>
@@ -161,9 +165,11 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
           <InvestorForm register={register} errors={errors} watch={watch} setValue={setValue} />
         )}
 
-        {step === 1 && <NextOfKinForm register={register} errors={errors} />}
+        {step === 1 && <PaymentMethodsForm watch={watch} setValue={setValue} />}
 
-        {step === 2 && (
+        {step === 2 && <NextOfKinForm register={register} errors={errors} />}
+
+        {step === 3 && (
           <div className="space-y-6">
             <div className="rounded-md border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
               Please review the details below before submitting. Click <strong>Edit</strong> on any section to make changes.
@@ -193,15 +199,54 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
                 )}
                 <ReviewTagList label="Currencies" items={values.preferredCurrencies} />
                 <ReviewTagList label="Notification Channels" items={values.preferredChannels} />
-                {values.bankName && (
-                  <ReviewField
-                    label="Bank"
-                    value={`${values.bankName}${values.bankAccountNumber ? ` - ${values.bankAccountNumber}` : ''}`}
-                  />
-                )}
                 {values.taxId && <ReviewField label="Tax ID" value={values.taxId} />}
               </dl>
             </div>
+
+            {/* Payment Methods Review */}
+            {values.paymentMethods && values.paymentMethods.length > 0 && (
+              <div className="border-t pt-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+                    Payment Methods ({values.paymentMethods.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Edit
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {values.paymentMethods.map((pm, i) => (
+                    <div key={i} className="rounded-lg border px-3 py-2 text-sm">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">{pm.label || pm.method}</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                          {pm.method.replace('_', ' ')}
+                        </span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                          {pm.currency}
+                        </span>
+                        {pm.isDefault && (
+                          <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                            Default
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {pm.bankName && <span>{pm.bankName} </span>}
+                        {pm.accountNumber && <span>- {pm.accountNumber} </span>}
+                        {pm.mobileProvider && <span>({pm.mobileProvider}) </span>}
+                        {pm.accountName && <span>- {pm.accountName}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="border-t pt-4">
               <div className="mb-3 flex items-center justify-between">
@@ -210,7 +255,7 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
+                  onClick={() => setStep(2)}
                   className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
                 >
                   <Pencil className="h-3 w-3" />
@@ -252,7 +297,7 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
             Back
           </button>
 
-          {step < 2 ? (
+          {step < 3 ? (
             <button
               type="button"
               onClick={() => goToStep((step + 1) as Step)}

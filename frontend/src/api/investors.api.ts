@@ -1,6 +1,7 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
 import type { Investor, NextOfKin } from '@/types/investor.types'
+import type { InvestorPaymentMethod } from '@/types/task.types'
 
 interface GetInvestorsParams {
   page?: number
@@ -8,7 +9,6 @@ interface GetInvestorsParams {
   search?: string
   status?: string
   sort?: string
-  nationality?: string
 }
 
 export interface CreateInvestorRequest {
@@ -74,4 +74,29 @@ export const investorsApi = {
 
   batchDelete: (ids: string[]) =>
     apiClient.delete<ApiResponse<void>>('/investors/batch', { data: { ids } }),
+
+  // Payment methods
+  getPaymentMethods: (investorId: string) =>
+    apiClient.get<ApiResponse<InvestorPaymentMethod[]>>(`/investors/${investorId}/payment-methods`),
+
+  createPaymentMethod: (investorId: string, data: CreatePaymentMethodRequest) =>
+    apiClient.post<ApiResponse<InvestorPaymentMethod>>(`/investors/${investorId}/payment-methods`, data),
+
+  updatePaymentMethod: (investorId: string, id: string, data: CreatePaymentMethodRequest) =>
+    apiClient.put<ApiResponse<InvestorPaymentMethod>>(`/investors/${investorId}/payment-methods/${id}`, data),
+
+  deletePaymentMethod: (investorId: string, id: string) =>
+    apiClient.delete<ApiResponse<void>>(`/investors/${investorId}/payment-methods/${id}`),
+}
+
+export interface CreatePaymentMethodRequest {
+  method: string
+  label: string
+  accountName?: string
+  accountNumber?: string
+  bankName?: string
+  branchCode?: string
+  mobileProvider?: string
+  currency?: string
+  isDefault?: boolean
 }

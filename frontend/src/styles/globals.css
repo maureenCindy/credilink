@@ -150,3 +150,26 @@
     border-color: var(--border);
   }
 }
+
+/* Print-friendly styles for loan detail page */
+@media print {
+  /* Hide navigation, sidebar toggles, action bars */
+  nav, header, .print\\:hidden,
+  [data-print-hide] {
+    display: none !important;
+  }
+
+  /* Reset backgrounds for printing */
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  /* Force single-column layout */
+  .print\\:block { display: block !important; }
+  .print\\:grid-cols-1 { grid-template-columns: 1fr !important; }
+
+  /* Remove shadows and borders for cleaner print */
+  .print\\:shadow-none { box-shadow: none !important; }
+  .print\\:border-0 { border-width: 0 !important; }
+}

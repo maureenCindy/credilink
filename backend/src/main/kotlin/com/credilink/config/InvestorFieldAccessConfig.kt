@@ -21,8 +21,6 @@ class InvestorFieldAccessConfig {
         FieldDefinition("surname", "Surname", DataSection.PERSONAL_INFO, required = true),
         FieldDefinition("firstName", "First Name", DataSection.PERSONAL_INFO, required = true),
         FieldDefinition("nationalId", "National ID", DataSection.PERSONAL_INFO),
-        FieldDefinition("nationality", "Nationality", DataSection.PERSONAL_INFO),
-        FieldDefinition("dateOfBirth", "Date of Birth", DataSection.PERSONAL_INFO),
         // CONTACT
         FieldDefinition("email", "Email", DataSection.CONTACT, required = true),
         FieldDefinition("phone", "Phone", DataSection.CONTACT, required = true),
@@ -84,8 +82,6 @@ class InvestorFieldAccessConfig {
             "surname" -> investor.surname
             "firstName" -> investor.firstName
             "nationalId" -> investor.nationalId
-            "nationality" -> investor.nationality
-            "dateOfBirth" -> investor.dateOfBirth?.toString()
             "email" -> investor.email
             "phone" -> investor.phone
             "physicalAddress" -> investor.physicalAddress

@@ -5,11 +5,13 @@ import com.credilink.dto.request.UpdateInvestorRequest
 import com.credilink.dto.request.UpdateNextOfKinRequest
 import com.credilink.dto.response.*
 import com.credilink.entity.Investor
+import com.credilink.entity.InvestorPaymentMethod
 import com.credilink.entity.NextOfKin
 import com.credilink.enums.AuditAction
 import com.credilink.enums.InvestorStatus
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
+import com.credilink.repository.InvestorPaymentMethodRepository
 import com.credilink.repository.InvestorRepository
 import com.credilink.repository.NextOfKinRepository
 import com.credilink.security.CustomUserDetails
@@ -19,13 +21,13 @@ import org.springframework.data.domain.Pageable
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.LocalDate
 import java.util.UUID
 
 @Service
 class InvestorService(
     private val investorRepository: InvestorRepository,
     private val nextOfKinRepository: NextOfKinRepository,
+    private val paymentMethodRepository: InvestorPaymentMethodRepository,
     private val planEnforcementService: PlanEnforcementService,
     private val auditService: AuditService
 ) {
@@ -34,11 +36,9 @@ class InvestorService(
         tenantId: UUID,
         search: String?,
         status: InvestorStatus?,
-        nationality: String?,
         pageable: Pageable
     ): Pair<List<InvestorResponse>, PaginationInfo> {
-        val nationalities = nationality?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }
-        val spec = InvestorSearchSpecification(tenantId, search, status, nationalities).toSpec()
+        val spec = InvestorSearchSpecification(tenantId, search, status).toSpec()
         val page = investorRepository.findAll(spec, pageable)
         return Pair(
             page.content.map { it.toResponse() },
@@ -69,8 +69,6 @@ class InvestorService(
             surname = request.surname
             firstName = request.firstName
             nationalId = request.nationalId
-            nationality = request.nationality
-            dateOfBirth = request.dateOfBirth?.let { LocalDate.parse(it) }
             email = request.email
             phone = request.phone
             physicalAddress = request.physicalAddress
@@ -95,6 +93,24 @@ class InvestorService(
             this.physicalAddress = request.nextOfKin.physicalAddress
         }
         nextOfKinRepository.save(nok)
+
+        // Create payment methods
+        request.paymentMethods?.forEachIndexed { index, pm ->
+            val method = InvestorPaymentMethod().apply {
+                this.tenantId = tenantId
+                this.investorId = savedInvestor.id
+                this.method = pm.method
+                this.label = pm.label
+                this.accountName = pm.accountName
+                this.accountNumber = pm.accountNumber
+                this.bankName = pm.bankName
+                this.branchCode = pm.branchCode
+                this.mobileProvider = pm.mobileProvider
+                this.currency = pm.currency
+                this.isDefault = pm.isDefault || (index == 0 && request.paymentMethods!!.none { it.isDefault })
+            }
+            paymentMethodRepository.save(method)
+        }
 
         auditService.log(
             tenantId = tenantId,

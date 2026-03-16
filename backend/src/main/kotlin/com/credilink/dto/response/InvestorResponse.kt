@@ -6,8 +6,6 @@ data class InvestorResponse(
     val surname: String,
     val firstName: String,
     val nationalId: String?,
-    val nationality: String?,
-    val dateOfBirth: String?,
     val email: String,
     val phone: String,
     val physicalAddress: String?,

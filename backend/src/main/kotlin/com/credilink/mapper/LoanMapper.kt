@@ -25,6 +25,7 @@ fun Loan.toResponse(officerName: String? = null) = LoanResponse(
     status = status!!.name,
     documentState = documentState,
     assetClass = assetClass,
+    notes = notes,
     assignedOfficerId = assignedOfficerId?.toString(),
     assignedOfficerName = officerName,
     createdAt = createdAt.toString()

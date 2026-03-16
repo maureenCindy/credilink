@@ -3,10 +3,10 @@ import { useParams, Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Pencil, X, Ban, PauseCircle } from 'lucide-react'
-import { useInvestor, useNextOfKin, useUpdateInvestor } from '@/hooks/useInvestors'
+import { Pencil, X, Ban, PauseCircle, Plus, Trash2 } from 'lucide-react'
+import { useInvestor, useNextOfKin, useUpdateInvestor, usePaymentMethods, useCreatePaymentMethod, useDeletePaymentMethod } from '@/hooks/useInvestors'
 import { EditNextOfKinModal } from '@/components/investors/EditNextOfKinModal'
-import { CURRENCIES, CHANNELS } from '@/components/investors/InvestorForm'
+import { CURRENCIES, CHANNELS, PAYMENT_METHODS, MOBILE_PROVIDERS } from '@/components/investors/InvestorForm'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { cn } from '@/lib/utils'
 import type { Investor, NextOfKin } from '@/types/investor.types'
@@ -150,8 +150,6 @@ function PersonalInfoTab({ investor }: { investor: Investor }) {
         <Field label="First Name" value={investor.firstName} />
         <Field label="Surname" value={investor.surname} />
         <Field label="National ID" value={investor.nationalId} />
-        <Field label="Nationality" value={investor.nationality} />
-        <Field label="Date of Birth" value={investor.dateOfBirth} />
       </dl>
       <p className="text-xs text-muted-foreground border-t pt-4">
         Created {new Date(investor.createdAt).toLocaleDateString()}
@@ -221,75 +219,193 @@ function ContactInfoTab({ investor }: { investor: Investor }) {
   )
 }
 
-/* ─── Tab: Payment Details (editable) ─── */
+/* ─── Tab: Payment Details ─── */
 
-const bankingSchema = z.object({
+const addMethodSchema = z.object({
+  method: z.string().min(1),
+  label: z.string().min(1, 'Label is required'),
+  accountName: z.string().optional(),
+  accountNumber: z.string().optional(),
   bankName: z.string().optional(),
-  bankAccountNumber: z.string().optional(),
-  bankBranchCode: z.string().optional(),
-  taxId: z.string().optional(),
+  branchCode: z.string().optional(),
+  mobileProvider: z.string().optional(),
+  currency: z.string().min(1, 'Currency is required'),
+  isDefault: z.boolean().default(false),
 })
 
 function PaymentDetailsTab({ investor }: { investor: Investor }) {
-  const [editing, setEditing] = useState(false)
-  const update = useUpdateInvestor(investor.id)
-  const { register, handleSubmit } = useForm({
-    resolver: zodResolver(bankingSchema),
-    values: {
-      bankName: investor.bankName ?? '',
-      bankAccountNumber: investor.bankAccountNumber ?? '',
-      bankBranchCode: investor.bankBranchCode ?? '',
-      taxId: investor.taxId ?? '',
-    },
+  const [adding, setAdding] = useState(false)
+  const { data: methodsData, isLoading } = usePaymentMethods(investor.id)
+  const createMethod = useCreatePaymentMethod(investor.id)
+  const deleteMethod = useDeletePaymentMethod(investor.id)
+  const methods = methodsData?.data ?? []
+
+  const { register, handleSubmit, watch, reset, formState: { errors } } = useForm({
+    resolver: zodResolver(addMethodSchema),
+    defaultValues: { method: 'BANK_TRANSFER', label: '', accountName: '', accountNumber: '', bankName: '', branchCode: '', mobileProvider: '', currency: 'KES', isDefault: false },
   })
 
-  const hasBanking = investor.bankName || investor.bankAccountNumber || investor.bankBranchCode
+  const selectedMethod = watch('method')
 
-  const onSubmit = (data: z.infer<typeof bankingSchema>) => {
-    update.mutate(buildUpdatePayload(investor, data), { onSuccess: () => setEditing(false) })
+  const onSubmit = (data: z.infer<typeof addMethodSchema>) => {
+    createMethod.mutate(data, {
+      onSuccess: () => { setAdding(false); reset() },
+    })
   }
+
+  const methodLabel = (val: string) => PAYMENT_METHODS.find((m) => m.value === val)?.label ?? val
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="text-base font-semibold">Banking & Tax Details</h3>
-        {editing ? <CancelButton onClick={() => setEditing(false)} /> : <EditButton onClick={() => setEditing(true)} />}
+        <h3 className="text-base font-semibold">Payment Methods</h3>
+        <button
+          type="button"
+          onClick={() => setAdding(!adding)}
+          className="inline-flex items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-muted transition-colors"
+        >
+          {adding ? <><X className="h-3 w-3" /> Cancel</> : <><Plus className="h-3 w-3" /> Add Method</>}
+        </button>
       </div>
 
-      {editing ? (
-        <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Bank Name</label>
-              <input type="text" {...register('bankName')} className={inputClassName} />
+      {/* Add form */}
+      {adding && (
+        <form onSubmit={(e) => e.preventDefault()} className="rounded-lg border p-4 space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Type</label>
+              <select {...register('method')} className={inputClassName}>
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Account Number</label>
-              <input type="text" {...register('bankAccountNumber')} className={inputClassName} />
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Label <span className="text-destructive">*</span></label>
+              <input type="text" {...register('label')} className={inputClassName} placeholder="e.g. KCB Current Account" />
+              {errors.label && <p className="text-xs text-destructive">{errors.label.message}</p>}
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Branch Code</label>
-              <input type="text" {...register('bankBranchCode')} className={inputClassName} />
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Currency <span className="text-destructive">*</span></label>
+              <select {...register('currency')} className={inputClassName}>
+                {CURRENCIES.map((c) => (
+                  <option key={c.value} value={c.value}>{c.label}</option>
+                ))}
+              </select>
             </div>
           </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Tax ID / KRA PIN</label>
-            <input type="text" {...register('taxId')} className={inputClassName} />
+
+          {selectedMethod === 'BANK_TRANSFER' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Bank Name</label>
+                <input type="text" {...register('bankName')} className={inputClassName} placeholder="Bank name" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Account Number</label>
+                <input type="text" {...register('accountNumber')} className={inputClassName} placeholder="Account number" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Branch Code</label>
+                <input type="text" {...register('branchCode')} className={inputClassName} placeholder="Branch code" />
+              </div>
+            </div>
+          )}
+
+          {selectedMethod === 'MOBILE_MONEY' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Provider</label>
+                <select {...register('mobileProvider')} className={inputClassName}>
+                  <option value="">Select provider...</option>
+                  {MOBILE_PROVIDERS.map((p) => (
+                    <option key={p.value} value={p.value}>{p.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Phone Number</label>
+                <input type="text" {...register('accountNumber')} className={inputClassName} placeholder="+254700000000" />
+              </div>
+            </div>
+          )}
+
+          {(selectedMethod === 'BANK_TRANSFER' || selectedMethod === 'MOBILE_MONEY') && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Account Name</label>
+              <input type="text" {...register('accountName')} className={inputClassName} placeholder="Account holder name" />
+            </div>
+          )}
+
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-2 text-xs font-medium">
+              <input type="checkbox" {...register('isDefault')} className="rounded border-input" />
+              Set as default
+            </label>
           </div>
-          <div className="flex justify-end gap-3 border-t pt-4">
-            <button type="button" onClick={() => setEditing(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
-            <SaveButton onClick={handleSubmit(onSubmit)} loading={update.isPending} />
+
+          <div className="flex justify-end gap-3 border-t pt-3">
+            <button type="button" onClick={() => { setAdding(false); reset() }} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">
+              Cancel
+            </button>
+            <SaveButton onClick={handleSubmit(onSubmit)} loading={createMethod.isPending} />
           </div>
         </form>
-      ) : hasBanking || investor.taxId ? (
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Bank Name" value={investor.bankName} />
-          <Field label="Account Number" value={investor.bankAccountNumber} />
-          <Field label="Branch Code" value={investor.bankBranchCode} />
-          <Field label="Tax ID / KRA PIN" value={investor.taxId} />
-        </dl>
+      )}
+
+      {/* Methods list */}
+      {isLoading ? (
+        <div className="space-y-2">
+          {[1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-muted" />)}
+        </div>
+      ) : methods.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No payment methods on file. Click "Add Method" to get started.</p>
       ) : (
-        <p className="text-sm text-muted-foreground">No payment details on file. Click Edit to add banking information.</p>
+        <div className="space-y-2">
+          {methods.map((pm) => (
+            <div key={pm.id} className={cn('rounded-lg border p-3', pm.isDefault && 'border-primary/40 bg-primary/5')}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium">{pm.label}</span>
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                    {methodLabel(pm.method)}
+                  </span>
+                  {pm.currency && (
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      {pm.currency}
+                    </span>
+                  )}
+                  {pm.isDefault && (
+                    <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                      Default
+                    </span>
+                  )}
+                </div>
+                <button
+                  onClick={() => deleteMethod.mutate(pm.id)}
+                  disabled={deleteMethod.isPending}
+                  className="rounded p-1 text-muted-foreground hover:text-red-600"
+                  title="Delete"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                {pm.accountName && <span>Account: {pm.accountName}</span>}
+                {pm.bankName && <span>Bank: {pm.bankName}{pm.branchCode ? ` (${pm.branchCode})` : ''}</span>}
+                {pm.mobileProvider && <span>Provider: {pm.mobileProvider}</span>}
+                {pm.accountNumber && <span>No: {pm.accountNumber}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Legacy tax ID */}
+      {investor.taxId && (
+        <div className="border-t pt-4">
+          <Field label="Tax ID / KRA PIN" value={investor.taxId} />
+        </div>
       )}
     </div>
   )

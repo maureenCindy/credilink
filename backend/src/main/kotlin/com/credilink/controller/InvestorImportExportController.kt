@@ -67,7 +67,6 @@ class InvestorImportExportController(
                     sections = request.sections,
                     status = request.filters?.status,
                     search = request.filters?.search,
-                    nationality = request.filters?.nationality
                 )
                 Triple(
                     data,
@@ -83,7 +82,6 @@ class InvestorImportExportController(
                     sections = request.sections,
                     status = request.filters?.status,
                     search = request.filters?.search,
-                    nationality = request.filters?.nationality
                 )
                 Triple(data, "text/csv", "csv")
             }

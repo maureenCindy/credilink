@@ -6,6 +6,8 @@ import com.credilink.dto.request.UpdateTaskStatusRequest
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.TaskResponse
 import com.credilink.dto.response.TaskSummaryResponse
+import com.credilink.enums.TaskCategory
+import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
 import com.credilink.security.CustomUserDetails
 import com.credilink.service.TaskService
@@ -30,10 +32,18 @@ class TaskController(
     fun getTasks(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) status: TaskStatus?,
+        @RequestParam(required = false) priority: TaskPriority?,
         @RequestParam(required = false) assignedTo: UUID?,
+        @RequestParam(required = false) loanId: UUID?,
+        @RequestParam(required = false) search: String?,
+        @RequestParam(required = false, defaultValue = "false") parentOnly: Boolean,
+        @RequestParam(required = false) category: TaskCategory?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
-        val (tasks, pagination) = taskService.getTasks(user.tenantId, status, assignedTo, pageable)
+        val (tasks, pagination) = taskService.getTasks(
+            user.tenantId, search, status, priority, assignedTo, loanId, pageable,
+            parentOnly = parentOnly, category = category
+        )
         return ResponseEntity.ok(
             ApiResponse(data = tasks, message = "Success", status = 200, pagination = pagination)
         )
@@ -45,7 +55,7 @@ class TaskController(
         @AuthenticationPrincipal user: CustomUserDetails,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
-        val (tasks, pagination) = taskService.getTasks(user.tenantId, null, user.id, pageable)
+        val (tasks, pagination) = taskService.getTasks(user.tenantId, null, null, null, user.id, null, pageable)
         return ResponseEntity.ok(
             ApiResponse(data = tasks, message = "Success", status = 200, pagination = pagination)
         )
@@ -68,6 +78,16 @@ class TaskController(
     ): ResponseEntity<ApiResponse<TaskResponse>> {
         val task = taskService.getTask(id, user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = task, message = "Success", status = 200))
+    }
+
+    @GetMapping("/{id}/subtasks")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun getSubTasks(
+        @PathVariable id: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
+        val subTasks = taskService.getSubTasks(id, user.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = subTasks, message = "Success", status = 200))
     }
 
     @PostMapping
