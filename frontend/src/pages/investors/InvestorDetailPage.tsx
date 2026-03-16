@@ -3,31 +3,58 @@ import { useParams, Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Pencil, X, Ban, PauseCircle, Plus, Trash2 } from 'lucide-react'
+import {
+  Pencil, X, Plus, Trash2, ChevronLeft,
+  Mail, Phone, MapPin, Building2, Smartphone, Banknote, Wallet,
+  CreditCard, Bell, Shield, User, UserCircle, BadgeCheck, Hash,
+} from 'lucide-react'
 import { useInvestor, useNextOfKin, useUpdateInvestor, usePaymentMethods, useCreatePaymentMethod, useDeletePaymentMethod } from '@/hooks/useInvestors'
 import { EditNextOfKinModal } from '@/components/investors/EditNextOfKinModal'
-import { CURRENCIES, CHANNELS, PAYMENT_METHODS, MOBILE_PROVIDERS } from '@/components/investors/InvestorForm'
+import {
+  INVESTOR_CURRENCIES as CURRENCIES,
+  NOTIFICATION_CHANNELS as CHANNELS,
+  PAYMENT_METHODS,
+  MOBILE_PROVIDERS,
+} from '@/lib/constants'
+import { inputClassName } from '@/lib/styles'
 import { StatusBadge } from '@/components/common/StatusBadge'
+import { formatDate } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type { Investor, NextOfKin } from '@/types/investor.types'
 
-const inputClassName =
-  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-
-const TABS = ['Personal Info', 'Contact Info', 'Payment Details', 'Preferences', 'Next of Kin'] as const
+const TABS = ['Overview', 'Payment Methods', 'Next of Kin'] as const
 type Tab = (typeof TABS)[number]
+
+const TAB_ICONS: Record<Tab, typeof UserCircle> = {
+  'Overview': UserCircle,
+  'Payment Methods': CreditCard,
+  'Next of Kin': Shield,
+}
+
+const methodIcons: Record<string, typeof Building2> = {
+  BANK_TRANSFER: Building2,
+  MOBILE_MONEY: Smartphone,
+  CASH: Banknote,
+  OTHER: Wallet,
+}
 
 /* ─── Shared helpers ─── */
 
-function Field({ label, value }: { label: string; value?: string | null }) {
+function Field({ label, value, icon: Icon }: { label: string; value?: string | null; icon?: typeof Mail }) {
   return (
-    <div className="space-y-1">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="text-sm font-medium">{value || '-'}</dd>
+    <div className="flex items-start gap-3">
+      {Icon && (
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted mt-0.5">
+          <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+        </div>
+      )}
+      <div className="min-w-0">
+        <dt className="text-xs text-muted-foreground">{label}</dt>
+        <dd className="text-sm font-medium truncate">{value || '-'}</dd>
+      </div>
     </div>
   )
 }
-
 
 function EditButton({ onClick }: { onClick: () => void }) {
   return (
@@ -129,36 +156,50 @@ function buildUpdatePayload(investor: Investor, overrides: Record<string, unknow
     physicalAddress: (overrides.physicalAddress as string) ?? investor.physicalAddress ?? '',
     preferredCurrencies: (overrides.preferredCurrencies as string[]) ?? investor.preferredCurrencies ?? [],
     preferredChannels: (overrides.preferredChannels as string[]) ?? investor.preferredChannels ?? [],
-    bankName: (overrides.bankName as string) ?? investor.bankName ?? '',
-    bankAccountNumber: (overrides.bankAccountNumber as string) ?? investor.bankAccountNumber ?? '',
-    bankBranchCode: (overrides.bankBranchCode as string) ?? investor.bankBranchCode ?? '',
     taxId: (overrides.taxId as string) ?? investor.taxId ?? '',
   }
 }
 
-/* ─── Tab: Personal Info (read-only) ─── */
+/* ─── Loading Skeleton ─── */
 
-function PersonalInfoTab({ investor }: { investor: Investor }) {
+function DetailSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h3 className="text-base font-semibold">Identity</h3>
-        <StatusBadge status={investor.status} variant="investor" />
+      {/* Header skeleton */}
+      <div className="rounded-xl border bg-card overflow-hidden">
+        <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-6 py-8">
+          <div className="flex items-start gap-5">
+            <div className="h-16 w-16 rounded-full bg-muted animate-pulse" />
+            <div className="space-y-2 flex-1">
+              <div className="h-6 w-48 rounded bg-muted animate-pulse" />
+              <div className="h-4 w-32 rounded bg-muted animate-pulse" />
+              <div className="flex gap-2 mt-3">
+                <div className="h-5 w-16 rounded-full bg-muted animate-pulse" />
+                <div className="h-5 w-20 rounded-full bg-muted animate-pulse" />
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Investor Code" value={investor.investorCode} />
-        <Field label="First Name" value={investor.firstName} />
-        <Field label="Surname" value={investor.surname} />
-        <Field label="National ID" value={investor.nationalId} />
-      </dl>
-      <p className="text-xs text-muted-foreground border-t pt-4">
-        Created {new Date(investor.createdAt).toLocaleDateString()}
-      </p>
+      {/* Content skeleton */}
+      <div className="rounded-lg border bg-card p-6">
+        <div className="space-y-4">
+          <div className="h-5 w-32 rounded bg-muted animate-pulse" />
+          <div className="grid grid-cols-3 gap-4">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="space-y-2">
+                <div className="h-3 w-20 rounded bg-muted animate-pulse" />
+                <div className="h-4 w-28 rounded bg-muted animate-pulse" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
 
-/* ─── Tab: Contact Info (editable) ─── */
+/* ─── Tab: Overview (Personal + Contact + Preferences) ─── */
 
 const contactSchema = z.object({
   email: z.string().email('Invalid email'),
@@ -166,60 +207,181 @@ const contactSchema = z.object({
   physicalAddress: z.string().optional(),
 })
 
-function ContactInfoTab({ investor }: { investor: Investor }) {
-  const [editing, setEditing] = useState(false)
-  const update = useUpdateInvestor(investor.id)
-  const { register, handleSubmit, formState: { errors } } = useForm({
+const preferencesSchema = z.object({
+  preferredCurrencies: z.array(z.string()).min(1, 'Select at least one currency'),
+  preferredChannels: z.array(z.string()).min(1, 'Select at least one channel'),
+})
+
+function OverviewTab({ investor }: { investor: Investor }) {
+  const [editingContact, setEditingContact] = useState(false)
+  const [editingPrefs, setEditingPrefs] = useState(false)
+  const updateContact = useUpdateInvestor(investor.id)
+  const updatePrefs = useUpdateInvestor(investor.id)
+
+  const contactForm = useForm({
     resolver: zodResolver(contactSchema),
     values: { email: investor.email, phone: investor.phone, physicalAddress: investor.physicalAddress ?? '' },
   })
 
-  const onSubmit = (data: z.infer<typeof contactSchema>) => {
-    update.mutate(buildUpdatePayload(investor, data), { onSuccess: () => setEditing(false) })
+  const prefsForm = useForm({
+    resolver: zodResolver(preferencesSchema),
+    values: {
+      preferredCurrencies: investor.preferredCurrencies ?? [],
+      preferredChannels: investor.preferredChannels ?? [],
+    },
+  })
+
+  const selectedCurrencies = prefsForm.watch('preferredCurrencies') ?? []
+  const selectedChannels = prefsForm.watch('preferredChannels') ?? []
+
+  const onContactSubmit = (data: z.infer<typeof contactSchema>) => {
+    updateContact.mutate(buildUpdatePayload(investor, data), { onSuccess: () => setEditingContact(false) })
+  }
+
+  const onPrefsSubmit = (data: z.infer<typeof preferencesSchema>) => {
+    updatePrefs.mutate(buildUpdatePayload(investor, data), { onSuccess: () => setEditingPrefs(false) })
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h3 className="text-base font-semibold">Contact Information</h3>
-        {editing ? <CancelButton onClick={() => setEditing(false)} /> : <EditButton onClick={() => setEditing(true)} />}
+      {/* Identity (read-only) */}
+      <div className="rounded-lg border p-5">
+        <div className="mb-4 flex items-center gap-2">
+          <BadgeCheck className="h-4 w-4 text-muted-foreground" />
+          <h3 className="text-sm font-semibold">Identity</h3>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label="Investor Code" value={investor.investorCode} icon={Hash} />
+          <Field label="First Name" value={investor.firstName} icon={User} />
+          <Field label="Surname" value={investor.surname} icon={User} />
+          <Field label="National ID" value={investor.nationalId} icon={BadgeCheck} />
+        </div>
       </div>
 
-      {editing ? (
-        <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Email <span className="text-destructive">*</span></label>
-              <input type="email" {...register('email')} className={inputClassName} />
-              {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
+      {/* Contact (editable) */}
+      <div className="rounded-lg border p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Mail className="h-4 w-4 text-muted-foreground" />
+            <h3 className="text-sm font-semibold">Contact Information</h3>
+          </div>
+          {editingContact ? <CancelButton onClick={() => setEditingContact(false)} /> : <EditButton onClick={() => setEditingContact(true)} />}
+        </div>
+
+        {editingContact ? (
+          <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Email <span className="text-destructive">*</span></label>
+                <input type="email" {...contactForm.register('email')} className={inputClassName} />
+                {contactForm.formState.errors.email && <p className="text-sm text-destructive">{contactForm.formState.errors.email.message}</p>}
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Phone <span className="text-destructive">*</span></label>
+                <input type="tel" {...contactForm.register('phone')} className={inputClassName} />
+                {contactForm.formState.errors.phone && <p className="text-sm text-destructive">{contactForm.formState.errors.phone.message}</p>}
+              </div>
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">Phone <span className="text-destructive">*</span></label>
-              <input type="tel" {...register('phone')} className={inputClassName} />
-              {errors.phone && <p className="text-sm text-destructive">{errors.phone.message}</p>}
+              <label className="text-sm font-medium">Physical Address</label>
+              <input type="text" {...contactForm.register('physicalAddress')} className={inputClassName} />
+            </div>
+            <div className="flex justify-end gap-3 border-t pt-4">
+              <button type="button" onClick={() => setEditingContact(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
+              <SaveButton onClick={contactForm.handleSubmit(onContactSubmit)} loading={updateContact.isPending} />
+            </div>
+          </form>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Email" value={investor.email} icon={Mail} />
+            <Field label="Phone" value={investor.phone} icon={Phone} />
+            <Field label="Physical Address" value={investor.physicalAddress} icon={MapPin} />
+          </div>
+        )}
+      </div>
+
+      {/* Preferences (editable) */}
+      <div className="rounded-lg border p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-muted-foreground" />
+            <h3 className="text-sm font-semibold">Preferences</h3>
+          </div>
+          {editingPrefs ? <CancelButton onClick={() => setEditingPrefs(false)} /> : <EditButton onClick={() => setEditingPrefs(true)} />}
+        </div>
+
+        {editingPrefs ? (
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Loan Currencies <span className="text-destructive">*</span></label>
+              <p className="text-xs text-muted-foreground">Currencies this investor can provide loans in.</p>
+              <CheckboxGroup
+                options={CURRENCIES}
+                selected={selectedCurrencies}
+                onChange={(vals) => prefsForm.setValue('preferredCurrencies', vals, { shouldValidate: true })}
+                error={prefsForm.formState.errors.preferredCurrencies?.message}
+              />
+            </div>
+            <div className="space-y-2 border-t pt-4">
+              <label className="text-sm font-medium">Notification Channels <span className="text-destructive">*</span></label>
+              <p className="text-xs text-muted-foreground">How this investor prefers to receive communications.</p>
+              <CheckboxGroup
+                options={CHANNELS}
+                selected={selectedChannels}
+                onChange={(vals) => prefsForm.setValue('preferredChannels', vals, { shouldValidate: true })}
+                error={prefsForm.formState.errors.preferredChannels?.message}
+              />
+            </div>
+            <div className="flex justify-end gap-3 border-t pt-4">
+              <button type="button" onClick={() => setEditingPrefs(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
+              <SaveButton onClick={prefsForm.handleSubmit(onPrefsSubmit)} loading={updatePrefs.isPending} />
             </div>
           </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Physical Address</label>
-            <input type="text" {...register('physicalAddress')} className={inputClassName} />
+        ) : (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div>
+              <h4 className="mb-2 text-xs text-muted-foreground">Loan Currencies</h4>
+              <div className="flex flex-wrap gap-1.5">
+                {investor.preferredCurrencies?.length > 0 ? (
+                  investor.preferredCurrencies.map((c) => (
+                    <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{c}</span>
+                  ))
+                ) : (
+                  <span className="text-sm text-muted-foreground">None configured</span>
+                )}
+              </div>
+            </div>
+            <div>
+              <h4 className="mb-2 text-xs text-muted-foreground">Notification Channels</h4>
+              <div className="flex flex-wrap gap-1.5">
+                {investor.preferredChannels?.length > 0 ? (
+                  investor.preferredChannels.map((ch) => (
+                    <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">{ch}</span>
+                  ))
+                ) : (
+                  <span className="text-sm text-muted-foreground">None configured</span>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="flex justify-end gap-3 border-t pt-4">
-            <button type="button" onClick={() => setEditing(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
-            <SaveButton onClick={handleSubmit(onSubmit)} loading={update.isPending} />
+        )}
+      </div>
+
+      {/* Tax ID */}
+      {investor.taxId && (
+        <div className="rounded-lg border p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <Hash className="h-4 w-4 text-muted-foreground" />
+            <h3 className="text-sm font-semibold">Tax Information</h3>
           </div>
-        </form>
-      ) : (
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Email" value={investor.email} />
-          <Field label="Phone" value={investor.phone} />
-          <Field label="Physical Address" value={investor.physicalAddress} />
-        </dl>
+          <Field label="Tax ID / KRA PIN" value={investor.taxId} icon={Hash} />
+        </div>
       )}
     </div>
   )
 }
 
-/* ─── Tab: Payment Details ─── */
+/* ─── Tab: Payment Methods ─── */
 
 const addMethodSchema = z.object({
   method: z.string().min(1),
@@ -233,7 +395,7 @@ const addMethodSchema = z.object({
   isDefault: z.boolean().default(false),
 })
 
-function PaymentDetailsTab({ investor }: { investor: Investor }) {
+function PaymentMethodsTab({ investor }: { investor: Investor }) {
   const [adding, setAdding] = useState(false)
   const { data: methodsData, isLoading } = usePaymentMethods(investor.id)
   const createMethod = useCreatePaymentMethod(investor.id)
@@ -258,11 +420,19 @@ function PaymentDetailsTab({ investor }: { investor: Investor }) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="text-base font-semibold">Payment Methods</h3>
+        <div>
+          <h3 className="text-base font-semibold">Payment Methods</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">Manage how this investor receives payments</p>
+        </div>
         <button
           type="button"
           onClick={() => setAdding(!adding)}
-          className="inline-flex items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-muted transition-colors"
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+            adding
+              ? 'border border-input hover:bg-muted'
+              : 'bg-primary text-primary-foreground hover:bg-primary/90'
+          )}
         >
           {adding ? <><X className="h-3 w-3" /> Cancel</> : <><Plus className="h-3 w-3" /> Add Method</>}
         </button>
@@ -270,7 +440,8 @@ function PaymentDetailsTab({ investor }: { investor: Investor }) {
 
       {/* Add form */}
       {adding && (
-        <form onSubmit={(e) => e.preventDefault()} className="rounded-lg border p-4 space-y-3">
+        <form onSubmit={(e) => e.preventDefault()} className="rounded-lg border border-primary/20 bg-primary/5 p-4 space-y-3">
+          <p className="text-xs font-medium text-primary mb-2">New Payment Method</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <label className="text-xs font-medium">Type</label>
@@ -344,7 +515,7 @@ function PaymentDetailsTab({ investor }: { investor: Investor }) {
             </label>
           </div>
 
-          <div className="flex justify-end gap-3 border-t pt-3">
+          <div className="flex justify-end gap-3 border-t border-primary/10 pt-3">
             <button type="button" onClick={() => { setAdding(false); reset() }} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">
               Cancel
             </button>
@@ -355,179 +526,173 @@ function PaymentDetailsTab({ investor }: { investor: Investor }) {
 
       {/* Methods list */}
       {isLoading ? (
-        <div className="space-y-2">
-          {[1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-muted" />)}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {[1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-lg bg-muted" />)}
         </div>
       ) : methods.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No payment methods on file. Click "Add Method" to get started.</p>
+        <div className="rounded-lg border border-dashed py-12 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+            <CreditCard className="h-5 w-5 text-muted-foreground/60" />
+          </div>
+          <p className="mt-3 text-sm font-medium">No payment methods</p>
+          <p className="mt-1 text-xs text-muted-foreground">Add a payment method to get started</p>
+          {!adding && (
+            <button
+              onClick={() => setAdding(true)}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              <Plus className="h-3 w-3" />
+              Add Method
+            </button>
+          )}
+        </div>
       ) : (
-        <div className="space-y-2">
-          {methods.map((pm) => (
-            <div key={pm.id} className={cn('rounded-lg border p-3', pm.isDefault && 'border-primary/40 bg-primary/5')}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium">{pm.label}</span>
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                    {methodLabel(pm.method)}
-                  </span>
-                  {pm.currency && (
-                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                      {pm.currency}
-                    </span>
-                  )}
-                  {pm.isDefault && (
-                    <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                      Default
-                    </span>
-                  )}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {methods.map((pm) => {
+            const Icon = methodIcons[pm.method] ?? Wallet
+            return (
+              <div
+                key={pm.id}
+                className={cn(
+                  'group rounded-lg border p-4 transition-colors',
+                  pm.isDefault ? 'border-primary/30 bg-primary/5' : 'hover:bg-muted/30'
+                )}
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                      <Icon className="h-4.5 w-4.5 text-muted-foreground" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold truncate">{pm.label}</span>
+                        {pm.isDefault && (
+                          <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                            Default
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>{methodLabel(pm.method)}</span>
+                        {pm.currency && (
+                          <>
+                            <span className="text-border">·</span>
+                            <span>{pm.currency}</span>
+                          </>
+                        )}
+                      </div>
+                      {(pm.bankName || pm.mobileProvider || pm.accountNumber) && (
+                        <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
+                          {pm.bankName && <p>{pm.bankName}{pm.branchCode ? ` (${pm.branchCode})` : ''}</p>}
+                          {pm.mobileProvider && <p>{pm.mobileProvider}</p>}
+                          {pm.accountNumber && (
+                            <p className="font-mono">····{pm.accountNumber.slice(-4)}</p>
+                          )}
+                          {pm.accountName && <p>{pm.accountName}</p>}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => deleteMethod.mutate(pm.id)}
+                    disabled={deleteMethod.isPending}
+                    className="rounded-md p-1.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-red-600 hover:bg-red-50 transition-all"
+                    title="Delete"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-                <button
-                  onClick={() => deleteMethod.mutate(pm.id)}
-                  disabled={deleteMethod.isPending}
-                  className="rounded p-1 text-muted-foreground hover:text-red-600"
-                  title="Delete"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
               </div>
-              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                {pm.accountName && <span>Account: {pm.accountName}</span>}
-                {pm.bankName && <span>Bank: {pm.bankName}{pm.branchCode ? ` (${pm.branchCode})` : ''}</span>}
-                {pm.mobileProvider && <span>Provider: {pm.mobileProvider}</span>}
-                {pm.accountNumber && <span>No: {pm.accountNumber}</span>}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Legacy tax ID */}
-      {investor.taxId && (
-        <div className="border-t pt-4">
-          <Field label="Tax ID / KRA PIN" value={investor.taxId} />
+            )
+          })}
         </div>
       )}
     </div>
   )
 }
 
-/* ─── Tab: Preferences (editable) ─── */
-
-const preferencesSchema = z.object({
-  preferredCurrencies: z.array(z.string()).min(1, 'Select at least one currency'),
-  preferredChannels: z.array(z.string()).min(1, 'Select at least one channel'),
-})
-
-function PreferencesTab({ investor }: { investor: Investor }) {
-  const [editing, setEditing] = useState(false)
-  const update = useUpdateInvestor(investor.id)
-  const { handleSubmit, watch, setValue, formState: { errors } } = useForm({
-    resolver: zodResolver(preferencesSchema),
-    values: {
-      preferredCurrencies: investor.preferredCurrencies ?? [],
-      preferredChannels: investor.preferredChannels ?? [],
-    },
-  })
-
-  const selectedCurrencies = watch('preferredCurrencies') ?? []
-  const selectedChannels = watch('preferredChannels') ?? []
-
-  const onSubmit = (data: z.infer<typeof preferencesSchema>) => {
-    update.mutate(buildUpdatePayload(investor, data), { onSuccess: () => setEditing(false) })
-  }
-
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h3 className="text-base font-semibold">Preferences</h3>
-        {editing ? <CancelButton onClick={() => setEditing(false)} /> : <EditButton onClick={() => setEditing(true)} />}
-      </div>
-
-      {editing ? (
-        <div className="space-y-5">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Loan Currencies <span className="text-destructive">*</span></label>
-            <p className="text-xs text-muted-foreground">Currencies this investor can provide loans in.</p>
-            <CheckboxGroup
-              options={CURRENCIES}
-              selected={selectedCurrencies}
-              onChange={(vals) => setValue('preferredCurrencies', vals, { shouldValidate: true })}
-              error={errors.preferredCurrencies?.message}
-            />
-          </div>
-          <div className="space-y-2 border-t pt-4">
-            <label className="text-sm font-medium">Notification Channels <span className="text-destructive">*</span></label>
-            <p className="text-xs text-muted-foreground">How this investor prefers to receive communications.</p>
-            <CheckboxGroup
-              options={CHANNELS}
-              selected={selectedChannels}
-              onChange={(vals) => setValue('preferredChannels', vals, { shouldValidate: true })}
-              error={errors.preferredChannels?.message}
-            />
-          </div>
-          <div className="flex justify-end gap-3 border-t pt-4">
-            <button type="button" onClick={() => setEditing(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
-            <SaveButton onClick={handleSubmit(onSubmit)} loading={update.isPending} />
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          <div>
-            <h4 className="mb-2 text-sm font-medium text-muted-foreground">Loan Currencies</h4>
-            <div className="flex flex-wrap gap-1.5">
-              {investor.preferredCurrencies?.length > 0 ? (
-                investor.preferredCurrencies.map((c) => (
-                  <span key={c} className="inline-flex items-center rounded-md bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{c}</span>
-                ))
-              ) : (
-                <span className="text-sm text-muted-foreground">None configured</span>
-              )}
-            </div>
-          </div>
-          <div className="border-t pt-4">
-            <h4 className="mb-2 text-sm font-medium text-muted-foreground">Notification Channels</h4>
-            <div className="flex flex-wrap gap-1.5">
-              {investor.preferredChannels?.length > 0 ? (
-                investor.preferredChannels.map((ch) => (
-                  <span key={ch} className="inline-flex items-center rounded-md bg-secondary/20 px-2.5 py-1 text-xs font-medium text-secondary-foreground">{ch}</span>
-                ))
-              ) : (
-                <span className="text-sm text-muted-foreground">None configured</span>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ─── Tab: Next of Kin (editable via modal) ─── */
+/* ─── Tab: Next of Kin ─── */
 
 function NextOfKinTab({ investorId, nextOfKin, loading }: { investorId: string; nextOfKin: NextOfKin | null; loading: boolean }) {
   const [editOpen, setEditOpen] = useState(false)
 
   if (loading) {
-    return <p className="text-sm text-muted-foreground py-4">Loading next of kin...</p>
+    return (
+      <div className="space-y-4">
+        <div className="h-5 w-32 rounded bg-muted animate-pulse" />
+        <div className="grid grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="space-y-2">
+              <div className="h-3 w-20 rounded bg-muted animate-pulse" />
+              <div className="h-4 w-28 rounded bg-muted animate-pulse" />
+            </div>
+          ))}
+        </div>
+      </div>
+    )
   }
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="text-base font-semibold">Next of Kin</h3>
+        <div>
+          <h3 className="text-base font-semibold">Next of Kin</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">Emergency contact and beneficiary information</p>
+        </div>
         {nextOfKin && <EditButton onClick={() => setEditOpen(true)} />}
       </div>
 
       {nextOfKin ? (
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Full Name" value={nextOfKin.fullName} />
-          <Field label="Relationship" value={nextOfKin.relationship} />
-          <Field label="Phone" value={nextOfKin.phone} />
-          {nextOfKin.email && <Field label="Email" value={nextOfKin.email} />}
-          {nextOfKin.physicalAddress && <Field label="Physical Address" value={nextOfKin.physicalAddress} />}
-        </dl>
+        <div className="rounded-lg border p-5">
+          <div className="flex items-start gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted">
+              <User className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <div className="flex-1 space-y-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-semibold">{nextOfKin.fullName}</h4>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    {nextOfKin.relationship}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="flex items-center gap-2 text-sm">
+                  <Phone className="h-3.5 w-3.5 text-muted-foreground" />
+                  <a href={`tel:${nextOfKin.phone}`} className="text-primary hover:underline">{nextOfKin.phone}</a>
+                </div>
+                {nextOfKin.email && (
+                  <div className="flex items-center gap-2 text-sm">
+                    <Mail className="h-3.5 w-3.5 text-muted-foreground" />
+                    <a href={`mailto:${nextOfKin.email}`} className="text-primary hover:underline truncate">{nextOfKin.email}</a>
+                  </div>
+                )}
+                {nextOfKin.physicalAddress && (
+                  <div className="flex items-start gap-2 text-sm">
+                    <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
+                    <span>{nextOfKin.physicalAddress}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
       ) : (
-        <p className="text-sm text-muted-foreground">No next of kin information on file.</p>
+        <div className="rounded-lg border border-dashed py-12 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+            <Shield className="h-5 w-5 text-muted-foreground/60" />
+          </div>
+          <p className="mt-3 text-sm font-medium">No next of kin on file</p>
+          <p className="mt-1 text-xs text-muted-foreground">Add emergency contact and beneficiary information</p>
+          <button
+            onClick={() => setEditOpen(true)}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="h-3 w-3" />
+            Add Next of Kin
+          </button>
+        </div>
       )}
 
       <EditNextOfKinModal
@@ -546,24 +711,38 @@ export default function InvestorDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { data: investorData, isLoading: investorLoading } = useInvestor(id!)
   const { data: nokData, isLoading: nokLoading } = useNextOfKin(id!)
-  const [activeTab, setActiveTab] = useState<Tab>('Personal Info')
+  const { data: methodsData } = usePaymentMethods(id!)
+  const [activeTab, setActiveTab] = useState<Tab>('Overview')
 
   const investor = investorData?.data
   const nextOfKin = nokData?.data ?? null
+  const methodsCount = methodsData?.data?.length ?? 0
 
   if (investorLoading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <p className="text-muted-foreground">Loading investor details...</p>
+      <div className="space-y-6">
+        <Link to="/investors" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+          <ChevronLeft className="h-4 w-4" />
+          Back to investors
+        </Link>
+        <DetailSkeleton />
       </div>
     )
   }
 
   if (!investor) {
     return (
-      <div className="flex flex-col items-center justify-center py-12">
-        <p className="text-lg font-medium">Investor not found</p>
-        <Link to="/investors" className="mt-4 text-sm font-medium text-primary hover:underline">
+      <div className="flex flex-col items-center justify-center py-20">
+        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
+          <User className="h-7 w-7 text-muted-foreground/60" />
+        </div>
+        <p className="mt-4 text-lg font-medium">Investor not found</p>
+        <p className="mt-1 text-sm text-muted-foreground">This investor may have been removed or doesn't exist</p>
+        <Link
+          to="/investors"
+          className="mt-5 inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          <ChevronLeft className="h-4 w-4" />
           Back to investors
         </Link>
       </div>
@@ -572,68 +751,118 @@ export default function InvestorDetailPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Link
-            to="/investors"
-            className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
-          >
-            Back
-          </Link>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">
-              {investor.firstName} {investor.surname}
-            </h1>
-            <p className="text-muted-foreground">{investor.investorCode}</p>
+      {/* Back link */}
+      <Link
+        to="/investors"
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+      >
+        <ChevronLeft className="h-4 w-4" />
+        Back to investors
+      </Link>
+
+      {/* Profile Header Card */}
+      <div className="rounded-xl border bg-card overflow-hidden shadow-sm">
+        <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-6 py-6">
+          <div className="flex items-start justify-between">
+            <div className="flex items-start gap-5">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-xl font-bold">
+                {investor.firstName?.charAt(0)}{investor.surname?.charAt(0)}
+              </div>
+              <div>
+                <div className="flex items-center gap-3">
+                  <h1 className="text-2xl font-bold tracking-tight">
+                    {investor.firstName} {investor.surname}
+                  </h1>
+                  <StatusBadge status={investor.status} variant="investor" />
+                </div>
+                <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
+                  <span className="font-mono">{investor.investorCode}</span>
+                  {investor.nationalId && (
+                    <>
+                      <span className="text-border">|</span>
+                      <span>ID: {investor.nationalId}</span>
+                    </>
+                  )}
+                </div>
+                {/* Quick contact info */}
+                <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                  <div className="flex items-center gap-1.5">
+                    <Mail className="h-3.5 w-3.5" />
+                    <a href={`mailto:${investor.email}`} className="text-primary hover:underline">{investor.email}</a>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5" />
+                    <a href={`tel:${investor.phone}`} className="text-primary hover:underline">{investor.phone}</a>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Top Actions */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium text-muted-foreground hover:bg-muted"
-            title="Coming soon"
-          >
-            <PauseCircle className="h-3.5 w-3.5" />
-            Suspend
-          </button>
-          <button
-            type="button"
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-destructive/50 px-4 text-sm font-medium text-destructive hover:bg-destructive/5"
-            title="Coming soon"
-          >
-            <Ban className="h-3.5 w-3.5" />
-            Disable
-          </button>
+        {/* Quick Stats Bar */}
+        <div className="grid grid-cols-2 divide-x border-t sm:grid-cols-4">
+          <div className="px-6 py-3">
+            <p className="text-xs text-muted-foreground">Currencies</p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {investor.preferredCurrencies?.length > 0 ? (
+                investor.preferredCurrencies.map((c) => (
+                  <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{c}</span>
+                ))
+              ) : (
+                <span className="text-xs text-muted-foreground">-</span>
+              )}
+            </div>
+          </div>
+          <div className="px-6 py-3">
+            <p className="text-xs text-muted-foreground">Payment Methods</p>
+            <p className="mt-1 text-lg font-semibold">{methodsCount}</p>
+          </div>
+          <div className="px-6 py-3">
+            <p className="text-xs text-muted-foreground">Notifications</p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {investor.preferredChannels?.length > 0 ? (
+                investor.preferredChannels.map((ch) => (
+                  <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-secondary-foreground">{ch}</span>
+                ))
+              ) : (
+                <span className="text-xs text-muted-foreground">-</span>
+              )}
+            </div>
+          </div>
+          <div className="px-6 py-3">
+            <p className="text-xs text-muted-foreground">Joined</p>
+            <p className="mt-1 text-sm font-medium">{formatDate(investor.createdAt)}</p>
+          </div>
         </div>
       </div>
 
       {/* Tabs */}
       <div className="flex gap-1 overflow-x-auto border-b">
-        {TABS.map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={cn(
-              'whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors',
-              activeTab === tab
-                ? 'border-primary text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {tab}
-          </button>
-        ))}
+        {TABS.map((tab) => {
+          const Icon = TAB_ICONS[tab]
+          return (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={cn(
+                'flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors',
+                activeTab === tab
+                  ? 'border-primary text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {tab}
+            </button>
+          )
+        })}
       </div>
 
       {/* Tab content */}
-      <div className="rounded-lg border bg-card p-6">
-        {activeTab === 'Personal Info' && <PersonalInfoTab investor={investor} />}
-        {activeTab === 'Contact Info' && <ContactInfoTab investor={investor} />}
-        {activeTab === 'Payment Details' && <PaymentDetailsTab investor={investor} />}
-        {activeTab === 'Preferences' && <PreferencesTab investor={investor} />}
+      <div className="rounded-lg border bg-card p-6 shadow-sm">
+        {activeTab === 'Overview' && <OverviewTab investor={investor} />}
+        {activeTab === 'Payment Methods' && <PaymentMethodsTab investor={investor} />}
         {activeTab === 'Next of Kin' && <NextOfKinTab investorId={investor.id} nextOfKin={nextOfKin} loading={nokLoading} />}
       </div>
     </div>

@@ -8,11 +8,14 @@ import { RowActionMenu } from '@/components/common/RowActionMenu'
 import { BulkActionsBar } from '@/components/common/BulkActionsBar'
 import { AdvancedFilterPanel, type FilterValues } from '@/components/common/AdvancedFilterPanel'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
+import { StatCard, STAT_COLORS } from '@/components/common/StatCard'
+import { EmptyState } from '@/components/common/EmptyState'
+import { TableSkeleton } from '@/components/common/TableSkeleton'
 import {
   Plus, Pencil, Trash2, Play, CheckCircle, XCircle,
   CircleDot, Clock, AlertTriangle, ListChecks, Hand,
   Filter, ArrowUpDown, Printer, Download, X,
-  ListTree, MessageSquare, Eye, Paperclip,
+  ListTree, MessageSquare, Eye, Paperclip, Search,
 } from 'lucide-react'
 import type { Task, CreateTaskRequest, UpdateTaskRequest } from '@/types/task.types'
 import { useQuery } from '@tanstack/react-query'
@@ -70,12 +73,12 @@ const STATUS_COLORS: Record<string, string> = {
   CANCELLED: 'bg-muted text-muted-foreground',
 }
 
-const STATUS_CARD_CONFIG: { key: string; label: string; icon: typeof CircleDot; color: string }[] = [
-  { key: 'totalOpen', label: 'Open', icon: CircleDot, color: 'text-blue-600' },
-  { key: 'totalInProgress', label: 'In Progress', icon: Clock, color: 'text-yellow-600' },
-  { key: 'totalCompleted', label: 'Completed', icon: CheckCircle, color: 'text-green-600' },
-  { key: 'totalOverdue', label: 'Overdue', icon: AlertTriangle, color: 'text-red-600' },
-  { key: 'myOpen', label: 'My Open', icon: ListChecks, color: 'text-primary' },
+const STATUS_CARD_CONFIG: { key: string; label: string; icon: typeof CircleDot; color: string; bg: string }[] = [
+  { key: 'totalOpen', label: 'Open', icon: CircleDot, ...STAT_COLORS.blue },
+  { key: 'totalInProgress', label: 'In Progress', icon: Clock, ...STAT_COLORS.yellow },
+  { key: 'totalCompleted', label: 'Completed', icon: CheckCircle, ...STAT_COLORS.emerald },
+  { key: 'totalOverdue', label: 'Overdue', icon: AlertTriangle, ...STAT_COLORS.red },
+  { key: 'myOpen', label: 'My Open', icon: ListChecks, ...STAT_COLORS.primary },
 ]
 
 const SORT_OPTIONS = [
@@ -290,250 +293,252 @@ export default function TaskListPage() {
     { icon: Download, label: 'Export CSV', onClick: () => {} },
   ]
 
+  const hasFilters = !!(search || status || priority || category)
+
   return (
-    <div className="rounded-lg border bg-card p-6 shadow-sm">
-      <div className="space-y-6">
-        {/* Advanced Filter Panel */}
-        {showAdvancedFilter && (
-          <AdvancedFilterPanel
-            sections={FILTER_SECTIONS}
-            values={advancedFilters}
-            onApply={(f) => { setAdvancedFilters(f); setPage(0) }}
-            onClose={() => setShowAdvancedFilter(false)}
-          />
-        )}
+    <div className="space-y-6">
+      {/* Advanced Filter Panel */}
+      {showAdvancedFilter && (
+        <AdvancedFilterPanel
+          sections={FILTER_SECTIONS}
+          values={advancedFilters}
+          onApply={(f) => { setAdvancedFilters(f); setPage(0) }}
+          onClose={() => setShowAdvancedFilter(false)}
+        />
+      )}
 
-        {/* Page Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
-            <p className="text-muted-foreground">Manage and track team tasks</p>
-          </div>
-          {canCreate && (
-            <button
-              onClick={openCreate}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              <Plus className="h-4 w-4" />
-              Create Task
-            </button>
-          )}
+      {/* Page Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
+          <p className="text-muted-foreground">Manage and track team tasks</p>
         </div>
-
-        {/* Status Count Cards */}
-        {summary && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {STATUS_CARD_CONFIG.map(({ key, label, color }) => (
-              <div
-                key={key}
-                className="rounded-lg border bg-card p-3 text-center shadow-sm"
-              >
-                <p className={`text-2xl font-bold tabular-nums ${color}`}>
-                  {(summary as unknown as Record<string, number>)[key] ?? 0}
-                </p>
-                <p className="text-xs text-muted-foreground">{label}</p>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Filters */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <StatusFilter
-            value={status}
-            onChange={(v) => { setStatus(v); setPage(0) }}
-            options={STATUS_OPTIONS}
-            className="sm:w-44"
-          />
-          <StatusFilter
-            value={priority}
-            onChange={(v) => { setPriority(v); setPage(0) }}
-            options={PRIORITY_FILTER_OPTIONS}
-            className="sm:w-40"
-          />
-          <StatusFilter
-            value={category}
-            onChange={(v) => { setCategory(v); setPage(0) }}
-            options={CATEGORY_FILTER_OPTIONS}
-            className="sm:w-40"
-          />
-          <SearchInput
-            value={search}
-            onChange={(v) => { setSearch(v); setPage(0) }}
-            placeholder="Search by title..."
-            className="sm:max-w-sm"
-          />
+        {canCreate && (
           <button
-            onClick={() => setShowAdvancedFilter(true)}
-            className="relative inline-flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background hover:bg-muted"
+            onClick={openCreate}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           >
-            <Filter className="h-4 w-4" />
-            {advancedFilterCount > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
-                {advancedFilterCount}
-              </span>
-            )}
+            <Plus className="h-4 w-4" />
+            Create Task
           </button>
-        </div>
+        )}
+      </div>
 
-        {/* Table */}
-        {isLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <p className="text-muted-foreground">Loading tasks...</p>
-          </div>
-        ) : tasks.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12">
-            <p className="text-lg font-medium">No tasks found</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {search || status || priority || category
-                ? 'Try adjusting your search or filters'
-                : 'Create your first task to get started'}
-            </p>
-            {!search && !status && !priority && !category && canCreate && (
-              <button
-                onClick={openCreate}
-                className="mt-4 inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                Create Task
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            <BulkActionsBar
-              selectedCount={selectedIds.size}
-              onClearSelection={() => setSelectedIds(new Set())}
-              actions={bulkActions}
+      {/* Status Count Cards */}
+      {summary && (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {STATUS_CARD_CONFIG.map(({ key, label, icon, color, bg }) => (
+            <StatCard
+              key={key}
+              label={label}
+              icon={icon}
+              color={color}
+              bg={bg}
+              value={(summary as unknown as Record<string, number>)[key] ?? 0}
             />
+          ))}
+        </div>
+      )}
 
-            <div className="rounded-md border">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-muted/50">
-                    <th className="w-10 px-4 py-3">
-                      <input
-                        type="checkbox"
-                        checked={allSelected}
-                        onChange={toggleAll}
-                        className="h-4 w-4 rounded border-input"
-                      />
-                    </th>
-                    <th className="px-4 py-3 text-left font-medium">Title</th>
-                    <th className="px-4 py-3 text-left font-medium">Assigned To</th>
-                    <th className="px-4 py-3 text-left font-medium">Priority</th>
-                    <th className="px-4 py-3 text-left font-medium">Status</th>
-                    <th className="px-4 py-3 text-left font-medium">Due Date</th>
-                    <th className="w-12 px-4 py-3" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {tasks.map((task) => (
-                    <>
-                      <tr
-                        key={task.id}
-                        className={`border-b last:border-0 hover:bg-muted/30 cursor-pointer ${
-                          selectedIds.has(task.id) ? 'bg-muted/20' : ''
-                        }`}
-                        onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
-                      >
-                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.has(task.id)}
-                            onChange={() => toggleOne(task.id)}
-                            className="h-4 w-4 rounded border-input"
-                          />
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <div>
-                              <p className="font-medium">{task.title}</p>
-                              {task.description && (
-                                <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{task.description}</p>
+      {/* Table Card */}
+      <div className="rounded-lg border bg-card shadow-sm">
+        <div className="space-y-4 p-6">
+          {/* Filters */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <StatusFilter
+              value={status}
+              onChange={(v) => { setStatus(v); setPage(0) }}
+              options={STATUS_OPTIONS}
+              className="sm:w-44"
+            />
+            <StatusFilter
+              value={priority}
+              onChange={(v) => { setPriority(v); setPage(0) }}
+              options={PRIORITY_FILTER_OPTIONS}
+              className="sm:w-40"
+            />
+            <StatusFilter
+              value={category}
+              onChange={(v) => { setCategory(v); setPage(0) }}
+              options={CATEGORY_FILTER_OPTIONS}
+              className="sm:w-40"
+            />
+            <SearchInput
+              value={search}
+              onChange={(v) => { setSearch(v); setPage(0) }}
+              placeholder="Search by title..."
+              className="sm:max-w-sm"
+            />
+            <button
+              onClick={() => setShowAdvancedFilter(true)}
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background hover:bg-muted"
+            >
+              <Filter className="h-4 w-4" />
+              {advancedFilterCount > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
+                  {advancedFilterCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          <BulkActionsBar
+            selectedCount={selectedIds.size}
+            onClearSelection={() => setSelectedIds(new Set())}
+            actions={bulkActions}
+          />
+
+          {/* Table */}
+          {isLoading ? (
+            <TableSkeleton columns={7} rows={8} standalone />
+          ) : tasks.length === 0 ? (
+            <EmptyState
+              icon={hasFilters ? Search : ListChecks}
+              title={hasFilters ? 'No tasks match your filters' : 'No tasks yet'}
+              description={hasFilters
+                ? 'Try adjusting your search or filter criteria'
+                : 'Create your first task to get started'}
+              action={!hasFilters && canCreate ? (
+                <button
+                  onClick={openCreate}
+                  className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  <Plus className="h-4 w-4" />
+                  Create Task
+                </button>
+              ) : undefined}
+            />
+          ) : (
+            <>
+              <div className="rounded-md border">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/50">
+                      <th className="w-10 px-4 py-3">
+                        <input
+                          type="checkbox"
+                          checked={allSelected}
+                          onChange={toggleAll}
+                          className="h-4 w-4 rounded border-input"
+                        />
+                      </th>
+                      <th className="px-4 py-3 text-left font-medium">Title</th>
+                      <th className="px-4 py-3 text-left font-medium">Assigned To</th>
+                      <th className="px-4 py-3 text-left font-medium">Priority</th>
+                      <th className="px-4 py-3 text-left font-medium">Status</th>
+                      <th className="px-4 py-3 text-left font-medium">Due Date</th>
+                      <th className="w-12 px-4 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tasks.map((task) => (
+                      <>
+                        <tr
+                          key={task.id}
+                          className={`border-b last:border-0 hover:bg-muted/30 cursor-pointer ${
+                            selectedIds.has(task.id) ? 'bg-muted/20' : ''
+                          }`}
+                          onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
+                        >
+                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.has(task.id)}
+                              onChange={() => toggleOne(task.id)}
+                              className="h-4 w-4 rounded border-input"
+                            />
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <div>
+                                <p className="font-medium">{task.title}</p>
+                                {task.description && (
+                                  <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{task.description}</p>
+                                )}
+                              </div>
+                              {task.subTaskCount > 0 && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                  <ListTree className="h-3 w-3" />
+                                  {task.subTaskCount}
+                                </span>
+                              )}
+                              {task.commentCount > 0 && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                  <MessageSquare className="h-3 w-3" />
+                                  {task.commentCount}
+                                </span>
+                              )}
+                              {task.attachmentCount > 0 && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                  <Paperclip className="h-3 w-3" />
+                                  {task.attachmentCount}
+                                </span>
                               )}
                             </div>
-                            {task.subTaskCount > 0 && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                <ListTree className="h-3 w-3" />
-                                {task.subTaskCount}
-                              </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            {task.assignedToName ?? '—'}
+                            {task.claimedByName && (
+                              <span className="ml-1 text-xs text-muted-foreground">(claimed by {task.claimedByName})</span>
                             )}
-                            {task.commentCount > 0 && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                <MessageSquare className="h-3 w-3" />
-                                {task.commentCount}
-                              </span>
-                            )}
-                            {task.attachmentCount > 0 && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                <Paperclip className="h-3 w-3" />
-                                {task.attachmentCount}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          {task.assignedToName ?? '—'}
-                          {task.claimedByName && (
-                            <span className="ml-1 text-xs text-muted-foreground">(claimed by {task.claimedByName})</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${PRIORITY_COLORS[task.priority]}`}>
-                            {task.priority}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[task.status]}`}>
-                            {task.status.replace(/_/g, ' ')}
-                          </span>
-                        </td>
-                        <td className={`px-4 py-3 tabular-nums ${isOverdue(task) ? 'font-medium text-red-600' : ''}`}>
-                          {formatDueDate(task.dueDate)}
-                        </td>
-                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                          <RowActionMenu actions={getRowActions(task)} />
-                        </td>
-                      </tr>
-                      {expandedTaskId === task.id && (
-                        <tr key={`${task.id}-detail`}>
-                          <td colSpan={7}>
-                            <TaskDetailPanel task={task} />
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${PRIORITY_COLORS[task.priority]}`}>
+                              {task.priority}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[task.status]}`}>
+                              {task.status.replace(/_/g, ' ')}
+                            </span>
+                          </td>
+                          <td className={`px-4 py-3 tabular-nums ${isOverdue(task) ? 'font-medium text-red-600 dark:text-red-400' : ''}`}>
+                            {formatDueDate(task.dueDate)}
+                          </td>
+                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                            <RowActionMenu actions={getRowActions(task)} />
                           </td>
                         </tr>
-                      )}
-                    </>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination */}
-            {pagination && pagination.totalPages > 1 && (
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                  Page {pagination.page + 1} of {pagination.totalPages} ({pagination.totalElements} total)
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    disabled={pagination.isFirst}
-                    onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    disabled={pagination.isLast}
-                    onClick={() => setPage((p) => p + 1)}
-                    className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                  >
-                    Next
-                  </button>
-                </div>
+                        {expandedTaskId === task.id && (
+                          <tr key={`${task.id}-detail`}>
+                            <td colSpan={7}>
+                              <TaskDetailPanel task={task} />
+                            </td>
+                          </tr>
+                        )}
+                      </>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            )}
-          </>
-        )}
+
+              {/* Pagination */}
+              {pagination && pagination.totalPages > 1 && (
+                <div className="flex items-center justify-between pt-2">
+                  <p className="text-sm text-muted-foreground">
+                    Page {pagination.page + 1} of {pagination.totalPages} ({pagination.totalElements} total)
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      disabled={pagination.isFirst}
+                      onClick={() => setPage((p) => Math.max(0, p - 1))}
+                      className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      disabled={pagination.isLast}
+                      onClick={() => setPage((p) => p + 1)}
+                      className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Create/Edit Modal */}

@@ -1,8 +1,6 @@
 import type { UseFormRegister, FieldErrors } from 'react-hook-form'
 import type { CreateInvestorFormData } from '@/schemas/investor.schema'
-
-const inputClassName =
-  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+import { inputClassName } from '@/lib/styles'
 
 interface NextOfKinFormProps {
   register: UseFormRegister<CreateInvestorFormData>

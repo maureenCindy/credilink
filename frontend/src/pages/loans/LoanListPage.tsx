@@ -8,7 +8,11 @@ import { SearchInput } from '@/components/common/SearchInput'
 import { StatusFilter } from '@/components/common/StatusFilter'
 import { RowActionMenu } from '@/components/common/RowActionMenu'
 import { BulkActionsBar } from '@/components/common/BulkActionsBar'
+import { ConfirmDeleteModal } from '@/components/common/ConfirmDeleteModal'
 import { AdvancedFilterPanel, type FilterValues } from '@/components/common/AdvancedFilterPanel'
+import { IconButton } from '@/components/common/IconButton'
+import { TableSkeleton } from '@/components/common/TableSkeleton'
+import { formatCurrency } from '@/lib/format'
 import {
   Eye,
   Pencil,
@@ -19,6 +23,9 @@ import {
   ArrowUpDown,
   Plus,
   X,
+  Landmark,
+  Search,
+  Banknote,
 } from 'lucide-react'
 import type { Loan } from '@/types/loan.types'
 
@@ -71,33 +78,25 @@ const DEFAULT_FILTERS: FilterValues = {
   interestModel: [],
 }
 
-function formatCurrency(amount: number, currency: string) {
-  return new Intl.NumberFormat('en-KE', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-  }).format(amount)
-}
-
-function computeDaysToRun(disbursementDate: string): number {
-  const start = new Date(disbursementDate)
+function computeDaysToMaturity(maturityDate: string): number {
+  const maturity = new Date(maturityDate)
   const now = new Date()
-  return Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
+  return Math.ceil((maturity.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
 }
 
-const STATUS_CARD_CONFIG: { key: string; label: string; color: string }[] = [
-  { key: 'ACTIVE', label: 'Active', color: 'text-emerald-600' },
-  { key: 'AWAITING_AGREEMENT', label: 'Awaiting Agreement', color: 'text-orange-600' },
-  { key: 'DRAFT', label: 'Draft', color: 'text-slate-500' },
-  { key: 'MATURED', label: 'Matured', color: 'text-blue-600' },
-  { key: 'CLOSED', label: 'Closed', color: 'text-gray-500' },
+const STATUS_CARD_CONFIG: { key: string; label: string; color: string; bg: string }[] = [
+  { key: 'ACTIVE', label: 'Active', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
+  { key: 'AWAITING_AGREEMENT', label: 'Awaiting', color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-500/10' },
+  { key: 'DRAFT', label: 'Draft', color: 'text-slate-500 dark:text-slate-400', bg: 'bg-slate-500/10' },
+  { key: 'MATURED', label: 'Matured', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
+  { key: 'CLOSED', label: 'Closed', color: 'text-gray-500 dark:text-gray-400', bg: 'bg-gray-500/10' },
 ]
 
-function formatInterestModel(model: string) {
+function formatInterestModelShort(model: string) {
   const labels: Record<string, string> = {
-    COMPOUNDED_BULLET: 'Compounded Bullet',
-    NON_COMPOUND_MONTHLY: 'Non-Compound Monthly',
-    NON_COMPOUND_BULLET: 'Non-Compound Bullet',
+    COMPOUNDED_BULLET: 'Comp. Bullet',
+    NON_COMPOUND_MONTHLY: 'NC Monthly',
+    NON_COMPOUND_BULLET: 'NC Bullet',
   }
   return labels[model] ?? model
 }
@@ -110,6 +109,7 @@ export default function LoanListPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false)
   const [showCreateModal, setShowCreateModal] = useState(false)
+  const [deleteModalLoan, setDeleteModalLoan] = useState<Loan | null>(null)
   const [advancedFilters, setAdvancedFilters] = useState<FilterValues>(DEFAULT_FILTERS)
   const deferredSearch = useDeferredValue(search)
 
@@ -135,6 +135,10 @@ export default function LoanListPage() {
 
   const loans = data?.data ?? []
   const pagination = data?.pagination
+
+  // Compute total principal from status counts is not available, so we sum from current page
+  // For a proper total we'd need a backend endpoint, but we can show total count
+  const totalLoans = Object.values(statusCounts).reduce((a, b) => a + b, 0)
 
   const allSelected = loans.length > 0 && loans.every((l) => selectedIds.has(l.id))
 
@@ -168,14 +172,17 @@ export default function LoanListPage() {
       actions.push({
         label: 'Delete',
         icon: Trash2,
-        onClick: () => {
-          if (window.confirm(`Delete draft loan ${loan.loanCode}?`)) {
-            deleteLoan.mutate(loan.id)
-          }
-        },
+        onClick: () => setDeleteModalLoan(loan),
       })
     }
     return actions
+  }
+
+  function handleConfirmDelete() {
+    if (!deleteModalLoan) return
+    deleteLoan.mutate(deleteModalLoan.id, {
+      onSuccess: () => setDeleteModalLoan(null),
+    })
   }
 
   const bulkActions = [
@@ -184,211 +191,294 @@ export default function LoanListPage() {
   ]
 
   return (
-    <div className="rounded-lg border bg-card p-6 shadow-sm">
-      <div className="space-y-6">
-        {/* Advanced Filter Panel */}
-        {showAdvancedFilter && (
-          <AdvancedFilterPanel
-            sections={FILTER_SECTIONS}
-            values={advancedFilters}
-            onApply={(f) => { setAdvancedFilters(f); setPage(0) }}
-            onClose={() => setShowAdvancedFilter(false)}
-          />
-        )}
+    <div className="space-y-6">
+      {/* Advanced Filter Panel */}
+      {showAdvancedFilter && (
+        <AdvancedFilterPanel
+          sections={FILTER_SECTIONS}
+          values={advancedFilters}
+          onApply={(f) => { setAdvancedFilters(f); setPage(0) }}
+          onClose={() => setShowAdvancedFilter(false)}
+        />
+      )}
 
-        {/* Page Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Loans</h1>
-            <p className="text-muted-foreground">Manage and track all loan records</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowCreateModal(true)}
-              disabled={!canCreateLoan()}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" />
-              Create Loan
-            </button>
-          </div>
+      {/* Delete Modal */}
+      {deleteModalLoan && (
+        <ConfirmDeleteModal
+          title="Delete Loan"
+          items={[{ id: deleteModalLoan.id, label: deleteModalLoan.loanCode }]}
+          onClose={() => setDeleteModalLoan(null)}
+          onConfirm={handleConfirmDelete}
+          isPending={deleteLoan.isPending}
+        />
+      )}
+
+      {/* Page Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Loans</h1>
+          <p className="text-muted-foreground">Manage and track all loan records</p>
         </div>
-
-        {/* Plan Limit Banner */}
-        {usage && !canCreateLoan() && (
-          <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
-            You have reached your plan limit of {usage.maxLoans} loans. Upgrade your
-            plan to create more.
-          </div>
-        )}
-
-        {/* Status Count Cards */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {STATUS_CARD_CONFIG.map(({ key, label, color }) => (
-            <div
-              key={key}
-              className="rounded-lg border bg-card p-3 text-center shadow-sm"
-            >
-              <p className={`text-2xl font-bold tabular-nums ${color}`}>
-                {statusCounts[key] ?? 0}
-              </p>
-              <p className="text-xs text-muted-foreground">{label}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Filters */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <StatusFilter
-            value={status}
-            onChange={(v) => { setStatus(v); setPage(0) }}
-            options={STATUS_OPTIONS}
-            className="sm:w-44"
-          />
-          <SearchInput
-            value={search}
-            onChange={(v) => { setSearch(v); setPage(0) }}
-            placeholder="Search by loan code or investor..."
-            className="sm:max-w-sm"
+        <div className="flex items-center gap-2">
+          <IconButton
+            icon={Download}
+            tooltip="Export CSV"
+            onClick={() => generateReport.mutate({ type: 'LOAN_PORTFOLIO', format: 'CSV' })}
+            disabled={generateReport.isPending}
           />
           <button
-            onClick={() => setShowAdvancedFilter(true)}
-            className="relative inline-flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background hover:bg-muted"
+            onClick={() => setShowCreateModal(true)}
+            disabled={!canCreateLoan()}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
           >
-            <Filter className="h-4 w-4" />
-            {advancedFilterCount > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
-                {advancedFilterCount}
-              </span>
-            )}
+            <Plus className="h-4 w-4" />
+            Create Loan
           </button>
         </div>
+      </div>
 
-        {/* Table */}
-        {isLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <p className="text-muted-foreground">Loading loans...</p>
+      {/* Plan Limit Banner */}
+      {usage && !canCreateLoan() && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+          You have reached your plan limit of {usage.maxLoans} loans. Upgrade your
+          plan to create more.
+        </div>
+      )}
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        {/* Total card */}
+        <div className="rounded-lg border bg-card p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-muted-foreground">Total</p>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
+              <Landmark className="h-4 w-4 text-primary" />
+            </div>
           </div>
-        ) : loans.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12">
-            <p className="text-lg font-medium">No loans found</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {search || status
-                ? 'Try adjusting your search or filter'
-                : 'Create your first loan to get started'}
+          <p className="mt-2 text-2xl font-bold tabular-nums">{totalLoans}</p>
+        </div>
+        {STATUS_CARD_CONFIG.map(({ key, label, color, bg }) => (
+          <div
+            key={key}
+            onClick={() => { setStatus(key); setPage(0) }}
+            className="cursor-pointer rounded-lg border bg-card p-4 shadow-sm transition-colors hover:bg-muted/30"
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-muted-foreground">{label}</p>
+              <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${bg}`}>
+                <Banknote className={`h-4 w-4 ${color}`} />
+              </div>
+            </div>
+            <p className={`mt-2 text-2xl font-bold tabular-nums ${color}`}>
+              {statusCounts[key] ?? 0}
             </p>
-            {!search && !status && (
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="mt-4 inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                Create Loan
-              </button>
-            )}
           </div>
-        ) : (
-          <>
-            <BulkActionsBar
-              selectedCount={selectedIds.size}
-              onClearSelection={() => setSelectedIds(new Set())}
-              actions={bulkActions}
-            />
+        ))}
+      </div>
 
-            <div className="rounded-md border">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-muted/50">
-                    <th className="w-10 px-4 py-3">
-                      <input
-                        type="checkbox"
-                        checked={allSelected}
-                        onChange={toggleAll}
-                        className="h-4 w-4 rounded border-input"
-                      />
-                    </th>
-                    <th className="px-4 py-3 text-left font-medium">Loan Code</th>
-                    <th className="px-4 py-3 text-left font-medium">Investor</th>
-                    <th className="px-4 py-3 text-right font-medium">Principal</th>
-                    <th className="px-4 py-3 text-right font-medium">Rate</th>
-                    <th className="px-4 py-3 text-left font-medium">Interest Model</th>
-                    <th className="px-4 py-3 text-left font-medium">Status</th>
-                    <th className="px-4 py-3 text-left font-medium">Maturity Date</th>
-                    <th className="px-4 py-3 text-right font-medium">Days Run</th>
-                    <th className="px-4 py-3 text-left font-medium">Assigned To</th>
-                    <th className="w-12 px-4 py-3" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {loans.map((loan: Loan) => (
-                    <tr
-                      key={loan.id}
-                      className={`border-b last:border-0 hover:bg-muted/30 ${
-                        selectedIds.has(loan.id) ? 'bg-muted/20' : ''
-                      }`}
-                    >
-                      <td className="px-4 py-3">
+      {/* Table Card */}
+      <div className="rounded-lg border bg-card shadow-sm">
+        <div className="space-y-4 p-6">
+          {/* Filters */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <StatusFilter
+              value={status}
+              onChange={(v) => { setStatus(v); setPage(0) }}
+              options={STATUS_OPTIONS}
+              className="sm:w-44"
+            />
+            <SearchInput
+              value={search}
+              onChange={(v) => { setSearch(v); setPage(0) }}
+              placeholder="Search by loan code or investor..."
+              className="sm:max-w-sm"
+            />
+            <button
+              onClick={() => setShowAdvancedFilter(true)}
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background hover:bg-muted"
+            >
+              <Filter className="h-4 w-4" />
+              {advancedFilterCount > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
+                  {advancedFilterCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          <BulkActionsBar
+            selectedCount={selectedIds.size}
+            onClearSelection={() => setSelectedIds(new Set())}
+            actions={bulkActions}
+          />
+
+          {/* Table */}
+          {isLoading ? (
+            <TableSkeleton columns={11} rows={8} standalone />
+          ) : loans.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-16">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
+                {search || status ? (
+                  <Search className="h-7 w-7 text-muted-foreground/60" />
+                ) : (
+                  <Landmark className="h-7 w-7 text-muted-foreground/60" />
+                )}
+              </div>
+              <p className="mt-4 text-lg font-medium">
+                {search || status ? 'No loans match your filters' : 'No loans yet'}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {search || status
+                  ? 'Try adjusting your search or filter criteria'
+                  : 'Create your first loan to get started'}
+              </p>
+              {!search && !status && (
+                <button
+                  onClick={() => setShowCreateModal(true)}
+                  className="mt-5 inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  <Plus className="h-4 w-4" />
+                  Create Loan
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="rounded-md border">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/50">
+                      <th className="w-10 px-4 py-3">
                         <input
                           type="checkbox"
-                          checked={selectedIds.has(loan.id)}
-                          onChange={() => toggleOne(loan.id)}
+                          checked={allSelected}
+                          onChange={toggleAll}
                           className="h-4 w-4 rounded border-input"
                         />
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs">{loan.loanCode}</td>
-                      <td className="px-4 py-3">{loan.investorName}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">
-                        {formatCurrency(loan.principalAmount, loan.currency)}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums">{loan.interestRate}%</td>
-                      <td className="px-4 py-3">{formatInterestModel(loan.interestModel)}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={loan.status} variant="loan" />
-                      </td>
-                      <td className="px-4 py-3 tabular-nums">
-                        {new Date(loan.maturityDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums">
-                        {computeDaysToRun(loan.disbursementDate)}d
-                      </td>
-                      <td className="px-4 py-3 text-sm text-muted-foreground">
-                        {loan.assignedOfficerName ?? '—'}
-                      </td>
-                      <td className="px-4 py-3">
-                        <RowActionMenu actions={getRowActions(loan)} />
-                      </td>
+                      </th>
+                      <th className="px-4 py-3 text-left font-medium">Loan</th>
+                      <th className="px-4 py-3 text-left font-medium">Investor</th>
+                      <th className="px-4 py-3 text-right font-medium">Principal</th>
+                      <th className="px-4 py-3 text-right font-medium">Rate</th>
+                      <th className="px-4 py-3 text-left font-medium">Model</th>
+                      <th className="px-4 py-3 text-left font-medium">Status</th>
+                      <th className="px-4 py-3 text-left font-medium">Maturity</th>
+                      <th className="px-4 py-3 text-right font-medium">Days Left</th>
+                      <th className="px-4 py-3 text-left font-medium">Officer</th>
+                      <th className="w-12 px-4 py-3" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {loans.map((loan: Loan) => {
+                      const daysToMaturity = computeDaysToMaturity(loan.maturityDate)
+                      const isOverdue = daysToMaturity < 0 && loan.status === 'ACTIVE'
+                      const isUrgent = daysToMaturity >= 0 && daysToMaturity <= 30 && loan.status === 'ACTIVE'
 
-            {/* Pagination */}
-            {pagination && (
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                  Page {pagination.page + 1} of {pagination.totalPages} ({pagination.totalElements}{' '}
-                  total)
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    disabled={pagination.isFirst}
-                    onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    disabled={pagination.isLast}
-                    onClick={() => setPage((p) => p + 1)}
-                    className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                  >
-                    Next
-                  </button>
-                </div>
+                      return (
+                        <tr
+                          key={loan.id}
+                          onClick={() => navigate(`/loans/${loan.id}`)}
+                          className={`cursor-pointer border-b last:border-0 transition-colors hover:bg-muted/30 ${
+                            selectedIds.has(loan.id) ? 'bg-muted/20' : ''
+                          }`}
+                        >
+                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.has(loan.id)}
+                              onChange={() => toggleOne(loan.id)}
+                              className="h-4 w-4 rounded border-input"
+                            />
+                          </td>
+                          <td className="px-4 py-3">
+                            <div>
+                              <p className="font-mono text-xs font-medium">{loan.loanCode}</p>
+                              {loan.maturityAmount != null && (
+                                <p className="text-[11px] text-muted-foreground tabular-nums">
+                                  Mat: {formatCurrency(loan.maturityAmount, loan.currency, 0)}
+                                </p>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2.5">
+                              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
+                                {loan.investorName?.split(' ').map(n => n.charAt(0)).join('').slice(0, 2)}
+                              </div>
+                              <span className="truncate">{loan.investorName}</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums font-medium">
+                            {formatCurrency(loan.principalAmount, loan.currency, 0)}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums">{loan.interestRate}%</td>
+                          <td className="px-4 py-3">
+                            <span className="text-xs text-muted-foreground">{formatInterestModelShort(loan.interestModel)}</span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <StatusBadge status={loan.status} variant="loan" />
+                          </td>
+                          <td className="px-4 py-3 tabular-nums text-xs text-muted-foreground whitespace-nowrap">
+                            {new Date(loan.maturityDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {loan.status === 'ACTIVE' || loan.status === 'MATURED' ? (
+                              <span
+                                className={`tabular-nums text-xs font-medium ${
+                                  isOverdue
+                                    ? 'text-red-600 dark:text-red-400'
+                                    : isUrgent
+                                      ? 'text-amber-600 dark:text-amber-400'
+                                      : 'text-muted-foreground'
+                                }`}
+                              >
+                                {isOverdue ? `${Math.abs(daysToMaturity)}d overdue` : `${daysToMaturity}d`}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">-</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-muted-foreground">
+                            {loan.assignedOfficerName ?? '-'}
+                          </td>
+                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                            <RowActionMenu actions={getRowActions(loan)} />
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
               </div>
-            )}
-          </>
-        )}
+
+              {/* Pagination */}
+              {pagination && (
+                <div className="flex items-center justify-between pt-2">
+                  <p className="text-sm text-muted-foreground">
+                    Page {pagination.page + 1} of {pagination.totalPages} ({pagination.totalElements}{' '}
+                    total)
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      disabled={pagination.isFirst}
+                      onClick={() => setPage((p) => Math.max(0, p - 1))}
+                      className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      disabled={pagination.isLast}
+                      onClick={() => setPage((p) => p + 1)}
+                      className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Create Loan Modal */}

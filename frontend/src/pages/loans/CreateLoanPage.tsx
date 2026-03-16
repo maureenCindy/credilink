@@ -16,6 +16,8 @@ import {
   type LoanPreviewResult,
 } from '@/lib/interest-calculator'
 import { Check, ChevronLeft, Info } from 'lucide-react'
+import { formatCurrency } from '@/lib/format'
+import { inputClassName } from '@/lib/styles'
 
 // ── Constants ──
 
@@ -58,17 +60,7 @@ const STEPS = [
   { label: 'Review & Confirm', subtitle: 'Step 3 of 3 \u2014 Review & confirm' },
 ]
 
-const inputClass =
-  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-
-function formatCurrency(amount: number, currency: string) {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount)
-}
+const inputClass = inputClassName
 
 function formatDate(dateStr: string) {
   if (!dateStr) return '\u2014'

@@ -2,39 +2,18 @@ import { useState, useRef, useEffect } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import type { UseFormRegister, FieldErrors, UseFormWatch, UseFormSetValue } from 'react-hook-form'
 import type { CreateInvestorFormData } from '@/schemas/investor.schema'
+import { inputClassName } from '@/lib/styles'
+import {
+  INVESTOR_CURRENCIES,
+  NOTIFICATION_CHANNELS,
+  PAYMENT_METHODS,
+  MOBILE_PROVIDERS,
+} from '@/lib/constants'
 
-const inputClassName =
-  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-
-export const CURRENCIES = [
-  { value: 'KES', label: 'KES - Kenyan Shilling' },
-  { value: 'UGX', label: 'UGX - Ugandan Shilling' },
-  { value: 'TZS', label: 'TZS - Tanzanian Shilling' },
-  { value: 'USD', label: 'USD - US Dollar' },
-  { value: 'EUR', label: 'EUR - Euro' },
-  { value: 'GBP', label: 'GBP - British Pound' },
-]
-
-export const CHANNELS = [
-  { value: 'EMAIL', label: 'Email' },
-  { value: 'SMS', label: 'SMS' },
-  { value: 'WHATSAPP', label: 'WhatsApp' },
-]
-
-export const PAYMENT_METHODS = [
-  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
-  { value: 'MOBILE_MONEY', label: 'Mobile Money' },
-  { value: 'CASH', label: 'Cash' },
-  { value: 'OTHER', label: 'Other' },
-]
-
-export const MOBILE_PROVIDERS = [
-  { value: 'ECOCASH', label: 'EcoCash' },
-  { value: 'M-PESA', label: 'M-Pesa' },
-  { value: 'AIRTEL_MONEY', label: 'Airtel Money' },
-  { value: 'T-KASH', label: 'T-Kash' },
-  { value: 'MTN_MONEY', label: 'MTN Money' },
-]
+// Re-export for backward compatibility
+export const CURRENCIES = INVESTOR_CURRENCIES
+export const CHANNELS = NOTIFICATION_CHANNELS
+export { PAYMENT_METHODS, MOBILE_PROVIDERS }
 
 function MultiSelect({
   options,

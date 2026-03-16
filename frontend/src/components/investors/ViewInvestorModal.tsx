@@ -1,7 +1,7 @@
 import { X, Building2, Smartphone, Banknote, Wallet, Mail, Phone, MapPin, User, CreditCard, Bell, Shield } from 'lucide-react'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { useNextOfKin, usePaymentMethods } from '@/hooks/useInvestors'
-import { PAYMENT_METHODS } from '@/components/investors/InvestorForm'
+import { PAYMENT_METHODS } from '@/lib/constants'
 import type { Investor } from '@/types/investor.types'
 
 const methodIcons: Record<string, typeof Building2> = {

@@ -236,7 +236,7 @@ export default function LoanDetailPage() {
         <Link to="/loans" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
           <ChevronLeft className="mr-1 h-4 w-4" /> Back to Loans
         </Link>
-        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
           Failed to load loan details. The loan may not exist.
         </div>
       </div>
@@ -319,8 +319,8 @@ export default function LoanDetailPage() {
           <div className="flex items-center gap-3">
             <span className={cn(
               'text-3xl font-light',
-              scheduleStats.progressPct >= 75 ? 'text-emerald-600' :
-              scheduleStats.progressPct >= 40 ? 'text-amber-600' : 'text-muted-foreground'
+              scheduleStats.progressPct >= 75 ? 'text-emerald-600 dark:text-emerald-400' :
+              scheduleStats.progressPct >= 40 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
             )}>
               {scheduleStats.progressPct.toFixed(0)}%
             </span>
@@ -516,7 +516,7 @@ export default function LoanDetailPage() {
               ) : (
                 <button
                   onClick={() => setShowCloseConfirm(true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-red-200 bg-background px-3 text-xs font-medium text-red-600 hover:bg-red-50"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-red-200 bg-background px-3 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
                 >
                   <Lock className="h-3 w-3" /> Close Loan
                 </button>
@@ -526,19 +526,19 @@ export default function LoanDetailPage() {
         </div>
 
         {activateLoan.isError && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
             {(activateLoan.error as any)?.response?.data?.message ?? 'Failed to activate loan.'}
           </div>
         )}
 
         {confirmAgreement.isError && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
             {(confirmAgreement.error as any)?.response?.data?.message ?? 'Failed to confirm agreement.'}
           </div>
         )}
 
         {closeLoan.isError && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
             {(closeLoan.error as any)?.response?.data?.message ?? 'Failed to close loan.'}
           </div>
         )}

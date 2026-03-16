@@ -618,8 +618,8 @@ function CalculatorContent() {
                   <div className="flex items-center gap-4">
                     <span className={cn(
                       'text-5xl font-light',
-                      healthEstimate.score >= 85 ? 'text-emerald-700' :
-                      healthEstimate.score >= 70 ? 'text-amber-700' : 'text-red-700'
+                      healthEstimate.score >= 85 ? 'text-emerald-700 dark:text-emerald-400' :
+                      healthEstimate.score >= 70 ? 'text-amber-700 dark:text-amber-400' : 'text-red-700 dark:text-red-400'
                     )}>
                       {healthEstimate.score}
                     </span>

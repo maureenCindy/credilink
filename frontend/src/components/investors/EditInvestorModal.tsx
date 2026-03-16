@@ -14,11 +14,14 @@ import {
   useCreatePaymentMethod,
   useDeletePaymentMethod,
 } from '@/hooks/useInvestors'
-import { CURRENCIES, CHANNELS, PAYMENT_METHODS, MOBILE_PROVIDERS } from '@/components/investors/InvestorForm'
+import {
+  INVESTOR_CURRENCIES as CURRENCIES,
+  NOTIFICATION_CHANNELS as CHANNELS,
+  PAYMENT_METHODS,
+  MOBILE_PROVIDERS,
+} from '@/lib/constants'
+import { inputClassName } from '@/lib/styles'
 import type { Investor } from '@/types/investor.types'
-
-const inputClassName =
-  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /* ─── Shared components ─── */
 
