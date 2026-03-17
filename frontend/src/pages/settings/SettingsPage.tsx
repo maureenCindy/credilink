@@ -1650,20 +1650,32 @@ function BillingTab() {
     MAX: 'Unlimited investors, loans, and users',
   }
 
+  const tier = usage?.tier ?? tenant?.subscriptionTier ?? ''
+  const isMax = tier === 'MAX'
+
   return (
     <div className="space-y-6">
       {/* Current plan */}
       <Section title="Current Plan">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-lg font-bold">{usage?.tier ?? tenant?.subscriptionTier ?? '-'}</p>
+            <div className="flex items-center gap-2">
+              <p className="text-lg font-bold">{tier || '-'}</p>
+              {isMax && (
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-medium text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+                  Top tier
+                </span>
+              )}
+            </div>
             <p className="text-sm text-muted-foreground">
-              {planDescriptions[usage?.tier ?? ''] ?? 'Custom plan'}
+              {planDescriptions[tier] ?? 'Custom plan'}
             </p>
           </div>
-          <button className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-            Upgrade plan
-          </button>
+          {!isMax && (
+            <button className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+              Upgrade plan
+            </button>
+          )}
         </div>
       </Section>
 
@@ -1718,6 +1730,9 @@ function PlanUsageTab() {
     )
   }
 
+  const UNLIMITED_THRESHOLD = 100_000
+  const isUnlimited = (max: number) => max >= UNLIMITED_THRESHOLD
+
   const resources = [
     { label: 'Investors', current: usage.currentInvestors, max: usage.maxInvestors },
     { label: 'Loans', current: usage.currentLoans, max: usage.maxLoans },
@@ -1729,37 +1744,49 @@ function PlanUsageTab() {
       <Section title="Resource Usage">
         <div className="space-y-5">
           {resources.map((r) => {
-            const pct = r.max > 0 ? Math.min((r.current / r.max) * 100, 100) : 0
-            const atLimit = r.current >= r.max
+            const unlimited = isUnlimited(r.max)
+            const pct = unlimited ? 0 : r.max > 0 ? Math.min((r.current / r.max) * 100, 100) : 0
+            const atLimit = !unlimited && r.current >= r.max
             return (
               <div key={r.label}>
                 <div className="flex items-center justify-between text-sm">
                   <span className="font-medium">{r.label}</span>
                   <span className={cn('text-muted-foreground', atLimit && 'font-medium text-red-600 dark:text-red-400')}>
-                    {r.current} / {r.max}
+                    {r.current}{unlimited ? ' / Unlimited' : ` / ${r.max}`}
                   </span>
                 </div>
-                <div className="mt-2 flex items-center gap-3">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={cn(
-                        'h-full rounded-full transition-all',
-                        atLimit ? 'bg-red-500' : pct >= 80 ? 'bg-yellow-500' : 'bg-blue-500'
-                      )}
-                      style={{ width: `${pct}%` }}
-                    />
+                {unlimited ? (
+                  <div className="mt-2 flex items-center gap-3">
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full w-full rounded-full bg-emerald-500/30" />
+                    </div>
+                    <span className="w-10 text-right text-xs text-emerald-600 dark:text-emerald-400">
+                      ∞
+                    </span>
                   </div>
-                  <span className="w-10 text-right text-xs text-muted-foreground">
-                    {Math.round(pct)}%
-                  </span>
-                </div>
+                ) : (
+                  <div className="mt-2 flex items-center gap-3">
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={cn(
+                          'h-full rounded-full transition-all',
+                          atLimit ? 'bg-red-500' : pct >= 80 ? 'bg-yellow-500' : 'bg-blue-500'
+                        )}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="w-10 text-right text-xs text-muted-foreground">
+                      {Math.round(pct)}%
+                    </span>
+                  </div>
+                )}
               </div>
             )
           })}
         </div>
       </Section>
 
-      {resources.some((r) => r.current >= r.max) && (
+      {resources.some((r) => !isUnlimited(r.max) && r.current >= r.max) && (
         <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-4 dark:border-yellow-900 dark:bg-yellow-950">
           <p className="text-sm text-yellow-800 dark:text-yellow-200">
             You've reached one or more plan limits. Upgrade to continue growing.
