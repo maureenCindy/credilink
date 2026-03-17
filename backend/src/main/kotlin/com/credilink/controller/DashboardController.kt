@@ -19,8 +19,8 @@ class DashboardController(
     private val dashboardService: DashboardService,
     private val staffPermissionService: StaffPermissionService
 ) {
-    private fun maskerFor(user: CustomUserDetails) =
-        staffPermissionService.getFieldMasker(user.id, user.tenantId, user.role)
+    private fun shaperFor(user: CustomUserDetails) =
+        staffPermissionService.getResponseShaper(user.id, user.tenantId, user.role)
 
     @GetMapping("/admin")
     @PreAuthorize("hasAnyRole('OWNER')")
@@ -36,7 +36,7 @@ class DashboardController(
     fun getLoanOfficerDashboard(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanOfficerDashboardResponse>> {
-        val dashboard = dashboardService.getLoanOfficerDashboard(user.tenantId, user.id, maskerFor(user))
+        val dashboard = dashboardService.getLoanOfficerDashboard(user.tenantId, user.id, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = dashboard, message = "Success", status = 200))
     }
 }

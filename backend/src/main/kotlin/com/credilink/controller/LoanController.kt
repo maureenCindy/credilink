@@ -36,8 +36,8 @@ class LoanController(
         }
     }
 
-    private fun maskerFor(user: CustomUserDetails) =
-        staffPermissionService.getFieldMasker(user.id, user.tenantId, user.role)
+    private fun shaperFor(user: CustomUserDetails) =
+        staffPermissionService.getResponseShaper(user.id, user.tenantId, user.role)
 
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
@@ -48,7 +48,7 @@ class LoanController(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<LoanResponse>>> {
         requireAccess(user, "loans", "View List")
-        val (loans, pagination) = loanService.getLoans(user.tenantId, search, status, pageable, maskerFor(user))
+        val (loans, pagination) = loanService.getLoans(user.tenantId, search, status, pageable, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = loans, message = "Success", status = 200, pagination = pagination))
     }
 
@@ -69,7 +69,7 @@ class LoanController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         requireAccess(user, "loans", "View Detail")
-        val loan = loanService.getLoan(id, user.tenantId, maskerFor(user))
+        val loan = loanService.getLoan(id, user.tenantId, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Success", status = 200))
     }
 

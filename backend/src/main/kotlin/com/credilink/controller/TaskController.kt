@@ -36,8 +36,8 @@ class TaskController(
         }
     }
 
-    private fun maskerFor(user: CustomUserDetails) =
-        staffPermissionService.getFieldMasker(user.id, user.tenantId, user.role)
+    private fun shaperFor(user: CustomUserDetails) =
+        staffPermissionService.getResponseShaper(user.id, user.tenantId, user.role)
 
     private fun userGroupIds(user: CustomUserDetails): List<UUID> {
         val memberships = staffPermissionService.getUserGroupIds(user.id)
@@ -58,7 +58,7 @@ class TaskController(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
         requireAccess(user, "tasks", "View Own")
-        val masker = maskerFor(user)
+        val masker = shaperFor(user)
 
         // If user has "View All", show everything. Otherwise scope to own + group tasks.
         val canViewAll = staffPermissionService.hasAccess(user.id, user.tenantId, user.role, "tasks", "View All")
@@ -85,7 +85,7 @@ class TaskController(
         val groupIds = userGroupIds(user)
         val (tasks, pagination) = taskService.getTasks(
             user.tenantId, null, null, null, user.id, null, pageable,
-            masker = maskerFor(user), assignedGroupIds = groupIds
+            masker = shaperFor(user), assignedGroupIds = groupIds
         )
         return ResponseEntity.ok(
             ApiResponse(data = tasks, message = "Success", status = 200, pagination = pagination)
@@ -109,7 +109,7 @@ class TaskController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TaskResponse>> {
         requireAccess(user, "tasks", "View Own")
-        val task = taskService.getTask(id, user.tenantId, maskerFor(user))
+        val task = taskService.getTask(id, user.tenantId, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = task, message = "Success", status = 200))
     }
 
@@ -120,7 +120,7 @@ class TaskController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
         requireAccess(user, "tasks", "View Own")
-        val subTasks = taskService.getSubTasks(id, user.tenantId, maskerFor(user))
+        val subTasks = taskService.getSubTasks(id, user.tenantId, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = subTasks, message = "Success", status = 200))
     }
 

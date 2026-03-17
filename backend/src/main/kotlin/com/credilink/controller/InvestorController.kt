@@ -33,8 +33,8 @@ class InvestorController(
         }
     }
 
-    private fun maskerFor(user: CustomUserDetails) =
-        staffPermissionService.getFieldMasker(user.id, user.tenantId, user.role)
+    private fun shaperFor(user: CustomUserDetails) =
+        staffPermissionService.getResponseShaper(user.id, user.tenantId, user.role)
 
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
@@ -45,7 +45,7 @@ class InvestorController(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<InvestorResponse>>> {
         requireAccess(user, "investors", "View List")
-        val (investors, pagination) = investorService.getInvestors(user.tenantId, search, status, pageable, maskerFor(user))
+        val (investors, pagination) = investorService.getInvestors(user.tenantId, search, status, pageable, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = investors, message = "Success", status = 200, pagination = pagination))
     }
 
@@ -56,7 +56,7 @@ class InvestorController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<InvestorResponse>> {
         requireAccess(user, "investors", "View Profile")
-        val investor = investorService.getInvestor(id, user.tenantId, maskerFor(user))
+        val investor = investorService.getInvestor(id, user.tenantId, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = investor, message = "Success", status = 200))
     }
 
@@ -121,7 +121,7 @@ class InvestorController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<NextOfKinResponse>> {
         requireAccess(user, "investors", "View Profile")
-        val nok = investorService.getNextOfKin(id, maskerFor(user))
+        val nok = investorService.getNextOfKin(id, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = nok, message = "Success", status = 200))
     }
 

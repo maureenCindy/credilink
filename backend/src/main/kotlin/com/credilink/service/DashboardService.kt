@@ -7,7 +7,7 @@ import com.credilink.enums.LoanStatus
 import com.credilink.enums.RepaymentStatus
 import com.credilink.enums.TaskStatus
 import com.credilink.mapper.toResponse
-import com.credilink.util.FieldMasker
+import com.credilink.permission.ResponseShaper
 import com.credilink.repository.InvestorRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.RepaymentScheduleRepository
@@ -56,7 +56,7 @@ class DashboardService(
     }
 
     @Transactional(readOnly = true)
-    fun getLoanOfficerDashboard(tenantId: UUID, userId: UUID, masker: FieldMasker = FieldMasker.FULL_ACCESS): LoanOfficerDashboardResponse {
+    fun getLoanOfficerDashboard(tenantId: UUID, userId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): LoanOfficerDashboardResponse {
         val myTotalLoans = loanRepository.countByTenantIdAndCreatedBy(tenantId, userId)
         val myActiveLoans = loanRepository.countByTenantIdAndCreatedByAndStatusNot(tenantId, userId, LoanStatus.CLOSED)
         val myOverdueLoans = 0L

@@ -3,7 +3,7 @@ package com.credilink.mapper
 import com.credilink.dto.response.PaymentInstructionsResponse
 import com.credilink.dto.response.TaskResponse
 import com.credilink.entity.Task
-import com.credilink.util.FieldMasker
+import com.credilink.permission.ResponseShaper
 
 fun Task.toResponse(
     assignedToName: String? = null,
@@ -15,9 +15,9 @@ fun Task.toResponse(
     commentCount: Long = 0,
     attachmentCount: Long = 0,
     paymentInstructions: PaymentInstructionsResponse? = null,
-    masker: FieldMasker = FieldMasker.FULL_ACCESS
+    masker: ResponseShaper = ResponseShaper.OWNER_BYPASS
 ): TaskResponse {
-    val m = FieldMasker.MASKED
+    val m = ResponseShaper.MASKED
     return TaskResponse(
         id = id.toString(),
         title = title!!,

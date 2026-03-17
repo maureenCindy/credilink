@@ -2,15 +2,15 @@ package com.credilink.mapper
 
 import com.credilink.dto.response.LoanResponse
 import com.credilink.entity.Loan
-import com.credilink.util.FieldMasker
+import com.credilink.permission.ResponseShaper
 
 fun Loan.toResponse(
     officerName: String? = null,
-    masker: FieldMasker = FieldMasker.FULL_ACCESS
+    masker: ResponseShaper = ResponseShaper.OWNER_BYPASS
 ): LoanResponse {
     val e = "loans"
     val inv = "investors"
-    val m = FieldMasker.MASKED
+    val m = ResponseShaper.MASKED
     return LoanResponse(
         id = id.toString(),
         loanCode = loanCode!!,

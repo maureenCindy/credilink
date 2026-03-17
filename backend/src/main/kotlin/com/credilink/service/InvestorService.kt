@@ -17,7 +17,7 @@ import com.credilink.repository.NextOfKinRepository
 import com.credilink.security.CustomUserDetails
 import com.credilink.specification.InvestorSearchSpecification
 import com.credilink.tenant.PlanEnforcementService
-import com.credilink.util.FieldMasker
+import com.credilink.permission.ResponseShaper
 import org.springframework.data.domain.Pageable
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
@@ -38,7 +38,7 @@ class InvestorService(
         search: String?,
         status: InvestorStatus?,
         pageable: Pageable,
-        masker: FieldMasker = FieldMasker.FULL_ACCESS
+        masker: ResponseShaper = ResponseShaper.OWNER_BYPASS
     ): Pair<List<InvestorResponse>, PaginationInfo> {
         val spec = InvestorSearchSpecification(tenantId, search, status).toSpec()
         val page = investorRepository.findAll(spec, pageable)
@@ -49,7 +49,7 @@ class InvestorService(
     }
 
     @Transactional(readOnly = true)
-    fun getInvestor(id: UUID, tenantId: UUID, masker: FieldMasker = FieldMasker.FULL_ACCESS): InvestorResponse {
+    fun getInvestor(id: UUID, tenantId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): InvestorResponse {
         val investor = investorRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Investor not found")
         return investor.toResponse(masker)
@@ -210,7 +210,7 @@ class InvestorService(
     }
 
     @Transactional(readOnly = true)
-    fun getNextOfKin(investorId: UUID, masker: FieldMasker = FieldMasker.FULL_ACCESS): NextOfKinResponse {
+    fun getNextOfKin(investorId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): NextOfKinResponse {
         val nok = nextOfKinRepository.findByInvestorId(investorId)
             ?: throw ResourceNotFoundException("Next of kin not found")
         return nok.toResponse(masker)

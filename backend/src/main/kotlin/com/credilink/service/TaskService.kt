@@ -27,7 +27,7 @@ import com.credilink.repository.TaskRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.specification.TaskSearchSpecification
-import com.credilink.util.FieldMasker
+import com.credilink.permission.ResponseShaper
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -64,7 +64,7 @@ class TaskService(
         pageable: Pageable,
         parentOnly: Boolean = false,
         category: TaskCategory? = null,
-        masker: FieldMasker = FieldMasker.FULL_ACCESS,
+        masker: ResponseShaper = ResponseShaper.OWNER_BYPASS,
         assignedGroupIds: List<UUID>? = null
     ): Pair<List<TaskResponse>, PaginationInfo> {
         val spec = TaskSearchSpecification(
@@ -87,14 +87,14 @@ class TaskService(
     }
 
     @Transactional(readOnly = true)
-    fun getTask(id: UUID, tenantId: UUID, masker: FieldMasker = FieldMasker.FULL_ACCESS): TaskResponse {
+    fun getTask(id: UUID, tenantId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): TaskResponse {
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
         return enrichTaskResponse(task, masker)
     }
 
     @Transactional(readOnly = true)
-    fun getSubTasks(parentTaskId: UUID, tenantId: UUID, masker: FieldMasker = FieldMasker.FULL_ACCESS): List<TaskResponse> {
+    fun getSubTasks(parentTaskId: UUID, tenantId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): List<TaskResponse> {
         taskRepository.findByIdAndTenantId(parentTaskId, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
         val subTasks = taskRepository.findByParentTaskIdAndTenantId(parentTaskId, tenantId)
@@ -431,7 +431,7 @@ class TaskService(
         taskReminderRepository.save(reminder)
     }
 
-    private fun enrichTaskResponse(task: Task, masker: FieldMasker = FieldMasker.FULL_ACCESS): TaskResponse {
+    private fun enrichTaskResponse(task: Task, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): TaskResponse {
         val assignedToUser = task.assignedTo?.let { userRepository.findById(it).orElse(null) }
         val assignedByUser = task.assignedBy?.let { userRepository.findById(it).orElse(null) }
         val loan = task.loanId?.let { loanRepository.findById(it).orElse(null) }

@@ -23,7 +23,7 @@ import com.credilink.repository.UserRepository
 import com.credilink.security.CustomUserDetails
 import com.credilink.tenant.PlanEnforcementService
 import com.credilink.util.InterestCalculator
-import com.credilink.util.FieldMasker
+import com.credilink.permission.ResponseShaper
 import com.credilink.util.LoanCodeGenerator
 import org.springframework.data.domain.Pageable
 import org.springframework.security.core.context.SecurityContextHolder
@@ -52,7 +52,7 @@ class LoanService(
     private val taskService: TaskService
 ) {
     @Transactional(readOnly = true)
-    fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable, masker: FieldMasker = FieldMasker.FULL_ACCESS): Pair<List<LoanResponse>, PaginationInfo> {
+    fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): Pair<List<LoanResponse>, PaginationInfo> {
         val spec = LoanSearchSpecification(tenantId, search, status).toSpec()
         val page = loanRepository.findAll(spec, pageable)
 
@@ -76,7 +76,7 @@ class LoanService(
     }
 
     @Transactional(readOnly = true)
-    fun getLoan(id: UUID, tenantId: UUID, masker: FieldMasker = FieldMasker.FULL_ACCESS): LoanResponse {
+    fun getLoan(id: UUID, tenantId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): LoanResponse {
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
         return loan.toResponse(masker = masker)

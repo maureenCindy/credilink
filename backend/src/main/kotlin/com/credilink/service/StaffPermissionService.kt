@@ -5,7 +5,7 @@ import com.credilink.dto.response.UserPermissionsResponse
 import com.credilink.repository.StaffGroupMemberRepository
 import com.credilink.repository.StaffGroupRepository
 import com.credilink.repository.UserRepository
-import com.credilink.util.FieldMasker
+import com.credilink.permission.ResponseShaper
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -106,24 +106,23 @@ class StaffPermissionService(
     }
 
     /**
-     * Build a FieldMasker for the current user.
-     * OWNER gets full access; STAFF gets their group's visibility map.
+     * Build a ResponseShaper for the current user.
+     * OWNER gets bypass; STAFF gets their group's visibility map; unassigned gets NO_ACCESS.
      */
     @Transactional(readOnly = true)
-    fun getFieldMasker(userId: UUID, tenantId: UUID, role: String): FieldMasker {
-        if (role == "OWNER") return FieldMasker.FULL_ACCESS
+    fun getResponseShaper(userId: UUID, tenantId: UUID, role: String): ResponseShaper {
+        if (role == "OWNER") return ResponseShaper.OWNER_BYPASS
 
-        val user = userRepository.findById(userId).orElse(null) ?: return FieldMasker(
-            FULL_VISIBILITY.keys.associateWith { "none" }
-        )
-        val groupId = user.staffGroupId ?: return FieldMasker(
-            FULL_VISIBILITY.keys.associateWith { "none" }
-        )
-        val group = staffGroupRepository.findByIdAndTenantId(groupId, tenantId) ?: return FieldMasker(
-            FULL_VISIBILITY.keys.associateWith { "none" }
-        )
-        return FieldMasker(group.fieldVisibility)
+        val user = userRepository.findById(userId).orElse(null) ?: return ResponseShaper.NO_ACCESS
+        val groupId = user.staffGroupId ?: return ResponseShaper.NO_ACCESS
+        val group = staffGroupRepository.findByIdAndTenantId(groupId, tenantId) ?: return ResponseShaper.NO_ACCESS
+        return ResponseShaper(group.fieldVisibility)
     }
+
+    @Deprecated("Use getResponseShaper instead", replaceWith = ReplaceWith("getResponseShaper(userId, tenantId, role)"))
+    @Transactional(readOnly = true)
+    fun getFieldMasker(userId: UUID, tenantId: UUID, role: String): ResponseShaper =
+        getResponseShaper(userId, tenantId, role)
 
     /**
      * Get all group IDs a user belongs to (via staff_group_members table).

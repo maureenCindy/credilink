@@ -4,11 +4,11 @@ import com.credilink.dto.response.InvestorResponse
 import com.credilink.dto.response.NextOfKinResponse
 import com.credilink.entity.Investor
 import com.credilink.entity.NextOfKin
-import com.credilink.util.FieldMasker
+import com.credilink.permission.ResponseShaper
 
-fun Investor.toResponse(masker: FieldMasker = FieldMasker.FULL_ACCESS): InvestorResponse {
+fun Investor.toResponse(masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): InvestorResponse {
     val e = "investors"
-    val m = FieldMasker.MASKED
+    val m = ResponseShaper.MASKED
     return InvestorResponse(
         id = id.toString(),
         investorCode = investorCode!!,
@@ -33,9 +33,9 @@ fun Investor.toResponse(masker: FieldMasker = FieldMasker.FULL_ACCESS): Investor
     )
 }
 
-fun NextOfKin.toResponse(masker: FieldMasker = FieldMasker.FULL_ACCESS): NextOfKinResponse {
+fun NextOfKin.toResponse(masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): NextOfKinResponse {
     val e = "investors"
-    val m = FieldMasker.MASKED
+    val m = ResponseShaper.MASKED
     return NextOfKinResponse(
         id = id.toString(),
         fullName = masker.mask(e, "full", fullName, m)!!,
