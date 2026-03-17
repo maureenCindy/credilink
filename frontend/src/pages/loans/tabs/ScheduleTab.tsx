@@ -9,7 +9,6 @@ interface ScheduleTabProps {
   loanStatus: string
   fmtCurrency: (amount: number, currency: string) => string
   fmtDate: (dateStr: string) => string
-  onRecordPayment?: (entry: RepaymentScheduleEntry) => void
 }
 
 export function ScheduleTab({
@@ -19,13 +18,12 @@ export function ScheduleTab({
   loanStatus,
   fmtCurrency,
   fmtDate,
-  onRecordPayment,
 }: ScheduleTabProps) {
   const stats = useMemo(() => {
     if (!repayments.length) return null
     const paid = repayments.filter((r) => r.status === 'PAID').length
     const overdue = repayments.filter((r) => r.status === 'OVERDUE').length
-    const nextDue = repayments.find((r) => r.status === 'OVERDUE' || r.status === 'PENDING')
+    const nextDue = repayments.find((r) => r.status === 'OVERDUE' || r.status === 'PENDING' || r.status === 'PARTIAL')
     return { paid, overdue, nextDue }
   }, [repayments])
 
@@ -53,34 +51,37 @@ export function ScheduleTab({
   return (
     <div>
       {/* Next due banner */}
-      {stats?.nextDue && (
-        <div className="mb-4 flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/30">
-          <div className="flex items-center gap-2.5">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
-            <div>
-              <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
-                {stats.nextDue.status === 'OVERDUE' ? 'Next payment overdue' : 'Next payment due'}
+      {stats?.nextDue && (() => {
+        const expected = stats.nextDue.expectedAmount
+        const paid = stats.nextDue.actualAmountPaid ?? 0
+        const remaining = Math.max(expected - paid, 0)
+        const isPartial = paid > 0 && paid < expected
+        return (
+          <div className="mb-4 flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/30">
+            <div className="flex items-center gap-2.5">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
+              <div>
+                <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                  {stats.nextDue.status === 'OVERDUE' ? 'Next payment overdue' : 'Next payment due'}
+                </p>
+                <p className="text-[11.5px] text-muted-foreground">
+                  Period {stats.nextDue.periodNumber} · Due {fmtDate(stats.nextDue.dueDate)}
+                </p>
+              </div>
+            </div>
+            <div className="text-right">
+              <p className="text-base font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+                {fmtCurrency(remaining, currency)}
               </p>
-              <p className="text-[11.5px] text-muted-foreground">
-                Period {stats.nextDue.periodNumber} · Due {fmtDate(stats.nextDue.dueDate)}
-              </p>
+              {isPartial && (
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                  {fmtCurrency(paid, currency)} of {fmtCurrency(expected, currency)} paid
+                </p>
+              )}
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <p className="text-base font-semibold tabular-nums text-amber-800 dark:text-amber-300">
-              {fmtCurrency(stats.nextDue.expectedAmount, currency)}
-            </p>
-            {onRecordPayment && (stats.nextDue.status === 'OVERDUE' || stats.nextDue.status === 'PENDING') && (
-              <button
-                onClick={() => onRecordPayment(stats.nextDue!)}
-                className="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-500"
-              >
-                Record payment
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Toolbar */}
       <div className="mb-3 flex items-center justify-between">
@@ -107,9 +108,6 @@ export function ScheduleTab({
               <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Variance</th>
               <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Balance</th>
               <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Status</th>
-              {onRecordPayment && (
-                <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground" style={{ width: 80 }} />
-              )}
             </tr>
           </thead>
           <tbody>
@@ -117,7 +115,6 @@ export function ScheduleTab({
               const variance = entry.actualAmountPaid != null ? entry.actualAmountPaid - entry.expectedAmount : null
               const isOverdue = entry.status === 'OVERDUE'
               const isPaid = entry.status === 'PAID'
-              const canPay = onRecordPayment && (entry.status === 'OVERDUE' || entry.status === 'PENDING' || entry.status === 'PARTIAL')
               return (
                 <tr
                   key={entry.id}
@@ -146,18 +143,6 @@ export function ScheduleTab({
                   <td className="px-3.5 py-2.5">
                     <StatusBadge status={entry.status} variant="repayment" />
                   </td>
-                  {onRecordPayment && (
-                    <td className="px-3.5 py-2.5 text-right">
-                      {canPay && (
-                        <button
-                          onClick={() => onRecordPayment(entry)}
-                          className="rounded px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
-                        >
-                          Pay
-                        </button>
-                      )}
-                    </td>
-                  )}
                 </tr>
               )
             })}

@@ -102,14 +102,15 @@ export interface RenewalCandidate {
 export interface HealthScoreMetric {
   score: number
   label: string
-  isPartial: boolean
+  concerns: string[]
   components: HealthScoreComponents
 }
 
 export interface HealthScoreComponents {
-  collectionRateScore: number | null
-  nonOverdueScore: number
-  onTimeMaturityScore: number | null
+  collectionRateScore: number
+  overdueRepaymentScore: number
+  diversificationScore: number
+  taskCompletionScore: number
 }
 
 export interface PortfolioTimingMetric {

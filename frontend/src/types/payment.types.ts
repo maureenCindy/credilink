@@ -7,9 +7,10 @@ export interface Payment {
   loanId: string
   loanCode?: string
   investorName?: string
-  amount: number
+  periodNumber?: number
+  amount: number | string
   currency: string
-  exchangeRate?: number
+  exchangeRate?: number | string
   paymentMethod?: PaymentMethod
   paymentReference?: string
   paymentDate: string
@@ -19,6 +20,7 @@ export interface Payment {
   approvedAt?: string
   rejectionReason?: string
   recordedBy: string
+  recordedByName?: string
   createdAt: string
 }
 

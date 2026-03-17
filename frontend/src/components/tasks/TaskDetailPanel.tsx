@@ -1,9 +1,14 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useSubTasks, useUpdateTaskStatus } from '@/hooks/useTasks'
+import { useRepayments } from '@/hooks/useLoans'
+import { loansApi } from '@/api/loans.api'
+import { queryKeys } from '@/lib/query-keys'
 import { TaskCommentThread } from './TaskCommentThread'
+import { RecordRepaymentModal } from '@/pages/loans/tabs/RecordRepaymentModal'
 import type { Task } from '@/types/task.types'
 import { cn } from '@/lib/utils'
-import { ChevronDown, ChevronRight, MessageSquare, CheckCircle2, Play, ListTree } from 'lucide-react'
+import { ChevronDown, ChevronRight, MessageSquare, CheckCircle2, Play, ListTree, CreditCard } from 'lucide-react'
 
 const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
   OPEN: { bg: 'bg-blue-100 dark:bg-blue-950/40', text: 'text-blue-700 dark:text-blue-300', label: 'Open' },
@@ -26,10 +31,23 @@ interface TaskDetailPanelProps {
 export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
   const [showComments, setShowComments] = useState(false)
   const [showSubTasks, setShowSubTasks] = useState(task.subTaskCount > 0)
+  const [recordPaymentTask, setRecordPaymentTask] = useState<Task | null>(null)
   const { data: subTasksData } = useSubTasks(showSubTasks ? task.id : '')
   const updateStatus = useUpdateTaskStatus()
 
   const subTasks = subTasksData?.data ?? []
+
+  // Fetch loan data for repayment tasks
+  const hasRepaymentSubs = subTasks.some((s) => s.category === 'REPAYMENT')
+  const loanId = task.loanId ?? subTasks.find((s) => s.loanId)?.loanId
+  const { data: loanData } = useQuery({
+    queryKey: queryKeys.loans.detail(loanId!),
+    queryFn: () => loansApi.getById(loanId!).then((r) => r.data),
+    enabled: !!loanId && hasRepaymentSubs,
+  })
+  const { data: repaymentsData } = useRepayments(hasRepaymentSubs && loanId ? loanId : '')
+  const loan = loanData?.data
+  const repaymentSchedule = repaymentsData?.data ?? []
 
   return (
     <div className="border-t bg-muted/20 px-4 py-4">
@@ -76,6 +94,16 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
                           <Play className="h-3 w-3" />
                         </button>
                       )}
+                      {sub.status === 'IN_PROGRESS' && sub.category === 'REPAYMENT' && loan && (
+                        <button
+                          onClick={() => setRecordPaymentTask(sub)}
+                          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-100 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                          title="Record Payment"
+                        >
+                          <CreditCard className="h-3 w-3" />
+                          Record Payment
+                        </button>
+                      )}
                       {sub.status === 'IN_PROGRESS' && (
                         <button
                           onClick={() => updateStatus.mutate({ id: sub.id, status: 'COMPLETED' })}
@@ -110,6 +138,23 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
           )}
         </div>
       </div>
+
+      {/* Record Payment Modal */}
+      {recordPaymentTask && loan && loanId && (() => {
+        const entry = repaymentSchedule.find(
+          (e) => e.dueDate?.slice(0, 10) === recordPaymentTask.dueDate?.slice(0, 10),
+        )
+        if (!entry) return null
+        return (
+          <RecordRepaymentModal
+            task={recordPaymentTask}
+            entry={entry}
+            loanId={loanId}
+            currency={loan.currency}
+            onClose={() => setRecordPaymentTask(null)}
+          />
+        )
+      })()}
     </div>
   )
 }

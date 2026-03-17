@@ -8,6 +8,7 @@ import {
   type LoanPreviewInputs,
   type LoanPreviewResult,
   type PortfolioImpact,
+  type ExistingLoan,
   type VerdictLevel,
   calculateLoanPreview,
   calculatePortfolioImpact,
@@ -179,14 +180,10 @@ function CalculatorContent() {
       let portfolioImpact: PortfolioImpact | null = null
       if (dashboard) {
         const kpis = dashboard.kpis
-        const existingLoans = dashboard.statusBreakdown.map((seg) => ({
-          principal: seg.principalTotal,
-          effectiveRate: kpis.blendedEffectiveRate,
-        }))
-        if (existingLoans.length === 0 && kpis.totalPrincipal > 0) {
-          existingLoans.push({ principal: kpis.totalPrincipal, effectiveRate: kpis.blendedEffectiveRate })
-        }
-        portfolioImpact = calculatePortfolioImpact(existingLoans, dashboard.totalInterestCost.totalInterest, jsResult.loanCost)
+        const existingLoans: ExistingLoan[] = kpis.totalPrincipal > 0
+          ? [{ principal: kpis.totalPrincipal, effectiveRate: kpis.blendedEffectiveRate / 100 }]
+          : []
+        portfolioImpact = calculatePortfolioImpact(existingLoans, dashboard.totalInterestCost.totalInterest, jsResult.loanCost, kpis.activeLoanCount)
       }
 
       return { loanCost: jsResult.loanCost, schedule: jsResult.schedule, portfolioImpact, source: 'fallback' }
@@ -289,19 +286,6 @@ function CalculatorContent() {
   const handleTenorChange = useCallback((months: number) => {
     setMatDate(addMonths(disbDate, months))
   }, [disbDate])
-
-  // Health score estimate
-  const healthEstimate = useMemo(() => {
-    if (!dashboard) return null
-    const current = dashboard.healthScore.score
-    const activeLoanCount = dashboard.kpis.activeLoanCount
-    const nonOverdueScore = dashboard.healthScore.components.nonOverdueScore
-    const newNonOverdueScore = activeLoanCount > 0
-      ? ((nonOverdueScore / 100) * activeLoanCount + 1) / (activeLoanCount + 1) * 100
-      : 100
-    const estimated = Math.round(newNonOverdueScore * 0.40 + (current - nonOverdueScore * 0.40))
-    return { score: Math.min(estimated, 100), change: estimated - current, current }
-  }, [dashboard])
 
   const portfolioImpact = preview?.portfolioImpact ?? null
 
@@ -611,34 +595,34 @@ function CalculatorContent() {
                 </div>
               )}
 
-              {/* Health score */}
-              {healthEstimate && (
+              {/* Current health score context */}
+              {dashboard && (
                 <div className="mb-4 rounded-xl border bg-card p-4">
-                  <h3 className="mb-3 text-sm font-medium">Portfolio health score — estimated impact</h3>
+                  <h3 className="mb-3 text-sm font-medium">Current portfolio health</h3>
                   <div className="flex items-center gap-4">
                     <span className={cn(
                       'text-5xl font-light',
-                      healthEstimate.score >= 85 ? 'text-emerald-700 dark:text-emerald-400' :
-                      healthEstimate.score >= 70 ? 'text-amber-700 dark:text-amber-400' : 'text-red-700 dark:text-red-400'
+                      dashboard.healthScore.score >= 85 ? 'text-emerald-700 dark:text-emerald-400' :
+                      dashboard.healthScore.score >= 70 ? 'text-amber-700 dark:text-amber-400' : 'text-red-700 dark:text-red-400'
                     )}>
-                      {healthEstimate.score}
+                      {dashboard.healthScore.score}
                     </span>
                     <div className="flex-1">
                       <div className="mb-2 h-2 overflow-hidden rounded-full bg-muted">
                         <div
                           className={cn(
                             'h-full rounded-full transition-all',
-                            healthEstimate.score >= 85 ? 'bg-emerald-500' :
-                            healthEstimate.score >= 70 ? 'bg-amber-500' : 'bg-red-500'
+                            dashboard.healthScore.score >= 85 ? 'bg-emerald-500' :
+                            dashboard.healthScore.score >= 70 ? 'bg-amber-500' : 'bg-red-500'
                           )}
-                          style={{ width: `${healthEstimate.score}%` }}
+                          style={{ width: `${dashboard.healthScore.score}%` }}
                         />
                       </div>
                       <p className="text-xs font-medium">
-                        {healthEstimate.score >= 85 ? 'Healthy' : healthEstimate.score >= 70 ? 'Watch' : 'Action needed'}
+                        {dashboard.healthScore.label}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
-                        {healthEstimate.change >= 0 ? '+' : ''}{healthEstimate.change} vs current score of {healthEstimate.current} — adding an active loan dilutes the overdue ratio slightly.
+                        Health score tracks collection rate, overdue repayments, diversification, and task completion — it updates as payments are made, not when loans are added.
                       </p>
                     </div>
                   </div>

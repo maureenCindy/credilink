@@ -8,6 +8,7 @@ data class PaymentResponse(
     val loanId: String,
     val loanCode: String?,
     val investorName: String?,
+    val periodNumber: Int?,
     val amount: String,
     val currency: String,
     val exchangeRate: String?,
@@ -20,6 +21,7 @@ data class PaymentResponse(
     val approvedAt: String?,
     val rejectionReason: String?,
     val recordedBy: String,
+    val recordedByName: String?,
     val createdAt: String
 )
 

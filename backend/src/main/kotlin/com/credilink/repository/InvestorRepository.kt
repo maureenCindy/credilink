@@ -13,4 +13,5 @@ interface InvestorRepository : JpaRepository<Investor, UUID>, JpaSpecificationEx
     fun countByTenantId(tenantId: UUID): Long
     fun existsByInvestorCodeAndTenantId(investorCode: String, tenantId: UUID): Boolean
     fun findAllByIdInAndTenantId(ids: List<UUID>, tenantId: UUID): List<Investor>
+    fun findByTenantId(tenantId: UUID): List<Investor>
 }

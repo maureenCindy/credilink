@@ -104,14 +104,15 @@ data class RenewalCandidate(
 data class HealthScoreMetric(
     val score: Int,
     val label: String,
-    val isPartial: Boolean,
+    val concerns: List<String>,
     val components: HealthScoreComponents
 )
 
 data class HealthScoreComponents(
-    val collectionRateScore: Double?,
-    val nonOverdueScore: Double,
-    val onTimeMaturityScore: Double?
+    val collectionRateScore: Double,
+    val overdueRepaymentScore: Double,
+    val diversificationScore: Double,
+    val taskCompletionScore: Double
 )
 
 data class PortfolioTimingMetric(

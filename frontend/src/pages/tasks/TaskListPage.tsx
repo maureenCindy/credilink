@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import type { Task, CreateTaskRequest, UpdateTaskRequest } from '@/types/task.types'
 import { useQuery } from '@tanstack/react-query'
+import { tasksApi } from '@/api/tasks.api'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
 
@@ -112,10 +113,11 @@ interface TaskFormData {
   dueDate: string
   priority: string
   category: string
+  parentTaskId: string
 }
 
 const EMPTY_FORM: TaskFormData = {
-  title: '', description: '', assignedTo: '', loanId: '', dueDate: '', priority: 'MEDIUM', category: '',
+  title: '', description: '', assignedTo: '', loanId: '', dueDate: '', priority: 'MEDIUM', category: '', parentTaskId: '',
 }
 
 function formatDueDate(dateStr: string | null | undefined) {
@@ -171,6 +173,11 @@ export default function TaskListPage() {
     queryKey: queryKeys.users.list(),
     queryFn: () => usersApi.getAll({ page: 0, size: 100 }).then((res) => res.data),
   })
+  const { data: parentTasksData } = useQuery({
+    queryKey: [...queryKeys.tasks.all, 'parents'],
+    queryFn: () => tasksApi.getAll({ parentOnly: true, size: 100 }).then((res) => res.data),
+    enabled: showForm && !editingTask,
+  })
 
   const createTask = useCreateTask()
   const updateTask = useUpdateTask()
@@ -182,6 +189,7 @@ export default function TaskListPage() {
   const pagination = data?.pagination
   const summary = summaryData?.data
   const users = usersData?.data ?? []
+  const parentTasks = parentTasksData?.data ?? []
 
   const allSelected = tasks.length > 0 && tasks.every((t) => selectedIds.has(t.id))
 
@@ -218,6 +226,7 @@ export default function TaskListPage() {
       dueDate: task.dueDate ?? '',
       priority: task.priority,
       category: task.category ?? '',
+      parentTaskId: task.parentTaskId ?? '',
     })
     setShowForm(true)
   }
@@ -240,6 +249,7 @@ export default function TaskListPage() {
       const createPayload = {
         ...payload,
         category: form.category || undefined,
+        parentTaskId: form.parentTaskId || undefined,
       }
       createTask.mutate(createPayload as CreateTaskRequest, {
         onSuccess: () => setShowForm(false),
@@ -630,6 +640,24 @@ export default function TaskListPage() {
                   </div>
                 )}
               </div>
+              {!editingTask && (
+                <div>
+                  <label className="text-sm font-medium">Parent Task</label>
+                  <select
+                    value={form.parentTaskId}
+                    onChange={(e) => setForm({ ...form, parentTaskId: e.target.value })}
+                    className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">None (top-level task)</option>
+                    {parentTasks.map((t) => (
+                      <option key={t.id} value={t.id}>{t.title}</option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Optionally nest this task under an existing parent task
+                  </p>
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"

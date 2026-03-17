@@ -3,12 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { tasksApi } from '@/api/tasks.api'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
-import { useCreateTask, useUpdateTask, useUpdateTaskStatus, useClaimTask, useSubTasks } from '@/hooks/useTasks'
+import { useCreateTask, useUpdateTask, useUpdateTaskStatus, useClaimTask, useSubTasks, useSendReminder } from '@/hooks/useTasks'
 import { TaskCommentThread } from '@/components/tasks/TaskCommentThread'
 import { PaymentInstructions } from '@/components/tasks/PaymentInstructions'
+import { RecordRepaymentModal } from './RecordRepaymentModal'
 import type { Task, TaskPriority } from '@/types/task.types'
+import type { RepaymentScheduleEntry } from '@/types/loan.types'
 import { cn } from '@/lib/utils'
-import { Plus, CheckCircle2, Play, ClipboardList, User, UserPlus, MessageSquare, ChevronDown, ChevronRight, Banknote } from 'lucide-react'
+import { Plus, CheckCircle2, Play, ClipboardList, User, UserPlus, MessageSquare, ChevronDown, ChevronRight, Banknote, Bell, CreditCard } from 'lucide-react'
 
 const PRIORITY_DOT: Record<TaskPriority, string> = {
   LOW: 'bg-slate-400',
@@ -26,13 +28,16 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }>
 
 interface TasksTabProps {
   loanId: string
+  loanCurrency?: string
+  repaymentSchedule?: RepaymentScheduleEntry[]
 }
 
-export function TasksTab({ loanId }: TasksTabProps) {
+export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabProps) {
   const queryClient = useQueryClient()
   const [showCreate, setShowCreate] = useState(false)
   const [commentTaskId, setCommentTaskId] = useState<string | null>(null)
   const [paymentTaskId, setPaymentTaskId] = useState<string | null>(null)
+  const [recordPaymentTask, setRecordPaymentTask] = useState<Task | null>(null)
 
   const { data: tasksData, isLoading } = useQuery({
     queryKey: queryKeys.tasks.list({ loanId, parentOnly: true }),
@@ -118,6 +123,23 @@ export function TasksTab({ loanId }: TasksTabProps) {
         />
       )}
 
+      {/* Record repayment modal */}
+      {recordPaymentTask && loanCurrency && repaymentSchedule && (() => {
+        const entry = repaymentSchedule.find(
+          (e) => e.dueDate?.slice(0, 10) === recordPaymentTask.dueDate?.slice(0, 10),
+        )
+        if (!entry) return null
+        return (
+          <RecordRepaymentModal
+            task={recordPaymentTask}
+            entry={entry}
+            loanId={loanId}
+            currency={loanCurrency}
+            onClose={() => setRecordPaymentTask(null)}
+          />
+        )
+      })()}
+
       {/* Parent task with sub-tasks */}
       {parentTask && (
         <ParentTaskCard
@@ -134,6 +156,9 @@ export function TasksTab({ loanId }: TasksTabProps) {
           setCommentTaskId={setCommentTaskId}
           paymentTaskId={paymentTaskId}
           setPaymentTaskId={setPaymentTaskId}
+setRecordPaymentTask={setRecordPaymentTask}
+          loanCurrency={loanCurrency}
+          repaymentSchedule={repaymentSchedule}
         />
       )}
 
@@ -167,6 +192,9 @@ export function TasksTab({ loanId }: TasksTabProps) {
               setCommentTaskId={setCommentTaskId}
               paymentTaskId={paymentTaskId}
               setPaymentTaskId={setPaymentTaskId}
+setRecordPaymentTask={setRecordPaymentTask}
+              loanCurrency={loanCurrency}
+              repaymentSchedule={repaymentSchedule}
             />
           ))}
         </div>
@@ -181,6 +209,7 @@ function ParentTaskCard({
   task, isOverdue, fmtDate, updateStatus, updateTask, claimTask,
   reassignTaskId, setReassignTaskId, usersData, commentTaskId, setCommentTaskId,
   paymentTaskId, setPaymentTaskId,
+  setRecordPaymentTask, loanCurrency, repaymentSchedule,
 }: {
   task: Task
   isOverdue: (t: Task) => boolean | undefined | string
@@ -195,6 +224,9 @@ function ParentTaskCard({
   setCommentTaskId: (id: string | null) => void
   paymentTaskId: string | null
   setPaymentTaskId: (id: string | null) => void
+  setRecordPaymentTask: (task: Task | null) => void
+  loanCurrency?: string
+  repaymentSchedule?: RepaymentScheduleEntry[]
 }) {
   const [expanded, setExpanded] = useState(true)
   const { data: subTasksData } = useSubTasks(task.id)
@@ -255,6 +287,9 @@ function ParentTaskCard({
               setCommentTaskId={setCommentTaskId}
               paymentTaskId={paymentTaskId}
               setPaymentTaskId={setPaymentTaskId}
+setRecordPaymentTask={setRecordPaymentTask}
+              loanCurrency={loanCurrency}
+              repaymentSchedule={repaymentSchedule}
               nested
             />
           ))}
@@ -269,7 +304,8 @@ function ParentTaskCard({
 function TaskCard({
   task, isOverdue, fmtDate, updateStatus, updateTask, claimTask,
   reassignTaskId, setReassignTaskId, usersData, commentTaskId, setCommentTaskId,
-  paymentTaskId, setPaymentTaskId, nested,
+  paymentTaskId, setPaymentTaskId,
+  setRecordPaymentTask, loanCurrency, repaymentSchedule, nested,
 }: {
   task: Task
   isOverdue: (t: Task) => boolean | undefined | string
@@ -284,13 +320,21 @@ function TaskCard({
   setCommentTaskId: (id: string | null) => void
   paymentTaskId: string | null
   setPaymentTaskId: (id: string | null) => void
+  setRecordPaymentTask: (task: Task | null) => void
+  loanCurrency?: string
+  repaymentSchedule?: RepaymentScheduleEntry[]
   nested?: boolean
 }) {
+  const sendReminder = useSendReminder()
   const style = STATUS_STYLES[task.status] ?? STATUS_STYLES.OPEN
   const canStart = task.status === 'OPEN'
   const canComplete = task.status === 'IN_PROGRESS'
   const canClaim = task.assignedGroupId && !task.claimedBy && task.status === 'OPEN'
   const isDone = task.status === 'COMPLETED' || task.status === 'CANCELLED'
+  const isRepayment = task.category === 'REPAYMENT'
+  const hasMatchingEntry = isRepayment && repaymentSchedule?.some(
+    (e) => e.dueDate?.slice(0, 10) === task.dueDate?.slice(0, 10),
+  )
 
   return (
     <div>
@@ -335,6 +379,28 @@ function TaskCard({
 
           {/* Actions */}
           <div className="flex shrink-0 items-center gap-1">
+            {/* Record Payment (repayment tasks that are in progress) */}
+            {isRepayment && canComplete && hasMatchingEntry && loanCurrency && (
+              <button
+                onClick={() => setRecordPaymentTask(task)}
+                className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                title="Record Payment"
+              >
+                <CreditCard className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Record Payment</span>
+              </button>
+            )}
+            {/* Send Reminder (repayment tasks that are not done) */}
+            {isRepayment && !isDone && (
+              <button
+                onClick={() => sendReminder.mutate(task.id)}
+                disabled={sendReminder.isPending}
+                className="inline-flex items-center gap-1 rounded p-1.5 text-muted-foreground hover:bg-amber-100 hover:text-amber-700 dark:hover:bg-amber-950/40 dark:hover:text-amber-400 disabled:opacity-50"
+                title="Send Reminder"
+              >
+                <Bell className="h-3.5 w-3.5" />
+              </button>
+            )}
             {/* Payment info toggle (repayment tasks only) */}
             {task.paymentInstructions && (
               <button
@@ -430,7 +496,20 @@ function TaskCard({
                 <Play className="h-3.5 w-3.5" />
               </button>
             )}
-            {canComplete && (
+            {/* Mark Repayment Completed — prominent button for repayment tasks */}
+            {isRepayment && canComplete && (
+              <button
+                onClick={() => updateStatus.mutate({ id: task.id, status: 'COMPLETED' })}
+                disabled={updateStatus.isPending}
+                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                title="Mark Repayment Completed"
+              >
+                <CheckCircle2 className="h-3 w-3" />
+                Mark Paid
+              </button>
+            )}
+            {/* Generic complete for non-repayment tasks */}
+            {!isRepayment && canComplete && (
               <button
                 onClick={() => updateStatus.mutate({ id: task.id, status: 'COMPLETED' })}
                 disabled={updateStatus.isPending}

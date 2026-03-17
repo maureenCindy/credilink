@@ -79,4 +79,8 @@ export const tasksApi = {
 
   deleteAttachment: (taskId: string, attachmentId: string) =>
     apiClient.delete<ApiResponse<null>>(`/tasks/${taskId}/attachments/${attachmentId}`),
+
+  // Reminders
+  sendReminder: (taskId: string) =>
+    apiClient.post<ApiResponse<null>>(`/tasks/${taskId}/remind`),
 }

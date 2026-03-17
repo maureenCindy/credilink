@@ -1,6 +1,7 @@
 package com.credilink.repository
 
 import com.credilink.entity.Task
+import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskStatus
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
@@ -23,4 +24,6 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     fun countByParentTaskIdAndTenantId(parentTaskId: UUID, tenantId: UUID): Long
     fun findByParentTaskIdAndTenantId(parentTaskId: UUID, tenantId: UUID): List<Task>
     fun findByLoanIdAndTenantIdAndParentTaskIdIsNull(loanId: UUID, tenantId: UUID): Task?
+    fun findByLoanIdAndDueDateAndCategory(loanId: UUID, dueDate: LocalDate, category: TaskCategory): Task?
+    fun findByTenantIdAndCreatedAtBetween(tenantId: UUID, start: java.time.Instant, end: java.time.Instant): List<Task>
 }

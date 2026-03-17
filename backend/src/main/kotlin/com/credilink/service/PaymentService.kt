@@ -11,11 +11,15 @@ import com.credilink.mapper.toResponse
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.PaymentRepository
 import com.credilink.repository.RepaymentScheduleRepository
+import com.credilink.repository.TaskRepository
+import com.credilink.repository.UserRepository
+import org.springframework.core.io.UrlResource
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.multipart.MultipartFile
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -28,6 +32,9 @@ class PaymentService(
     private val paymentRepository: PaymentRepository,
     private val loanRepository: LoanRepository,
     private val repaymentScheduleRepository: RepaymentScheduleRepository,
+    private val taskRepository: TaskRepository,
+    private val userRepository: UserRepository,
+    private val fileStorageService: FileStorageService,
     private val notificationService: NotificationService,
     private val auditService: AuditService
 ) {
@@ -68,9 +75,11 @@ class PaymentService(
         val loan = loanRepository.findByIdAndTenantId(UUID.fromString(request.loanId), tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
+        val scheduleId = UUID.fromString(request.repaymentScheduleId)
+
         val payment = Payment().apply {
             this.tenantId = tenantId
-            repaymentScheduleId = UUID.fromString(request.repaymentScheduleId)
+            repaymentScheduleId = scheduleId
             loanId = loan.id
             amount = request.amount
             currency = request.currency
@@ -79,9 +88,15 @@ class PaymentService(
             paymentReference = request.paymentReference
             paymentDate = LocalDate.parse(request.paymentDate)
             proofOfPaymentPath = request.proofOfPaymentPath
+            status = PaymentStatus.APPROVED
+            approvedBy = recordedBy
+            approvedAt = Instant.now()
             this.recordedBy = recordedBy
         }
         val saved = paymentRepository.save(payment)
+
+        // Update repayment schedule immediately since recording means payment was made
+        updateRepaymentSchedule(scheduleId, saved.paymentDate!!)
 
         auditService.log(
             tenantId = tenantId,
@@ -110,31 +125,7 @@ class PaymentService(
         val saved = paymentRepository.save(payment)
 
         // Update repayment schedule
-        val schedule = repaymentScheduleRepository.findById(payment.repaymentScheduleId!!)
-        if (schedule.isPresent) {
-            val repayment = schedule.get()
-            val totalPaid = paymentRepository.findByRepaymentScheduleId(repayment.id!!)
-                .filter { it.status == PaymentStatus.APPROVED }
-                .sumOf { it.amount ?: BigDecimal.ZERO }
-
-            repayment.actualAmountPaid = totalPaid
-            repayment.paymentDate = payment.paymentDate
-            repayment.variance = (repayment.expectedAmount ?: BigDecimal.ZERO).subtract(totalPaid)
-
-            repayment.status = when {
-                totalPaid >= (repayment.expectedAmount ?: BigDecimal.ZERO) -> RepaymentStatus.PAID
-                totalPaid > BigDecimal.ZERO -> RepaymentStatus.PARTIAL
-                else -> repayment.status
-            }
-
-            val loan = repayment.loan
-            if (loan != null) {
-                repayment.outstandingBalance = (repayment.expectedAmount ?: BigDecimal.ZERO).subtract(totalPaid)
-                    .coerceAtLeast(BigDecimal.ZERO)
-            }
-
-            repaymentScheduleRepository.save(repayment)
-        }
+        updateRepaymentSchedule(payment.repaymentScheduleId!!, payment.paymentDate!!)
 
         // Send notification to the user who recorded the payment
         val loan = loanRepository.findById(payment.loanId!!).orElse(null)
@@ -240,9 +231,73 @@ class PaymentService(
         )
     }
 
+    fun uploadProof(tenantId: UUID, file: MultipartFile): String {
+        return fileStorageService.store(file, tenantId, "payment-proof")
+    }
+
+    fun downloadProof(paymentId: UUID, tenantId: UUID): Pair<UrlResource, String> {
+        val payment = paymentRepository.findByIdAndTenantId(paymentId, tenantId)
+            ?: throw ResourceNotFoundException("Payment not found")
+        val path = payment.proofOfPaymentPath
+            ?: throw ResourceNotFoundException("No proof of payment uploaded")
+        val filePath = fileStorageService.load(path)
+        val resource = UrlResource(filePath.toUri())
+        val fileName = filePath.fileName.toString().substringAfter("_")
+        return Pair(resource, fileName)
+    }
+
+    private fun updateRepaymentSchedule(scheduleId: UUID, paymentDate: LocalDate) {
+        val schedule = repaymentScheduleRepository.findById(scheduleId)
+        if (schedule.isPresent) {
+            val repayment = schedule.get()
+            val totalPaid = paymentRepository.findByRepaymentScheduleId(repayment.id!!)
+                .filter { it.status == PaymentStatus.APPROVED }
+                .sumOf { it.amount ?: BigDecimal.ZERO }
+
+            repayment.actualAmountPaid = totalPaid
+            repayment.paymentDate = paymentDate
+            repayment.variance = (repayment.expectedAmount ?: BigDecimal.ZERO).subtract(totalPaid)
+
+            val newStatus = when {
+                totalPaid >= (repayment.expectedAmount ?: BigDecimal.ZERO) -> RepaymentStatus.PAID
+                totalPaid > BigDecimal.ZERO -> RepaymentStatus.PARTIAL
+                else -> repayment.status
+            }
+            repayment.status = newStatus
+
+            repayment.outstandingBalance = (repayment.expectedAmount ?: BigDecimal.ZERO).subtract(totalPaid)
+                .coerceAtLeast(BigDecimal.ZERO)
+
+            repaymentScheduleRepository.save(repayment)
+
+            // Auto-complete the repayment task when fully paid
+            if (newStatus == RepaymentStatus.PAID) {
+                val loan = repayment.loan
+                if (loan != null && repayment.dueDate != null) {
+                    val task = taskRepository.findByLoanIdAndDueDateAndCategory(
+                        loan.id!!, repayment.dueDate!!, TaskCategory.REPAYMENT
+                    )
+                    if (task != null && task.status != TaskStatus.COMPLETED && task.status != TaskStatus.CANCELLED) {
+                        task.status = TaskStatus.COMPLETED
+                        task.completedAt = Instant.now()
+                        taskRepository.save(task)
+                    }
+                }
+            }
+        }
+    }
+
     private fun enrichPaymentResponse(payment: Payment): PaymentResponse {
         val loan = payment.loanId?.let { loanRepository.findById(it).orElse(null) }
         val investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" }
-        return payment.toResponse(loanCode = loan?.loanCode, investorName = investorName)
+        val recorder = payment.recordedBy?.let { userRepository.findById(it).orElse(null) }
+        val recorderName = recorder?.let { "${it.firstName} ${it.lastName}" }
+        val schedule = payment.repaymentScheduleId?.let { repaymentScheduleRepository.findById(it).orElse(null) }
+        return payment.toResponse(
+            loanCode = loan?.loanCode,
+            investorName = investorName,
+            recordedByName = recorderName,
+            periodNumber = schedule?.periodNumber
+        )
     }
 }

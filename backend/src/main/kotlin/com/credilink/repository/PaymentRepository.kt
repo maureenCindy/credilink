@@ -35,4 +35,7 @@ interface PaymentRepository : JpaRepository<Payment, UUID> {
     ): BigDecimal
 
     fun findByTenantIdOrderByCreatedAtDesc(tenantId: UUID, pageable: Pageable): Page<Payment>
+
+    fun findByTenantIdAndPaymentDateBetween(tenantId: UUID, start: java.time.LocalDate, end: java.time.LocalDate): List<Payment>
+    fun findByTenantIdAndStatusAndPaymentDateBetween(tenantId: UUID, status: PaymentStatus, start: java.time.LocalDate, end: java.time.LocalDate): List<Payment>
 }

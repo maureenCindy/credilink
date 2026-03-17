@@ -177,6 +177,7 @@ export function calculatePortfolioImpact(
   existingLoans: ExistingLoan[],
   existingTotalInterest: number,
   newLoanCost: LoanCostResult,
+  actualLoanCount?: number,
 ): PortfolioImpact {
   const existingPrincipal = existingLoans.reduce((s, l) => s + l.principal, 0)
   const existingWeightedSum = existingLoans.reduce((s, l) => s + l.principal * l.effectiveRate, 0)
@@ -186,6 +187,8 @@ export function calculatePortfolioImpact(
   const newWeightedSum = existingWeightedSum + newLoanCost.principal * newLoanCost.effectiveAnnualRate
   const newBlendedRate = newTotalPrincipal > 0 ? newWeightedSum / newTotalPrincipal : 0
 
+  const loanCount = actualLoanCount ?? existingLoans.length
+
   return {
     existingPrincipal: round2(existingPrincipal),
     newTotalPrincipal: round2(newTotalPrincipal),
@@ -193,8 +196,8 @@ export function calculatePortfolioImpact(
     newBlendedRate: round4(newBlendedRate),
     existingTotalInterest: round2(existingTotalInterest),
     newTotalInterest: round2(existingTotalInterest + newLoanCost.totalInterest),
-    loanCountBefore: existingLoans.length,
-    loanCountAfter: existingLoans.length + 1,
+    loanCountBefore: loanCount,
+    loanCountAfter: loanCount + 1,
   }
 }
 

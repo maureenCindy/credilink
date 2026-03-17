@@ -1,13 +1,22 @@
+import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { useTask, useSubTasks, useUpdateTaskStatus, useDeleteTask, useClaimTask } from '@/hooks/useTasks'
+import { useRepayments } from '@/hooks/useLoans'
+import { loansApi } from '@/api/loans.api'
 import { useAuthStore } from '@/stores/auth.store'
+import { queryKeys } from '@/lib/query-keys'
 import { TaskCommentThread } from '@/components/tasks/TaskCommentThread'
 import { TaskAttachments } from '@/components/tasks/TaskAttachments'
 import { PaymentInstructions } from '@/components/tasks/PaymentInstructions'
+import { RecordRepaymentModal } from '@/pages/loans/tabs/RecordRepaymentModal'
 import { cn } from '@/lib/utils'
+import { paymentsApi } from '@/api/payments.api'
+import { formatCurrency } from '@/lib/format'
 import {
   ChevronLeft, Play, CheckCircle2, XCircle, Trash2, Hand,
-  User, Calendar, Flag, ListTree, MessageSquare, Link as LinkIcon, Paperclip, Banknote,
+  User, Calendar, Flag, ListTree, MessageSquare, Link as LinkIcon, Paperclip, Banknote, CreditCard,
+  Receipt, FileText, Download,
 } from 'lucide-react'
 import type { Task } from '@/types/task.types'
 
@@ -57,6 +66,34 @@ export default function TaskDetailPage() {
   const updateStatus = useUpdateTaskStatus()
   const deleteTask = useDeleteTask()
   const claimTask = useClaimTask()
+  const [recordPaymentTask, setRecordPaymentTask] = useState<Task | null>(null)
+
+  // Fetch loan data for repayment tasks/sub-tasks
+  const isRepaymentTask = task?.category === 'REPAYMENT'
+  const hasRepaymentSubs = subTasks.some((s) => s.category === 'REPAYMENT')
+  const needsLoanData = isRepaymentTask || hasRepaymentSubs
+  const loanId = task?.loanId ?? subTasks.find((s) => s.loanId)?.loanId
+  const { data: loanData } = useQuery({
+    queryKey: queryKeys.loans.detail(loanId!),
+    queryFn: () => loansApi.getById(loanId!).then((r) => r.data),
+    enabled: !!loanId && needsLoanData,
+  })
+  const { data: repaymentsData } = useRepayments(needsLoanData && loanId ? loanId : '')
+  const loan = loanData?.data
+  const repaymentSchedule = repaymentsData?.data ?? []
+
+  // Fetch payments for this repayment task
+  const matchingEntry = isRepaymentTask && task?.dueDate
+    ? repaymentSchedule.find((e) => e.dueDate?.slice(0, 10) === task.dueDate?.slice(0, 10))
+    : null
+  const { data: loanPaymentsData } = useQuery({
+    queryKey: [...queryKeys.payments.all, 'loan', loanId],
+    queryFn: () => paymentsApi.getByLoan(loanId!).then((r) => r.data),
+    enabled: !!loanId && isRepaymentTask,
+  })
+  const taskPayments = (loanPaymentsData?.data ?? []).filter(
+    (p) => matchingEntry && p.repaymentScheduleId === matchingEntry.id,
+  )
 
   if (isLoading) {
     return (
@@ -132,6 +169,14 @@ export default function TaskDetailPage() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
               >
                 <Play className="h-4 w-4" /> Start
+              </button>
+            )}
+            {canComplete && isRepaymentTask && loan && (
+              <button
+                onClick={() => setRecordPaymentTask(task)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-200 px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
+              >
+                <CreditCard className="h-4 w-4" /> Record Payment
               </button>
             )}
             {canComplete && (
@@ -244,7 +289,13 @@ export default function TaskDetailPage() {
           </h2>
           <div className="mt-4 space-y-2">
             {subTasks.map((sub) => (
-              <SubTaskRow key={sub.id} task={sub} updateStatus={updateStatus} />
+              <SubTaskRow
+                key={sub.id}
+                task={sub}
+                updateStatus={updateStatus}
+                hasLoan={!!loan}
+                onRecordPayment={() => setRecordPaymentTask(sub)}
+              />
             ))}
           </div>
         </div>
@@ -260,6 +311,126 @@ export default function TaskDetailPage() {
           <div className="mt-4">
             <PaymentInstructions data={task.paymentInstructions} />
           </div>
+        </div>
+      )}
+
+      {/* Payment History (repayment tasks) */}
+      {isRepaymentTask && loanId && loan && (
+        <div className="rounded-xl border bg-card p-6 shadow-sm">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <Receipt className="h-4 w-4" />
+            Payment History ({taskPayments.length})
+          </h2>
+          {taskPayments.length === 0 ? (
+            <div className="mt-4 rounded-lg border border-dashed py-10 text-center">
+              <Receipt className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">No payments recorded yet.</p>
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 mb-4 grid grid-cols-3 gap-3">
+                <div className="rounded-lg border bg-card px-4 py-3">
+                  <p className="text-[11px] text-muted-foreground">Total recorded</p>
+                  <p className="mt-0.5 text-[14px] font-semibold tabular-nums">
+                    {formatCurrency(taskPayments.reduce((s, p) => s + Number(p.amount), 0), loan.currency)}
+                  </p>
+                </div>
+                <div className="rounded-lg border bg-card px-4 py-3">
+                  <p className="text-[11px] text-muted-foreground">Approved</p>
+                  <p className="mt-0.5 text-[14px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                    {formatCurrency(
+                      taskPayments.filter((p) => p.status === 'APPROVED').reduce((s, p) => s + Number(p.amount), 0),
+                      loan.currency,
+                    )}
+                  </p>
+                </div>
+                <div className="rounded-lg border bg-card px-4 py-3">
+                  <p className="text-[11px] text-muted-foreground">Pending</p>
+                  <p className="mt-0.5 text-[14px] font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                    {taskPayments.filter((p) => p.status === 'PENDING_APPROVAL').length}
+                  </p>
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-lg border">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b bg-muted">
+                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Payment date</th>
+                      <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Amount</th>
+                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Method</th>
+                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Txn reference</th>
+                      <th className="px-3.5 py-2.5 text-center text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Proof</th>
+                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Status</th>
+                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Recorded by</th>
+                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Date recorded</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {taskPayments.map((payment) => (
+                      <tr key={payment.id} className="border-b last:border-0 hover:bg-muted/30">
+                        <td className="px-3.5 py-2.5">{fmtDate(payment.paymentDate)}</td>
+                        <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
+                          {formatCurrency(Number(payment.amount), loan.currency)}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-muted-foreground">
+                          {payment.paymentMethod
+                            ? ({ BANK_TRANSFER: 'Bank Transfer', MOBILE_MONEY: 'Mobile Money', CASH: 'Cash', OTHER: 'Other' }[payment.paymentMethod] ?? payment.paymentMethod)
+                            : '—'}
+                        </td>
+                        <td className="px-3.5 py-2.5">
+                          {payment.paymentReference
+                            ? <span className="font-mono text-[11.5px]">{payment.paymentReference}</span>
+                            : <span className="text-muted-foreground">—</span>}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-center">
+                          {payment.proofOfPaymentPath ? (
+                            <button
+                              onClick={async () => {
+                                try {
+                                  const res = await paymentsApi.downloadProof(payment.id)
+                                  const cd = res.headers['content-disposition']
+                                  const fn = cd ? cd.split('filename=')[1]?.replace(/"/g, '') ?? 'proof' : 'proof'
+                                  const url = window.URL.createObjectURL(new Blob([res.data]))
+                                  const a = document.createElement('a')
+                                  a.href = url
+                                  a.setAttribute('download', fn)
+                                  document.body.appendChild(a)
+                                  a.click()
+                                  a.remove()
+                                  window.URL.revokeObjectURL(url)
+                                } catch { /* silently fail */ }
+                              }}
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
+                              title="Download proof"
+                            >
+                              <FileText className="h-3 w-3" />
+                              <Download className="h-3 w-3" />
+                            </button>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="px-3.5 py-2.5">
+                          <span
+                            className={cn(
+                              'inline-block rounded-full px-2 py-px text-[10px] font-medium',
+                              payment.status === 'APPROVED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+                              payment.status === 'PENDING_APPROVAL' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
+                              payment.status === 'REJECTED' && 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
+                            )}
+                          >
+                            {payment.status === 'PENDING_APPROVAL' ? 'Pending' : payment.status === 'APPROVED' ? 'Approved' : 'Rejected'}
+                          </span>
+                        </td>
+                        <td className="px-3.5 py-2.5 text-muted-foreground">{payment.recordedByName ?? '—'}</td>
+                        <td className="px-3.5 py-2.5 text-muted-foreground">{fmtDateTime(payment.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -284,6 +455,23 @@ export default function TaskDetailPage() {
           <TaskCommentThread taskId={task.id} />
         </div>
       </div>
+
+      {/* Record Payment Modal */}
+      {recordPaymentTask && loan && loanId && (() => {
+        const entry = repaymentSchedule.find(
+          (e) => e.dueDate?.slice(0, 10) === recordPaymentTask.dueDate?.slice(0, 10),
+        )
+        if (!entry) return null
+        return (
+          <RecordRepaymentModal
+            task={recordPaymentTask}
+            entry={entry}
+            loanId={loanId}
+            currency={loan.currency}
+            onClose={() => setRecordPaymentTask(null)}
+          />
+        )
+      })()}
     </div>
   )
 }
@@ -305,7 +493,7 @@ function DetailItem({ icon, label, value, valueClassName }: {
   )
 }
 
-function SubTaskRow({ task, updateStatus }: { task: Task; updateStatus: any }) {
+function SubTaskRow({ task, updateStatus, hasLoan, onRecordPayment }: { task: Task; updateStatus: any; hasLoan?: boolean; onRecordPayment?: () => void }) {
   const navigate = useNavigate()
   const style = STATUS_STYLES[task.status] ?? STATUS_STYLES.OPEN
   const priority = PRIORITY_STYLES[task.priority] ?? PRIORITY_STYLES.MEDIUM
@@ -347,6 +535,16 @@ function SubTaskRow({ task, updateStatus }: { task: Task; updateStatus: any }) {
             title="Start"
           >
             <Play className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {task.status === 'IN_PROGRESS' && task.category === 'REPAYMENT' && hasLoan && onRecordPayment && (
+          <button
+            onClick={onRecordPayment}
+            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-100 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+            title="Record Payment"
+          >
+            <CreditCard className="h-3.5 w-3.5" />
+            Record Payment
           </button>
         )}
         {task.status === 'IN_PROGRESS' && (

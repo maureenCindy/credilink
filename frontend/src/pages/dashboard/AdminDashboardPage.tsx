@@ -22,18 +22,18 @@ const MODEL_COLORS: Record<string, string> = {
   NON_COMPOUND_BULLET: '#F5A623',
 }
 const MODEL_COLOR_LIST = ['#534AB7', '#2EAE6B', '#F5A623']
-const STATUS_COLORS: Record<string, string> = { Active: '#2EAE6B', Overdue: '#E85555' }
+const STATUS_COLORS: Record<string, string> = { Active: '#2EAE6B', Matured: '#F5A623', Defaulted: '#E85555', Restructured: '#534AB7' }
 
 const METRIC_INFO: Record<string, string> = {
-  'Overdue amount': 'The single most urgent number. If you have missed a repayment obligation or a loan has passed its maturity date without full repayment, this tells you immediately how much is outstanding across all overdue loans.',
+  'Overdue amount': 'The single most urgent number. The total outstanding balance across all overdue repayment entries — repayments that were due but have not been fully paid.',
   'Due this month': 'Cash planning. The total repayment obligation for the current calendar month — know what you need before the month ends, not after.',
   'Total principal': 'The headline number — how much borrowed capital you are currently responsible for. Tracks whether the portfolio is growing or contracting over time.',
   'Blended eff. rate': 'The true annual cost of all borrowed capital, weighted by principal. Enables you to assess whether your cost of capital is improving or worsening as you negotiate new loan terms.',
-  'Loan status breakdown': 'A portfolio snapshot — see at a glance what proportion of your capital is in each loan state, both by count and by dollar value.',
+  'Loan status breakdown': 'A portfolio snapshot — see at a glance what proportion of your capital is in each loan state (Active, Matured, Defaulted, Restructured), both by count and by dollar value.',
   'Interest model mix': 'The mix of interest models determines the shape of future cash demands. A portfolio heavy in bullet loans creates lumpy, large, infrequent obligations. Monthly interest loans spread the load.',
   'Cash flow forecast': 'The most operationally important forward-looking metric. Because the portfolio contains a mix of monthly-interest and bullet loans, cash demands are uneven. See what is coming, not just what has been paid.',
   'Maturing soon': 'Bullet loans create large one-off obligations at maturity. You need weeks of lead time to plan the cash. This surfaces loans approaching their maturity date sorted by urgency.',
-  'Overdue severity': 'Days overdue matters more than count alone. One loan 90 days past maturity is more serious than three loans 5 days overdue. This surfaces both the count and severity of overdue exposure.',
+  'Overdue severity': 'Loans ranked by days since the oldest unpaid repayment. One loan 90 days overdue is more serious than three loans 5 days overdue. Shows total outstanding per loan.',
   'Investor concentration': 'If one investor holds a disproportionate share of the portfolio and that relationship becomes strained, your exposure is severe. This tracks how concentrated the capital base is.',
   'Collection performance': 'A falling collection rate is an early warning signal before loans formally go overdue. It tells you whether payments are being received reliably over time.',
   'Total interest cost': 'Shows the full cost of borrowed capital — both what has already been incurred and what is still to be paid. Helps you understand the true burden of active loans.',
@@ -43,11 +43,11 @@ const METRIC_INFO: Record<string, string> = {
 }
 
 const SECTION_SUBTITLE: Record<string, string> = {
-  'Loan status breakdown': 'What proportion of your capital is active vs overdue — by count and dollar value.',
+  'Loan status breakdown': 'What proportion of your capital is in each loan state — by count and dollar value.',
   'Interest model mix': 'How your loans are split across interest models — bullet-heavy portfolios create lumpy cash demands.',
   'Cash flow forecast': 'Projected repayment obligations in 30-day windows. See what\'s coming, not just what\'s been paid.',
   'Maturing soon': 'Loans approaching maturity, sorted by urgency. Plan cash for settlement or renewal.',
-  'Overdue severity': 'Loans ranked by days past maturity — the longer overdue, the higher the default risk.',
+  'Overdue severity': 'Loans ranked by days since oldest unpaid repayment — the longer overdue, the higher the risk.',
   'Investor concentration': 'How concentrated your capital base is. High single-investor exposure increases risk.',
   'Collection performance': 'Are payments being received reliably? A falling rate is an early warning signal.',
   'Total interest cost': 'The full cost of borrowed capital — accrued to date vs still to be paid.',
@@ -227,13 +227,12 @@ function DashboardContent({
           </span>
           <div className="flex items-center gap-2 rounded-full border bg-muted px-3 py-1.5">
             <span className="text-xs text-muted-foreground">Health</span>
-            <span className="font-mono text-lg font-medium">
+            <span className={`font-mono text-lg font-medium ${
+              healthScore.score >= 85 ? 'text-emerald-600' : healthScore.score >= 70 ? 'text-amber-600' : 'text-red-600'
+            }`}>
               {healthScore.score}
             </span>
             <span className="text-xs text-muted-foreground">/100</span>
-            {healthScore.isPartial && (
-              <span className="text-[10px] text-muted-foreground/60">(partial)</span>
-            )}
           </div>
         </div>
       </div>
@@ -246,11 +245,11 @@ function DashboardContent({
             <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
           </span>
           <p className="flex-1 text-sm text-red-800 dark:text-red-200">
-            <strong>{kpis.overdueCount} loan{kpis.overdueCount > 1 ? 's are' : ' is'} past maturity</strong>
+            <strong>{kpis.overdueCount} repayment{kpis.overdueCount > 1 ? 's are' : ' is'} overdue</strong>
             {' — '}
             {formatCurrency(kpis.overdueAmount, currency)} outstanding.
             {oldestOverdue && (
-              <> Oldest: {oldestOverdue.daysOverdue} days ({oldestOverdue.loanCode}).</>
+              <> Most severe: {oldestOverdue.daysOverdue} days ({oldestOverdue.loanCode}).</>
             )}
           </p>
           <button
@@ -269,7 +268,7 @@ function DashboardContent({
           <KpiCard
             label="Overdue amount"
             value={formatCurrency(kpis.overdueAmount, currency)}
-            sub={`${kpis.overdueCount} loan${kpis.overdueCount !== 1 ? 's' : ''} past maturity`}
+            sub={`${kpis.overdueCount} overdue repayment${kpis.overdueCount !== 1 ? 's' : ''}`}
             tag={kpis.overdueCount > 0 ? 'Action required' : 'All clear'}
             variant={kpis.overdueCount > 0 ? 'danger' : 'good'}
           />
@@ -428,7 +427,7 @@ function DashboardContent({
         <div>
           <SectionHeader label="Overdue severity" />
           <div className="rounded-lg border bg-card p-5">
-            <h3 className="mb-3 text-sm font-medium">Days past maturity</h3>
+            <h3 className="mb-3 text-sm font-medium">Days since oldest unpaid repayment</h3>
             {overdueSeverity.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">No overdue loans</p>
             ) : (
@@ -616,35 +615,30 @@ function DashboardContent({
                 size={120}
               />
             </div>
-            <div>
+            <div className="flex-1">
               <p className="text-3xl font-bold tracking-tight">{healthScore.score}<span className="text-lg font-normal text-muted-foreground">/100</span></p>
               <p className={`mt-1 text-sm font-medium ${
                 healthScore.score >= 85 ? 'text-emerald-600' : healthScore.score >= 70 ? 'text-amber-600' : 'text-red-600'
               }`}>
                 {healthScore.label}
               </p>
-              {healthScore.isPartial && (
-                <p className="mt-1 text-xs text-muted-foreground">Partial — activates fully with payment history</p>
+              {healthScore.concerns.length > 0 && (
+                <ul className="mt-2 space-y-0.5">
+                  {healthScore.concerns.map((concern, i) => (
+                    <li key={i} className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                      <span className="mt-1 h-1 w-1 shrink-0 rounded-full bg-red-500" />
+                      {concern}
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-3">
-            <div className="rounded-lg bg-muted/50 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Collection rate</p>
-              <p className="mt-1 font-mono text-sm font-medium">
-                {healthScore.components.collectionRateScore != null ? `${healthScore.components.collectionRateScore.toFixed(0)}%` : '—'}
-              </p>
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Non-overdue</p>
-              <p className="mt-1 font-mono text-sm font-medium">{healthScore.components.nonOverdueScore.toFixed(0)}%</p>
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">On-time maturity</p>
-              <p className="mt-1 font-mono text-sm font-medium">
-                {healthScore.components.onTimeMaturityScore != null ? `${healthScore.components.onTimeMaturityScore.toFixed(0)}%` : '—'}
-              </p>
-            </div>
+          <div className="mt-4 grid grid-cols-4 gap-3">
+            <HealthComponent label="Collection rate" value={healthScore.components.collectionRateScore} weight={35} />
+            <HealthComponent label="Repayments on track" value={healthScore.components.overdueRepaymentScore} weight={35} />
+            <HealthComponent label="Diversification" value={healthScore.components.diversificationScore} weight={15} />
+            <HealthComponent label="Task completion" value={healthScore.components.taskCompletionScore} weight={15} />
           </div>
         </div>
       </div>
@@ -658,7 +652,6 @@ function DashboardContent({
           <div className="grid gap-3 sm:grid-cols-3">
             <PlaceholderCard title="Collection rate" sub="Record and approve first payment to activate collection rate tracking" />
             <PlaceholderCard title="Interest accrued vs remaining" sub="Payment dates are needed to calculate the accrued/remaining split" />
-            <PlaceholderCard title="Full health score" sub="Full score activates once collection rate history is established" />
           </div>
         </div>
       )}
@@ -782,6 +775,23 @@ function MaturingBandSection({
           </span>
         </div>
       ))}
+    </div>
+  )
+}
+
+function HealthComponent({ label, value, weight }: { label: string; value: number; weight: number }) {
+  const pct = Math.round(value)
+  const color = pct >= 85 ? 'text-emerald-600' : pct >= 70 ? 'text-amber-600' : 'text-red-600'
+  const barColor = pct >= 85 ? 'bg-emerald-500' : pct >= 70 ? 'bg-amber-500' : 'bg-red-500'
+
+  return (
+    <div className="rounded-lg bg-muted/50 p-3">
+      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className={`mt-1 text-lg font-medium ${color}`}>{pct}%</p>
+      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-muted">
+        <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+      </div>
+      <p className="mt-1 text-[10px] text-muted-foreground">{weight}% weight</p>
     </div>
   )
 }

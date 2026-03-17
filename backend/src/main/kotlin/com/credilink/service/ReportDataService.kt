@@ -1,0 +1,460 @@
+package com.credilink.service
+
+import com.credilink.dto.response.*
+import com.credilink.enums.*
+import com.credilink.repository.*
+import org.springframework.data.domain.Pageable
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+@Service
+class ReportDataService(
+    private val loanRepository: LoanRepository,
+    private val investorRepository: InvestorRepository,
+    private val repaymentScheduleRepository: RepaymentScheduleRepository,
+    private val paymentRepository: PaymentRepository,
+    private val taskRepository: TaskRepository,
+    private val userRepository: UserRepository,
+    private val auditLogRepository: AuditLogRepository
+) {
+
+    companion object {
+        val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.RESTRUCTURED)
+        val DISBURSED_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.CLOSED, LoanStatus.RESTRUCTURED)
+    }
+
+    // ── Investor Statement ──
+
+    @Transactional(readOnly = true)
+    fun getInvestorStatement(tenantId: UUID, investorId: UUID?, dateFrom: LocalDate, dateTo: LocalDate): List<InvestorStatementResponse> {
+        val investors = if (investorId != null) {
+            listOfNotNull(investorRepository.findByIdAndTenantId(investorId, tenantId))
+        } else {
+            investorRepository.findByTenantId(tenantId)
+        }
+
+        return investors.map { investor ->
+            val loans = loanRepository.findByInvestorIdAndTenantId(investor.id!!, tenantId)
+            val activeLoans = loans.filter { it.status != LoanStatus.DRAFT && it.status != LoanStatus.CLOSED }
+
+            val loanRows = loans.filter { it.status != LoanStatus.DRAFT }.map { loan ->
+                val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
+                val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+                val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
+                val nextDue = schedules
+                    .filter { it.status == RepaymentStatus.PENDING || it.status == RepaymentStatus.OVERDUE || it.status == RepaymentStatus.PARTIAL }
+                    .minByOrNull { it.dueDate ?: LocalDate.MAX }
+
+                InvestorStatementLoan(
+                    loanCode = loan.loanCode ?: "",
+                    loanId = loan.id.toString(),
+                    status = loan.status.name,
+                    currency = loan.currency ?: "",
+                    principal = loan.principalAmount ?: BigDecimal.ZERO,
+                    interestRate = loan.interestRate ?: BigDecimal.ZERO,
+                    disbursementDate = loan.disbursementDate?.toString(),
+                    maturityDate = loan.maturityDate?.toString(),
+                    totalRepaid = totalRepaid,
+                    outstanding = outstanding,
+                    nextDueDate = nextDue?.dueDate?.toString(),
+                    nextDueAmount = nextDue?.expectedAmount
+                )
+            }
+
+            val totalFunded = loanRows.sumOf { it.principal }
+            val totalRepaid = loanRows.sumOf { it.totalRepaid }
+            val totalOutstanding = loanRows.sumOf { it.outstanding }
+
+            // On-time rate: paid schedules that were paid on or before due date
+            val allSchedules = loans.flatMap { loan ->
+                repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
+            }
+            val dueSchedules = allSchedules.filter { it.dueDate != null && it.dueDate!! <= dateTo }
+            val paidOnTime = dueSchedules.count { it.status == RepaymentStatus.PAID }
+            val onTimeRate = if (dueSchedules.isNotEmpty()) (paidOnTime.toDouble() / dueSchedules.size * 100) else 100.0
+
+            InvestorStatementResponse(
+                investorName = "${investor.firstName} ${investor.surname}",
+                investorCode = investor.investorCode ?: "",
+                periodFrom = dateFrom.toString(),
+                periodTo = dateTo.toString(),
+                summary = InvestorStatementSummary(
+                    totalFunded = totalFunded,
+                    totalRepaid = totalRepaid,
+                    totalOutstanding = totalOutstanding,
+                    activeLoans = activeLoans.size,
+                    onTimeRate = onTimeRate.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble()
+                ),
+                loans = loanRows
+            )
+        }
+    }
+
+    // ── Portfolio Summary ──
+
+    @Transactional(readOnly = true)
+    fun getPortfolioSummary(tenantId: UUID): PortfolioSummaryResponse {
+        val loans = loanRepository.findByTenantIdAndStatusInWithInvestor(tenantId, ACTIVE_STATUSES)
+        val totalExposure = loans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
+
+        val byInvestor = loans.groupBy { it.investor?.id }
+        val investorRows = byInvestor.map { (_, investorLoans) ->
+            val inv = investorLoans.first().investor!!
+            val exposure = investorLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
+            val exposurePct = if (totalExposure > BigDecimal.ZERO)
+                exposure.multiply(BigDecimal(100)).divide(totalExposure, 1, RoundingMode.HALF_UP).toDouble()
+            else 0.0
+
+            val schedules = investorLoans.flatMap { loan ->
+                repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
+            }
+            val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+            val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
+            val dueSchedules = schedules.filter { it.dueDate != null && it.dueDate!! <= LocalDate.now() }
+            val paidOnTime = dueSchedules.count { it.status == RepaymentStatus.PAID }
+            val onTimeRate = if (dueSchedules.isNotEmpty()) (paidOnTime.toDouble() / dueSchedules.size * 100) else 100.0
+
+            PortfolioInvestorRow(
+                investorName = "${inv.firstName} ${inv.surname}",
+                investorCode = inv.investorCode ?: "",
+                activeLoans = investorLoans.size,
+                totalExposure = exposure,
+                exposurePercent = exposurePct,
+                totalRepaid = totalRepaid,
+                outstanding = outstanding,
+                onTimeRate = onTimeRate.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble()
+            )
+        }.sortedByDescending { it.totalExposure }
+
+        val overallDue = investorRows.sumOf { it.totalExposure }
+        val overallOnTimeRate = if (overallDue > BigDecimal.ZERO) {
+            investorRows.sumOf { it.onTimeRate * it.activeLoans } / investorRows.sumOf { it.activeLoans }.coerceAtLeast(1)
+        } else 100.0
+
+        return PortfolioSummaryResponse(
+            totalExposure = totalExposure,
+            totalInvestors = investorRows.size,
+            activeLoans = loans.size,
+            overallOnTimeRate = overallOnTimeRate.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble(),
+            investors = investorRows
+        )
+    }
+
+    // ── Repayment Schedule Report ──
+
+    @Transactional(readOnly = true)
+    fun getRepaymentScheduleReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): RepaymentScheduleReportResponse {
+        val schedules = repaymentScheduleRepository.findByTenantIdAndDueDateBetween(tenantId, dateFrom, dateTo)
+        val totalDue = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
+        val totalPaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+
+        val entries = schedules.map { s ->
+            val loan = s.loan
+            RepaymentScheduleReportRow(
+                loanCode = loan?.loanCode ?: "—",
+                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                periodNumber = s.periodNumber ?: 0,
+                dueDate = s.dueDate?.toString() ?: "",
+                currency = loan?.currency ?: "",
+                expectedAmount = s.expectedAmount ?: BigDecimal.ZERO,
+                actualPaid = s.actualAmountPaid ?: BigDecimal.ZERO,
+                outstanding = s.outstandingBalance ?: BigDecimal.ZERO,
+                status = s.status.name
+            )
+        }.sortedBy { it.dueDate }
+
+        return RepaymentScheduleReportResponse(
+            totalDue = totalDue,
+            totalPaid = totalPaid,
+            totalOutstanding = (totalDue - totalPaid).coerceAtLeast(BigDecimal.ZERO),
+            entries = entries
+        )
+    }
+
+    // ── Collections Report ──
+
+    @Transactional(readOnly = true)
+    fun getCollectionsReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): CollectionsReportResponse {
+        val schedules = repaymentScheduleRepository.findByTenantIdAndDueDateBetween(tenantId, dateFrom, dateTo)
+        val totalExpected = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
+        val totalCollected = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+        val shortfall = (totalExpected - totalCollected).coerceAtLeast(BigDecimal.ZERO)
+        val collectionRate = if (totalExpected > BigDecimal.ZERO)
+            totalCollected.multiply(BigDecimal(100)).divide(totalExpected, 1, RoundingMode.HALF_UP).toDouble()
+        else 0.0
+
+        val entries = schedules.map { s ->
+            val loan = s.loan
+            val expected = s.expectedAmount ?: BigDecimal.ZERO
+            val collected = s.actualAmountPaid ?: BigDecimal.ZERO
+            CollectionsReportRow(
+                loanCode = loan?.loanCode ?: "—",
+                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                currency = loan?.currency ?: "",
+                periodNumber = s.periodNumber ?: 0,
+                dueDate = s.dueDate?.toString() ?: "",
+                expected = expected,
+                collected = collected,
+                shortfall = (expected - collected).coerceAtLeast(BigDecimal.ZERO),
+                status = s.status.name
+            )
+        }.sortedBy { it.dueDate }
+
+        return CollectionsReportResponse(
+            periodFrom = dateFrom.toString(),
+            periodTo = dateTo.toString(),
+            totalExpected = totalExpected,
+            totalCollected = totalCollected,
+            shortfall = shortfall,
+            collectionRate = collectionRate,
+            entries = entries
+        )
+    }
+
+    // ── Overdue/Aging Report ──
+
+    @Transactional(readOnly = true)
+    fun getOverdueAgingReport(tenantId: UUID): OverdueAgingReportResponse {
+        val today = LocalDate.now()
+        val overdueSchedules = repaymentScheduleRepository.findByTenantIdAndStatusAndDueDateBefore(
+            tenantId, RepaymentStatus.OVERDUE, today
+        ) + repaymentScheduleRepository.findByTenantIdAndStatus(tenantId, RepaymentStatus.PARTIAL).filter {
+            it.dueDate != null && it.dueDate!! < today
+        }
+
+        val entries = overdueSchedules.map { s ->
+            val loan = s.loan
+            val daysOverdue = ChronoUnit.DAYS.between(s.dueDate, today).toInt()
+            val bucket = when {
+                daysOverdue <= 30 -> "1-30 days"
+                daysOverdue <= 60 -> "31-60 days"
+                daysOverdue <= 90 -> "61-90 days"
+                else -> "90+ days"
+            }
+            OverdueAgingRow(
+                loanCode = loan?.loanCode ?: "—",
+                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                currency = loan?.currency ?: "",
+                dueDate = s.dueDate?.toString() ?: "",
+                expectedAmount = s.expectedAmount ?: BigDecimal.ZERO,
+                outstanding = s.outstandingBalance ?: BigDecimal.ZERO,
+                daysOverdue = daysOverdue,
+                bucket = bucket
+            )
+        }.sortedByDescending { it.daysOverdue }
+
+        val buckets = listOf("1-30 days", "31-60 days", "61-90 days", "90+ days").map { label ->
+            val bucketEntries = entries.filter { it.bucket == label }
+            AgingBucket(label, bucketEntries.size, bucketEntries.sumOf { it.outstanding })
+        }
+
+        return OverdueAgingReportResponse(
+            totalOverdue = entries.sumOf { it.outstanding },
+            overdueCount = entries.size,
+            buckets = buckets,
+            entries = entries
+        )
+    }
+
+    // ── Loan Book Report ──
+
+    @Transactional(readOnly = true)
+    fun getLoanBookReport(tenantId: UUID, status: LoanStatus?): LoanBookReportResponse {
+        val loans = if (status != null) {
+            loanRepository.findByTenantIdAndStatusInWithInvestor(tenantId, listOf(status))
+        } else {
+            loanRepository.findByTenantIdAndStatusNotWithInvestor(tenantId, LoanStatus.DRAFT)
+        }
+
+        val loanRows = loans.map { loan ->
+            val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
+            val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+            val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
+
+            LoanBookRow(
+                loanCode = loan.loanCode ?: "",
+                investorName = loan.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                status = loan.status.name,
+                currency = loan.currency ?: "",
+                principal = loan.principalAmount ?: BigDecimal.ZERO,
+                interestRate = loan.interestRate ?: BigDecimal.ZERO,
+                interestModel = loan.interestModel?.name ?: "",
+                disbursementDate = loan.disbursementDate?.toString(),
+                maturityDate = loan.maturityDate?.toString(),
+                totalRepaid = totalRepaid,
+                outstanding = outstanding,
+                repaymentPeriods = loan.repaymentPeriods ?: 0
+            )
+        }
+
+        val statusBreakdown = loanRows.groupBy { it.status }.map { (s, rows) ->
+            LoanBookStatusGroup(s, rows.size, rows.sumOf { it.principal })
+        }
+
+        return LoanBookReportResponse(
+            totalLoans = loanRows.size,
+            totalPrincipal = loanRows.sumOf { it.principal },
+            statusBreakdown = statusBreakdown,
+            loans = loanRows
+        )
+    }
+
+    // ── Payment History Report ──
+
+    @Transactional(readOnly = true)
+    fun getPaymentHistoryReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): PaymentHistoryReportResponse {
+        val payments = paymentRepository.findByTenantIdAndPaymentDateBetween(tenantId, dateFrom, dateTo)
+
+        val rows = payments.map { p ->
+            val loan = p.loanId?.let { loanRepository.findById(it).orElse(null) }
+            val recorder = p.recordedBy?.let { userRepository.findById(it).orElse(null) }
+            PaymentHistoryRow(
+                paymentDate = p.paymentDate?.toString() ?: "",
+                loanCode = loan?.loanCode ?: "—",
+                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                amount = p.amount ?: BigDecimal.ZERO,
+                currency = p.currency ?: "",
+                method = p.paymentMethod?.name?.replace("_", " ") ?: "",
+                reference = p.paymentReference,
+                status = p.status.name.replace("_", " "),
+                recordedBy = recorder?.let { "${it.firstName} ${it.lastName}" },
+                recordedAt = p.createdAt?.toString() ?: ""
+            )
+        }.sortedByDescending { it.paymentDate }
+
+        val methodBreakdown = rows.groupBy { it.method }.map { (method, group) ->
+            PaymentMethodBreakdown(method, group.size, group.sumOf { it.amount })
+        }
+
+        return PaymentHistoryReportResponse(
+            totalAmount = rows.sumOf { it.amount },
+            paymentCount = rows.size,
+            methodBreakdown = methodBreakdown,
+            payments = rows
+        )
+    }
+
+    // ── Task Performance Report ──
+
+    @Transactional(readOnly = true)
+    fun getTaskPerformanceReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): TaskPerformanceReportResponse {
+        val startInstant = dateFrom.atStartOfDay().toInstant(ZoneOffset.UTC)
+        val endInstant = dateTo.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC)
+        val tasks = taskRepository.findByTenantIdAndCreatedAtBetween(tenantId, startInstant, endInstant)
+        val today = LocalDate.now()
+
+        val rows = tasks.map { t ->
+            val assignee = t.assignedTo?.let { userRepository.findById(it).orElse(null) }
+            val daysToComplete = if (t.completedAt != null && t.createdAt != null) {
+                ChronoUnit.DAYS.between(t.createdAt, t.completedAt).toInt()
+            } else null
+            val isOverdue = t.dueDate != null && t.dueDate!! < today &&
+                t.status != TaskStatus.COMPLETED && t.status != TaskStatus.CANCELLED
+
+            TaskPerformanceRow(
+                title = t.title ?: "",
+                category = t.category?.name,
+                assignedTo = assignee?.let { "${it.firstName} ${it.lastName}" },
+                status = t.status.name,
+                priority = t.priority.name,
+                dueDate = t.dueDate?.toString(),
+                completedAt = t.completedAt?.toString(),
+                daysToComplete = daysToComplete,
+                isOverdue = isOverdue
+            )
+        }
+
+        val completedTasks = rows.filter { it.status == "COMPLETED" }
+        val completionRate = if (rows.isNotEmpty()) (completedTasks.size.toDouble() / rows.size * 100) else 0.0
+        val avgResolutionDays = if (completedTasks.isNotEmpty()) {
+            completedTasks.mapNotNull { it.daysToComplete }.average()
+        } else null
+
+        val statusBreakdown = rows.groupBy { it.status }.map { (s, group) ->
+            TaskStatusBreakdown(s, group.size)
+        }
+        val categoryBreakdown = rows.groupBy { it.category ?: "UNCATEGORIZED" }.map { (cat, group) ->
+            TaskCategoryBreakdown(cat, group.size, group.count { it.status == "COMPLETED" })
+        }
+
+        return TaskPerformanceReportResponse(
+            totalTasks = rows.size,
+            completedCount = completedTasks.size,
+            overdueCount = rows.count { it.isOverdue },
+            completionRate = completionRate.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble(),
+            avgResolutionDays = avgResolutionDays?.toBigDecimal()?.setScale(1, RoundingMode.HALF_UP)?.toDouble(),
+            statusBreakdown = statusBreakdown,
+            categoryBreakdown = categoryBreakdown,
+            tasks = rows
+        )
+    }
+
+    // ── Disbursement Report ──
+
+    @Transactional(readOnly = true)
+    fun getDisbursementReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): DisbursementReportResponse {
+        val loans = loanRepository.findDisbursedBetween(tenantId, DISBURSED_STATUSES, dateFrom, dateTo)
+
+        val rows = loans.map { loan ->
+            DisbursementRow(
+                loanCode = loan.loanCode ?: "",
+                investorName = loan.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                currency = loan.currency ?: "",
+                principal = loan.principalAmount ?: BigDecimal.ZERO,
+                interestRate = loan.interestRate ?: BigDecimal.ZERO,
+                interestModel = loan.interestModel?.name ?: "",
+                disbursementDate = loan.disbursementDate?.toString() ?: "",
+                maturityDate = loan.maturityDate?.toString(),
+                repaymentPeriods = loan.repaymentPeriods ?: 0,
+                status = loan.status.name
+            )
+        }.sortedBy { it.disbursementDate }
+
+        return DisbursementReportResponse(
+            totalDisbursed = rows.sumOf { it.principal },
+            disbursementCount = rows.size,
+            disbursements = rows
+        )
+    }
+
+    // ── Audit Trail Report ──
+
+    @Transactional(readOnly = true)
+    fun getAuditTrailReport(tenantId: UUID, entityType: String?, action: AuditAction?): AuditTrailReportResponse {
+        val page = when {
+            entityType != null -> auditLogRepository.findByTenantIdAndEntityType(tenantId, entityType, Pageable.ofSize(500))
+            action != null -> auditLogRepository.findByTenantIdAndAction(tenantId, action, Pageable.ofSize(500))
+            else -> auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, Pageable.ofSize(500))
+        }
+
+        val userCache = mutableMapOf<UUID, String?>()
+
+        val entries = page.content.map { log ->
+            val email = log.userId?.let { uid ->
+                userCache.getOrPut(uid) {
+                    userRepository.findById(uid).orElse(null)?.email
+                }
+            }
+            AuditTrailRow(
+                timestamp = log.createdAt?.toString() ?: "",
+                userEmail = email,
+                action = log.action?.name ?: "",
+                entityType = log.entityType ?: "",
+                entityId = log.entityId?.toString(),
+                description = log.description
+            )
+        }
+
+        return AuditTrailReportResponse(
+            totalEntries = page.totalElements.toInt(),
+            entries = entries
+        )
+    }
+}

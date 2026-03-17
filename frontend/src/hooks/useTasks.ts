@@ -219,6 +219,18 @@ export function useDeleteTaskAttachment() {
   })
 }
 
+export function useSendReminder() {
+  return useMutation({
+    mutationFn: (taskId: string) => tasksApi.sendReminder(taskId),
+    onSuccess: () => {
+      toast.success('Reminder sent')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to send reminder')
+    },
+  })
+}
+
 export function downloadTaskAttachment(taskId: string, attachmentId: string, fileName: string) {
   return tasksApi.downloadAttachment(taskId, attachmentId).then((res) => {
     const url = window.URL.createObjectURL(new Blob([res.data]))

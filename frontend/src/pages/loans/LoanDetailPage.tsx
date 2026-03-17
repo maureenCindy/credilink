@@ -4,20 +4,17 @@ import { useQuery } from '@tanstack/react-query'
 import { useLoan, useRepayments, useActivateLoan, useConfirmAgreement, useCloseLoan, useUpdateNotes } from '@/hooks/useLoans'
 import { useTasks } from '@/hooks/useTasks'
 import { documentsApi } from '@/api/documents.api'
+import { paymentsApi } from '@/api/payments.api'
 import { queryKeys } from '@/lib/query-keys'
-import { loansApi } from '@/api/loans.api'
-import { toast } from 'sonner'
 import { investorsApi } from '@/api/investors.api'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { ScheduleTab } from './tabs/ScheduleTab'
-import { PaymentsTab } from './tabs/PaymentsTab'
+import { PaymentHistoryTab } from './tabs/PaymentHistoryTab'
 import { DocumentsTab } from './tabs/DocumentsTab'
 import { ActivityTab } from './tabs/ActivityTab'
 import { TasksTab } from './tabs/TasksTab'
-import { RecordPaymentModal } from './tabs/RecordPaymentModal'
-import type { RepaymentScheduleEntry } from '@/types/loan.types'
 import { cn } from '@/lib/utils'
-import { Download, ArrowRight, ChevronLeft, FileCheck, Pencil, FileSpreadsheet, Mail, Lock, CalendarClock, StickyNote, DollarSign, Send } from 'lucide-react'
+import { Download, ArrowRight, ChevronLeft, FileCheck, Pencil, Lock, CalendarClock, StickyNote, Send } from 'lucide-react'
 
 // ── Helpers ──
 
@@ -74,11 +71,11 @@ function initials(name: string): string {
 
 // ── Tabs ──
 
-type TabId = 'schedule' | 'payments' | 'documents' | 'tasks' | 'comments' | 'activity'
+type TabId = 'schedule' | 'payment-history' | 'documents' | 'tasks' | 'comments' | 'activity'
 
 const TABS: { id: TabId; label: string }[] = [
-  { id: 'schedule', label: 'Schedule' },
-  { id: 'payments', label: 'Payments' },
+  { id: 'schedule', label: 'Repayment Schedule' },
+  { id: 'payment-history', label: 'Payment History' },
   { id: 'documents', label: 'Documents' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'comments', label: 'Comments' },
@@ -86,7 +83,7 @@ const TABS: { id: TabId; label: string }[] = [
 ]
 
 function isValidTab(tab: string | null): tab is TabId {
-  return tab === 'schedule' || tab === 'payments' || tab === 'documents' || tab === 'tasks' || tab === 'comments' || tab === 'activity'
+  return tab === 'schedule' || tab === 'payment-history' || tab === 'documents' || tab === 'tasks' || tab === 'comments' || tab === 'activity'
 }
 
 // ── Skeleton ──
@@ -158,8 +155,6 @@ export default function LoanDetailPage() {
   )
 
   // Record payment modal
-  const [paymentEntry, setPaymentEntry] = useState<RepaymentScheduleEntry | null>(null)
-
   // Mobile sidebar toggle
   const [showSidebar, setShowSidebar] = useState(false)
 
@@ -195,6 +190,14 @@ export default function LoanDetailPage() {
     enabled: !!id,
   })
   const docCount = docsData?.data?.length ?? 0
+
+  // Payment count for badge
+  const { data: loanPaymentsData } = useQuery({
+    queryKey: [...queryKeys.payments.all, 'loan', id],
+    queryFn: () => paymentsApi.getByLoan(id!).then((r) => r.data),
+    enabled: !!id,
+  })
+  const paymentCount = loanPaymentsData?.data?.length ?? 0
 
   // Task count for badge
   const { data: tasksData } = useTasks({ loanId: id!, size: 1 })
@@ -285,32 +288,43 @@ export default function LoanDetailPage() {
       </div>
 
       {/* Next payment due */}
-      {isActive && nextPayment && (
-        <div className="border-b px-5 py-4">
-          <SidebarLabel>Next payment due</SidebarLabel>
-          <div className="flex items-center gap-3 rounded-xl border p-3">
-            <div className={cn(
-              'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
-              nextPayment.status === 'OVERDUE'
-                ? 'bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400'
-                : 'bg-primary/10 text-primary'
-            )}>
-              <CalendarClock className="h-4 w-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[15px] font-light tabular-nums leading-none">
-                {fmtCurrency(parseFloat(String(nextPayment.expectedAmount)) || 0, currency)}
-              </p>
-              <p className={cn(
-                'mt-1 text-[11px]',
-                nextPayment.status === 'OVERDUE' ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground'
+      {isActive && nextPayment && (() => {
+        const expected = parseFloat(String(nextPayment.expectedAmount)) || 0
+        const paid = parseFloat(String(nextPayment.actualAmountPaid ?? 0)) || 0
+        const remaining = Math.max(expected - paid, 0)
+        const isPartial = paid > 0 && paid < expected
+        return (
+          <div className="border-b px-5 py-4">
+            <SidebarLabel>Next payment due</SidebarLabel>
+            <div className="flex items-center gap-3 rounded-xl border p-3">
+              <div className={cn(
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
+                nextPayment.status === 'OVERDUE'
+                  ? 'bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400'
+                  : 'bg-primary/10 text-primary'
               )}>
-                {nextPayment.status === 'OVERDUE' ? 'Overdue' : 'Due'} {fmtDate(nextPayment.dueDate)} · Period {nextPayment.periodNumber}
-              </p>
+                <CalendarClock className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-light tabular-nums leading-none">
+                  {fmtCurrency(remaining, currency)}
+                </p>
+                {isPartial && (
+                  <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
+                    {fmtCurrency(paid, currency)} of {fmtCurrency(expected, currency)} paid
+                  </p>
+                )}
+                <p className={cn(
+                  'mt-0.5 text-[11px]',
+                  nextPayment.status === 'OVERDUE' ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground'
+                )}>
+                  {nextPayment.status === 'OVERDUE' ? 'Overdue' : 'Due'} {fmtDate(nextPayment.dueDate)} · Period {nextPayment.periodNumber}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Progress */}
       {scheduleStats && (
@@ -430,45 +444,6 @@ export default function LoanDetailPage() {
             </button>
           )}
 
-          {/* Generate Statement */}
-          <button
-            onClick={async () => {
-              try {
-                const response = await loansApi.getStatement(id!)
-                const url = URL.createObjectURL(response.data)
-                const a = document.createElement('a')
-                a.href = url
-                a.download = `statement_${loan.loanCode}.csv`
-                a.click()
-                URL.revokeObjectURL(url)
-                toast.success('Statement downloaded')
-              } catch {
-                toast.error('Failed to generate statement')
-              }
-            }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted"
-          >
-            <FileSpreadsheet className="h-3 w-3" /> <span className="hidden sm:inline">Statement</span>
-          </button>
-
-          {/* Send to Investor */}
-          <button
-            onClick={() => toast.info('Email feature coming soon')}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted"
-          >
-            <Mail className="h-3 w-3" /> <span className="hidden sm:inline">Send to Investor</span>
-          </button>
-
-          {/* Quick-add payment */}
-          {isActive && nextPayment && (
-            <button
-              onClick={() => setPaymentEntry(nextPayment)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted"
-            >
-              <DollarSign className="h-3 w-3" /> <span className="hidden sm:inline">Record Payment</span>
-            </button>
-          )}
-
           {/* Export PDF */}
           <button className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted">
             <Download className="h-3 w-3" /> <span className="hidden sm:inline">Export PDF</span>
@@ -577,7 +552,7 @@ export default function LoanDetailPage() {
               {fmtCurrency(overdueTotal, currency)} outstanding. Review the Payments tab to follow up.
             </div>
             <button
-              onClick={() => setActiveTab('payments')}
+              onClick={() => setActiveTab('payment-history')}
               className="shrink-0 rounded-full border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-700 dark:bg-red-950 dark:text-red-300"
             >
               Payments
@@ -621,7 +596,7 @@ export default function LoanDetailPage() {
                 let badge: string | null = null
                 if (tab.id === 'schedule' && scheduleStats?.overdue) badge = `${scheduleStats.overdue} overdue`
                 if (tab.id === 'schedule' && repayments.length) badge = badge ?? `${repayments.length}`
-                if (tab.id === 'payments') badge = String(repayments.filter((r) => r.actualAmountPaid).length || 0)
+                if (tab.id === 'payment-history' && paymentCount > 0) badge = String(paymentCount)
                 if (tab.id === 'documents' && docCount > 0) badge = String(docCount)
                 if (tab.id === 'tasks' && taskCount > 0) badge = String(taskCount)
                 if (tab.id === 'comments' && loan.notes) badge = '1'
@@ -665,16 +640,13 @@ export default function LoanDetailPage() {
                   loanStatus={loan.status}
                   fmtCurrency={fmtCurrency}
                   fmtDate={fmtDate}
-                  onRecordPayment={isActive ? setPaymentEntry : undefined}
                 />
               )}
 
-              {activeTab === 'payments' && (
-                <PaymentsTab
-                  repayments={repayments}
+              {activeTab === 'payment-history' && (
+                <PaymentHistoryTab
+                  loanId={id!}
                   currency={currency}
-                  fmtCurrency={fmtCurrency}
-                  fmtDate={fmtDate}
                 />
               )}
 
@@ -687,7 +659,7 @@ export default function LoanDetailPage() {
               )}
 
               {activeTab === 'tasks' && (
-                <TasksTab loanId={id!} />
+                <TasksTab loanId={id!} loanCurrency={loan?.currency} repaymentSchedule={repaymentsData?.data} />
               )}
 
               {activeTab === 'comments' && (
@@ -712,17 +684,6 @@ export default function LoanDetailPage() {
           </div>
         </div>
 
-      {/* Record Payment Modal */}
-      {paymentEntry && (
-        <RecordPaymentModal
-          entry={paymentEntry}
-          loanId={id!}
-          currency={currency}
-          fmtCurrency={fmtCurrency}
-          fmtDate={fmtDate}
-          onClose={() => setPaymentEntry(null)}
-        />
-      )}
     </div>
   )
 }

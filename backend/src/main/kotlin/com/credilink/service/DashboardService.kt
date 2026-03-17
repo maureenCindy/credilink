@@ -5,10 +5,12 @@ import com.credilink.entity.Loan
 import com.credilink.enums.InterestModel
 import com.credilink.enums.LoanStatus
 import com.credilink.enums.RepaymentStatus
+import com.credilink.enums.TaskStatus
 import com.credilink.mapper.toResponse
 import com.credilink.repository.InvestorRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.RepaymentScheduleRepository
+import com.credilink.repository.TaskRepository
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -22,7 +24,8 @@ import java.util.UUID
 class DashboardService(
     private val investorRepository: InvestorRepository,
     private val loanRepository: LoanRepository,
-    private val repaymentScheduleRepository: RepaymentScheduleRepository
+    private val repaymentScheduleRepository: RepaymentScheduleRepository,
+    private val taskRepository: TaskRepository
 ) {
 
     companion object {
@@ -39,11 +42,11 @@ class DashboardService(
             kpis = buildKpis(tenantId, allLoans, today),
             cashFlowForecast = buildCashFlowForecast(tenantId, allLoans, today),
             maturingSoon = buildMaturingSoon(allLoans, today),
-            statusBreakdown = buildStatusBreakdown(allLoans, today),
+            statusBreakdown = buildStatusBreakdown(allLoans),
             interestModelMix = buildInterestModelMix(allLoans),
-            overdueSeverity = buildOverdueSeverity(allLoans, today),
+            overdueSeverity = buildOverdueSeverity(tenantId, allLoans, today),
             investorConcentration = buildInvestorConcentration(allLoans),
-            collectionRate = buildCollectionRate(tenantId),
+            collectionRate = buildCollectionRate(tenantId, today),
             totalInterestCost = buildInterestCost(tenantId, allLoans),
             renewalCandidates = buildRenewalCandidates(tenantId, allLoans, today),
             healthScore = buildHealthScore(tenantId, allLoans, today),
@@ -77,8 +80,14 @@ class DashboardService(
         val totalPrincipal = allLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
         val investorCount = investorRepository.countByTenantId(tenantId)
 
-        val overdueLoans = allLoans.filter { it.maturityDate != null && it.maturityDate!!.isBefore(today) }
-        val overdueAmount = overdueLoans.sumOf { it.maturityAmount ?: it.principalAmount ?: BigDecimal.ZERO }
+        // Overdue amount: sum outstanding balance of overdue/partial repayment entries past due date
+        val overdueStatuses = listOf(RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
+        val overdueAmount = repaymentScheduleRepository.sumOutstandingByTenantIdAndStatusInAndDueDateBefore(
+            tenantId, overdueStatuses, today
+        ) ?: BigDecimal.ZERO
+        val overdueCount = repaymentScheduleRepository.countByTenantIdAndStatusInAndDueDateBefore(
+            tenantId, overdueStatuses, today
+        )
 
         val monthStart = today.withDayOfMonth(1)
         val monthEnd = today.withDayOfMonth(today.lengthOfMonth())
@@ -100,7 +109,7 @@ class DashboardService(
 
         return DashboardKpis(
             overdueAmount = overdueAmount,
-            overdueCount = overdueLoans.size.toLong(),
+            overdueCount = overdueCount,
             dueThisMonth = dueThisMonth,
             dueThisMonthCount = dueThisMonthCount,
             totalPrincipal = totalPrincipal,
@@ -190,28 +199,29 @@ class DashboardService(
 
     // ── Status Breakdown (M-10) ──
 
-    private fun buildStatusBreakdown(allLoans: List<Loan>, today: LocalDate): List<StatusSegment> {
+    private fun buildStatusBreakdown(allLoans: List<Loan>): List<StatusSegment> {
         val totalPrincipal = allLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
-        val overdue = allLoans.filter { it.maturityDate != null && it.maturityDate!!.isBefore(today) }
-        val active = allLoans.filter { it.maturityDate == null || !it.maturityDate!!.isBefore(today) }
 
-        val overdueTotal = overdue.sumOf { it.principalAmount ?: BigDecimal.ZERO }
-        val activeTotal = active.sumOf { it.principalAmount ?: BigDecimal.ZERO }
-
-        return listOf(
-            StatusSegment(
-                status = "Active",
-                loanCount = active.size,
-                principalTotal = activeTotal,
-                percentage = if (totalPrincipal > BigDecimal.ZERO) activeTotal.multiply(BigDecimal(100)).divide(totalPrincipal, 0, RoundingMode.HALF_UP).toInt() else 0
-            ),
-            StatusSegment(
-                status = "Overdue",
-                loanCount = overdue.size,
-                principalTotal = overdueTotal,
-                percentage = if (totalPrincipal > BigDecimal.ZERO) overdueTotal.multiply(BigDecimal(100)).divide(totalPrincipal, 0, RoundingMode.HALF_UP).toInt() else 0
-            )
+        val statusLabels = mapOf(
+            LoanStatus.ACTIVE to "Active",
+            LoanStatus.MATURED to "Matured",
+            LoanStatus.DEFAULTED to "Defaulted",
+            LoanStatus.RESTRUCTURED to "Restructured"
         )
+
+        return allLoans
+            .groupBy { it.status }
+            .mapNotNull { (status, loans) ->
+                val label = statusLabels[status] ?: return@mapNotNull null
+                val principal = loans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
+                StatusSegment(
+                    status = label,
+                    loanCount = loans.size,
+                    principalTotal = principal,
+                    percentage = if (totalPrincipal > BigDecimal.ZERO) principal.multiply(BigDecimal(100)).divide(totalPrincipal, 0, RoundingMode.HALF_UP).toInt() else 0
+                )
+            }
+            .sortedByDescending { it.principalTotal }
     }
 
     // ── Interest Model Mix (M-12) ──
@@ -234,15 +244,25 @@ class DashboardService(
 
     // ── Overdue Severity (M-09) ──
 
-    private fun buildOverdueSeverity(allLoans: List<Loan>, today: LocalDate): List<OverdueLoan> {
-        return allLoans
-            .filter { it.maturityDate != null && it.maturityDate!!.isBefore(today) }
-            .map { loan ->
-                val daysOverdue = ChronoUnit.DAYS.between(loan.maturityDate!!, today).toInt()
+    private fun buildOverdueSeverity(tenantId: UUID, allLoans: List<Loan>, today: LocalDate): List<OverdueLoan> {
+        val overdueStatuses = listOf(RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
+        val overdueSchedules = repaymentScheduleRepository.findByTenantIdAndStatusInAndDueDateBeforeOrderByDueDateAsc(
+            tenantId, overdueStatuses, today
+        )
+
+        // Group by loan and find the oldest overdue entry + total outstanding per loan
+        val loanMap = allLoans.associateBy { it.id }
+        return overdueSchedules
+            .groupBy { it.loan?.id }
+            .mapNotNull { (loanId, schedules) ->
+                val loan = loanMap[loanId] ?: return@mapNotNull null
+                val oldestDue = schedules.minOf { it.dueDate!! }
+                val daysOverdue = ChronoUnit.DAYS.between(oldestDue, today).toInt()
+                val totalOutstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
                 OverdueLoan(
                     loanCode = loan.loanCode ?: "",
                     interestModel = loan.interestModel?.name ?: "UNKNOWN",
-                    maturityAmount = loan.maturityAmount ?: loan.principalAmount ?: BigDecimal.ZERO,
+                    maturityAmount = totalOutstanding,
                     daysOverdue = daysOverdue,
                     severity = when {
                         daysOverdue > 30 -> "ESCALATE"
@@ -276,33 +296,63 @@ class DashboardService(
 
     // ── Collection Rate (M-04) ──
 
-    private fun buildCollectionRate(tenantId: UUID): CollectionRateMetric {
-        val totalRepayments = repaymentScheduleRepository.countByTenantId(tenantId)
-        if (totalRepayments == 0L) {
+    private fun buildCollectionRate(tenantId: UUID, today: LocalDate): CollectionRateMetric {
+        // Amount-based: total collected vs total expected for schedules due on or before today
+        val totalDueAmount = repaymentScheduleRepository.sumExpectedAmountByTenantIdAndDueDateBefore(
+            tenantId, today.plusDays(1) // inclusive of today
+        ) ?: BigDecimal.ZERO
+
+        if (totalDueAmount <= BigDecimal.ZERO) {
             return CollectionRateMetric(rate = null, activated = false)
         }
-        val paidRepayments = repaymentScheduleRepository.countByTenantIdAndStatus(tenantId, RepaymentStatus.PAID)
-        val rate = (paidRepayments.toDouble() / totalRepayments.toDouble()) * 100.0
-        return CollectionRateMetric(rate = rate, activated = paidRepayments > 0)
+
+        val totalCollected = repaymentScheduleRepository.sumActualAmountPaidByTenantIdAndDueDateBefore(
+            tenantId, today.plusDays(1)
+        ) ?: BigDecimal.ZERO
+
+        val rate = totalCollected.multiply(BigDecimal(100))
+            .divide(totalDueAmount, 2, RoundingMode.HALF_UP)
+            .toDouble()
+            .coerceAtMost(100.0)
+
+        return CollectionRateMetric(rate = rate, activated = totalCollected > BigDecimal.ZERO)
     }
 
     // ── Total Interest Cost (M-08) ──
 
-    private fun buildInterestCost(tenantId: UUID, allLoans: List<Loan>): InterestCostMetric {
+    private fun buildInterestCost(@Suppress("UNUSED_PARAMETER") tenantId: UUID, allLoans: List<Loan>): InterestCostMetric {
         val totalInterest = allLoans.sumOf { it.totalInterest ?: BigDecimal.ZERO }
-        val paidAmount = repaymentScheduleRepository.sumActualAmountPaidByTenantIdAndStatus(
-            tenantId, RepaymentStatus.PAID
-        ) ?: BigDecimal.ZERO
 
-        val hasPaidRepayments = paidAmount > BigDecimal.ZERO
+        if (allLoans.isEmpty()) {
+            return InterestCostMetric(totalInterest = BigDecimal.ZERO, interestAccrued = null, interestRemaining = null, activated = false)
+        }
 
-        return if (hasPaidRepayments) {
-            val totalPrincipal = allLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
-            val interestPaid = if (paidAmount > totalPrincipal) paidAmount.subtract(totalPrincipal) else BigDecimal.ZERO
+        // Interest accrued = totalInterest × (elapsedDays / totalDays) for each loan, pro-rated by time
+        val today = LocalDate.now()
+        var interestAccrued = BigDecimal.ZERO
+        var hasActivation = false
+
+        for (loan in allLoans) {
+            val loanInterest = loan.totalInterest ?: BigDecimal.ZERO
+            if (loanInterest <= BigDecimal.ZERO) continue
+
+            val disbursement = loan.disbursementDate ?: continue
+            val maturity = loan.maturityDate ?: continue
+
+            val totalDays = ChronoUnit.DAYS.between(disbursement, maturity).coerceAtLeast(1)
+            val elapsedDays = ChronoUnit.DAYS.between(disbursement, today).coerceIn(0, totalDays)
+
+            interestAccrued = interestAccrued.add(
+                loanInterest.multiply(BigDecimal(elapsedDays)).divide(BigDecimal(totalDays), 2, RoundingMode.HALF_UP)
+            )
+            hasActivation = true
+        }
+
+        return if (hasActivation) {
             InterestCostMetric(
                 totalInterest = totalInterest,
-                interestAccrued = interestPaid,
-                interestRemaining = totalInterest.subtract(interestPaid).max(BigDecimal.ZERO),
+                interestAccrued = interestAccrued,
+                interestRemaining = totalInterest.subtract(interestAccrued).max(BigDecimal.ZERO),
                 activated = true
             )
         } else {
@@ -356,57 +406,99 @@ class DashboardService(
     // ── Health Score (M-14) ──
 
     private fun buildHealthScore(tenantId: UUID, allLoans: List<Loan>, today: LocalDate): HealthScoreMetric {
-        // No active loans in the portfolio — nothing to score
         if (allLoans.isEmpty()) {
             return HealthScoreMetric(
                 score = 0,
                 label = "No active loans",
-                isPartial = true,
+                concerns = listOf("No active loans in the portfolio"),
                 components = HealthScoreComponents(
-                    collectionRateScore = null,
-                    nonOverdueScore = 0.0,
-                    onTimeMaturityScore = null
+                    collectionRateScore = 0.0,
+                    overdueRepaymentScore = 0.0,
+                    diversificationScore = 0.0,
+                    taskCompletionScore = 0.0
                 )
             )
         }
 
+        // 1. Collection Rate (35%) — amount collected vs amount due, for schedules due on or before today
+        val loanIds = allLoans.mapNotNull { it.id }
+        val allSchedules = loanIds.flatMap { repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(it) }
+        val dueSchedules = allSchedules.filter { it.dueDate != null && !it.dueDate!!.isAfter(today) }
+        val totalDueAmount = dueSchedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
+        val totalCollectedAmount = dueSchedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+        val collectionRateScore = if (totalDueAmount > BigDecimal.ZERO) {
+            minOf(totalCollectedAmount.multiply(BigDecimal(100)).divide(totalDueAmount, 2, RoundingMode.HALF_UP).toDouble(), 100.0)
+        } else 100.0 // nothing due yet = perfect score
+
+        // 2. Overdue Repayments (35%) — % of due amount NOT overdue
+        val overdueAmount = dueSchedules
+            .filter { it.status == RepaymentStatus.OVERDUE || (it.status == RepaymentStatus.PARTIAL && it.dueDate!!.isBefore(today)) }
+            .sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
+        val overdueRepaymentScore = if (totalDueAmount > BigDecimal.ZERO) {
+            (BigDecimal.ONE.subtract(overdueAmount.divide(totalDueAmount, 6, RoundingMode.HALF_UP))).toDouble() * 100.0
+        } else 100.0
+
+        // 3. Portfolio Diversification (15%) — penalize if any single investor has >50% exposure
         val totalPrincipal = allLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
-        val overduePrincipal = allLoans
-            .filter { it.maturityDate != null && it.maturityDate!!.isBefore(today) }
-            .sumOf { it.principalAmount ?: BigDecimal.ZERO }
-
-        val nonOverdueScore = if (totalPrincipal > BigDecimal.ZERO) {
-            (BigDecimal.ONE.subtract(overduePrincipal.divide(totalPrincipal, 6, RoundingMode.HALF_UP))).toDouble() * 100.0
+        val maxInvestorExposure = allLoans
+            .groupBy { it.investor?.id }
+            .values
+            .maxOfOrNull { group -> group.sumOf { it.principalAmount ?: BigDecimal.ZERO } }
+            ?: BigDecimal.ZERO
+        val maxExposurePct = if (totalPrincipal > BigDecimal.ZERO) {
+            maxInvestorExposure.multiply(BigDecimal(100)).divide(totalPrincipal, 2, RoundingMode.HALF_UP).toDouble()
         } else 0.0
-
-        val collectionRateMetric = buildCollectionRate(tenantId)
-        val collectionRateScore = collectionRateMetric.rate?.let { minOf(it, 100.0) }
-
-        // on_time_maturity: placeholder — null until loans have matured and been settled
-        val onTimeMaturityScore: Double? = null
-
-        val isPartial = collectionRateScore == null
-        val score = if (isPartial) {
-            // partial: only nonOverdueScore contributes (weight 0.40)
-            (nonOverdueScore * 0.40).toInt()
+        // If only 1 investor, don't penalize (small portfolios are normal)
+        val investorCount = allLoans.map { it.investor?.id }.distinct().size
+        val diversificationScore = if (investorCount <= 1) {
+            100.0
         } else {
-            ((collectionRateScore!! * 0.40) + (nonOverdueScore * 0.40) + ((onTimeMaturityScore ?: 100.0) * 0.20)).toInt()
+            // Linear scale: 100% at one investor → 0 at 100% concentration, 50% concentration → 100 score
+            when {
+                maxExposurePct <= 50.0 -> 100.0
+                maxExposurePct >= 100.0 -> 0.0
+                else -> ((100.0 - maxExposurePct) / 50.0) * 100.0
+            }
         }
+
+        // 4. Task Completion (15%) — % of due tasks completed on time
+        val overdueTaskStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS)
+        val totalDueTasks = taskRepository.countByTenantIdAndStatusInAndDueDateBefore(tenantId, listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED), today)
+        val overdueTaskCount = taskRepository.countByTenantIdAndStatusInAndDueDateBefore(tenantId, overdueTaskStatuses, today)
+        val taskCompletionScore = if (totalDueTasks > 0) {
+            ((totalDueTasks - overdueTaskCount).toDouble() / totalDueTasks.toDouble()) * 100.0
+        } else 100.0
+
+        // Weighted score
+        val score = (
+            (collectionRateScore * 0.35) +
+            (overdueRepaymentScore * 0.35) +
+            (diversificationScore * 0.15) +
+            (taskCompletionScore * 0.15)
+        ).toInt().coerceIn(0, 100)
+
+        // Build concerns list
+        val concerns = mutableListOf<String>()
+        if (collectionRateScore < 70) concerns.add("Low collection rate (${collectionRateScore.toBigDecimal().setScale(0, RoundingMode.HALF_UP)}%)")
+        if (overdueRepaymentScore < 70) concerns.add("High overdue repayments")
+        if (diversificationScore < 70) concerns.add("Concentrated investor exposure (${maxExposurePct.toBigDecimal().setScale(0, RoundingMode.HALF_UP)}% with one investor)")
+        if (taskCompletionScore < 70) concerns.add("$overdueTaskCount overdue task${if (overdueTaskCount != 1L) "s" else ""}")
 
         val label = when {
             score >= 85 -> "Healthy"
-            score >= 70 -> "Watch"
+            score >= 70 -> if (concerns.isNotEmpty()) "Monitor" else "Monitor"
             else -> "Action needed"
         }
 
         return HealthScoreMetric(
             score = score,
             label = label,
-            isPartial = isPartial,
+            concerns = concerns,
             components = HealthScoreComponents(
-                collectionRateScore = collectionRateScore,
-                nonOverdueScore = nonOverdueScore,
-                onTimeMaturityScore = onTimeMaturityScore
+                collectionRateScore = collectionRateScore.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble(),
+                overdueRepaymentScore = overdueRepaymentScore.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble(),
+                diversificationScore = diversificationScore.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble(),
+                taskCompletionScore = taskCompletionScore.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble()
             )
         )
     }
