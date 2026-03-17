@@ -9,6 +9,20 @@ interface AuthResponse {
   tenant: import('@/types/auth.types').TenantInfo
 }
 
+interface TenantAccount {
+  userId: string
+  tenantId: string
+  tenantName: string
+  role: string
+}
+
+interface OtpRequestResponse {
+  expiresInSeconds: number
+  resendCooldownSeconds: number
+  requiresTenantSelection: boolean
+  tenants?: TenantAccount[]
+}
+
 interface SignupPayload {
   orgName: string
   email: string
@@ -16,12 +30,14 @@ interface SignupPayload {
   lastName: string
 }
 
+export type { TenantAccount, OtpRequestResponse }
+
 export const authApi = {
   requestOtp: (email: string) =>
-    apiClient.post<ApiResponse<{ expiresInSeconds: number; resendCooldownSeconds: number }>>('/auth/otp/request', { email }),
+    apiClient.post<ApiResponse<OtpRequestResponse>>('/auth/otp/request', { email }),
 
-  verifyOtp: (email: string, code: string) =>
-    apiClient.post<ApiResponse<AuthResponse>>('/auth/otp/verify', { email, code }),
+  verifyOtp: (email: string, code: string, tenantId?: string) =>
+    apiClient.post<ApiResponse<AuthResponse>>('/auth/otp/verify', { email, code, tenantId }),
 
   googleAuth: (idToken: string) =>
     apiClient.post<ApiResponse<AuthResponse>>('/auth/google', { idToken }),

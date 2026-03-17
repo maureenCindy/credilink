@@ -3,14 +3,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { tasksApi } from '@/api/tasks.api'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
-import { useCreateTask, useUpdateTask, useUpdateTaskStatus, useClaimTask, useSubTasks, useSendReminder } from '@/hooks/useTasks'
+import { useCreateTask, useUpdateTaskStatus, useClaimTask, useSubTasks, useSendReminder, useReassignTask } from '@/hooks/useTasks'
 import { TaskCommentThread } from '@/components/tasks/TaskCommentThread'
 import { PaymentInstructions } from '@/components/tasks/PaymentInstructions'
 import { RecordRepaymentModal } from './RecordRepaymentModal'
 import type { Task, TaskPriority } from '@/types/task.types'
 import type { RepaymentScheduleEntry } from '@/types/loan.types'
 import { cn } from '@/lib/utils'
-import { Plus, CheckCircle2, Play, ClipboardList, User, UserPlus, MessageSquare, ChevronDown, ChevronRight, Banknote, Bell, CreditCard } from 'lucide-react'
+import { staffGroupsApi } from '@/api/staff-groups.api'
+import { Plus, CheckCircle2, Play, ClipboardList, User, Users, UserPlus, MessageSquare, ChevronDown, ChevronRight, Banknote, Bell, CreditCard } from 'lucide-react'
 
 const PRIORITY_DOT: Record<TaskPriority, string> = {
   LOW: 'bg-slate-400',
@@ -46,13 +47,19 @@ export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabPr
   const tasks = tasksData?.data ?? []
 
   const updateStatus = useUpdateTaskStatus()
-  const updateTask = useUpdateTask()
   const claimTask = useClaimTask()
+  const reassignTask = useReassignTask()
   const [reassignTaskId, setReassignTaskId] = useState<string | null>(null)
+  const [reassignTab, setReassignTab] = useState<'individual' | 'group'>('individual')
 
   const { data: usersData } = useQuery({
     queryKey: queryKeys.users.list(),
     queryFn: () => usersApi.getAll({ page: 0, size: 100 }).then((r) => r.data),
+    enabled: reassignTaskId !== null,
+  })
+  const { data: staffGroupsData } = useQuery({
+    queryKey: queryKeys.staffGroups.list(),
+    queryFn: () => staffGroupsApi.getAll().then((r) => r.data),
     enabled: reassignTaskId !== null,
   })
 
@@ -147,11 +154,14 @@ export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabPr
           isOverdue={isOverdue}
           fmtDate={fmtDate}
           updateStatus={updateStatus}
-          updateTask={updateTask}
           claimTask={claimTask}
+          reassignTask={reassignTask}
           reassignTaskId={reassignTaskId}
           setReassignTaskId={setReassignTaskId}
+          reassignTab={reassignTab}
+          setReassignTab={setReassignTab}
           usersData={usersData}
+          staffGroupsData={staffGroupsData}
           commentTaskId={commentTaskId}
           setCommentTaskId={setCommentTaskId}
           paymentTaskId={paymentTaskId}
@@ -183,11 +193,14 @@ setRecordPaymentTask={setRecordPaymentTask}
               isOverdue={isOverdue}
               fmtDate={fmtDate}
               updateStatus={updateStatus}
-              updateTask={updateTask}
               claimTask={claimTask}
+              reassignTask={reassignTask}
               reassignTaskId={reassignTaskId}
               setReassignTaskId={setReassignTaskId}
+              reassignTab={reassignTab}
+              setReassignTab={setReassignTab}
               usersData={usersData}
+              staffGroupsData={staffGroupsData}
               commentTaskId={commentTaskId}
               setCommentTaskId={setCommentTaskId}
               paymentTaskId={paymentTaskId}
@@ -206,8 +219,9 @@ setRecordPaymentTask={setRecordPaymentTask}
 // ── Parent task card with nested sub-tasks ──
 
 function ParentTaskCard({
-  task, isOverdue, fmtDate, updateStatus, updateTask, claimTask,
-  reassignTaskId, setReassignTaskId, usersData, commentTaskId, setCommentTaskId,
+  task, isOverdue, fmtDate, updateStatus, claimTask, reassignTask,
+  reassignTaskId, setReassignTaskId, reassignTab, setReassignTab, usersData, staffGroupsData,
+  commentTaskId, setCommentTaskId,
   paymentTaskId, setPaymentTaskId,
   setRecordPaymentTask, loanCurrency, repaymentSchedule,
 }: {
@@ -215,11 +229,14 @@ function ParentTaskCard({
   isOverdue: (t: Task) => boolean | undefined | string
   fmtDate: (dateStr: string) => string
   updateStatus: any
-  updateTask: any
   claimTask: any
+  reassignTask: any
   reassignTaskId: string | null
   setReassignTaskId: (id: string | null) => void
+  reassignTab: 'individual' | 'group'
+  setReassignTab: (tab: 'individual' | 'group') => void
   usersData: any
+  staffGroupsData: any
   commentTaskId: string | null
   setCommentTaskId: (id: string | null) => void
   paymentTaskId: string | null
@@ -278,11 +295,14 @@ function ParentTaskCard({
               isOverdue={isOverdue}
               fmtDate={fmtDate}
               updateStatus={updateStatus}
-              updateTask={updateTask}
               claimTask={claimTask}
+              reassignTask={reassignTask}
               reassignTaskId={reassignTaskId}
               setReassignTaskId={setReassignTaskId}
+              reassignTab={reassignTab}
+              setReassignTab={setReassignTab}
               usersData={usersData}
+              staffGroupsData={staffGroupsData}
               commentTaskId={commentTaskId}
               setCommentTaskId={setCommentTaskId}
               paymentTaskId={paymentTaskId}
@@ -302,8 +322,9 @@ setRecordPaymentTask={setRecordPaymentTask}
 // ── Single task card ──
 
 function TaskCard({
-  task, isOverdue, fmtDate, updateStatus, updateTask, claimTask,
-  reassignTaskId, setReassignTaskId, usersData, commentTaskId, setCommentTaskId,
+  task, isOverdue, fmtDate, updateStatus, claimTask, reassignTask,
+  reassignTaskId, setReassignTaskId, reassignTab, setReassignTab, usersData, staffGroupsData,
+  commentTaskId, setCommentTaskId,
   paymentTaskId, setPaymentTaskId,
   setRecordPaymentTask, loanCurrency, repaymentSchedule, nested,
 }: {
@@ -311,11 +332,14 @@ function TaskCard({
   isOverdue: (t: Task) => boolean | undefined | string
   fmtDate: (dateStr: string) => string
   updateStatus: any
-  updateTask: any
   claimTask: any
+  reassignTask: any
   reassignTaskId: string | null
   setReassignTaskId: (id: string | null) => void
+  reassignTab: 'individual' | 'group'
+  setReassignTab: (tab: 'individual' | 'group') => void
   usersData: any
+  staffGroupsData: any
   commentTaskId: string | null
   setCommentTaskId: (id: string | null) => void
   paymentTaskId: string | null
@@ -439,39 +463,74 @@ function TaskCard({
                   <UserPlus className="h-3.5 w-3.5" />
                 </button>
                 {reassignTaskId === task.id && (
-                  <div className="absolute right-0 top-full z-10 mt-1 w-48 rounded-lg border bg-card py-1 shadow-lg">
-                    <p className="px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                      {task.assignedToName ? 'Reassign to' : 'Assign to'}
-                    </p>
-                    {(usersData?.data ?? []).map((u: any) => (
+                  <div className="absolute right-0 top-full z-10 mt-1 w-56 rounded-lg border bg-card shadow-lg">
+                    {/* Tab toggle */}
+                    <div className="flex border-b">
                       <button
-                        key={u.id}
-                        onClick={() => {
-                          updateTask.mutate({
-                            id: task.id,
-                            data: {
-                              title: task.title,
-                              description: task.description,
-                              assignedTo: u.id,
-                              loanId: task.loanId,
-                              dueDate: task.dueDate,
-                              priority: task.priority,
-                            },
-                          })
-                          setReassignTaskId(null)
-                        }}
+                        onClick={() => setReassignTab('individual')}
                         className={cn(
-                          'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted',
-                          task.assignedTo === u.id && 'font-medium text-primary',
+                          'flex-1 px-3 py-1.5 text-[11px] font-medium',
+                          reassignTab === 'individual' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground hover:text-foreground',
                         )}
                       >
-                        <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9px] font-semibold text-primary">
-                          {u.firstName?.[0]}{u.lastName?.[0]}
-                        </div>
-                        {u.firstName} {u.lastName}
-                        {task.assignedTo === u.id && <span className="ml-auto text-[10px] text-muted-foreground">current</span>}
+                        <User className="mr-1 inline h-3 w-3" />Individual
                       </button>
-                    ))}
+                      <button
+                        onClick={() => setReassignTab('group')}
+                        className={cn(
+                          'flex-1 px-3 py-1.5 text-[11px] font-medium',
+                          reassignTab === 'group' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        <Users className="mr-1 inline h-3 w-3" />Group
+                      </button>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto py-1">
+                      {reassignTab === 'individual' ? (
+                        (usersData?.data ?? []).map((u: any) => (
+                          <button
+                            key={u.id}
+                            onClick={() => {
+                              reassignTask.mutate({ id: task.id, data: { assignedTo: u.id } })
+                              setReassignTaskId(null)
+                            }}
+                            className={cn(
+                              'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted',
+                              task.assignedTo === u.id && 'font-medium text-primary',
+                            )}
+                          >
+                            <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9px] font-semibold text-primary">
+                              {u.firstName?.[0]}{u.lastName?.[0]}
+                            </div>
+                            {u.firstName} {u.lastName}
+                            {task.assignedTo === u.id && <span className="ml-auto text-[10px] text-muted-foreground">current</span>}
+                          </button>
+                        ))
+                      ) : (
+                        (staffGroupsData?.data ?? []).map((g: any) => (
+                          <button
+                            key={g.id}
+                            onClick={() => {
+                              reassignTask.mutate({ id: task.id, data: { assignedGroupId: g.id } })
+                              setReassignTaskId(null)
+                            }}
+                            className={cn(
+                              'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted',
+                              task.assignedGroupId === g.id && 'font-medium text-primary',
+                            )}
+                          >
+                            <div
+                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white"
+                              style={{ backgroundColor: g.colour || '#6366f1' }}
+                            >
+                              {g.name?.[0]}
+                            </div>
+                            {g.name}
+                            {task.assignedGroupId === g.id && <span className="ml-auto text-[10px] text-muted-foreground">current</span>}
+                          </button>
+                        ))
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -551,7 +610,9 @@ function CreateTaskForm({ loanId, onClose, onCreated }: {
 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  const [assignType, setAssignType] = useState<'individual' | 'group'>('individual')
   const [assignedTo, setAssignedTo] = useState('')
+  const [assignedGroupId, setAssignedGroupId] = useState('')
   const [dueDate, setDueDate] = useState('')
   const [priority, setPriority] = useState('MEDIUM')
   const [taskCategory, setTaskCategory] = useState('')
@@ -561,15 +622,23 @@ function CreateTaskForm({ loanId, onClose, onCreated }: {
     queryFn: () => usersApi.getAll({ page: 0, size: 100 }).then((r) => r.data),
   })
   const users = usersData?.data ?? []
+  const { data: groupsData } = useQuery({
+    queryKey: queryKeys.staffGroups.list(),
+    queryFn: () => staffGroupsApi.getAll().then((r) => r.data),
+  })
+  const groups = groupsData?.data ?? []
+
+  const hasAssignment = assignType === 'individual' ? !!assignedTo : !!assignedGroupId
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim() || !assignedTo) return
+    if (!title.trim() || !hasAssignment) return
     createTask.mutate(
       {
         title: title.trim(),
         description: description.trim() || undefined,
-        assignedTo,
+        assignedTo: assignType === 'individual' ? assignedTo : undefined,
+        assignedGroupId: assignType === 'group' ? assignedGroupId : undefined,
         loanId,
         dueDate: dueDate || undefined,
         priority,
@@ -598,19 +667,48 @@ function CreateTaskForm({ loanId, onClose, onCreated }: {
           rows={2}
           className="w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
         />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <select
-            value={assignedTo}
-            onChange={(e) => setAssignedTo(e.target.value)}
-            className="h-9 rounded-lg border bg-background px-2 text-xs outline-none focus:border-primary"
+        <div className="flex gap-1 mb-2">
+          <button
+            type="button"
+            onClick={() => { setAssignType('individual'); setAssignedGroupId('') }}
+            className={cn('h-7 rounded-md border px-2 text-[11px] font-medium', assignType === 'individual' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
           >
-            <option value="">Assign to...</option>
-            {users.map((u: any) => (
-              <option key={u.id} value={u.id}>
-                {u.firstName} {u.lastName}
-              </option>
-            ))}
-          </select>
+            Individual
+          </button>
+          <button
+            type="button"
+            onClick={() => { setAssignType('group'); setAssignedTo('') }}
+            className={cn('h-7 rounded-md border px-2 text-[11px] font-medium', assignType === 'group' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
+          >
+            Group
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {assignType === 'individual' ? (
+            <select
+              value={assignedTo}
+              onChange={(e) => setAssignedTo(e.target.value)}
+              className="h-9 rounded-lg border bg-background px-2 text-xs outline-none focus:border-primary"
+            >
+              <option value="">Assign to...</option>
+              {users.map((u: any) => (
+                <option key={u.id} value={u.id}>
+                  {u.firstName} {u.lastName}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <select
+              value={assignedGroupId}
+              onChange={(e) => setAssignedGroupId(e.target.value)}
+              className="h-9 rounded-lg border bg-background px-2 text-xs outline-none focus:border-primary"
+            >
+              <option value="">Assign to group...</option>
+              {groups.map((g: any) => (
+                <option key={g.id} value={g.id}>{g.name}</option>
+              ))}
+            </select>
+          )}
           <select
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
@@ -649,7 +747,7 @@ function CreateTaskForm({ loanId, onClose, onCreated }: {
         </button>
         <button
           type="submit"
-          disabled={!title.trim() || !assignedTo || createTask.isPending}
+          disabled={!title.trim() || !hasAssignment || createTask.isPending}
           className="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {createTask.isPending ? 'Creating...' : 'Create'}

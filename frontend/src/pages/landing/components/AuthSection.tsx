@@ -4,11 +4,15 @@ import { toast } from 'sonner'
 import { GoogleLogin } from '@react-oauth/google'
 import { useRequestOtp, useVerifyOtp, useGoogleAuth } from '@/hooks/useAuth'
 import { ArrowRight } from './Icons'
+import { cn } from '@/lib/utils'
+import type { TenantAccount } from '@/api/auth.api'
 
 export default function AuthSection() {
   const [authEmail, setAuthEmail] = useState('')
   const [authStep, setAuthStep] = useState<'email' | 'otp'>('email')
   const [otpValues, setOtpValues] = useState(['', '', '', '', '', ''])
+  const [tenants, setTenants] = useState<TenantAccount[] | null>(null)
+  const [selectedTenantId, setSelectedTenantId] = useState<string | null>(null)
   const [otpExpiresAt, setOtpExpiresAt] = useState<number | null>(null)
   const [resendCooldownUntil, setResendCooldownUntil] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -54,6 +58,13 @@ export default function AuthSection() {
       onSuccess: (response) => {
         const data = response.data?.data
         startOtpTimers(data?.expiresInSeconds ?? 600, data?.resendCooldownSeconds ?? 30)
+        if (data?.requiresTenantSelection && data?.tenants?.length) {
+          setTenants(data.tenants)
+          setSelectedTenantId(null)
+        } else {
+          setTenants(null)
+          setSelectedTenantId(null)
+        }
         setAuthStep('otp')
       },
     })
@@ -67,6 +78,9 @@ export default function AuthSection() {
       onSuccess: (response) => {
         const data = response.data?.data
         startOtpTimers(data?.expiresInSeconds ?? 600, data?.resendCooldownSeconds ?? 30)
+        if (data?.requiresTenantSelection && data?.tenants?.length) {
+          setTenants(data.tenants)
+        }
         otpRefs.current[0]?.focus()
       },
     })
@@ -92,7 +106,7 @@ export default function AuthSection() {
   const handleVerifyOtp = () => {
     const code = otpValues.join('')
     if (code.length === 6) {
-      verifyOtp.mutate({ email: authEmail, code })
+      verifyOtp.mutate({ email: authEmail, code, tenantId: selectedTenantId || undefined })
     }
   }
 
@@ -137,12 +151,32 @@ export default function AuthSection() {
               </>
             ) : (
               <>
-                <button className="auth-back-link" onClick={() => { setAuthStep('email'); setOtpValues(['', '', '', '', '', '']) }}>
+                <button className="auth-back-link" onClick={() => { setAuthStep('email'); setOtpValues(['', '', '', '', '', '']); setTenants(null); setSelectedTenantId(null) }}>
                   &#8592; Back
                 </button>
                 <p className="auth-otp-desc">
                   Enter the 6-digit code sent to <strong>{authEmail}</strong>
                 </p>
+                {tenants && tenants.length > 1 && (
+                  <div className="space-y-2 mb-4">
+                    <p className="text-sm font-medium text-center">Select workspace</p>
+                    {tenants.map((t) => (
+                      <button
+                        key={t.tenantId}
+                        onClick={() => setSelectedTenantId(t.tenantId)}
+                        className={cn(
+                          'w-full rounded-lg border p-3 text-left transition-colors',
+                          selectedTenantId === t.tenantId
+                            ? 'border-primary bg-primary/5'
+                            : 'hover:bg-muted/50'
+                        )}
+                      >
+                        <p className="text-sm font-medium">{t.tenantName}</p>
+                        <p className="text-xs text-muted-foreground capitalize">{t.role.toLowerCase()}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="auth-otp-row">
                   <div className="auth-otp-group">
                     {otpValues.map((val, i) => (

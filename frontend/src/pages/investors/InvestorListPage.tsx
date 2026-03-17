@@ -24,6 +24,7 @@ import { ViewInvestorModal } from '@/components/investors/ViewInvestorModal'
 import { EditInvestorModal } from '@/components/investors/EditInvestorModal'
 import { ExportInvestorsModal } from '@/components/investors/ExportInvestorsModal'
 import { ImportInvestorsModal } from '@/components/investors/ImportInvestorsModal'
+import { Can, Field as FieldGate, usePermissions } from '@/providers/PermissionProvider'
 import { formatRelative } from '@/lib/date'
 import {
   Eye,
@@ -133,6 +134,7 @@ export default function InvestorListPage() {
 
   const usage = useTenantStore((s) => s.usage)
   const canCreate = useTenantStore((s) => s.canCreateInvestor)
+  const { can } = usePermissions()
 
   const investors = data?.data ?? []
   const pagination = data?.pagination
@@ -199,18 +201,18 @@ export default function InvestorListPage() {
   }
 
   const bulkActions = [
-    { icon: Pencil, label: 'Update Status', onClick: () => setStatusModalInvestors(getSelectedInvestors()) },
+    ...(can('investors', 'Edit') ? [{ icon: Pencil, label: 'Update Status', onClick: () => setStatusModalInvestors(getSelectedInvestors()) }] : []),
     { icon: Printer, label: 'Print', onClick: () => window.print() },
-    { icon: Download, label: 'Export', onClick: () => setShowExportModal(true) },
-    { icon: Trash2, label: 'Delete', onClick: () => setDeleteModalInvestors(getSelectedInvestors()), destructive: true },
+    ...(can('investors', 'Export') ? [{ icon: Download, label: 'Export', onClick: () => setShowExportModal(true) }] : []),
+    ...(can('investors', 'Edit') ? [{ icon: Trash2, label: 'Delete', onClick: () => setDeleteModalInvestors(getSelectedInvestors()), destructive: true }] : []),
   ]
 
   function getRowActions(investor: Investor) {
     return [
       { label: 'View', icon: Eye, onClick: () => setViewInvestor(investor) },
-      { label: 'Edit', icon: Pencil, onClick: () => setEditInvestor(investor) },
-      { label: 'Update Status', icon: Pencil, onClick: () => setStatusModalInvestors([investor]) },
-      { label: 'Delete', icon: Trash2, onClick: () => setDeleteModalInvestors([investor]), destructive: true },
+      ...(can('investors', 'Edit') ? [{ label: 'Edit', icon: Pencil, onClick: () => setEditInvestor(investor) }] : []),
+      ...(can('investors', 'Edit') ? [{ label: 'Update Status', icon: Pencil, onClick: () => setStatusModalInvestors([investor]) }] : []),
+      ...(can('investors', 'Edit') ? [{ label: 'Delete', icon: Trash2, onClick: () => setDeleteModalInvestors([investor]), destructive: true }] : []),
     ]
   }
 
@@ -280,17 +282,23 @@ export default function InvestorListPage() {
           <p className="text-muted-foreground">Manage your investor portfolio</p>
         </div>
         <div className="flex items-center gap-2">
-          <IconButton icon={Download} tooltip="Export Investors" onClick={() => setShowExportModal(true)} />
-          <IconButton icon={Upload} tooltip="Import Investors" onClick={() => setShowImportModal(true)} />
-          <Link
-            to="/investors/new"
-            className={`inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 ${
-              !canCreate() ? 'pointer-events-none opacity-50' : ''
-            }`}
-          >
-            <Plus className="h-4 w-4" />
-            Add Investor
-          </Link>
+          <Can entity="investors" action="Export">
+            <IconButton icon={Download} tooltip="Export Investors" onClick={() => setShowExportModal(true)} />
+          </Can>
+          <Can entity="investors" action="Create">
+            <IconButton icon={Upload} tooltip="Import Investors" onClick={() => setShowImportModal(true)} />
+          </Can>
+          <Can entity="investors" action="Create">
+            <Link
+              to="/investors/new"
+              className={`inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 ${
+                !canCreate() ? 'pointer-events-none opacity-50' : ''
+              }`}
+            >
+              <Plus className="h-4 w-4" />
+              Add Investor
+            </Link>
+          </Can>
         </div>
       </div>
 
@@ -375,13 +383,17 @@ export default function InvestorListPage() {
                 ? 'Try adjusting your search or filter criteria'
                 : 'Get started by adding your first investor to the platform'}
               action={!search && !status ? (
-                <Link
-                  to="/investors/new"
-                  className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                >
-                  <Plus className="h-4 w-4" />
-                  Add Investor
-                </Link>
+                <Can entity="investors" action="Create">
+                  <Link
+                    to="/investors/new"
+                    className={`inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 ${
+                      !canCreate() ? 'pointer-events-none opacity-50' : ''
+                    }`}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add Investor
+                  </Link>
+                </Can>
               ) : undefined}
             />
           ) : (
@@ -427,11 +439,11 @@ export default function InvestorListPage() {
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
                             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                              {investor.firstName?.charAt(0)}{investor.surname?.charAt(0)}
+{investor.firstName?.charAt(0)}{investor.surname?.charAt(0)}
                             </div>
                             <div className="min-w-0">
                               <p className="truncate font-medium">
-                                {investor.firstName} {investor.surname}
+{investor.firstName} {investor.surname}
                               </p>
                               <p className="truncate font-mono text-xs text-muted-foreground">
                                 {investor.investorCode}
@@ -442,20 +454,22 @@ export default function InvestorListPage() {
                         <td className="px-4 py-3 text-muted-foreground">{investor.email}</td>
                         <td className="px-4 py-3 text-muted-foreground">{investor.phone}</td>
                         <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-1">
-                            {investor.preferredCurrencies?.length > 0 ? (
-                              investor.preferredCurrencies.map((c) => (
-                                <span
-                                  key={c}
-                                  className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary"
-                                >
-                                  {c}
-                                </span>
-                              ))
-                            ) : (
-                              <span className="text-xs text-muted-foreground">-</span>
-                            )}
-                          </div>
+                          <FieldGate entity="investors" minTier="standard">
+                            <div className="flex flex-wrap gap-1">
+                              {investor.preferredCurrencies?.length > 0 ? (
+                                investor.preferredCurrencies.map((c) => (
+                                  <span
+                                    key={c}
+                                    className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary"
+                                  >
+                                    {c}
+                                  </span>
+                                ))
+                              ) : (
+                                <span className="text-xs text-muted-foreground">-</span>
+                              )}
+                            </div>
+                          </FieldGate>
                         </td>
                         <td className="px-4 py-3">
                           <StatusBadge status={investor.status} variant="investor" />

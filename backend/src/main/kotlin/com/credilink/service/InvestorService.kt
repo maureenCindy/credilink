@@ -17,6 +17,7 @@ import com.credilink.repository.NextOfKinRepository
 import com.credilink.security.CustomUserDetails
 import com.credilink.specification.InvestorSearchSpecification
 import com.credilink.tenant.PlanEnforcementService
+import com.credilink.util.FieldMasker
 import org.springframework.data.domain.Pageable
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
@@ -36,21 +37,22 @@ class InvestorService(
         tenantId: UUID,
         search: String?,
         status: InvestorStatus?,
-        pageable: Pageable
+        pageable: Pageable,
+        masker: FieldMasker = FieldMasker.FULL_ACCESS
     ): Pair<List<InvestorResponse>, PaginationInfo> {
         val spec = InvestorSearchSpecification(tenantId, search, status).toSpec()
         val page = investorRepository.findAll(spec, pageable)
         return Pair(
-            page.content.map { it.toResponse() },
+            page.content.map { it.toResponse(masker) },
             PaginationInfo(page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast)
         )
     }
 
     @Transactional(readOnly = true)
-    fun getInvestor(id: UUID, tenantId: UUID): InvestorResponse {
+    fun getInvestor(id: UUID, tenantId: UUID, masker: FieldMasker = FieldMasker.FULL_ACCESS): InvestorResponse {
         val investor = investorRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Investor not found")
-        return investor.toResponse()
+        return investor.toResponse(masker)
     }
 
     @Transactional
@@ -208,10 +210,10 @@ class InvestorService(
     }
 
     @Transactional(readOnly = true)
-    fun getNextOfKin(investorId: UUID): NextOfKinResponse {
+    fun getNextOfKin(investorId: UUID, masker: FieldMasker = FieldMasker.FULL_ACCESS): NextOfKinResponse {
         val nok = nextOfKinRepository.findByInvestorId(investorId)
             ?: throw ResourceNotFoundException("Next of kin not found")
-        return nok.toResponse()
+        return nok.toResponse(masker)
     }
 
     @Transactional

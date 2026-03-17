@@ -8,7 +8,9 @@ import com.credilink.dto.request.UpdateNextOfKinRequest
 import com.credilink.dto.response.*
 import com.credilink.enums.InvestorStatus
 import com.credilink.security.CustomUserDetails
+import com.credilink.exception.ForbiddenException
 import com.credilink.service.InvestorService
+import com.credilink.service.StaffPermissionService
 import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
@@ -22,8 +24,18 @@ import java.util.UUID
 @RestController
 @RequestMapping("/api/v1/investors")
 class InvestorController(
-    private val investorService: InvestorService
+    private val investorService: InvestorService,
+    private val staffPermissionService: StaffPermissionService
 ) {
+    private fun requireAccess(user: CustomUserDetails, entity: String, action: String) {
+        if (!staffPermissionService.hasAccess(user.id, user.tenantId, user.role, entity, action)) {
+            throw ForbiddenException("You do not have permission to perform this action")
+        }
+    }
+
+    private fun maskerFor(user: CustomUserDetails) =
+        staffPermissionService.getFieldMasker(user.id, user.tenantId, user.role)
+
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getInvestors(
@@ -32,7 +44,8 @@ class InvestorController(
         @RequestParam(required = false) status: InvestorStatus?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<InvestorResponse>>> {
-        val (investors, pagination) = investorService.getInvestors(user.tenantId, search, status, pageable)
+        requireAccess(user, "investors", "View List")
+        val (investors, pagination) = investorService.getInvestors(user.tenantId, search, status, pageable, maskerFor(user))
         return ResponseEntity.ok(ApiResponse(data = investors, message = "Success", status = 200, pagination = pagination))
     }
 
@@ -42,7 +55,8 @@ class InvestorController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<InvestorResponse>> {
-        val investor = investorService.getInvestor(id, user.tenantId)
+        requireAccess(user, "investors", "View Profile")
+        val investor = investorService.getInvestor(id, user.tenantId, maskerFor(user))
         return ResponseEntity.ok(ApiResponse(data = investor, message = "Success", status = 200))
     }
 
@@ -52,6 +66,7 @@ class InvestorController(
         @Valid @RequestBody request: CreateInvestorRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<InvestorResponse>> {
+        requireAccess(user, "investors", "Create")
         val investor = investorService.createInvestor(user.tenantId, request, user.id)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = investor, message = "Investor onboarded successfully", status = 201))
@@ -64,6 +79,7 @@ class InvestorController(
         @Valid @RequestBody request: UpdateInvestorRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<InvestorResponse>> {
+        requireAccess(user, "investors", "Edit")
         val investor = investorService.updateInvestor(id, user.tenantId, request)
         return ResponseEntity.ok(ApiResponse(data = investor, message = "Investor updated successfully", status = 200))
     }
@@ -101,9 +117,11 @@ class InvestorController(
     @GetMapping("/{id}/next-of-kin")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getNextOfKin(
-        @PathVariable id: UUID
+        @PathVariable id: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<NextOfKinResponse>> {
-        val nok = investorService.getNextOfKin(id)
+        requireAccess(user, "investors", "View Profile")
+        val nok = investorService.getNextOfKin(id, maskerFor(user))
         return ResponseEntity.ok(ApiResponse(data = nok, message = "Success", status = 200))
     }
 
@@ -111,8 +129,12 @@ class InvestorController(
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF', 'INVESTOR')")
     fun updateNextOfKin(
         @PathVariable id: UUID,
-        @Valid @RequestBody request: UpdateNextOfKinRequest
+        @Valid @RequestBody request: UpdateNextOfKinRequest,
+        @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<NextOfKinResponse>> {
+        if (user.role != "INVESTOR") {
+            requireAccess(user, "investors", "Edit")
+        }
         val nok = investorService.updateNextOfKin(id, request)
         return ResponseEntity.ok(ApiResponse(data = nok, message = "Next of kin updated", status = 200))
     }

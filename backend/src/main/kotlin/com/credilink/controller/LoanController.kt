@@ -5,9 +5,11 @@ import com.credilink.dto.request.LoanPreviewRequest
 import com.credilink.dto.response.*
 import com.credilink.security.CustomUserDetails
 import com.credilink.enums.LoanStatus
+import com.credilink.exception.ForbiddenException
 import com.credilink.service.LoanPreviewService
 import com.credilink.service.LoanService
 import com.credilink.service.RepaymentService
+import com.credilink.service.StaffPermissionService
 import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
@@ -25,8 +27,18 @@ import java.util.UUID
 class LoanController(
     private val loanService: LoanService,
     private val repaymentService: RepaymentService,
-    private val loanPreviewService: LoanPreviewService
+    private val loanPreviewService: LoanPreviewService,
+    private val staffPermissionService: StaffPermissionService
 ) {
+    private fun requireAccess(user: CustomUserDetails, entity: String, action: String) {
+        if (!staffPermissionService.hasAccess(user.id, user.tenantId, user.role, entity, action)) {
+            throw ForbiddenException("You do not have permission to perform this action")
+        }
+    }
+
+    private fun maskerFor(user: CustomUserDetails) =
+        staffPermissionService.getFieldMasker(user.id, user.tenantId, user.role)
+
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLoans(
@@ -35,7 +47,8 @@ class LoanController(
         @RequestParam(required = false) status: LoanStatus?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<LoanResponse>>> {
-        val (loans, pagination) = loanService.getLoans(user.tenantId, search, status, pageable)
+        requireAccess(user, "loans", "View List")
+        val (loans, pagination) = loanService.getLoans(user.tenantId, search, status, pageable, maskerFor(user))
         return ResponseEntity.ok(ApiResponse(data = loans, message = "Success", status = 200, pagination = pagination))
     }
 
@@ -44,6 +57,7 @@ class LoanController(
     fun getStatusCounts(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<Map<String, Long>>> {
+        requireAccess(user, "loans", "View List")
         val counts = loanService.getStatusCounts(user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = counts, message = "Success", status = 200))
     }
@@ -54,7 +68,8 @@ class LoanController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanResponse>> {
-        val loan = loanService.getLoan(id, user.tenantId)
+        requireAccess(user, "loans", "View Detail")
+        val loan = loanService.getLoan(id, user.tenantId, maskerFor(user))
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Success", status = 200))
     }
 
@@ -64,6 +79,7 @@ class LoanController(
         @Valid @RequestBody request: CreateLoanRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanResponse>> {
+        requireAccess(user, "loans", "Create")
         val loan = loanService.createLoan(user.tenantId, request, user.id)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = loan, message = "Loan agreement created", status = 201))
@@ -75,6 +91,7 @@ class LoanController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanResponse>> {
+        requireAccess(user, "loans", "Change Status")
         val loan = loanService.activateLoan(id, user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan activated and repayment schedule generated", status = 200))
     }
@@ -85,6 +102,7 @@ class LoanController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanResponse>> {
+        requireAccess(user, "loans", "Change Status")
         val loan = loanService.confirmAgreement(id, user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Agreement confirmed and loan activated", status = 200))
     }
@@ -96,6 +114,7 @@ class LoanController(
         @RequestBody body: Map<String, String?>,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanResponse>> {
+        requireAccess(user, "loans", "Edit")
         val loan = loanService.updateNotes(id, user.tenantId, body["notes"], user.id)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Notes updated", status = 200))
     }
@@ -106,6 +125,7 @@ class LoanController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanResponse>> {
+        requireAccess(user, "loans", "Change Status")
         val loan = loanService.closeLoan(id, user.tenantId, user.id)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan closed", status = 200))
     }
@@ -116,6 +136,7 @@ class LoanController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<Nothing>> {
+        requireAccess(user, "loans", "Edit")
         loanService.deleteLoan(id, user.tenantId, user.id)
         return ResponseEntity.ok(ApiResponse(data = null, message = "Loan deleted successfully", status = 200))
     }
@@ -136,6 +157,7 @@ class LoanController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ByteArray> {
+        requireAccess(user, "loans", "Export")
         val (bytes, filename) = loanService.generateStatement(id, user.tenantId)
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"$filename\"")
@@ -149,6 +171,7 @@ class LoanController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<List<RepaymentResponse>>> {
+        requireAccess(user, "repayments", "View Schedule")
         val schedule = repaymentService.getSchedule(id, user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = schedule, message = "Success", status = 200))
     }

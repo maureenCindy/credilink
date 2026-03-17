@@ -16,6 +16,7 @@ class TaskSearchSpecification(
     private val loanId: UUID? = null,
     private val category: TaskCategory? = null,
     private val parentOnly: Boolean = false,
+    private val assignedGroupIds: List<UUID>? = null,
 ) : TenantSearchSpecification<Task>(tenantId, search) {
 
     override fun searchFilter(): Specification<Task>? {
@@ -38,9 +39,23 @@ class TaskSearchSpecification(
         priority?.let { p ->
             specs.add(Specification { root, _, cb -> cb.equal(root.get<TaskPriority>("priority"), p) })
         }
-        assignedTo?.let { uid ->
-            specs.add(Specification { root, _, cb -> cb.equal(root.get<UUID>("assignedTo"), uid) })
+
+        // If both assignedTo and assignedGroupIds are set, use OR (user's own tasks + group tasks)
+        if (assignedTo != null && !assignedGroupIds.isNullOrEmpty()) {
+            specs.add(Specification { root, _, cb ->
+                cb.or(
+                    cb.equal(root.get<UUID>("assignedTo"), assignedTo),
+                    root.get<UUID>("assignedGroupId").`in`(assignedGroupIds)
+                )
+            })
+        } else if (assignedTo != null) {
+            specs.add(Specification { root, _, cb -> cb.equal(root.get<UUID>("assignedTo"), assignedTo) })
+        } else if (!assignedGroupIds.isNullOrEmpty()) {
+            specs.add(Specification { root, _, cb ->
+                root.get<UUID>("assignedGroupId").`in`(assignedGroupIds)
+            })
         }
+
         loanId?.let { lid ->
             specs.add(Specification { root, _, cb -> cb.equal(root.get<UUID>("loanId"), lid) })
         }

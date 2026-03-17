@@ -48,6 +48,12 @@ class GlobalExceptionHandler {
             )
         )
 
+    @ExceptionHandler(ForbiddenException::class)
+    fun handleForbidden(ex: ForbiddenException): ResponseEntity<ApiResponse<Nothing>> =
+        ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+            ApiResponse(data = null, message = ex.message ?: "Forbidden", status = 403)
+        )
+
     @ExceptionHandler(AccessDeniedException::class)
     fun handleAccessDenied(ex: AccessDeniedException): ResponseEntity<ApiResponse<Nothing>> =
         ResponseEntity.status(HttpStatus.FORBIDDEN).body(

@@ -19,6 +19,7 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     fun countByTenantIdAndStatus(tenantId: UUID, status: TaskStatus): Long
     fun countByAssignedToAndStatus(assignedTo: UUID, status: TaskStatus): Long
     fun countByAssignedToAndTenantIdAndStatus(assignedTo: UUID, tenantId: UUID, status: TaskStatus): Long
+    fun countByAssignedGroupIdInAndTenantIdAndStatus(assignedGroupIds: List<UUID>, tenantId: UUID, status: TaskStatus): Long
     fun countByTenantIdAndStatusInAndDueDateBefore(tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
     fun findByDueDateBetweenAndStatusIn(startDate: LocalDate, endDate: LocalDate, statuses: List<TaskStatus>): List<Task>
     fun countByParentTaskIdAndTenantId(parentTaskId: UUID, tenantId: UUID): Long

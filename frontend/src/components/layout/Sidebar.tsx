@@ -1,8 +1,9 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
 import { useLogout } from '@/hooks/useAuth'
+import { usePermissions } from '@/providers/PermissionProvider'
 import { NAV_ITEMS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import {
@@ -26,12 +27,22 @@ export function Sidebar() {
   const planTier = useAuthStore((s) => s.tenant?.subscriptionTier)
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
+  const { canAccess, isOwner } = usePermissions()
 
   const [popoverOpen, setPopoverOpen] = useState(false)
   const popoverRef = useRef<HTMLDivElement>(null)
 
-  const visibleItems = NAV_ITEMS.filter(
-    (item) => userRole && item.roles.includes(userRole)
+  const visibleItems = useMemo(() =>
+    NAV_ITEMS.filter((item) => {
+      // Basic role check
+      if (!userRole || !item.roles.includes(userRole)) return false
+      // Owner-only items
+      if (item.ownerOnly && !isOwner) return false
+      // Entity permission check for staff
+      if (item.entity && !isOwner && !canAccess(item.entity)) return false
+      return true
+    }),
+    [userRole, isOwner, canAccess]
   )
 
   // Close popover on click outside
@@ -162,7 +173,7 @@ export function Sidebar() {
           {!collapsed && (
             <div className="min-w-0 flex-1 text-left">
               <p className="truncate text-sm font-medium">{user?.firstName} {user?.lastName}</p>
-              {planTier && (
+              {planTier && userRole !== 'STAFF' && (
                 <p className="truncate text-xs text-muted-foreground">{planTier.charAt(0) + planTier.slice(1).toLowerCase()} Plan</p>
               )}
             </div>

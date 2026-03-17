@@ -8,8 +8,9 @@ data class CreateTaskRequest(
 
     val description: String? = null,
 
-    @field:NotBlank(message = "Assigned user is required")
-    val assignedTo: String,
+    val assignedTo: String? = null,
+
+    val assignedGroupId: String? = null,
 
     val loanId: String? = null,
 
@@ -29,8 +30,9 @@ data class UpdateTaskRequest(
 
     val description: String? = null,
 
-    @field:NotBlank(message = "Assigned user is required")
-    val assignedTo: String,
+    val assignedTo: String? = null,
+
+    val assignedGroupId: String? = null,
 
     val loanId: String? = null,
 
@@ -38,6 +40,11 @@ data class UpdateTaskRequest(
 
     @field:NotBlank(message = "Priority is required")
     val priority: String
+)
+
+data class ReassignTaskRequest(
+    val assignedTo: String? = null,
+    val assignedGroupId: String? = null
 )
 
 data class UpdateTaskStatusRequest(

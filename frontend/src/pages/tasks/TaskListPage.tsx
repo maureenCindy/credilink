@@ -1,7 +1,7 @@
 import { useState, useDeferredValue } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useTasks, useTaskSummary, useCreateTask, useUpdateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask } from '@/hooks/useTasks'
-import { useAuthStore } from '@/stores/auth.store'
+import { useTasks, useTaskSummary, useCreateTask, useUpdateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask } from '@/hooks/useTasks'
+import { usePermissions, Field as FieldGate } from '@/providers/PermissionProvider'
 import { StatusFilter } from '@/components/common/StatusFilter'
 import { SearchInput } from '@/components/common/SearchInput'
 import { RowActionMenu } from '@/components/common/RowActionMenu'
@@ -15,12 +15,13 @@ import {
   Plus, Pencil, Trash2, Play, CheckCircle, XCircle,
   CircleDot, Clock, AlertTriangle, ListChecks, Hand,
   Filter, ArrowUpDown, Printer, Download, X,
-  ListTree, MessageSquare, Eye, Paperclip, Search,
+  ListTree, MessageSquare, Eye, Paperclip, Search, UserRoundCog,
 } from 'lucide-react'
-import type { Task, CreateTaskRequest, UpdateTaskRequest } from '@/types/task.types'
+import type { Task, CreateTaskRequest, UpdateTaskRequest, ReassignTaskRequest } from '@/types/task.types'
 import { useQuery } from '@tanstack/react-query'
 import { tasksApi } from '@/api/tasks.api'
 import { usersApi } from '@/api/users.api'
+import { staffGroupsApi } from '@/api/staff-groups.api'
 import { queryKeys } from '@/lib/query-keys'
 
 const STATUS_OPTIONS = [
@@ -105,10 +106,14 @@ const DEFAULT_FILTERS: FilterValues = {
   sort: '',
 }
 
+type AssignmentType = 'individual' | 'group'
+
 interface TaskFormData {
   title: string
   description: string
+  assignmentType: AssignmentType
   assignedTo: string
+  assignedGroupId: string
   loanId: string
   dueDate: string
   priority: string
@@ -117,7 +122,7 @@ interface TaskFormData {
 }
 
 const EMPTY_FORM: TaskFormData = {
-  title: '', description: '', assignedTo: '', loanId: '', dueDate: '', priority: 'MEDIUM', category: '', parentTaskId: '',
+  title: '', description: '', assignmentType: 'individual', assignedTo: '', assignedGroupId: '', loanId: '', dueDate: '', priority: 'MEDIUM', category: '', parentTaskId: '',
 }
 
 function formatDueDate(dateStr: string | null | undefined) {
@@ -149,11 +154,13 @@ export default function TaskListPage() {
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [form, setForm] = useState<TaskFormData>(EMPTY_FORM)
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
+  const [reassigningTask, setReassigningTask] = useState<Task | null>(null)
+  const [reassignForm, setReassignForm] = useState<{ assignmentType: AssignmentType; assignedTo: string; assignedGroupId: string }>({ assignmentType: 'individual', assignedTo: '', assignedGroupId: '' })
   const deferredSearch = useDeferredValue(search)
 
-  const user = useAuthStore((s) => s.user)
-  const canCreate = user?.role === 'OWNER' || user?.role === 'STAFF'
-  const canDelete = user?.role === 'OWNER'
+  const { can, isOwner } = usePermissions()
+  const canCreate = can('tasks', 'Create')
+  const canDelete = isOwner
 
   const advancedFilterCount = advancedFilters.sort ? 1 : 0
 
@@ -179,17 +186,24 @@ export default function TaskListPage() {
     enabled: showForm && !editingTask,
   })
 
+  const { data: staffGroupsData } = useQuery({
+    queryKey: queryKeys.staffGroups.list(),
+    queryFn: () => staffGroupsApi.getAll().then((res) => res.data),
+  })
+
   const createTask = useCreateTask()
   const updateTask = useUpdateTask()
   const updateStatus = useUpdateTaskStatus()
   const deleteTask = useDeleteTask()
   const claimTask = useClaimTask()
+  const reassignTask = useReassignTask()
 
   const tasks = data?.data ?? []
   const pagination = data?.pagination
   const summary = summaryData?.data
   const users = usersData?.data ?? []
   const parentTasks = parentTasksData?.data ?? []
+  const staffGroups = staffGroupsData?.data ?? []
 
   const allSelected = tasks.length > 0 && tasks.every((t) => selectedIds.has(t.id))
 
@@ -221,7 +235,9 @@ export default function TaskListPage() {
     setForm({
       title: task.title,
       description: task.description ?? '',
-      assignedTo: task.assignedTo,
+      assignmentType: task.assignedGroupId ? 'group' : 'individual',
+      assignedTo: task.assignedTo ?? '',
+      assignedGroupId: task.assignedGroupId ?? '',
       loanId: task.loanId ?? '',
       dueDate: task.dueDate ?? '',
       priority: task.priority,
@@ -231,12 +247,34 @@ export default function TaskListPage() {
     setShowForm(true)
   }
 
+  function openReassign(task: Task) {
+    setReassigningTask(task)
+    setReassignForm({
+      assignmentType: task.assignedGroupId ? 'group' : 'individual',
+      assignedTo: task.assignedTo ?? '',
+      assignedGroupId: task.assignedGroupId ?? '',
+    })
+  }
+
+  function handleReassign(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!reassigningTask) return
+    const payload: ReassignTaskRequest = {
+      assignedTo: reassignForm.assignmentType === 'individual' ? reassignForm.assignedTo || undefined : undefined,
+      assignedGroupId: reassignForm.assignmentType === 'group' ? reassignForm.assignedGroupId || undefined : undefined,
+    }
+    reassignTask.mutate({ id: reassigningTask.id, data: payload }, {
+      onSuccess: () => setReassigningTask(null),
+    })
+  }
+
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const payload = {
       title: form.title,
       description: form.description || undefined,
-      assignedTo: form.assignedTo,
+      assignedTo: form.assignmentType === 'individual' ? form.assignedTo || undefined : undefined,
+      assignedGroupId: form.assignmentType === 'group' ? form.assignedGroupId || undefined : undefined,
       loanId: form.loanId || undefined,
       dueDate: form.dueDate || undefined,
       priority: form.priority,
@@ -264,6 +302,10 @@ export default function TaskListPage() {
 
     if (canCreate) {
       actions.push({ label: 'Edit', icon: Pencil, onClick: () => openEdit(task) })
+    }
+
+    if (canCreate && task.status !== 'COMPLETED' && task.status !== 'CANCELLED') {
+      actions.push({ label: 'Reassign', icon: UserRoundCog, onClick: () => openReassign(task) })
     }
 
     if (task.assignedGroupId && task.status === 'OPEN' && !task.claimedBy) {
@@ -434,7 +476,7 @@ export default function TaskListPage() {
                       </th>
                       <th className="px-4 py-3 text-left font-medium">Title</th>
                       <th className="px-4 py-3 text-left font-medium">Assigned To</th>
-                      <th className="px-4 py-3 text-left font-medium">Priority</th>
+                      <FieldGate entity="tasks" minTier="full"><th className="px-4 py-3 text-left font-medium">Priority</th></FieldGate>
                       <th className="px-4 py-3 text-left font-medium">Status</th>
                       <th className="px-4 py-3 text-left font-medium">Due Date</th>
                       <th className="w-12 px-4 py-3" />
@@ -462,9 +504,11 @@ export default function TaskListPage() {
                             <div className="flex items-center gap-2">
                               <div>
                                 <p className="font-medium">{task.title}</p>
-                                {task.description && (
-                                  <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{task.description}</p>
-                                )}
+                                <FieldGate entity="tasks" minTier="full">
+                                  {task.description && (
+                                    <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{task.description}</p>
+                                  )}
+                                </FieldGate>
                               </div>
                               {task.subTaskCount > 0 && (
                                 <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
@@ -487,16 +531,25 @@ export default function TaskListPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3">
-                            {task.assignedToName ?? '—'}
-                            {task.claimedByName && (
-                              <span className="ml-1 text-xs text-muted-foreground">(claimed by {task.claimedByName})</span>
+                            {task.assignedGroupName ? (
+                              <div>
+                                <span className="text-xs text-muted-foreground">Group:</span>{' '}
+                                <span>{task.assignedGroupName}</span>
+                                {task.claimedByName && (
+                                  <span className="ml-1 text-xs text-muted-foreground">(claimed by {task.claimedByName})</span>
+                                )}
+                              </div>
+                            ) : (
+                              <span>{task.assignedToName ?? '—'}</span>
                             )}
                           </td>
-                          <td className="px-4 py-3">
-                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${PRIORITY_COLORS[task.priority]}`}>
-                              {task.priority}
-                            </span>
-                          </td>
+                          <FieldGate entity="tasks" minTier="full">
+                            <td className="px-4 py-3">
+                              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${PRIORITY_COLORS[task.priority]}`}>
+                                {task.priority}
+                              </span>
+                            </td>
+                          </FieldGate>
                           <td className="px-4 py-3">
                             <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[task.status]}`}>
                               {task.status.replace(/_/g, ' ')}
@@ -586,21 +639,51 @@ export default function TaskListPage() {
                   placeholder="Optional description..."
                 />
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="text-sm font-medium">Assign To</label>
+              <div>
+                <label className="text-sm font-medium">Assign To</label>
+                <div className="mt-1 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, assignmentType: 'individual', assignedGroupId: '' })}
+                    className={`inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium ${form.assignmentType === 'individual' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+                  >
+                    Individual
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, assignmentType: 'group', assignedTo: '' })}
+                    className={`inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium ${form.assignmentType === 'group' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+                  >
+                    Group
+                  </button>
+                </div>
+                {form.assignmentType === 'individual' ? (
                   <select
                     value={form.assignedTo}
                     onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}
                     required
-                    className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    className="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm"
                   >
                     <option value="">Select user...</option>
                     {users.map((u) => (
                       <option key={u.id} value={u.id}>{u.firstName} {u.lastName} ({u.role})</option>
                     ))}
                   </select>
-                </div>
+                ) : (
+                  <select
+                    value={form.assignedGroupId}
+                    onChange={(e) => setForm({ ...form, assignedGroupId: e.target.value })}
+                    required
+                    className="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">Select group...</option>
+                    {staffGroups.map((g) => (
+                      <option key={g.id} value={g.id}>{g.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="text-sm font-medium">Priority</label>
                   <select
@@ -672,6 +755,92 @@ export default function TaskListPage() {
                   className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                   {editingTask ? 'Update' : 'Create'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reassign Modal */}
+      {reassigningTask && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setReassigningTask(null) }}
+        >
+          <div className="relative w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-lg border bg-card p-6 shadow-lg">
+            <button
+              onClick={() => setReassigningTask(null)}
+              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-lg border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <h2 className="text-lg font-semibold">Reassign Task</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Reassign "{reassigningTask.title}"</p>
+            <form onSubmit={handleReassign} className="mt-4 space-y-4">
+              <div>
+                <label className="text-sm font-medium">Assign To</label>
+                <div className="mt-1 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReassignForm({ ...reassignForm, assignmentType: 'individual', assignedGroupId: '' })}
+                    className={`inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium ${reassignForm.assignmentType === 'individual' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+                  >
+                    Individual
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReassignForm({ ...reassignForm, assignmentType: 'group', assignedTo: '' })}
+                    className={`inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium ${reassignForm.assignmentType === 'group' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+                  >
+                    Group
+                  </button>
+                </div>
+                {reassignForm.assignmentType === 'individual' ? (
+                  <select
+                    value={reassignForm.assignedTo}
+                    onChange={(e) => setReassignForm({ ...reassignForm, assignedTo: e.target.value })}
+                    required
+                    className="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">Select user...</option>
+                    {users.map((u) => (
+                      <option key={u.id} value={u.id}>{u.firstName} {u.lastName} ({u.role})</option>
+                    ))}
+                  </select>
+                ) : (
+                  <select
+                    value={reassignForm.assignedGroupId}
+                    onChange={(e) => setReassignForm({ ...reassignForm, assignedGroupId: e.target.value })}
+                    required
+                    className="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">Select group...</option>
+                    {staffGroups.map((g) => (
+                      <option key={g.id} value={g.id}>{g.name}</option>
+                    ))}
+                  </select>
+                )}
+                {reassignForm.assignmentType === 'group' && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Any member of this group can claim the task
+                  </p>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReassigningTask(null)}
+                  className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={reassignTask.isPending}
+                  className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  Reassign
                 </button>
               </div>
             </form>

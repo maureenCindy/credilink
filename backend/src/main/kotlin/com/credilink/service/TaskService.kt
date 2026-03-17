@@ -27,6 +27,7 @@ import com.credilink.repository.TaskRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.specification.TaskSearchSpecification
+import com.credilink.util.FieldMasker
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -62,7 +63,9 @@ class TaskService(
         loanId: UUID?,
         pageable: Pageable,
         parentOnly: Boolean = false,
-        category: TaskCategory? = null
+        category: TaskCategory? = null,
+        masker: FieldMasker = FieldMasker.FULL_ACCESS,
+        assignedGroupIds: List<UUID>? = null
     ): Pair<List<TaskResponse>, PaginationInfo> {
         val spec = TaskSearchSpecification(
             tenantId = tenantId,
@@ -73,9 +76,10 @@ class TaskService(
             loanId = loanId,
             category = category,
             parentOnly = parentOnly,
+            assignedGroupIds = assignedGroupIds,
         ).toSpec()
         val page = taskRepository.findAll(spec, pageable)
-        val responses = page.content.map { enrichTaskResponse(it) }
+        val responses = page.content.map { enrichTaskResponse(it, masker) }
         val pagination = PaginationInfo(
             page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
         )
@@ -83,28 +87,33 @@ class TaskService(
     }
 
     @Transactional(readOnly = true)
-    fun getTask(id: UUID, tenantId: UUID): TaskResponse {
+    fun getTask(id: UUID, tenantId: UUID, masker: FieldMasker = FieldMasker.FULL_ACCESS): TaskResponse {
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
-        return enrichTaskResponse(task)
+        return enrichTaskResponse(task, masker)
     }
 
     @Transactional(readOnly = true)
-    fun getSubTasks(parentTaskId: UUID, tenantId: UUID): List<TaskResponse> {
+    fun getSubTasks(parentTaskId: UUID, tenantId: UUID, masker: FieldMasker = FieldMasker.FULL_ACCESS): List<TaskResponse> {
         taskRepository.findByIdAndTenantId(parentTaskId, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
         val subTasks = taskRepository.findByParentTaskIdAndTenantId(parentTaskId, tenantId)
-        return subTasks.map { enrichTaskResponse(it) }
+        return subTasks.map { enrichTaskResponse(it, masker) }
     }
 
     @Transactional
     fun createTask(tenantId: UUID, request: CreateTaskRequest, createdBy: UUID): TaskResponse {
+        if (request.assignedTo == null && request.assignedGroupId == null) {
+            throw BadRequestException("Task must be assigned to a user or a group")
+        }
+
         val task = Task().apply {
             this.tenantId = tenantId
             title = request.title
             description = request.description
-            assignedTo = UUID.fromString(request.assignedTo)
+            assignedTo = request.assignedTo?.let { UUID.fromString(it) }
             assignedBy = createdBy
+            assignedGroupId = request.assignedGroupId?.let { UUID.fromString(it) }
             loanId = request.loanId?.let { UUID.fromString(it) }
             dueDate = request.dueDate?.let { LocalDate.parse(it) }
             priority = TaskPriority.valueOf(request.priority)
@@ -118,14 +127,15 @@ class TaskService(
             createTaskReminder(saved, tenantId)
         }
 
-        // Notify the assignee
-        if (saved.assignedTo != createdBy) {
-            val loanCode = saved.loanId?.let { loanRepository.findById(it).orElse(null)?.loanCode }
-            val msg = if (loanCode != null) {
-                "You have been assigned a task: ${saved.title} (Loan: $loanCode)"
-            } else {
-                "You have been assigned a task: ${saved.title}"
-            }
+        // Notify the assignee (individual) or group members
+        val loanCode = saved.loanId?.let { loanRepository.findById(it).orElse(null)?.loanCode }
+        val msg = if (loanCode != null) {
+            "You have been assigned a task: ${saved.title} (Loan: $loanCode)"
+        } else {
+            "You have been assigned a task: ${saved.title}"
+        }
+
+        if (saved.assignedTo != null && saved.assignedTo != createdBy) {
             notificationService.sendInApp(
                 tenantId = tenantId,
                 userId = saved.assignedTo!!,
@@ -135,6 +145,22 @@ class TaskService(
                 referenceType = "TASK",
                 referenceId = saved.id
             )
+        } else if (saved.assignedGroupId != null) {
+            // Notify all group members
+            val members = staffGroupMemberRepository.findByGroupId(saved.assignedGroupId!!)
+            members.forEach { member ->
+                if (member.userId != null && member.userId != createdBy) {
+                    notificationService.sendInApp(
+                        tenantId = tenantId,
+                        userId = member.userId!!,
+                        type = NotificationType.TASK_ASSIGNED,
+                        title = "New Group Task",
+                        message = msg,
+                        referenceType = "TASK",
+                        referenceId = saved.id
+                    )
+                }
+            }
         }
 
         auditService.log(
@@ -154,18 +180,30 @@ class TaskService(
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
 
+        if (request.assignedTo == null && request.assignedGroupId == null) {
+            throw BadRequestException("Task must be assigned to a user or a group")
+        }
+
         val previousAssignee = task.assignedTo
+        val previousGroupId = task.assignedGroupId
         task.title = request.title
         task.description = request.description
-        task.assignedTo = UUID.fromString(request.assignedTo)
+        task.assignedTo = request.assignedTo?.let { UUID.fromString(it) }
+        task.assignedGroupId = request.assignedGroupId?.let { UUID.fromString(it) }
         task.loanId = request.loanId?.let { UUID.fromString(it) }
         task.dueDate = request.dueDate?.let { LocalDate.parse(it) }
         task.priority = TaskPriority.valueOf(request.priority)
 
+        // Reset claim if assignment changed
+        if (task.assignedTo != previousAssignee || task.assignedGroupId != previousGroupId) {
+            task.claimedBy = null
+            task.claimedAt = null
+        }
+
         val saved = taskRepository.save(task)
 
         // Notify new assignee if changed
-        if (saved.assignedTo != previousAssignee && saved.assignedTo != userId) {
+        if (saved.assignedTo != null && saved.assignedTo != previousAssignee && saved.assignedTo != userId) {
             notificationService.sendInApp(
                 tenantId = tenantId,
                 userId = saved.assignedTo!!,
@@ -175,6 +213,21 @@ class TaskService(
                 referenceType = "TASK",
                 referenceId = saved.id
             )
+        } else if (saved.assignedGroupId != null && saved.assignedGroupId != previousGroupId) {
+            val members = staffGroupMemberRepository.findByGroupId(saved.assignedGroupId!!)
+            members.forEach { member ->
+                if (member.userId != null && member.userId != userId) {
+                    notificationService.sendInApp(
+                        tenantId = tenantId,
+                        userId = member.userId!!,
+                        type = NotificationType.TASK_ASSIGNED,
+                        title = "Group Task Reassigned",
+                        message = "A task has been assigned to your group: ${saved.title}",
+                        referenceType = "TASK",
+                        referenceId = saved.id
+                    )
+                }
+            }
         }
 
         auditService.log(
@@ -184,6 +237,67 @@ class TaskService(
             entityType = "Task",
             entityId = saved.id,
             description = "Updated task: ${saved.title}"
+        )
+
+        return enrichTaskResponse(saved)
+    }
+
+    @Transactional
+    fun reassignTask(id: UUID, tenantId: UUID, request: com.credilink.dto.request.ReassignTaskRequest, userId: UUID): TaskResponse {
+        val task = taskRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Task not found")
+
+        if (request.assignedTo == null && request.assignedGroupId == null) {
+            throw BadRequestException("Must specify a user or group to reassign to")
+        }
+
+        task.assignedTo = request.assignedTo?.let { UUID.fromString(it) }
+        task.assignedGroupId = request.assignedGroupId?.let { UUID.fromString(it) }
+        task.claimedBy = null
+        task.claimedAt = null
+
+        // Reset to OPEN if reassigned
+        if (task.status == TaskStatus.IN_PROGRESS) {
+            task.status = TaskStatus.OPEN
+        }
+
+        val saved = taskRepository.save(task)
+
+        // Notify
+        if (saved.assignedTo != null && saved.assignedTo != userId) {
+            notificationService.sendInApp(
+                tenantId = tenantId,
+                userId = saved.assignedTo!!,
+                type = NotificationType.TASK_ASSIGNED,
+                title = "Task Reassigned",
+                message = "You have been assigned a task: ${saved.title}",
+                referenceType = "TASK",
+                referenceId = saved.id
+            )
+        } else if (saved.assignedGroupId != null) {
+            val members = staffGroupMemberRepository.findByGroupId(saved.assignedGroupId!!)
+            members.forEach { member ->
+                if (member.userId != null && member.userId != userId) {
+                    notificationService.sendInApp(
+                        tenantId = tenantId,
+                        userId = member.userId!!,
+                        type = NotificationType.TASK_ASSIGNED,
+                        title = "Task Reassigned to Group",
+                        message = "A task has been assigned to your group: ${saved.title}",
+                        referenceType = "TASK",
+                        referenceId = saved.id
+                    )
+                }
+            }
+        }
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = userId,
+            action = AuditAction.UPDATE,
+            entityType = "Task",
+            entityId = saved.id,
+            description = "Reassigned task: ${saved.title}"
         )
 
         return enrichTaskResponse(saved)
@@ -232,15 +346,21 @@ class TaskService(
     }
 
     @Transactional(readOnly = true)
-    fun getTaskSummary(tenantId: UUID, userId: UUID): TaskSummaryResponse {
+    fun getTaskSummary(tenantId: UUID, userId: UUID, userGroupIds: List<UUID> = emptyList()): TaskSummaryResponse {
         val totalOpen = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.OPEN)
         val totalInProgress = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.IN_PROGRESS)
         val totalCompleted = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.COMPLETED)
         val totalOverdue = taskRepository.countByTenantIdAndStatusInAndDueDateBefore(
             tenantId, listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS), LocalDate.now()
         )
-        val myOpen = taskRepository.countByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.OPEN)
-        val myInProgress = taskRepository.countByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
+        var myOpen = taskRepository.countByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.OPEN)
+        var myInProgress = taskRepository.countByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
+
+        // Include group-assigned tasks in "my" counts
+        if (userGroupIds.isNotEmpty()) {
+            myOpen += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.OPEN)
+            myInProgress += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.IN_PROGRESS)
+        }
 
         return TaskSummaryResponse(
             totalOpen = totalOpen,
@@ -311,7 +431,7 @@ class TaskService(
         taskReminderRepository.save(reminder)
     }
 
-    private fun enrichTaskResponse(task: Task): TaskResponse {
+    private fun enrichTaskResponse(task: Task, masker: FieldMasker = FieldMasker.FULL_ACCESS): TaskResponse {
         val assignedToUser = task.assignedTo?.let { userRepository.findById(it).orElse(null) }
         val assignedByUser = task.assignedBy?.let { userRepository.findById(it).orElse(null) }
         val loan = task.loanId?.let { loanRepository.findById(it).orElse(null) }
@@ -338,7 +458,8 @@ class TaskService(
             subTaskCount = subTaskCount,
             commentCount = commentCount,
             attachmentCount = attachmentCount,
-            paymentInstructions = paymentInstructions
+            paymentInstructions = paymentInstructions,
+            masker = masker
         )
     }
 }

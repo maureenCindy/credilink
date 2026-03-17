@@ -1,6 +1,7 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse, PaginationParams } from '@/types/api.types'
 import type { User, Role } from '@/types/auth.types'
+import type { UserPermissions } from '@/types/permissions.types'
 
 interface InvitePayload {
   email: string
@@ -54,4 +55,7 @@ export const usersApi = {
 
   updateProfile: (data: { phone?: string }) =>
     apiClient.patch<ApiResponse<User>>('/users/me', data),
+
+  getMyPermissions: () =>
+    apiClient.get<ApiResponse<UserPermissions>>('/users/me/permissions'),
 }

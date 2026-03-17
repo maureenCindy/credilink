@@ -39,8 +39,8 @@ export function useVerifyOtp() {
   const setAuth = useAuthStore((s) => s.setAuth)
 
   return useMutation({
-    mutationFn: ({ email, code }: { email: string; code: string }) =>
-      authApi.verifyOtp(email, code),
+    mutationFn: ({ email, code, tenantId }: { email: string; code: string; tenantId?: string }) =>
+      authApi.verifyOtp(email, code, tenantId),
     onSuccess: (response) => {
       const { accessToken, user, tenant } = response.data.data
       setAuth(accessToken, user, tenant)

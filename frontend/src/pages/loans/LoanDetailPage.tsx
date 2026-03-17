@@ -13,6 +13,7 @@ import { PaymentHistoryTab } from './tabs/PaymentHistoryTab'
 import { DocumentsTab } from './tabs/DocumentsTab'
 import { ActivityTab } from './tabs/ActivityTab'
 import { TasksTab } from './tabs/TasksTab'
+import { Can, Field as FieldGate } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
 import { Download, ArrowRight, ChevronLeft, FileCheck, Pencil, Lock, CalendarClock, StickyNote, Send } from 'lucide-react'
 
@@ -266,13 +267,13 @@ export default function LoanDetailPage() {
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
             <div className="absolute left-0 right-0 top-0 h-0.5 bg-primary" />
             <p className="text-[10px] text-muted-foreground">Disbursed</p>
-            <p className="text-[12px] font-medium">{fmtDate(loan.disbursementDate)}</p>
+            <p className="text-[12px] font-medium"><FieldGate entity="loans" minTier="basic">{fmtDate(loan.disbursementDate)}</FieldGate></p>
           </div>
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
             <div className={cn('absolute left-0 right-0 top-0 h-0.5', overdueDays ? 'bg-red-500' : 'bg-violet-500')} />
             <p className="text-[10px] text-muted-foreground">Maturity</p>
             <p className={cn('text-[12px] font-medium', overdueDays && 'text-destructive')}>
-              {fmtDate(loan.maturityDate)}
+              <FieldGate entity="loans" minTier="basic">{fmtDate(loan.maturityDate)}</FieldGate>
             </p>
           </div>
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
@@ -281,13 +282,14 @@ export default function LoanDetailPage() {
               {overdueDays ? 'Overdue' : 'To maturity'}
             </p>
             <p className={cn('text-[12px] font-semibold', overdueDays && 'text-destructive')}>
-              {overdueDays ? `${overdueDays}d` : loan.status === 'DRAFT' ? '—' : `${Math.max(0, dtm)}d`}
+              <FieldGate entity="loans" minTier="basic">{overdueDays ? `${overdueDays}d` : loan.status === 'DRAFT' ? '—' : `${Math.max(0, dtm)}d`}</FieldGate>
             </p>
           </div>
         </div>
       </div>
 
       {/* Next payment due */}
+      <FieldGate entity="loans" minTier="standard">
       {isActive && nextPayment && (() => {
         const expected = parseFloat(String(nextPayment.expectedAmount)) || 0
         const paid = parseFloat(String(nextPayment.actualAmountPaid ?? 0)) || 0
@@ -325,8 +327,10 @@ export default function LoanDetailPage() {
           </div>
         )
       })()}
+      </FieldGate>
 
       {/* Progress */}
+      <FieldGate entity="loans" minTier="standard">
       {scheduleStats && (
         <div className="border-b px-5 py-4">
           <SidebarLabel>Repayment progress</SidebarLabel>
@@ -357,26 +361,41 @@ export default function LoanDetailPage() {
           </div>
         </div>
       )}
+      </FieldGate>
 
       {/* Key metrics */}
       <div className="border-b px-4 py-4">
         <SidebarLabel className="px-1">Financials</SidebarLabel>
         <div className="grid grid-cols-2 gap-2">
-          <MetricCard label="Principal" value={fmtCurrency(loan.principalAmount, currency)} accent="primary" />
-          <MetricCard label="Maturity amount" value={loan.maturityAmount ? fmtCurrency(loan.maturityAmount, currency) : '—'} accent="violet" />
-          <MetricCard label="Total interest" value={loan.totalInterest ? fmtCurrency(loan.totalInterest, currency) : '—'} accent="amber" />
-          <MetricCard label="Monthly repayment" value={loan.monthlyRepayment ? fmtCurrency(loan.monthlyRepayment, currency) : '—'} accent="emerald" />
-          <MetricCard label="Interest rate" value={`${loan.interestRate}%`} accent="primary" />
-          <MetricCard label="Effective rate" value={loan.effectiveRate ? `${loan.effectiveRate}%` : '—'} accent="primary" />
+          <FieldGate entity="loans" minTier="standard">
+            <MetricCard label="Principal" value={fmtCurrency(loan.principalAmount, currency)} accent="primary" />
+          </FieldGate>
+          <FieldGate entity="loans" minTier="full">
+            <MetricCard label="Maturity amount" value={loan.maturityAmount ? fmtCurrency(loan.maturityAmount, currency) : '—'} accent="violet" />
+          </FieldGate>
+          <FieldGate entity="loans" minTier="full">
+            <MetricCard label="Total interest" value={loan.totalInterest ? fmtCurrency(loan.totalInterest, currency) : '—'} accent="amber" />
+          </FieldGate>
+          <FieldGate entity="loans" minTier="standard">
+            <MetricCard label="Monthly repayment" value={loan.monthlyRepayment ? fmtCurrency(loan.monthlyRepayment, currency) : '—'} accent="emerald" />
+          </FieldGate>
+          <FieldGate entity="loans" minTier="standard">
+            <MetricCard label="Interest rate" value={`${loan.interestRate}%`} accent="primary" />
+          </FieldGate>
+          <FieldGate entity="loans" minTier="full">
+            <MetricCard label="Effective rate" value={loan.effectiveRate ? `${loan.effectiveRate}%` : '—'} accent="primary" />
+          </FieldGate>
         </div>
       </div>
 
       {/* Loan details */}
       <div className="border-b px-5 py-4">
         <SidebarLabel>Loan details</SidebarLabel>
-        <DetailRow label="Tenor" value={`${loan.tenorMonths ?? '—'} months / ${loan.tenorDays ?? '—'} days`} />
-        <DetailRow label="Repayment periods" value={String(loan.repaymentPeriods)} />
-        <DetailRow label="Currency" value={loan.currency} />
+        <FieldGate entity="loans" minTier="basic">
+          <DetailRow label="Tenor" value={`${loan.tenorMonths ?? '—'} months / ${loan.tenorDays ?? '—'} days`} />
+          <DetailRow label="Repayment periods" value={String(loan.repaymentPeriods)} />
+          <DetailRow label="Currency" value={loan.currency} />
+        </FieldGate>
         <DetailRow label="Loan code" value={loan.loanCode} mono />
       </div>
 
@@ -399,6 +418,7 @@ export default function LoanDetailPage() {
       )}
 
       {/* Investor */}
+      <FieldGate entity="loans" minTier="basic">
       <div className="px-5 py-4">
         <SidebarLabel>Investor</SidebarLabel>
         <button
@@ -417,6 +437,7 @@ export default function LoanDetailPage() {
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </button>
       </div>
+      </FieldGate>
     </>
   )
 
@@ -435,69 +456,79 @@ export default function LoanDetailPage() {
           <div className="flex-1" />
 
           {/* Edit — only DRAFT / AWAITING_AGREEMENT */}
-          {(loan.status === 'DRAFT' || loan.status === 'AWAITING_AGREEMENT') && (
-            <button
-              onClick={() => navigate(`/loans/new?edit=${id}`)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted"
-            >
-              <Pencil className="h-3 w-3" /> <span className="hidden sm:inline">Edit</span>
-            </button>
-          )}
+          <Can entity="loans" action="Edit">
+            {(loan.status === 'DRAFT' || loan.status === 'AWAITING_AGREEMENT') && (
+              <button
+                onClick={() => navigate(`/loans/new?edit=${id}`)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted"
+              >
+                <Pencil className="h-3 w-3" /> <span className="hidden sm:inline">Edit</span>
+              </button>
+            )}
+          </Can>
 
           {/* Export PDF */}
-          <button className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted">
-            <Download className="h-3 w-3" /> <span className="hidden sm:inline">Export PDF</span>
-          </button>
+          <Can entity="loans" action="Export">
+            <button className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted">
+              <Download className="h-3 w-3" /> <span className="hidden sm:inline">Export PDF</span>
+            </button>
+          </Can>
 
           {/* Status actions — right side */}
-          {loan.status === 'DRAFT' && (
-            <button
-              onClick={() => activateLoan.mutate(id!)}
-              disabled={activateLoan.isPending}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
-            >
-              {activateLoan.isPending ? 'Processing...' : 'Activate Loan'}
-            </button>
-          )}
-          {loan.status === 'AWAITING_AGREEMENT' && (
-            <button
-              onClick={() => confirmAgreement.mutate(id!)}
-              disabled={confirmAgreement.isPending}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
-            >
-              <FileCheck className="h-3 w-3" />
-              {confirmAgreement.isPending ? 'Confirming...' : 'Confirm & Activate'}
-            </button>
-          )}
-          {(loan.status === 'ACTIVE' || loan.status === 'MATURED') && (
-            <>
-              {showCloseConfirm ? (
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Close this loan?</span>
+          <Can entity="loans" action="Change Status">
+            {loan.status === 'DRAFT' && (
+              <button
+                onClick={() => activateLoan.mutate(id!)}
+                disabled={activateLoan.isPending}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                {activateLoan.isPending ? 'Processing...' : 'Activate Loan'}
+              </button>
+            )}
+          </Can>
+          <Can entity="loans" action="Change Status">
+            {loan.status === 'AWAITING_AGREEMENT' && (
+              <button
+                onClick={() => confirmAgreement.mutate(id!)}
+                disabled={confirmAgreement.isPending}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                <FileCheck className="h-3 w-3" />
+                {confirmAgreement.isPending ? 'Confirming...' : 'Confirm & Activate'}
+              </button>
+            )}
+          </Can>
+          <Can entity="loans" action="Change Status">
+            {(loan.status === 'ACTIVE' || loan.status === 'MATURED') && (
+              <>
+                {showCloseConfirm ? (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground">Close this loan?</span>
+                    <button
+                      onClick={() => { closeLoan.mutate(id!); setShowCloseConfirm(false) }}
+                      disabled={closeLoan.isPending}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                    >
+                      {closeLoan.isPending ? 'Closing...' : 'Confirm'}
+                    </button>
+                    <button
+                      onClick={() => setShowCloseConfirm(false)}
+                      className="inline-flex h-8 items-center rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
                   <button
-                    onClick={() => { closeLoan.mutate(id!); setShowCloseConfirm(false) }}
-                    disabled={closeLoan.isPending}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                    onClick={() => setShowCloseConfirm(true)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-red-200 bg-background px-3 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
                   >
-                    {closeLoan.isPending ? 'Closing...' : 'Confirm'}
+                    <Lock className="h-3 w-3" /> Close Loan
                   </button>
-                  <button
-                    onClick={() => setShowCloseConfirm(false)}
-                    className="inline-flex h-8 items-center rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => setShowCloseConfirm(true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-red-200 bg-background px-3 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
-                >
-                  <Lock className="h-3 w-3" /> Close Loan
-                </button>
-              )}
-            </>
-          )}
+                )}
+              </>
+            )}
+          </Can>
         </div>
 
         {activateLoan.isError && (
@@ -663,18 +694,20 @@ export default function LoanDetailPage() {
               )}
 
               {activeTab === 'comments' && (
-                <CommentsTab
-                  notes={loan.notes}
-                  editingNotes={editingNotes}
-                  setEditingNotes={setEditingNotes}
-                  notesText={notesText}
-                  setNotesText={setNotesText}
-                  onSave={() => {
-                    updateNotes.mutate({ id: id!, notes: notesText })
-                    setEditingNotes(false)
-                  }}
-                  isSaving={updateNotes.isPending}
-                />
+                <FieldGate entity="loans" minTier="full">
+                  <CommentsTab
+                    notes={loan.notes}
+                    editingNotes={editingNotes}
+                    setEditingNotes={setEditingNotes}
+                    notesText={notesText}
+                    setNotesText={setNotesText}
+                    onSave={() => {
+                      updateNotes.mutate({ id: id!, notes: notesText })
+                      setEditingNotes(false)
+                    }}
+                    isSaving={updateNotes.isPending}
+                  />
+                </FieldGate>
               )}
 
               {activeTab === 'activity' && (
@@ -752,12 +785,14 @@ function CommentsTab({
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-medium">Loan Notes</h3>
           {!editingNotes && (
-            <button
-              onClick={() => { setNotesText(notes ?? ''); setEditingNotes(true) }}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium hover:bg-muted"
-            >
-              <Pencil className="h-3 w-3" /> {notes ? 'Edit' : 'Add note'}
-            </button>
+            <Can entity="loans" action="Edit">
+              <button
+                onClick={() => { setNotesText(notes ?? ''); setEditingNotes(true) }}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium hover:bg-muted"
+              >
+                <Pencil className="h-3 w-3" /> {notes ? 'Edit' : 'Add note'}
+              </button>
+            </Can>
           )}
         </div>
 

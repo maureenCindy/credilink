@@ -56,7 +56,8 @@ export interface PaymentInstructions {
 export interface CreateTaskRequest {
   title: string
   description?: string
-  assignedTo: string
+  assignedTo?: string
+  assignedGroupId?: string
   loanId?: string
   dueDate?: string
   priority: string
@@ -67,10 +68,16 @@ export interface CreateTaskRequest {
 export interface UpdateTaskRequest {
   title: string
   description?: string
-  assignedTo: string
+  assignedTo?: string
+  assignedGroupId?: string
   loanId?: string
   dueDate?: string
   priority: string
+}
+
+export interface ReassignTaskRequest {
+  assignedTo?: string
+  assignedGroupId?: string
 }
 
 export interface TaskSummary {

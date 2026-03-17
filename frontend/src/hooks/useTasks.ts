@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { tasksApi } from '@/api/tasks.api'
 import type { TaskListParams } from '@/api/tasks.api'
 import { queryKeys } from '@/lib/query-keys'
-import type { CreateTaskRequest, UpdateTaskRequest } from '@/types/task.types'
+import type { CreateTaskRequest, UpdateTaskRequest, ReassignTaskRequest } from '@/types/task.types'
 
 export function useTasks(params?: TaskListParams) {
   return useQuery({
@@ -109,6 +109,23 @@ export function useDeleteTask() {
     },
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || 'Failed to delete task')
+    },
+  })
+}
+
+export function useReassignTask() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: ReassignTaskRequest }) =>
+      tasksApi.reassign(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all })
+      toast.success('Task reassigned')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to reassign task')
     },
   })
 }

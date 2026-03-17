@@ -2,31 +2,42 @@ package com.credilink.mapper
 
 import com.credilink.dto.response.LoanResponse
 import com.credilink.entity.Loan
+import com.credilink.util.FieldMasker
 
-fun Loan.toResponse(officerName: String? = null) = LoanResponse(
-    id = id.toString(),
-    loanCode = loanCode!!,
-    investorId = investor?.id.toString(),
-    investorName = "${investor?.firstName ?: ""} ${investor?.surname ?: ""}".trim(),
-    interestModel = interestModel!!.name,
-    currency = currency!!,
-    proceeds = proceeds!!.toPlainString(),
-    principalAmount = principalAmount!!.toPlainString(),
-    interestRate = interestRate!!.toPlainString(),
-    effectiveRate = effectiveRate?.toPlainString(),
-    disbursementDate = disbursementDate.toString(),
-    maturityDate = maturityDate.toString(),
-    repaymentPeriods = repaymentPeriods!!,
-    tenorMonths = tenorMonths?.toPlainString(),
-    tenorDays = tenorDays,
-    totalInterest = totalInterest?.toPlainString(),
-    maturityAmount = maturityAmount?.toPlainString(),
-    monthlyRepayment = monthlyRepayment?.toPlainString(),
-    status = status!!.name,
-    documentState = documentState,
-    assetClass = assetClass,
-    notes = notes,
-    assignedOfficerId = assignedOfficerId?.toString(),
-    assignedOfficerName = officerName,
-    createdAt = createdAt.toString()
-)
+fun Loan.toResponse(
+    officerName: String? = null,
+    masker: FieldMasker = FieldMasker.FULL_ACCESS
+): LoanResponse {
+    val e = "loans"
+    val inv = "investors"
+    val m = FieldMasker.MASKED
+    return LoanResponse(
+        id = id.toString(),
+        loanCode = loanCode!!,
+        investorId = investor?.id.toString(),
+        investorName = if (masker.canSee(inv, "basic"))
+            "${investor?.firstName ?: ""} ${investor?.surname ?: ""}".trim()
+        else m,
+        interestModel = interestModel!!.name,
+        currency = currency!!,
+        proceeds = masker.mask(e, "full", proceeds!!.toPlainString(), m)!!,
+        principalAmount = masker.mask(e, "standard", principalAmount!!.toPlainString(), m)!!,
+        interestRate = masker.mask(e, "standard", interestRate!!.toPlainString(), m)!!,
+        effectiveRate = masker.mask(e, "full", effectiveRate?.toPlainString(), m),
+        disbursementDate = masker.mask(e, "basic", disbursementDate.toString(), m)!!,
+        maturityDate = masker.mask(e, "basic", maturityDate.toString(), m)!!,
+        repaymentPeriods = if (masker.canSee(e, "basic")) repaymentPeriods!! else 0,
+        tenorMonths = masker.hide(e, "basic", tenorMonths?.toPlainString()),
+        tenorDays = masker.hideInt(e, "basic", tenorDays),
+        totalInterest = masker.mask(e, "full", totalInterest?.toPlainString(), m),
+        maturityAmount = masker.mask(e, "full", maturityAmount?.toPlainString(), m),
+        monthlyRepayment = masker.mask(e, "standard", monthlyRepayment?.toPlainString(), m),
+        status = status!!.name,
+        documentState = documentState,
+        assetClass = assetClass,
+        notes = masker.hide(e, "full", notes),
+        assignedOfficerId = assignedOfficerId?.toString(),
+        assignedOfficerName = officerName,
+        createdAt = createdAt.toString()
+    )
+}

@@ -7,7 +7,9 @@ import com.credilink.dto.request.UpdateProfileRequest
 import com.credilink.dto.request.Verify2faRequest
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.AuthResponse
+import com.credilink.dto.response.UserPermissionsResponse
 import com.credilink.dto.response.UserResponse
+import com.credilink.service.StaffPermissionService
 import com.credilink.exception.BadRequestException
 import com.credilink.exception.UnauthorizedException
 import com.credilink.repository.UserRepository
@@ -30,8 +32,18 @@ import org.springframework.web.bind.annotation.*
 class UserController(
     private val userService: UserService,
     private val totpService: TotpService,
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val staffPermissionService: StaffPermissionService
 ) {
+    @GetMapping("/me/permissions")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun getMyPermissions(
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<UserPermissionsResponse>> {
+        val permissions = staffPermissionService.getUserPermissions(user.id, user.tenantId, user.role)
+        return ResponseEntity.ok(ApiResponse(data = permissions, message = "Success", status = 200))
+    }
+
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getUsers(

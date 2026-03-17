@@ -32,12 +32,15 @@ function syncAuthStoreTenant() {
   }).catch(() => {})
 }
 
-const TABS = ['My Profile', 'My Workspace', 'Billing', 'Plan Usage', 'Privacy'] as const
-type Tab = (typeof TABS)[number]
+const ALL_TABS = ['My Profile', 'My Workspace', 'Billing', 'Plan Usage', 'Privacy'] as const
+type Tab = (typeof ALL_TABS)[number]
+const STAFF_TABS: Tab[] = ['My Profile', 'Privacy']
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<Tab>('My Profile')
   const { data: tenant } = useTenantInfo()
+  const userRole = useAuthStore((s) => s.user?.role)
+  const tabs = userRole === 'STAFF' ? STAFF_TABS : ALL_TABS
 
   return (
     <div className="w-full space-y-6">
@@ -50,7 +53,7 @@ export default function SettingsPage() {
 
       {/* Tab bar */}
       <div className="flex gap-1 overflow-x-auto border-b">
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -240,7 +243,8 @@ function MyProfileTab() {
         </button>
       </Section>
 
-      {/* Danger Zone */}
+      {/* Danger Zone — owner only */}
+      {user?.role !== 'STAFF' && (
       <Section title="Danger Zone">
         <p className="mb-4 text-sm text-muted-foreground">
           Permanently delete your account and all associated data. This action cannot be undone.
@@ -275,6 +279,7 @@ function MyProfileTab() {
           </div>
         )}
       </Section>
+      )}
     </div>
   )
 }

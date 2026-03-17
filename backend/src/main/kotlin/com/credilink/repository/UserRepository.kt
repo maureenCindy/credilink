@@ -10,6 +10,7 @@ import java.util.UUID
 
 interface UserRepository : JpaRepository<User, UUID> {
     fun findByEmail(email: String): User?
+    fun findAllByEmail(email: String): List<User>
     fun findByEmailAndTenantId(email: String, tenantId: UUID): User?
     fun findByTenantId(tenantId: UUID, pageable: Pageable): Page<User>
     fun findByInviteToken(inviteToken: String): User?

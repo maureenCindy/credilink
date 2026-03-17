@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
+import { Can, Field as FieldGate } from '@/providers/PermissionProvider'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -265,7 +266,7 @@ function OverviewTab({ investor }: { investor: Investor }) {
             <Mail className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">Contact Information</h3>
           </div>
-          {editingContact ? <CancelButton onClick={() => setEditingContact(false)} /> : <EditButton onClick={() => setEditingContact(true)} />}
+          {editingContact ? <CancelButton onClick={() => setEditingContact(false)} /> : <FieldGate entity="investors" minTier="standard"><Can entity="investors" action="Edit"><EditButton onClick={() => setEditingContact(true)} /></Can></FieldGate>}
         </div>
 
         {editingContact ? (
@@ -293,7 +294,9 @@ function OverviewTab({ investor }: { investor: Investor }) {
           </form>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Email" value={investor.email} icon={Mail} />
+            <FieldGate entity="investors" minTier="basic">
+              <Field label="Email" value={investor.email} icon={Mail} />
+            </FieldGate>
             <Field label="Phone" value={investor.phone} icon={Phone} />
             <Field label="Physical Address" value={investor.physicalAddress} icon={MapPin} />
           </div>
@@ -307,7 +310,7 @@ function OverviewTab({ investor }: { investor: Investor }) {
             <Bell className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">Preferences</h3>
           </div>
-          {editingPrefs ? <CancelButton onClick={() => setEditingPrefs(false)} /> : <EditButton onClick={() => setEditingPrefs(true)} />}
+          {editingPrefs ? <CancelButton onClick={() => setEditingPrefs(false)} /> : <Can entity="investors" action="Edit"><EditButton onClick={() => setEditingPrefs(true)} /></Can>}
         </div>
 
         {editingPrefs ? (
@@ -342,25 +345,29 @@ function OverviewTab({ investor }: { investor: Investor }) {
             <div>
               <h4 className="mb-2 text-xs text-muted-foreground">Loan Currencies</h4>
               <div className="flex flex-wrap gap-1.5">
-                {investor.preferredCurrencies?.length > 0 ? (
-                  investor.preferredCurrencies.map((c) => (
-                    <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{c}</span>
-                  ))
-                ) : (
-                  <span className="text-sm text-muted-foreground">None configured</span>
-                )}
+                <FieldGate entity="investors" minTier="standard">
+                  {investor.preferredCurrencies?.length > 0 ? (
+                    investor.preferredCurrencies.map((c) => (
+                      <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{c}</span>
+                    ))
+                  ) : (
+                    <span className="text-sm text-muted-foreground">None configured</span>
+                  )}
+                </FieldGate>
               </div>
             </div>
             <div>
               <h4 className="mb-2 text-xs text-muted-foreground">Notification Channels</h4>
               <div className="flex flex-wrap gap-1.5">
-                {investor.preferredChannels?.length > 0 ? (
-                  investor.preferredChannels.map((ch) => (
-                    <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">{ch}</span>
-                  ))
-                ) : (
-                  <span className="text-sm text-muted-foreground">None configured</span>
-                )}
+                <FieldGate entity="investors" minTier="standard">
+                  {investor.preferredChannels?.length > 0 ? (
+                    investor.preferredChannels.map((ch) => (
+                      <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">{ch}</span>
+                    ))
+                  ) : (
+                    <span className="text-sm text-muted-foreground">None configured</span>
+                  )}
+                </FieldGate>
               </div>
             </div>
           </div>
@@ -424,18 +431,25 @@ function PaymentMethodsTab({ investor }: { investor: Investor }) {
           <h3 className="text-base font-semibold">Payment Methods</h3>
           <p className="text-xs text-muted-foreground mt-0.5">Manage how this investor receives payments</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setAdding(!adding)}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
-            adding
-              ? 'border border-input hover:bg-muted'
-              : 'bg-primary text-primary-foreground hover:bg-primary/90'
-          )}
-        >
-          {adding ? <><X className="h-3 w-3" /> Cancel</> : <><Plus className="h-3 w-3" /> Add Method</>}
-        </button>
+        {adding ? (
+          <button
+            type="button"
+            onClick={() => setAdding(false)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted"
+          >
+            <X className="h-3 w-3" /> Cancel
+          </button>
+        ) : (
+          <Can entity="investors" action="Edit">
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              <Plus className="h-3 w-3" /> Add Method
+            </button>
+          </Can>
+        )}
       </div>
 
       {/* Add form */}
@@ -537,13 +551,15 @@ function PaymentMethodsTab({ investor }: { investor: Investor }) {
           <p className="mt-3 text-sm font-medium">No payment methods</p>
           <p className="mt-1 text-xs text-muted-foreground">Add a payment method to get started</p>
           {!adding && (
-            <button
-              onClick={() => setAdding(true)}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              <Plus className="h-3 w-3" />
-              Add Method
-            </button>
+            <Can entity="investors" action="Edit">
+              <button
+                onClick={() => setAdding(true)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                <Plus className="h-3 w-3" />
+                Add Method
+              </button>
+            </Can>
           )}
         </div>
       ) : (
@@ -593,14 +609,16 @@ function PaymentMethodsTab({ investor }: { investor: Investor }) {
                       )}
                     </div>
                   </div>
-                  <button
-                    onClick={() => deleteMethod.mutate(pm.id)}
-                    disabled={deleteMethod.isPending}
-                    className="rounded-md p-1.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-red-600 hover:bg-red-50 transition-all"
-                    title="Delete"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <Can entity="investors" action="Edit">
+                    <button
+                      onClick={() => deleteMethod.mutate(pm.id)}
+                      disabled={deleteMethod.isPending}
+                      className="rounded-md p-1.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-red-600 hover:bg-red-50 transition-all"
+                      title="Delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </Can>
                 </div>
               </div>
             )
@@ -639,7 +657,7 @@ function NextOfKinTab({ investorId, nextOfKin, loading }: { investorId: string; 
           <h3 className="text-base font-semibold">Next of Kin</h3>
           <p className="text-xs text-muted-foreground mt-0.5">Emergency contact and beneficiary information</p>
         </div>
-        {nextOfKin && <EditButton onClick={() => setEditOpen(true)} />}
+        {nextOfKin && <Can entity="investors" action="Edit"><EditButton onClick={() => setEditOpen(true)} /></Can>}
       </div>
 
       {nextOfKin ? (
@@ -685,13 +703,15 @@ function NextOfKinTab({ investorId, nextOfKin, loading }: { investorId: string; 
           </div>
           <p className="mt-3 text-sm font-medium">No next of kin on file</p>
           <p className="mt-1 text-xs text-muted-foreground">Add emergency contact and beneficiary information</p>
-          <button
-            onClick={() => setEditOpen(true)}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-          >
-            <Plus className="h-3 w-3" />
-            Add Next of Kin
-          </button>
+          <Can entity="investors" action="Edit">
+            <button
+              onClick={() => setEditOpen(true)}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              <Plus className="h-3 w-3" />
+              Add Next of Kin
+            </button>
+          </Can>
         </div>
       )}
 
@@ -766,12 +786,12 @@ export default function InvestorDetailPage() {
           <div className="flex items-start justify-between">
             <div className="flex items-start gap-5">
               <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-xl font-bold">
-                {investor.firstName?.charAt(0)}{investor.surname?.charAt(0)}
+{investor.firstName?.charAt(0)}{investor.surname?.charAt(0)}
               </div>
               <div>
                 <div className="flex items-center gap-3">
                   <h1 className="text-2xl font-bold tracking-tight">
-                    {investor.firstName} {investor.surname}
+{investor.firstName} {investor.surname}
                   </h1>
                   <StatusBadge status={investor.status} variant="investor" />
                 </div>
@@ -788,11 +808,15 @@ export default function InvestorDetailPage() {
                 <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                   <div className="flex items-center gap-1.5">
                     <Mail className="h-3.5 w-3.5" />
-                    <a href={`mailto:${investor.email}`} className="text-primary hover:underline">{investor.email}</a>
+                    <FieldGate entity="investors" minTier="basic">
+                      <a href={`mailto:${investor.email}`} className="text-primary hover:underline">{investor.email}</a>
+                    </FieldGate>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <Phone className="h-3.5 w-3.5" />
-                    <a href={`tel:${investor.phone}`} className="text-primary hover:underline">{investor.phone}</a>
+                    <FieldGate entity="investors" minTier="standard">
+                      <a href={`tel:${investor.phone}`} className="text-primary hover:underline">{investor.phone}</a>
+                    </FieldGate>
                   </div>
                 </div>
               </div>
@@ -805,13 +829,15 @@ export default function InvestorDetailPage() {
           <div className="px-6 py-3">
             <p className="text-xs text-muted-foreground">Currencies</p>
             <div className="mt-1 flex flex-wrap gap-1">
-              {investor.preferredCurrencies?.length > 0 ? (
-                investor.preferredCurrencies.map((c) => (
-                  <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{c}</span>
-                ))
-              ) : (
-                <span className="text-xs text-muted-foreground">-</span>
-              )}
+              <FieldGate entity="investors" minTier="standard">
+                {investor.preferredCurrencies?.length > 0 ? (
+                  investor.preferredCurrencies.map((c) => (
+                    <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{c}</span>
+                  ))
+                ) : (
+                  <span className="text-xs text-muted-foreground">-</span>
+                )}
+              </FieldGate>
             </div>
           </div>
           <div className="px-6 py-3">
@@ -821,13 +847,15 @@ export default function InvestorDetailPage() {
           <div className="px-6 py-3">
             <p className="text-xs text-muted-foreground">Notifications</p>
             <div className="mt-1 flex flex-wrap gap-1">
-              {investor.preferredChannels?.length > 0 ? (
-                investor.preferredChannels.map((ch) => (
-                  <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-secondary-foreground">{ch}</span>
-                ))
-              ) : (
-                <span className="text-xs text-muted-foreground">-</span>
-              )}
+              <FieldGate entity="investors" minTier="standard">
+                {investor.preferredChannels?.length > 0 ? (
+                  investor.preferredChannels.map((ch) => (
+                    <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-secondary-foreground">{ch}</span>
+                  ))
+                ) : (
+                  <span className="text-xs text-muted-foreground">-</span>
+                )}
+              </FieldGate>
             </div>
           </div>
           <div className="px-6 py-3">
@@ -862,8 +890,8 @@ export default function InvestorDetailPage() {
       {/* Tab content */}
       <div className="rounded-lg border bg-card p-6 shadow-sm">
         {activeTab === 'Overview' && <OverviewTab investor={investor} />}
-        {activeTab === 'Payment Methods' && <PaymentMethodsTab investor={investor} />}
-        {activeTab === 'Next of Kin' && <NextOfKinTab investorId={investor.id} nextOfKin={nextOfKin} loading={nokLoading} />}
+        {activeTab === 'Payment Methods' && <FieldGate entity="investors" minTier="full" mask="You do not have permission to view payment method details"><PaymentMethodsTab investor={investor} /></FieldGate>}
+        {activeTab === 'Next of Kin' && <FieldGate entity="investors" minTier="full" mask="You do not have permission to view next of kin details"><NextOfKinTab investorId={investor.id} nextOfKin={nextOfKin} loading={nokLoading} /></FieldGate>}
       </div>
     </div>
   )

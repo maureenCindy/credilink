@@ -1,6 +1,7 @@
 package com.credilink.service
 
 import com.credilink.dto.response.AuthResponse
+import com.credilink.dto.response.TenantAccountResponse
 import com.credilink.entity.Tenant
 import com.credilink.entity.User
 import com.credilink.enums.AuditAction
@@ -19,6 +20,13 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
+import java.util.UUID
+
+data class OtpResult(
+    val devOtp: String? = null,
+    val requiresTenantSelection: Boolean = false,
+    val tenants: List<TenantAccountResponse>? = null
+)
 
 @Service
 class AuthService(
@@ -32,30 +40,57 @@ class AuthService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    fun requestOtp(email: String): String? {
-        val user = userRepository.findByEmail(email)
-        if (user == null || !user.isActive) {
+    fun requestOtp(email: String): OtpResult? {
+        val users = userRepository.findAllByEmail(email).filter { it.isActive }
+        if (users.isEmpty()) {
             log.info("OTP requested for unknown/inactive email: {}", email)
             return null
         }
-        return otpService.sendOtp(user)
+
+        // Send OTP to the first user (OTP is per-email, stored on one user record)
+        val devOtp = otpService.sendOtp(users.first())
+
+        if (users.size > 1) {
+            val tenants = users.map { user ->
+                val tenant = tenantRepository.findById(user.tenantId!!).orElse(null)
+                TenantAccountResponse(
+                    userId = user.id.toString(),
+                    tenantId = user.tenantId.toString(),
+                    tenantName = tenant?.name ?: "Unknown",
+                    role = user.role?.name ?: "STAFF"
+                )
+            }
+            return OtpResult(
+                devOtp = devOtp,
+                requiresTenantSelection = true,
+                tenants = tenants
+            )
+        }
+
+        return OtpResult(devOtp = devOtp)
     }
 
     @Transactional
-    fun verifyOtp(email: String, code: String): AuthResponse {
-        val user = userRepository.findByEmail(email)
-            ?: throw UnauthorizedException("Invalid email or OTP")
+    fun verifyOtp(email: String, code: String, tenantId: UUID?): AuthResponse {
+        val users = userRepository.findAllByEmail(email).filter { it.isActive }
+        if (users.isEmpty()) throw UnauthorizedException("Invalid email or OTP")
 
-        if (!user.isActive) {
-            throw UnauthorizedException("Account is disabled")
-        }
-
-        if (!otpService.verifyOtp(user, code)) {
+        // OTP was stored on the first user (same order as request)
+        val otpUser = users.first()
+        if (!otpService.verifyOtp(otpUser, code)) {
             throw UnauthorizedException("Invalid or expired OTP")
         }
+        otpService.clearOtp(otpUser)
 
-        otpService.clearOtp(user)
-        return generateAuthResponse(user)
+        // Determine which user/tenant to log into
+        val targetUser = if (tenantId != null && users.size > 1) {
+            users.find { it.tenantId == tenantId }
+                ?: throw UnauthorizedException("No account found in selected tenant")
+        } else {
+            users.first()
+        }
+
+        return generateAuthResponse(targetUser)
     }
 
     @Transactional
@@ -69,7 +104,7 @@ class AuthService(
         // Try to find existing user by Google ID first, then by email
         var user = googleUser.sub.let { googleId ->
             userRepository.findByGoogleId(googleId)
-        } ?: userRepository.findByEmail(googleUser.email)
+        } ?: userRepository.findAllByEmail(googleUser.email).firstOrNull()
 
         if (user != null) {
             // Link Google ID if not already linked

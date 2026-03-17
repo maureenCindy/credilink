@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { reportsApi } from '@/api/reports.api'
 import { useReportTypes, useGenerateReport } from '@/hooks/useReports'
+import { usePermissions } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
 import {
   Download, Loader2, FileSpreadsheet, FileText,
@@ -68,6 +69,7 @@ export default function ReportsPage() {
   const [dateFrom, setDateFrom] = useState(monthsAgo(3))
   const [dateTo, setDateTo] = useState(today())
 
+  const { can } = usePermissions()
   const { data: typesData } = useReportTypes()
   const generateReport = useGenerateReport()
   const allowedFormats = typesData?.data?.allowedFormats ?? ['CSV']
@@ -143,6 +145,8 @@ export default function ReportsPage() {
               </>
             )}
             {allowedFormats.map((fmt) => {
+              const exportAction = fmt === 'PDF' ? 'Export PDF' : 'Export CSV'
+              if (!can('reports', exportAction)) return null
               const info = FORMAT_LABELS[fmt]
               return (
                 <button

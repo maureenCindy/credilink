@@ -3,6 +3,7 @@ import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { useUiStore } from '@/stores/ui.store'
 import { useWebSocket } from '@/hooks/useWebSocket'
+import { PermissionProvider } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
 
 export default function AppLayout() {
@@ -10,19 +11,21 @@ export default function AppLayout() {
   useWebSocket()
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar />
-      <div
-        className={cn(
-          'flex flex-1 flex-col overflow-hidden transition-all duration-300',
-          sidebarCollapsed ? 'ml-16' : 'ml-64'
-        )}
-      >
-        <Header />
-        <main className="flex-1 overflow-y-auto bg-background p-6">
-          <Outlet />
-        </main>
+    <PermissionProvider>
+      <div className="flex h-screen overflow-hidden bg-background">
+        <Sidebar />
+        <div
+          className={cn(
+            'flex flex-1 flex-col overflow-hidden transition-all duration-300',
+            sidebarCollapsed ? 'ml-16' : 'ml-64'
+          )}
+        >
+          <Header />
+          <main className="flex-1 overflow-y-auto bg-background p-6">
+            <Outlet />
+          </main>
+        </div>
       </div>
-    </div>
+    </PermissionProvider>
   )
 }

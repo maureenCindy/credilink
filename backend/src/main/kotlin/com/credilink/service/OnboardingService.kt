@@ -9,6 +9,7 @@ import com.credilink.repository.StaffGroupRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -20,6 +21,7 @@ class OnboardingService(
     private val userRepository: UserRepository,
     private val emailService: EmailService,
     private val auditService: AuditService,
+    @Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -131,7 +133,7 @@ class OnboardingService(
                 emailService.sendInviteEmail(
                     to = invitee.email, userName = firstName,
                     inviterName = inviterName, orgName = orgName,
-                    inviteLink = "https://app.credilink.io/accept-invite?token=$inviteToken",
+                    inviteLink = "$frontendUrl/invite/$inviteToken",
                     role = "Staff",
                 )
             } catch (e: Exception) {

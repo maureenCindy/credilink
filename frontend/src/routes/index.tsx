@@ -8,6 +8,7 @@ const SignupPage = lazy(() => import('@/pages/auth/SignupPage'))
 const InviteAcceptPage = lazy(() => import('@/pages/auth/InviteAcceptPage'))
 const AppLayout = lazy(() => import('@/components/layout/AppLayout'))
 const AdminDashboardPage = lazy(() => import('@/pages/dashboard/AdminDashboardPage'))
+const DashboardRedirect = lazy(() => import('@/pages/dashboard/DashboardRedirect'))
 const InvestorListPage = lazy(() => import('@/pages/investors/InvestorListPage'))
 const InvestorOnboardingPage = lazy(() => import('@/pages/investors/InvestorOnboardingPage'))
 const InvestorDetailPage = lazy(() => import('@/pages/investors/InvestorDetailPage'))
@@ -20,7 +21,6 @@ const TaskDetailPage = lazy(() => import('@/pages/tasks/TaskDetailPage'))
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'))
 const ExchangeRatesPage = lazy(() => import('@/pages/settings/ExchangeRatesPage'))
 const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'))
-const StaffGroupListPage = lazy(() => import('@/pages/staff-groups/StaffGroupListPage'))
 const AuditLogPage = lazy(() => import('@/pages/audit/AuditLogPage'))
 const LoanPreviewCalculatorPage = lazy(() => import('@/pages/loans/LoanPreviewCalculatorPage'))
 const NotificationListPage = lazy(() => import('@/pages/notifications/NotificationListPage'))
@@ -91,6 +91,10 @@ export const router = createBrowserRouter([
           },
           {
             path: '/dashboard',
+            element: <SuspenseWrapper><DashboardRedirect /></SuspenseWrapper>,
+          },
+          {
+            path: '/dashboard/admin',
             element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper>,
           },
           {
@@ -139,7 +143,7 @@ export const router = createBrowserRouter([
           },
           {
             path: '/staff-groups',
-            element: <SuspenseWrapper><StaffGroupListPage /></SuspenseWrapper>,
+            element: <Navigate to="/settings" replace />,
           },
           {
             path: '/reports',

@@ -1,5 +1,6 @@
 import { useState, useDeferredValue, lazy, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Can, Field as FieldGate, usePermissions } from '@/providers/PermissionProvider'
 import { useLoans, useLoanStatusCounts, useDeleteLoan } from '@/hooks/useLoans'
 import { useGenerateReport } from '@/hooks/useReports'
 import { useTenantStore } from '@/stores/tenant.store'
@@ -132,6 +133,7 @@ export default function LoanListPage() {
   const generateReport = useGenerateReport()
   const usage = useTenantStore((s) => s.usage)
   const canCreateLoan = useTenantStore((s) => s.canCreateLoan)
+  const { can } = usePermissions()
 
   const loans = data?.data ?? []
   const pagination = data?.pagination
@@ -163,7 +165,7 @@ export default function LoanListPage() {
     const actions = [
       { label: 'View', icon: Eye, onClick: () => navigate(`/loans/${loan.id}`) },
     ]
-    if (loan.status === 'DRAFT' || loan.status === 'AWAITING_AGREEMENT') {
+    if ((loan.status === 'DRAFT' || loan.status === 'AWAITING_AGREEMENT') && can('loans', 'Edit')) {
       actions.push({
         label: 'Edit',
         icon: Pencil,
@@ -187,7 +189,9 @@ export default function LoanListPage() {
 
   const bulkActions = [
     { icon: Printer, label: 'Print', onClick: () => window.print() },
-    { icon: Download, label: 'Export CSV', onClick: () => generateReport.mutate({ type: 'LOAN_PORTFOLIO', format: 'CSV' }) },
+    ...(can('loans', 'Export')
+      ? [{ icon: Download, label: 'Export CSV', onClick: () => generateReport.mutate({ type: 'LOAN_PORTFOLIO', format: 'CSV' }) }]
+      : []),
   ]
 
   return (
@@ -220,20 +224,24 @@ export default function LoanListPage() {
           <p className="text-muted-foreground">Manage and track all loan records</p>
         </div>
         <div className="flex items-center gap-2">
-          <IconButton
-            icon={Download}
-            tooltip="Export CSV"
-            onClick={() => generateReport.mutate({ type: 'LOAN_PORTFOLIO', format: 'CSV' })}
-            disabled={generateReport.isPending}
-          />
-          <button
-            onClick={() => setShowCreateModal(true)}
-            disabled={!canCreateLoan()}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" />
-            Create Loan
-          </button>
+          <Can entity="loans" action="Export">
+            <IconButton
+              icon={Download}
+              tooltip="Export CSV"
+              onClick={() => generateReport.mutate({ type: 'LOAN_PORTFOLIO', format: 'CSV' })}
+              disabled={generateReport.isPending}
+            />
+          </Can>
+          <Can entity="loans" action="Create">
+            <button
+              onClick={() => setShowCreateModal(true)}
+              disabled={!canCreateLoan()}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              Create Loan
+            </button>
+          </Can>
         </div>
       </div>
 
@@ -333,13 +341,15 @@ export default function LoanListPage() {
                   : 'Create your first loan to get started'}
               </p>
               {!search && !status && (
-                <button
-                  onClick={() => setShowCreateModal(true)}
-                  className="mt-5 inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                >
-                  <Plus className="h-4 w-4" />
-                  Create Loan
-                </button>
+                <Can entity="loans" action="Create">
+                  <button
+                    onClick={() => setShowCreateModal(true)}
+                    className="mt-5 inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Create Loan
+                  </button>
+                </Can>
               )}
             </div>
           ) : (
@@ -395,48 +405,64 @@ export default function LoanListPage() {
                               <p className="font-mono text-xs font-medium">{loan.loanCode}</p>
                               {loan.maturityAmount != null && (
                                 <p className="text-[11px] text-muted-foreground tabular-nums">
-                                  Mat: {formatCurrency(loan.maturityAmount, loan.currency, 0)}
+                                  <FieldGate entity="loans" minTier="full" >
+                                    Mat: {formatCurrency(loan.maturityAmount, loan.currency, 0)}
+                                  </FieldGate>
                                 </p>
                               )}
                             </div>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="flex items-center gap-2.5">
-                              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
-                                {loan.investorName?.split(' ').map(n => n.charAt(0)).join('').slice(0, 2)}
+                            <FieldGate entity="loans" minTier="basic" >
+                              <div className="flex items-center gap-2.5">
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
+                                  {loan.investorName?.split(' ').map(n => n.charAt(0)).join('').slice(0, 2)}
+                                </div>
+                                <span className="truncate">{loan.investorName}</span>
                               </div>
-                              <span className="truncate">{loan.investorName}</span>
-                            </div>
+                            </FieldGate>
                           </td>
                           <td className="px-4 py-3 text-right tabular-nums font-medium">
-                            {formatCurrency(loan.principalAmount, loan.currency, 0)}
+                            <FieldGate entity="loans" minTier="standard" >
+                              {formatCurrency(loan.principalAmount, loan.currency, 0)}
+                            </FieldGate>
                           </td>
-                          <td className="px-4 py-3 text-right tabular-nums">{loan.interestRate}%</td>
+                          <td className="px-4 py-3 text-right tabular-nums">
+                            <FieldGate entity="loans" minTier="standard" >
+                              {loan.interestRate}%
+                            </FieldGate>
+                          </td>
                           <td className="px-4 py-3">
-                            <span className="text-xs text-muted-foreground">{formatInterestModelShort(loan.interestModel)}</span>
+                            <FieldGate entity="loans" minTier="standard" >
+                              <span className="text-xs text-muted-foreground">{formatInterestModelShort(loan.interestModel)}</span>
+                            </FieldGate>
                           </td>
                           <td className="px-4 py-3">
                             <StatusBadge status={loan.status} variant="loan" />
                           </td>
                           <td className="px-4 py-3 tabular-nums text-xs text-muted-foreground whitespace-nowrap">
-                            {new Date(loan.maturityDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                            <FieldGate entity="loans" minTier="basic" >
+                              {new Date(loan.maturityDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                            </FieldGate>
                           </td>
                           <td className="px-4 py-3 text-right">
-                            {loan.status === 'ACTIVE' || loan.status === 'MATURED' ? (
-                              <span
-                                className={`tabular-nums text-xs font-medium ${
-                                  isOverdue
-                                    ? 'text-red-600 dark:text-red-400'
-                                    : isUrgent
-                                      ? 'text-amber-600 dark:text-amber-400'
-                                      : 'text-muted-foreground'
-                                }`}
-                              >
-                                {isOverdue ? `${Math.abs(daysToMaturity)}d overdue` : `${daysToMaturity}d`}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">-</span>
-                            )}
+                            <FieldGate entity="loans" minTier="basic" >
+                              {loan.status === 'ACTIVE' || loan.status === 'MATURED' ? (
+                                <span
+                                  className={`tabular-nums text-xs font-medium ${
+                                    isOverdue
+                                      ? 'text-red-600 dark:text-red-400'
+                                      : isUrgent
+                                        ? 'text-amber-600 dark:text-amber-400'
+                                        : 'text-muted-foreground'
+                                  }`}
+                                >
+                                  {isOverdue ? `${Math.abs(daysToMaturity)}d overdue` : `${daysToMaturity}d`}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">-</span>
+                              )}
+                            </FieldGate>
                           </td>
                           <td className="px-4 py-3 text-xs text-muted-foreground">
                             {loan.assignedOfficerName ?? '-'}

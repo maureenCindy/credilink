@@ -11,5 +11,7 @@ data class OtpVerifyRequest(
 
     @field:NotBlank
     @field:Size(min = 6, max = 6)
-    val code: String
+    val code: String,
+
+    val tenantId: String? = null
 )

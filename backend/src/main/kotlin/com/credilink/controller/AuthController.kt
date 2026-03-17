@@ -5,6 +5,7 @@ import com.credilink.dto.request.OtpRequest
 import com.credilink.dto.request.OtpVerifyRequest
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.AuthResponse
+import com.credilink.dto.response.OtpRequestResponse
 import com.credilink.service.AuthService
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
@@ -19,16 +20,16 @@ class AuthController(
     private val authService: AuthService
 ) {
     @PostMapping("/otp/request")
-    fun requestOtp(@Valid @RequestBody request: OtpRequest): ResponseEntity<ApiResponse<Map<String, Any>>> {
-        val devOtp = authService.requestOtp(request.email)
-        val message = if (devOtp != null) {
-            "DEV MODE — Your OTP is: $devOtp"
-        } else {
-            "If an account with that email exists, an OTP has been sent."
+    fun requestOtp(@Valid @RequestBody request: OtpRequest): ResponseEntity<ApiResponse<OtpRequestResponse>> {
+        val result = authService.requestOtp(request.email)
+        val message = when {
+            result == null -> "If an account with that email exists, an OTP has been sent."
+            result.devOtp != null -> "DEV MODE — Your OTP is: ${result.devOtp}"
+            else -> "If an account with that email exists, an OTP has been sent."
         }
-        val data = mapOf<String, Any>(
-            "expiresInSeconds" to 600,
-            "resendCooldownSeconds" to 30
+        val data = OtpRequestResponse(
+            requiresTenantSelection = result?.requiresTenantSelection ?: false,
+            tenants = result?.tenants
         )
         return ResponseEntity.ok(ApiResponse(data = data, message = message, status = 200))
     }
@@ -38,7 +39,8 @@ class AuthController(
         @Valid @RequestBody request: OtpVerifyRequest,
         response: HttpServletResponse
     ): ResponseEntity<ApiResponse<AuthResponse>> {
-        val result = authService.verifyOtp(request.email, request.code)
+        val tenantId = request.tenantId?.let { java.util.UUID.fromString(it) }
+        val result = authService.verifyOtp(request.email, request.code, tenantId)
         addRefreshTokenCookie(response, result.refreshToken)
         val responseBody = result.copy(refreshToken = "")
         return ResponseEntity.ok(ApiResponse(data = responseBody, message = "Authentication successful", status = 200))

@@ -1,4 +1,5 @@
 import type { Role } from '@/types/auth.types'
+import type { PermissionEntity } from '@/types/permissions.types'
 
 export const ROLE_LABELS: Record<Role, string> = {
   OWNER: 'Owner',
@@ -12,20 +13,26 @@ export const ROLE_HIERARCHY: Role[] = [
   'INVESTOR',
 ]
 
-export const NAV_ITEMS: Array<{
+export interface NavItem {
   label: string
   path: string
   icon: string
   roles: Role[]
   group?: string
-}> = [
+  /** Permission entity to check. If set, staff must have access to this entity. */
+  entity?: PermissionEntity
+  /** If true, only OWNER can see this item (no entity check for staff). */
+  ownerOnly?: boolean
+}
+
+export const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', path: '/dashboard', icon: 'LayoutDashboard', roles: ['OWNER', 'STAFF', 'INVESTOR'] },
-  { label: 'Investors', path: '/investors', icon: 'Users', roles: ['OWNER', 'STAFF'] },
-  { label: 'Loans', path: '/loans', icon: 'Landmark', roles: ['OWNER', 'STAFF'] },
-  { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', roles: ['OWNER', 'STAFF'] },
-  { label: 'Reports', path: '/reports', icon: 'BarChart3', roles: ['OWNER', 'STAFF'], group: 'Insights' },
-  { label: 'Audit Log', path: '/audit-logs', icon: 'ScrollText', roles: ['OWNER'], group: 'Insights' },
-  { label: 'Loan Preview', path: '/loan-preview', icon: 'Calculator', roles: ['OWNER'], group: 'Insights' },
+  { label: 'Investors', path: '/investors', icon: 'Users', roles: ['OWNER', 'STAFF'], entity: 'investors' },
+  { label: 'Loans', path: '/loans', icon: 'Landmark', roles: ['OWNER', 'STAFF'], entity: 'loans' },
+  { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', roles: ['OWNER', 'STAFF'], entity: 'tasks' },
+  { label: 'Reports', path: '/reports', icon: 'BarChart3', roles: ['OWNER', 'STAFF'], entity: 'reports', group: 'Insights' },
+  { label: 'Audit Log', path: '/audit-logs', icon: 'ScrollText', roles: ['OWNER', 'STAFF'], entity: 'auditlogs', group: 'Insights' },
+  { label: 'Loan Preview', path: '/loan-preview', icon: 'Calculator', roles: ['OWNER'], ownerOnly: true, group: 'Insights' },
 ]
 
 export const EXCHANGE_CURRENCIES = ['USD', 'ZAR', 'GBP', 'EUR', 'ZWG'] as const

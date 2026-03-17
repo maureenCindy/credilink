@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { useTask, useSubTasks, useUpdateTaskStatus, useDeleteTask, useClaimTask } from '@/hooks/useTasks'
+import { useTask, useSubTasks, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask } from '@/hooks/useTasks'
 import { useRepayments } from '@/hooks/useLoans'
 import { loansApi } from '@/api/loans.api'
-import { useAuthStore } from '@/stores/auth.store'
+import { usersApi } from '@/api/users.api'
+import { staffGroupsApi } from '@/api/staff-groups.api'
+import { usePermissions, Field as FieldGate } from '@/providers/PermissionProvider'
 import { queryKeys } from '@/lib/query-keys'
 import { TaskCommentThread } from '@/components/tasks/TaskCommentThread'
 import { TaskAttachments } from '@/components/tasks/TaskAttachments'
@@ -15,10 +17,10 @@ import { paymentsApi } from '@/api/payments.api'
 import { formatCurrency } from '@/lib/format'
 import {
   ChevronLeft, Play, CheckCircle2, XCircle, Trash2, Hand,
-  User, Calendar, Flag, ListTree, MessageSquare, Link as LinkIcon, Paperclip, Banknote, CreditCard,
-  Receipt, FileText, Download,
+  User, Users, Calendar, Flag, ListTree, MessageSquare, Link as LinkIcon, Paperclip, Banknote, CreditCard,
+  Receipt, FileText, Download, UserRoundCog,
 } from 'lucide-react'
-import type { Task } from '@/types/task.types'
+import type { Task, ReassignTaskRequest } from '@/types/task.types'
 
 const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
   OPEN: { bg: 'bg-blue-100 dark:bg-blue-950/40', text: 'text-blue-700 dark:text-blue-300', label: 'Open' },
@@ -55,8 +57,9 @@ function isOverdue(task: Task): boolean {
 export default function TaskDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const user = useAuthStore((s) => s.user)
-  const canDelete = user?.role === 'OWNER'
+  const { isOwner, can } = usePermissions()
+  const canCreate = can('tasks', 'Create')
+  const canDelete = isOwner
 
   const { data: taskData, isLoading } = useTask(id!)
   const task = taskData?.data
@@ -66,7 +69,42 @@ export default function TaskDetailPage() {
   const updateStatus = useUpdateTaskStatus()
   const deleteTask = useDeleteTask()
   const claimTask = useClaimTask()
+  const reassignTask = useReassignTask()
   const [recordPaymentTask, setRecordPaymentTask] = useState<Task | null>(null)
+  const [reassigningTask, setReassigningTask] = useState<Task | null>(null)
+  const [reassignTab, setReassignTab] = useState<'individual' | 'group'>('individual')
+  const [reassignValue, setReassignValue] = useState('')
+
+  const { data: usersData } = useQuery({
+    queryKey: queryKeys.users.list(),
+    queryFn: () => usersApi.getAll({ page: 0, size: 100 }).then((r) => r.data),
+    enabled: !!reassigningTask,
+  })
+  const { data: staffGroupsData } = useQuery({
+    queryKey: queryKeys.staffGroups.list(),
+    queryFn: () => staffGroupsApi.getAll().then((r) => r.data),
+    enabled: !!reassigningTask,
+  })
+  const allUsers = usersData?.data ?? []
+  const allGroups = staffGroupsData?.data ?? []
+
+  function openReassign(t: Task) {
+    setReassigningTask(t)
+    setReassignTab(t.assignedGroupId ? 'group' : 'individual')
+    setReassignValue(t.assignedGroupId ?? t.assignedTo ?? '')
+  }
+
+  function handleReassignSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!reassigningTask || !reassignValue) return
+    const payload: ReassignTaskRequest = {
+      assignedTo: reassignTab === 'individual' ? reassignValue : undefined,
+      assignedGroupId: reassignTab === 'group' ? reassignValue : undefined,
+    }
+    reassignTask.mutate({ id: reassigningTask.id, data: payload }, {
+      onSuccess: () => setReassigningTask(null),
+    })
+  }
 
   // Fetch loan data for repayment tasks/sub-tasks
   const isRepaymentTask = task?.category === 'REPAYMENT'
@@ -146,9 +184,11 @@ export default function TaskDetailPage() {
                 </span>
               )}
             </div>
-            {task.description && (
-              <p className="mt-2 text-sm text-muted-foreground">{task.description}</p>
-            )}
+            <FieldGate entity="tasks" minTier="full">
+              {task.description && (
+                <p className="mt-2 text-sm text-muted-foreground">{task.description}</p>
+              )}
+            </FieldGate>
           </div>
 
           {/* Status actions */}
@@ -171,7 +211,7 @@ export default function TaskDetailPage() {
                 <Play className="h-4 w-4" /> Start
               </button>
             )}
-            {canComplete && isRepaymentTask && loan && (
+            {canComplete && isRepaymentTask && loan && can('repayments', 'Record Payment') && (
               <button
                 onClick={() => setRecordPaymentTask(task)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-200 px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
@@ -186,6 +226,14 @@ export default function TaskDetailPage() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-sm font-medium text-white hover:bg-emerald-700"
               >
                 <CheckCircle2 className="h-4 w-4" /> Complete
+              </button>
+            )}
+            {!isDone && canCreate && (
+              <button
+                onClick={() => openReassign(task)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
+              >
+                <UserRoundCog className="h-4 w-4" /> Reassign
               </button>
             )}
             {!isDone && (
@@ -219,27 +267,31 @@ export default function TaskDetailPage() {
             label="Assigned To"
             value={task.assignedToName ?? '—'}
           />
-          <DetailItem
-            icon={<User className="h-4 w-4" />}
-            label="Assigned By"
-            value={task.assignedByName ?? '—'}
-          />
+          <FieldGate entity="tasks" minTier="full">
+            <DetailItem
+              icon={<User className="h-4 w-4" />}
+              label="Assigned By"
+              value={task.assignedByName ?? '—'}
+            />
+          </FieldGate>
           <DetailItem
             icon={<Calendar className="h-4 w-4" />}
             label="Due Date"
             value={fmtDate(task.dueDate)}
             valueClassName={isOverdue(task) ? 'font-medium text-red-600' : undefined}
           />
-          <DetailItem
-            icon={<Flag className="h-4 w-4" />}
-            label="Priority"
-            value={
-              <span className="flex items-center gap-1.5">
-                <span className={cn('h-2 w-2 rounded-full', priority.dot)} />
-                {priority.label}
-              </span>
-            }
-          />
+          <FieldGate entity="tasks" minTier="full">
+            <DetailItem
+              icon={<Flag className="h-4 w-4" />}
+              label="Priority"
+              value={
+                <span className="flex items-center gap-1.5">
+                  <span className={cn('h-2 w-2 rounded-full', priority.dot)} />
+                  {priority.label}
+                </span>
+              }
+            />
+          </FieldGate>
           {task.loanCode && (
             <DetailItem
               icon={<LinkIcon className="h-4 w-4" />}
@@ -295,6 +347,8 @@ export default function TaskDetailPage() {
                 updateStatus={updateStatus}
                 hasLoan={!!loan}
                 onRecordPayment={() => setRecordPaymentTask(sub)}
+                canReassign={canCreate}
+                onReassign={() => openReassign(sub)}
               />
             ))}
           </div>
@@ -472,6 +526,92 @@ export default function TaskDetailPage() {
           />
         )
       })()}
+
+      {/* Reassign Modal */}
+      {reassigningTask && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setReassigningTask(null) }}
+        >
+          <div className="relative w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-lg border bg-card p-6 shadow-lg">
+            <button
+              onClick={() => setReassigningTask(null)}
+              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-lg border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <XCircle className="h-4 w-4" />
+            </button>
+            <h2 className="text-lg font-semibold">Reassign Task</h2>
+            <p className="mt-1 text-sm text-muted-foreground line-clamp-1">"{reassigningTask.title}"</p>
+            <form onSubmit={handleReassignSubmit} className="mt-4 space-y-4">
+              <div>
+                <label className="text-sm font-medium">Assign To</label>
+                <div className="mt-1 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setReassignTab('individual'); setReassignValue('') }}
+                    className={cn('inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium', reassignTab === 'individual' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
+                  >
+                    Individual
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setReassignTab('group'); setReassignValue('') }}
+                    className={cn('inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium', reassignTab === 'group' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
+                  >
+                    Group
+                  </button>
+                </div>
+                {reassignTab === 'individual' ? (
+                  <select
+                    value={reassignValue}
+                    onChange={(e) => setReassignValue(e.target.value)}
+                    required
+                    className="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">Select user...</option>
+                    {allUsers.map((u: any) => (
+                      <option key={u.id} value={u.id}>{u.firstName} {u.lastName} ({u.role})</option>
+                    ))}
+                  </select>
+                ) : (
+                  <select
+                    value={reassignValue}
+                    onChange={(e) => setReassignValue(e.target.value)}
+                    required
+                    className="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">Select group...</option>
+                    {allGroups.map((g: any) => (
+                      <option key={g.id} value={g.id}>{g.name}</option>
+                    ))}
+                  </select>
+                )}
+                {reassignTab === 'group' && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Any member of this group can claim the task
+                  </p>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReassigningTask(null)}
+                  className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={reassignTask.isPending || !reassignValue}
+                  className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  Reassign
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -493,7 +633,7 @@ function DetailItem({ icon, label, value, valueClassName }: {
   )
 }
 
-function SubTaskRow({ task, updateStatus, hasLoan, onRecordPayment }: { task: Task; updateStatus: any; hasLoan?: boolean; onRecordPayment?: () => void }) {
+function SubTaskRow({ task, updateStatus, hasLoan, onRecordPayment, canReassign, onReassign }: { task: Task; updateStatus: any; hasLoan?: boolean; onRecordPayment?: () => void; canReassign?: boolean; onReassign?: () => void }) {
   const navigate = useNavigate()
   const style = STATUS_STYLES[task.status] ?? STATUS_STYLES.OPEN
   const priority = PRIORITY_STYLES[task.priority] ?? PRIORITY_STYLES.MEDIUM
@@ -511,7 +651,15 @@ function SubTaskRow({ task, updateStatus, hasLoan, onRecordPayment }: { task: Ta
       <div className="min-w-0 flex-1">
         <p className={cn('text-sm font-medium', isDone && 'line-through')}>{task.title}</p>
         <div className="mt-0.5 flex items-center gap-3 text-[11px] text-muted-foreground">
-          {task.assignedToName && <span>{task.assignedToName}</span>}
+          {task.assignedGroupName ? (
+            <span>
+              <Users className="mr-0.5 inline h-3 w-3" />
+              {task.assignedGroupName}
+              {task.claimedByName && ` (claimed by ${task.claimedByName})`}
+            </span>
+          ) : task.assignedToName ? (
+            <span>{task.assignedToName}</span>
+          ) : null}
           {task.dueDate && (
             <span className={cn(isOverdue(task) && 'font-medium text-red-600')}>
               Due {fmtDate(task.dueDate)}
@@ -528,6 +676,15 @@ function SubTaskRow({ task, updateStatus, hasLoan, onRecordPayment }: { task: Ta
         </span>
       )}
       <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        {!isDone && canReassign && onReassign && (
+          <button
+            onClick={onReassign}
+            className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            title="Reassign"
+          >
+            <UserRoundCog className="h-3.5 w-3.5" />
+          </button>
+        )}
         {task.status === 'OPEN' && (
           <button
             onClick={() => updateStatus.mutate({ id: task.id, status: 'IN_PROGRESS' })}

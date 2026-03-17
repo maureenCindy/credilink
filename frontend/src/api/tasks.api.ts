@@ -1,6 +1,6 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
-import type { Task, CreateTaskRequest, UpdateTaskRequest, TaskSummary, TaskComment, TaskAttachment } from '@/types/task.types'
+import type { Task, CreateTaskRequest, UpdateTaskRequest, ReassignTaskRequest, TaskSummary, TaskComment, TaskAttachment } from '@/types/task.types'
 
 export interface TaskListParams {
   page?: number
@@ -42,6 +42,9 @@ export const tasksApi = {
 
   delete: (id: string) =>
     apiClient.delete<ApiResponse<null>>(`/tasks/${id}`),
+
+  reassign: (id: string, data: ReassignTaskRequest) =>
+    apiClient.patch<ApiResponse<Task>>(`/tasks/${id}/reassign`, data),
 
   claim: (id: string) =>
     apiClient.patch<ApiResponse<Task>>(`/tasks/${id}/claim`),
