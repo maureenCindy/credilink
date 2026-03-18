@@ -44,6 +44,8 @@ app:
     client-id: ${GOOGLE_CLIENT_ID:}
   encryption:
     key: ${ENCRYPTION_KEY:change-me-in-prod-32-chars-long!}
+  file-storage:
+    path: ${FILE_STORAGE_PATH:./uploads}
   yoco:
     secret-key: ${YOCO_SECRET_KEY:}
     webhook-secret: ${YOCO_WEBHOOK_SECRET:}
@@ -58,6 +60,6 @@ springdoc:
     operationsSorter: method
     tagsSorter: alpha
   info:
-    title: CrediLink API
+    title: RepayIntel API
     description: Multi-tenant credit management platform API
     version: 0.0.1
