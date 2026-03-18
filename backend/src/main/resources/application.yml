@@ -1,9 +1,9 @@
 spring:
   profiles:
-    active: dev
+    active: ${SPRING_PROFILES_ACTIVE:dev}
 
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/credilink}
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/repayintel}
     driver-class-name: org.postgresql.Driver
 
   jpa:
