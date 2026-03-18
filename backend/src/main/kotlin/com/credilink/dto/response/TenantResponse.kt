@@ -17,5 +17,7 @@ data class TenantResponse(
     val agreementTemplateFileName: String?,
     val agreementTemplateUploadedAt: String?,
     val onboardingCompleted: Boolean,
+    val brandColor: String,
+    val logoUrl: String?,
     val createdAt: String,
 )

@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect, useMemo } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useMemo } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
 import { useLogout } from '@/hooks/useAuth'
@@ -19,7 +19,6 @@ const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
 
 export function Sidebar() {
   const location = useLocation()
-  const navigate = useNavigate()
   const logout = useLogout()
   const userRole = useAuthStore((s) => s.user?.role)
   const user = useAuthStore((s) => s.user)
@@ -28,9 +27,6 @@ export function Sidebar() {
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
   const { canAccess, isOwner } = usePermissions()
-
-  const [popoverOpen, setPopoverOpen] = useState(false)
-  const popoverRef = useRef<HTMLDivElement>(null)
 
   const visibleItems = useMemo(() =>
     NAV_ITEMS.filter((item) => {
@@ -45,23 +41,6 @@ export function Sidebar() {
     [userRole, isOwner, canAccess]
   )
 
-  // Close popover on click outside
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setPopoverOpen(false)
-      }
-    }
-    if (popoverOpen) {
-      document.addEventListener('mousedown', handleClick)
-      return () => document.removeEventListener('mousedown', handleClick)
-    }
-  }, [popoverOpen])
-
-  // Close popover on route change
-  useEffect(() => {
-    setPopoverOpen(false)
-  }, [location.pathname])
 
   return (
     <aside
@@ -157,14 +136,16 @@ export function Sidebar() {
         })()}
       </nav>
 
-      {/* Bottom settings popover trigger */}
-      <div className="relative border-t border-sidebar-border px-2 py-3" ref={popoverRef}>
-        <button
-          onClick={() => setPopoverOpen((o) => !o)}
+      {/* Bottom section: avatar, settings, logout */}
+      <div className="border-t border-sidebar-border px-2 py-3 space-y-1">
+        <Link
+          to="/profile"
           className={cn(
-            'flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-            collapsed && 'justify-center px-2',
-            popoverOpen && 'bg-sidebar-accent text-sidebar-accent-foreground'
+            'flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+            location.pathname === '/profile'
+              ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+              : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+            collapsed && 'justify-center px-2'
           )}
         >
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
@@ -178,32 +159,34 @@ export function Sidebar() {
               )}
             </div>
           )}
-        </button>
+        </Link>
 
-        {/* Popover menu */}
-        {popoverOpen && (
-          <div className="absolute bottom-full left-2 right-2 mb-2 overflow-hidden rounded-lg border bg-popover shadow-lg">
-            <div className="border-b px-4 py-3">
-              <p className="truncate text-sm font-medium">{user?.email}</p>
-            </div>
-            <div className="py-1">
-              <button
-                onClick={() => navigate('/settings')}
-                className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-accent"
-              >
-                <Settings className="h-4 w-4" />
-                Settings
-              </button>
-              <button
-                onClick={logout}
-                className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-accent"
-              >
-                <LogOut className="h-4 w-4" />
-                Log out
-              </button>
-            </div>
-          </div>
+        {isOwner && (
+          <Link
+            to="/settings"
+            className={cn(
+              'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+              location.pathname.startsWith('/settings')
+                ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+              collapsed && 'justify-center px-2'
+            )}
+          >
+            <Settings className="h-5 w-5 shrink-0" />
+            {!collapsed && <span>Settings</span>}
+          </Link>
         )}
+
+        <button
+          onClick={logout}
+          className={cn(
+            'flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+            collapsed && 'justify-center px-2'
+          )}
+        >
+          <LogOut className="h-5 w-5 shrink-0" />
+          {!collapsed && <span>Log out</span>}
+        </button>
       </div>
     </aside>
   )

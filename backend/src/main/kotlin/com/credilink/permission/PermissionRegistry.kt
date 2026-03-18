@@ -41,7 +41,9 @@ object PermissionRegistry {
                 ActionDef("View Profile", "View investor profile"),
                 ActionDef("Create", "Create investor", requires = listOf("View Profile")),
                 ActionDef("Edit", "Edit investor", requires = listOf("View Profile")),
-                ActionDef("Export", "Export investor data")
+                ActionDef("Export", "Export investor data"),
+                ActionDef("View Documents", "View investor documents", requires = listOf("View Profile")),
+                ActionDef("Upload Documents", "Upload investor documents", requires = listOf("View Documents"))
             ),
             fields = listOf(
                 FieldDef("investorCode", "Investor Code", "reference"),
@@ -70,10 +72,14 @@ object PermissionRegistry {
                 ActionDef("Create", "Create loan", requires = listOf("View Detail")),
                 ActionDef("Edit", "Edit loan", requires = listOf("View Detail")),
                 ActionDef("Change Status", "Change loan status", requires = listOf("View Detail")),
-                ActionDef("Export", "Export loan data")
+                ActionDef("Export", "Export loan data"),
+                ActionDef("View Documents", "View loan documents", requires = listOf("View Detail")),
+                ActionDef("Upload Documents", "Upload loan documents", requires = listOf("View Documents")),
+                ActionDef("Delete Documents", "Delete loan documents", requires = listOf("View Documents"))
             ),
             fields = listOf(
                 FieldDef("loanCode", "Loan Code", "reference"),
+                FieldDef("investorInitials", "Investor Initials", "reference", maskable = false, sourceEntity = "investors"),
                 FieldDef("investorName", "Investor Name", "basic", sourceEntity = "investors"),
                 FieldDef("investorId", "Investor ID", "basic", maskable = false, sourceEntity = "investors"),
                 FieldDef("disbursementDate", "Disbursement Date", "basic"),
@@ -100,6 +106,7 @@ object PermissionRegistry {
                 ActionDef("View Schedule", "View repayment schedule"),
                 ActionDef("Record Payment", "Record a payment", requires = listOf("View Schedule")),
                 ActionDef("Upload Proof", "Upload proof of payment", requires = listOf("View Schedule")),
+                ActionDef("View Documents", "View repayment documents", requires = listOf("View Schedule")),
                 ActionDef("Export", "Export repayment data")
             ),
             fields = listOf(
@@ -169,28 +176,6 @@ object PermissionRegistry {
             tiers = listOf("none", "full"),
             fields = listOf(
                 FieldDef("data", "All report data", "full", maskable = false)
-            )
-        ),
-
-        // ─── Agreements ──────────────────────────────────────────────
-        "agreements" to EntityDef(
-            key = "agreements",
-            label = "Loan Agreement Docs",
-            actions = listOf(
-                ActionDef("View", "View agreements"),
-                ActionDef("Create", "Create agreement", requires = listOf("View")),
-                ActionDef("Edit", "Edit agreement", requires = listOf("View")),
-                ActionDef("Delete", "Delete agreement", requires = listOf("View")),
-                ActionDef("Download", "Download agreement", requires = listOf("View"))
-            ),
-            tiers = listOf("none", "basic", "full"),
-            fields = listOf(
-                FieldDef("agreementRef", "Agreement Ref", "basic"),
-                FieldDef("investorName", "Investor", "basic", sourceEntity = "investors"),
-                FieldDef("status", "Status", "basic"),
-                FieldDef("signedDate", "Signed Date", "full"),
-                FieldDef("documentPath", "Document", "full", maskable = false),
-                FieldDef("notes", "Notes", "full", maskable = false)
             )
         ),
 

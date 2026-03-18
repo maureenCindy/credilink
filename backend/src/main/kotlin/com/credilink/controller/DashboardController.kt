@@ -3,6 +3,7 @@ package com.credilink.controller
 import com.credilink.dto.response.AdminDashboardResponse
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.LoanOfficerDashboardResponse
+import com.credilink.dto.response.StaffDashboardResponse
 import com.credilink.security.CustomUserDetails
 import com.credilink.service.DashboardService
 import com.credilink.service.StaffPermissionService
@@ -37,6 +38,26 @@ class DashboardController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanOfficerDashboardResponse>> {
         val dashboard = dashboardService.getLoanOfficerDashboard(user.tenantId, user.id, shaperFor(user))
+        return ResponseEntity.ok(ApiResponse(data = dashboard, message = "Success", status = 200))
+    }
+
+    @GetMapping("/staff")
+    @PreAuthorize("hasAnyRole('STAFF')")
+    fun getStaffDashboard(
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<StaffDashboardResponse>> {
+        val permissions = staffPermissionService.getUserPermissions(user.id, user.tenantId, user.role)
+        val enabledEntities = permissions.featureAccess
+            .filter { it.value.enabled }
+            .keys
+        val groupIds = staffPermissionService.getUserGroupIds(user.id)
+        val dashboard = dashboardService.getStaffDashboard(
+            tenantId = user.tenantId,
+            userId = user.id,
+            userGroupIds = groupIds,
+            enabledEntities = enabledEntities,
+            masker = shaperFor(user)
+        )
         return ResponseEntity.ok(ApiResponse(data = dashboard, message = "Success", status = 200))
     }
 }

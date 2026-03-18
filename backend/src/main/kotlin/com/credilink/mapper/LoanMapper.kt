@@ -18,6 +18,12 @@ fun Loan.toResponse(
         investorName = if (masker.canSee(inv, "basic"))
             "${investor?.firstName ?: ""} ${investor?.surname ?: ""}".trim()
         else m,
+        investorInitials = if (masker.canSee(inv, "reference"))
+            listOfNotNull(
+                investor?.firstName?.firstOrNull()?.uppercase(),
+                investor?.surname?.firstOrNull()?.uppercase()
+            ).joinToString("")
+        else null,
         interestModel = interestModel!!.name,
         currency = currency!!,
         proceeds = masker.mask(e, "full", proceeds!!.toPlainString(), m)!!,

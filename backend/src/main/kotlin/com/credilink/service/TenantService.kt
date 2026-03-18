@@ -134,6 +134,8 @@ class TenantService(
         request.numberFormat?.let { tenant.numberFormat = it.trim() }
         request.agreementMode?.let { tenant.agreementMode = it.trim() }
         request.allowExternalUpload?.let { tenant.allowExternalUpload = it }
+        request.brandColor?.let { tenant.brandColor = it.trim() }
+        request.logoUrl?.let { tenant.logoUrl = it.trim().ifBlank { null } }
 
         val saved = tenantRepository.save(tenant)
 

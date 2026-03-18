@@ -193,6 +193,7 @@ class TaskService(
         task.loanId = request.loanId?.let { UUID.fromString(it) }
         task.dueDate = request.dueDate?.let { LocalDate.parse(it) }
         task.priority = TaskPriority.valueOf(request.priority)
+        request.category?.let { task.category = if (it.isBlank()) null else TaskCategory.valueOf(it) }
 
         // Reset claim if assignment changed
         if (task.assignedTo != previousAssignee || task.assignedGroupId != previousGroupId) {
@@ -291,13 +292,18 @@ class TaskService(
             }
         }
 
+        val newAssigneeName = saved.assignedTo?.let { userRepository.findById(it).orElse(null) }
+            ?.let { "${it.firstName} ${it.lastName}" }
+        val newGroupName = saved.assignedGroupId?.let { staffGroupRepository.findById(it).orElse(null)?.name }
+        val assigneeDesc = newAssigneeName ?: newGroupName ?: "unknown"
+
         auditService.log(
             tenantId = tenantId,
             userId = userId,
-            action = AuditAction.UPDATE,
+            action = AuditAction.REASSIGN,
             entityType = "Task",
             entityId = saved.id,
-            description = "Reassigned task: ${saved.title}"
+            description = "Reassigned task '${saved.title}' to $assigneeDesc"
         )
 
         return enrichTaskResponse(saved)
@@ -308,6 +314,7 @@ class TaskService(
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
 
+        val oldStatus = task.status
         task.status = newStatus
         if (newStatus == TaskStatus.COMPLETED) {
             task.completedAt = Instant.now()
@@ -320,10 +327,10 @@ class TaskService(
         auditService.log(
             tenantId = tenantId,
             userId = userId,
-            action = AuditAction.UPDATE,
+            action = AuditAction.STATUS_CHANGE,
             entityType = "Task",
             entityId = saved.id,
-            description = "Updated task status to $newStatus: ${saved.title}"
+            description = "Changed status of '${saved.title}' from $oldStatus to $newStatus"
         )
 
         return enrichTaskResponse(saved)
@@ -403,13 +410,43 @@ class TaskService(
         auditService.log(
             tenantId = tenantId,
             userId = userId,
-            action = AuditAction.UPDATE,
+            action = AuditAction.CLAIM,
             entityType = "Task",
             entityId = saved.id,
-            description = "Claimed group task: ${saved.title}"
+            description = "Claimed task '${saved.title}'"
         )
 
         return enrichTaskResponse(saved)
+    }
+
+    @Transactional
+    fun bulkReassign(tenantId: UUID, request: com.credilink.dto.request.BulkReassignRequest, userId: UUID): Int {
+        if (request.assignedTo == null && request.assignedGroupId == null) {
+            throw BadRequestException("Must specify a user or group to reassign to")
+        }
+        var count = 0
+        for (taskIdStr in request.taskIds) {
+            val taskId = UUID.fromString(taskIdStr)
+            val task = taskRepository.findByIdAndTenantId(taskId, tenantId) ?: continue
+            task.assignedTo = request.assignedTo?.let { UUID.fromString(it) }
+            task.assignedGroupId = request.assignedGroupId?.let { UUID.fromString(it) }
+            task.claimedBy = null
+            task.claimedAt = null
+            if (task.status == TaskStatus.IN_PROGRESS) {
+                task.status = TaskStatus.OPEN
+            }
+            taskRepository.save(task)
+            auditService.log(
+                tenantId = tenantId,
+                userId = userId,
+                action = AuditAction.REASSIGN,
+                entityType = "Task",
+                entityId = task.id,
+                description = "Bulk reassigned task '${task.title}'"
+            )
+            count++
+        }
+        return count
     }
 
     fun createTaskReminder(task: Task, tenantId: UUID) {
@@ -438,6 +475,9 @@ class TaskService(
         val groupName = task.assignedGroupId?.let { staffGroupRepository.findById(it).orElse(null)?.name }
         val claimedByUser = task.claimedBy?.let { userRepository.findById(it).orElse(null) }
         val subTaskCount = taskRepository.countByParentTaskIdAndTenantId(task.id!!, task.tenantId!!)
+        val completedSubTaskCount = if (subTaskCount > 0) {
+            taskRepository.countByParentTaskIdAndTenantIdAndStatus(task.id!!, task.tenantId!!, TaskStatus.COMPLETED)
+        } else 0L
         val commentCount = taskCommentRepository.countByTaskIdAndTenantId(task.id!!, task.tenantId!!)
         val attachmentCount = taskAttachmentRepository.countByTaskIdAndTenantId(task.id!!, task.tenantId!!)
 
@@ -456,6 +496,7 @@ class TaskService(
             assignedGroupName = groupName,
             claimedByName = claimedByUser?.let { "${it.firstName} ${it.lastName}" },
             subTaskCount = subTaskCount,
+            completedSubTaskCount = completedSubTaskCount,
             commentCount = commentCount,
             attachmentCount = attachmentCount,
             paymentInstructions = paymentInstructions,

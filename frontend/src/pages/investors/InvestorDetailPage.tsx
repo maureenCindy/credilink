@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { Can, Field as FieldGate } from '@/providers/PermissionProvider'
+import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -214,6 +214,7 @@ const preferencesSchema = z.object({
 })
 
 function OverviewTab({ investor }: { investor: Investor }) {
+  const { isFieldVisible, canSeeField } = usePermissions()
   const [editingContact, setEditingContact] = useState(false)
   const [editingPrefs, setEditingPrefs] = useState(false)
   const updateContact = useUpdateInvestor(investor.id)
@@ -266,7 +267,7 @@ function OverviewTab({ investor }: { investor: Investor }) {
             <Mail className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">Contact Information</h3>
           </div>
-          {editingContact ? <CancelButton onClick={() => setEditingContact(false)} /> : <FieldGate entity="investors" minTier="standard"><Can entity="investors" action="Edit"><EditButton onClick={() => setEditingContact(true)} /></Can></FieldGate>}
+          {editingContact ? <CancelButton onClick={() => setEditingContact(false)} /> : canSeeField('investors', 'standard') && <Can entity="investors" action="Edit"><EditButton onClick={() => setEditingContact(true)} /></Can>}
         </div>
 
         {editingContact ? (
@@ -294,9 +295,7 @@ function OverviewTab({ investor }: { investor: Investor }) {
           </form>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <FieldGate entity="investors" minTier="basic">
-              <Field label="Email" value={investor.email} icon={Mail} />
-            </FieldGate>
+            {isFieldVisible('investors', 'email') && <Field label="Email" value={investor.email} icon={Mail} />}
             <Field label="Phone" value={investor.phone} icon={Phone} />
             <Field label="Physical Address" value={investor.physicalAddress} icon={MapPin} />
           </div>
@@ -345,29 +344,29 @@ function OverviewTab({ investor }: { investor: Investor }) {
             <div>
               <h4 className="mb-2 text-xs text-muted-foreground">Loan Currencies</h4>
               <div className="flex flex-wrap gap-1.5">
-                <FieldGate entity="investors" minTier="standard">
-                  {investor.preferredCurrencies?.length > 0 ? (
+                {isFieldVisible('investors', 'preferredCurrencies') && (
+                  investor.preferredCurrencies?.length > 0 ? (
                     investor.preferredCurrencies.map((c) => (
                       <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{c}</span>
                     ))
                   ) : (
                     <span className="text-sm text-muted-foreground">None configured</span>
-                  )}
-                </FieldGate>
+                  )
+                )}
               </div>
             </div>
             <div>
               <h4 className="mb-2 text-xs text-muted-foreground">Notification Channels</h4>
               <div className="flex flex-wrap gap-1.5">
-                <FieldGate entity="investors" minTier="standard">
-                  {investor.preferredChannels?.length > 0 ? (
+                {isFieldVisible('investors', 'preferredChannels') && (
+                  investor.preferredChannels?.length > 0 ? (
                     investor.preferredChannels.map((ch) => (
-                      <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">{ch}</span>
+                      <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-white">{ch}</span>
                     ))
                   ) : (
                     <span className="text-sm text-muted-foreground">None configured</span>
-                  )}
-                </FieldGate>
+                  )
+                )}
               </div>
             </div>
           </div>
@@ -733,6 +732,7 @@ export default function InvestorDetailPage() {
   const { data: nokData, isLoading: nokLoading } = useNextOfKin(id!)
   const { data: methodsData } = usePaymentMethods(id!)
   const [activeTab, setActiveTab] = useState<Tab>('Overview')
+  const { isFieldVisible, canSeeField } = usePermissions()
 
   const investor = investorData?.data
   const nextOfKin = nokData?.data ?? null
@@ -808,15 +808,11 @@ export default function InvestorDetailPage() {
                 <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                   <div className="flex items-center gap-1.5">
                     <Mail className="h-3.5 w-3.5" />
-                    <FieldGate entity="investors" minTier="basic">
-                      <a href={`mailto:${investor.email}`} className="text-primary hover:underline">{investor.email}</a>
-                    </FieldGate>
+                    {isFieldVisible('investors', 'email') && <a href={`mailto:${investor.email}`} className="text-primary hover:underline">{investor.email}</a>}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <Phone className="h-3.5 w-3.5" />
-                    <FieldGate entity="investors" minTier="standard">
-                      <a href={`tel:${investor.phone}`} className="text-primary hover:underline">{investor.phone}</a>
-                    </FieldGate>
+                    {isFieldVisible('investors', 'phone') && <a href={`tel:${investor.phone}`} className="text-primary hover:underline">{investor.phone}</a>}
                   </div>
                 </div>
               </div>
@@ -829,15 +825,15 @@ export default function InvestorDetailPage() {
           <div className="px-6 py-3">
             <p className="text-xs text-muted-foreground">Currencies</p>
             <div className="mt-1 flex flex-wrap gap-1">
-              <FieldGate entity="investors" minTier="standard">
-                {investor.preferredCurrencies?.length > 0 ? (
+              {isFieldVisible('investors', 'preferredCurrencies') ? (
+                investor.preferredCurrencies?.length > 0 ? (
                   investor.preferredCurrencies.map((c) => (
                     <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{c}</span>
                   ))
                 ) : (
                   <span className="text-xs text-muted-foreground">-</span>
-                )}
-              </FieldGate>
+                )
+              ) : null}
             </div>
           </div>
           <div className="px-6 py-3">
@@ -847,15 +843,15 @@ export default function InvestorDetailPage() {
           <div className="px-6 py-3">
             <p className="text-xs text-muted-foreground">Notifications</p>
             <div className="mt-1 flex flex-wrap gap-1">
-              <FieldGate entity="investors" minTier="standard">
-                {investor.preferredChannels?.length > 0 ? (
+              {isFieldVisible('investors', 'preferredChannels') ? (
+                investor.preferredChannels?.length > 0 ? (
                   investor.preferredChannels.map((ch) => (
-                    <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-secondary-foreground">{ch}</span>
+                    <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-white">{ch}</span>
                   ))
                 ) : (
                   <span className="text-xs text-muted-foreground">-</span>
-                )}
-              </FieldGate>
+                )
+              ) : null}
             </div>
           </div>
           <div className="px-6 py-3">
@@ -890,8 +886,16 @@ export default function InvestorDetailPage() {
       {/* Tab content */}
       <div className="rounded-lg border bg-card p-6 shadow-sm">
         {activeTab === 'Overview' && <OverviewTab investor={investor} />}
-        {activeTab === 'Payment Methods' && <FieldGate entity="investors" minTier="full" mask="You do not have permission to view payment method details"><PaymentMethodsTab investor={investor} /></FieldGate>}
-        {activeTab === 'Next of Kin' && <FieldGate entity="investors" minTier="full" mask="You do not have permission to view next of kin details"><NextOfKinTab investorId={investor.id} nextOfKin={nextOfKin} loading={nokLoading} /></FieldGate>}
+        {activeTab === 'Payment Methods' && (
+          canSeeField('investors', 'full')
+            ? <PaymentMethodsTab investor={investor} />
+            : <div className="text-center py-10 text-muted-foreground">You do not have permission to view payment method details</div>
+        )}
+        {activeTab === 'Next of Kin' && (
+          canSeeField('investors', 'full')
+            ? <NextOfKinTab investorId={investor.id} nextOfKin={nextOfKin} loading={nokLoading} />
+            : <div className="text-center py-10 text-muted-foreground">You do not have permission to view next of kin details</div>
+        )}
       </div>
     </div>
   )

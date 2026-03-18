@@ -130,3 +130,46 @@ data class LoanOfficerDashboardResponse(
     val myCollectionRate: Double,
     val recentLoans: List<LoanResponse>
 )
+
+// ── Staff Dashboard (permission-aware sections) ──
+
+data class StaffDashboardResponse(
+    val tasks: StaffTaskSection?,
+    val loans: StaffLoanSection?,
+    val repayments: StaffRepaymentSection?,
+    val investors: StaffInvestorSection?
+)
+
+data class StaffTaskSection(
+    val myOpen: Long,
+    val myInProgress: Long,
+    val myOverdue: Long,
+    val dueSoon: Long,
+    val upcomingTasks: List<StaffTaskItem>
+)
+
+data class StaffTaskItem(
+    val id: String,
+    val title: String,
+    val status: String,
+    val priority: String,
+    val dueDate: String?,
+    val category: String?
+)
+
+data class StaffLoanSection(
+    val myActiveLoans: Long,
+    val myTotalLoans: Long,
+    val recentLoans: List<LoanResponse>
+)
+
+data class StaffRepaymentSection(
+    val overdueCount: Long,
+    val overdueAmount: BigDecimal,
+    val dueThisWeek: Long,
+    val dueThisWeekAmount: BigDecimal
+)
+
+data class StaffInvestorSection(
+    val totalInvestors: Long
+)

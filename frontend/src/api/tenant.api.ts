@@ -14,6 +14,8 @@ export interface UpdateTenantPayload {
   numberFormat?: string
   agreementMode?: string
   allowExternalUpload?: boolean
+  brandColor?: string
+  logoUrl?: string
 }
 
 export const tenantApi = {

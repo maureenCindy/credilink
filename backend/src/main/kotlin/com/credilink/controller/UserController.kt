@@ -109,6 +109,28 @@ class UserController(
         return ResponseEntity.ok(ApiResponse(data = mapOf("removed" to count), message = "$count user(s) removed from group", status = 200))
     }
 
+    @PatchMapping("/{id}/disable")
+    @PreAuthorize("hasRole('OWNER')")
+    fun disableUser(
+        @PathVariable id: java.util.UUID,
+        @RequestBody(required = false) body: Map<String, String>?,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<UserResponse>> {
+        val reason = body?.get("reason")
+        val result = userService.disableUser(id, user.tenantId, user.id, reason)
+        return ResponseEntity.ok(ApiResponse(data = result, message = "User disabled", status = 200))
+    }
+
+    @PatchMapping("/{id}/enable")
+    @PreAuthorize("hasRole('OWNER')")
+    fun enableUser(
+        @PathVariable id: java.util.UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<UserResponse>> {
+        val result = userService.enableUser(id, user.tenantId, user.id)
+        return ResponseEntity.ok(ApiResponse(data = result, message = "User enabled", status = 200))
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('OWNER')")
     fun deleteUser(

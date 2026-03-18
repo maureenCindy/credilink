@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
 import { ProtectedRoute } from './ProtectedRoute'
+import { OwnerRoute } from './OwnerRoute'
 
 // Lazy loaded pages
 const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
@@ -18,6 +19,7 @@ const LoanDetailPage = lazy(() => import('@/pages/loans/LoanDetailPage'))
 const LoanOfficerDashboardPage = lazy(() => import('@/pages/dashboard/LoanOfficerDashboardPage'))
 const TaskListPage = lazy(() => import('@/pages/tasks/TaskListPage'))
 const TaskDetailPage = lazy(() => import('@/pages/tasks/TaskDetailPage'))
+const ProfilePage = lazy(() => import('@/pages/settings/ProfilePage'))
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'))
 const ExchangeRatesPage = lazy(() => import('@/pages/settings/ExchangeRatesPage'))
 const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'))
@@ -95,7 +97,7 @@ export const router = createBrowserRouter([
           },
           {
             path: '/dashboard/admin',
-            element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper>,
+            element: <OwnerRoute><SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper></OwnerRoute>,
           },
           {
             path: '/investors',
@@ -134,12 +136,16 @@ export const router = createBrowserRouter([
             element: <SuspenseWrapper><TaskDetailPage /></SuspenseWrapper>,
           },
           {
+            path: '/profile',
+            element: <SuspenseWrapper><ProfilePage /></SuspenseWrapper>,
+          },
+          {
             path: '/settings',
-            element: <SuspenseWrapper><SettingsPage /></SuspenseWrapper>,
+            element: <OwnerRoute><SuspenseWrapper><SettingsPage /></SuspenseWrapper></OwnerRoute>,
           },
           {
             path: '/exchange-rates',
-            element: <SuspenseWrapper><ExchangeRatesPage /></SuspenseWrapper>,
+            element: <OwnerRoute><SuspenseWrapper><ExchangeRatesPage /></SuspenseWrapper></OwnerRoute>,
           },
           {
             path: '/staff-groups',
@@ -155,11 +161,11 @@ export const router = createBrowserRouter([
           },
           {
             path: '/audit-logs',
-            element: <SuspenseWrapper><AuditLogPage /></SuspenseWrapper>,
+            element: <OwnerRoute><SuspenseWrapper><AuditLogPage /></SuspenseWrapper></OwnerRoute>,
           },
           {
             path: '/loan-preview',
-            element: <SuspenseWrapper><LoanPreviewCalculatorPage /></SuspenseWrapper>,
+            element: <OwnerRoute><SuspenseWrapper><LoanPreviewCalculatorPage /></SuspenseWrapper></OwnerRoute>,
           },
         ],
       },

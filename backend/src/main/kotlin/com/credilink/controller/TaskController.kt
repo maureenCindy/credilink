@@ -1,34 +1,52 @@
 package com.credilink.controller
 
+import com.credilink.dto.request.BulkReassignRequest
 import com.credilink.dto.request.CreateTaskRequest
+import com.credilink.dto.request.CreateTaskReminderRequest
 import com.credilink.dto.request.ReassignTaskRequest
 import com.credilink.dto.request.UpdateTaskRequest
 import com.credilink.dto.request.UpdateTaskStatusRequest
 import com.credilink.dto.response.ApiResponse
+import com.credilink.dto.response.AuditLogResponse
+import com.credilink.dto.response.TaskReminderResponse
 import com.credilink.dto.response.TaskResponse
 import com.credilink.dto.response.TaskSummaryResponse
+import com.credilink.entity.TaskReminder
+import com.credilink.enums.NotificationChannel
 import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
-import com.credilink.security.CustomUserDetails
 import com.credilink.exception.ForbiddenException
+import com.credilink.exception.ResourceNotFoundException
+import com.credilink.repository.TaskReminderRepository
+import com.credilink.repository.UserRepository
+import com.credilink.security.CustomUserDetails
+import com.credilink.service.AuditService
 import com.credilink.service.StaffPermissionService
+import com.credilink.service.TaskExportService
 import com.credilink.service.TaskService
 import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
+import java.time.Instant
 import java.util.UUID
 
 @RestController
 @RequestMapping("/api/v1/tasks")
 class TaskController(
     private val taskService: TaskService,
-    private val staffPermissionService: StaffPermissionService
+    private val staffPermissionService: StaffPermissionService,
+    private val taskReminderRepository: TaskReminderRepository,
+    private val userRepository: UserRepository,
+    private val auditService: AuditService,
+    private val taskExportService: TaskExportService
 ) {
     private fun requireAccess(user: CustomUserDetails, entity: String, action: String) {
         if (!staffPermissionService.hasAccess(user.id, user.tenantId, user.role, entity, action)) {
@@ -181,6 +199,133 @@ class TaskController(
         requireAccess(user, "tasks", "View Own")
         val task = taskService.claimTask(id, user.tenantId, user.id)
         return ResponseEntity.ok(ApiResponse(data = task, message = "Task claimed", status = 200))
+    }
+
+    @PatchMapping("/bulk-reassign")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun bulkReassign(
+        @Valid @RequestBody request: BulkReassignRequest,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<Map<String, Int>>> {
+        requireAccess(user, "tasks", "Create")
+        val count = taskService.bulkReassign(user.tenantId, request, user.id)
+        return ResponseEntity.ok(ApiResponse(data = mapOf("reassigned" to count), message = "$count task(s) reassigned", status = 200))
+    }
+
+    @GetMapping("/export")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun exportCsv(
+        @AuthenticationPrincipal user: CustomUserDetails,
+        @RequestParam(required = false) status: TaskStatus?,
+        @RequestParam(required = false) priority: TaskPriority?,
+        @RequestParam(required = false) category: TaskCategory?,
+        @RequestParam(required = false) search: String?
+    ): ResponseEntity<ByteArray> {
+        requireAccess(user, "tasks", "View All")
+        val csv = taskExportService.exportCsv(user.tenantId, user.id, status, priority, category, search)
+        val headers = HttpHeaders().apply {
+            contentType = MediaType.parseMediaType("text/csv")
+            set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"tasks-export.csv\"")
+        }
+        return ResponseEntity.ok().headers(headers).body(csv)
+    }
+
+    @GetMapping("/{id}/reminders")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun getReminders(
+        @PathVariable id: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<List<TaskReminderResponse>>> {
+        requireAccess(user, "tasks", "View Own")
+        val reminders = taskReminderRepository.findByTaskIdAndTenantIdOrderByScheduledAtAsc(id, user.tenantId)
+        val responses = reminders.map {
+            TaskReminderResponse(
+                id = it.id.toString(),
+                taskId = it.taskId.toString(),
+                scheduledAt = it.scheduledAt.toString(),
+                sentAt = it.sentAt?.toString(),
+                channel = it.channel.name,
+                createdAt = it.createdAt.toString()
+            )
+        }
+        return ResponseEntity.ok(ApiResponse(data = responses, message = "Success", status = 200))
+    }
+
+    @PostMapping("/{id}/reminders")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun addReminder(
+        @PathVariable id: UUID,
+        @Valid @RequestBody request: CreateTaskReminderRequest,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<TaskReminderResponse>> {
+        requireAccess(user, "tasks", "Create")
+        // Verify task exists
+        taskService.getTask(id, user.tenantId)
+        val reminder = TaskReminder().apply {
+            this.tenantId = user.tenantId
+            this.taskId = id
+            this.userId = user.id
+            this.scheduledAt = Instant.parse(request.scheduledAt)
+            this.channel = NotificationChannel.valueOf(request.channel)
+        }
+        val saved = taskReminderRepository.save(reminder)
+        val response = TaskReminderResponse(
+            id = saved.id.toString(),
+            taskId = saved.taskId.toString(),
+            scheduledAt = saved.scheduledAt.toString(),
+            sentAt = null,
+            channel = saved.channel.name,
+            createdAt = saved.createdAt.toString()
+        )
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse(data = response, message = "Reminder created", status = 201))
+    }
+
+    @DeleteMapping("/{id}/reminders/{reminderId}")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun deleteReminder(
+        @PathVariable id: UUID,
+        @PathVariable reminderId: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        requireAccess(user, "tasks", "Create")
+        val reminder = taskReminderRepository.findByIdAndTenantId(reminderId, user.tenantId)
+            ?: throw ResourceNotFoundException("Reminder not found")
+        taskReminderRepository.delete(reminder)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Reminder deleted", status = 200))
+    }
+
+    @GetMapping("/{id}/activity")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun getActivity(
+        @PathVariable id: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails,
+        @PageableDefault(size = 20) pageable: Pageable
+    ): ResponseEntity<ApiResponse<List<AuditLogResponse>>> {
+        requireAccess(user, "tasks", "View Own")
+        val page = auditService.getEntityAuditLogs(user.tenantId, "Task", id, pageable)
+        // Resolve user names
+        val userIds = page.content.mapNotNull { it.userId }.distinct()
+        val userMap = if (userIds.isNotEmpty()) {
+            userRepository.findAllById(userIds).associate { it.id!! to "${it.firstName} ${it.lastName}" }
+        } else emptyMap()
+        val responses = page.content.map { log ->
+            AuditLogResponse(
+                id = log.id.toString(),
+                userId = log.userId?.toString(),
+                action = log.action?.name ?: "",
+                entityType = log.entityType ?: "",
+                entityId = log.entityId?.toString(),
+                description = log.description,
+                beforeState = log.beforeState,
+                afterState = log.afterState,
+                createdAt = log.createdAt.toString()
+            )
+        }
+        val pagination = com.credilink.dto.response.PaginationInfo(
+            page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
+        )
+        return ResponseEntity.ok(ApiResponse(data = responses, message = "Success", status = 200, pagination = pagination))
     }
 
     @DeleteMapping("/{id}")

@@ -23,6 +23,7 @@ data class TaskResponse(
     val parentTaskId: String? = null,
     val category: String? = null,
     val subTaskCount: Long = 0,
+    val completedSubTaskCount: Long = 0,
     val commentCount: Long = 0,
     val attachmentCount: Long = 0,
     val paymentInstructions: PaymentInstructionsResponse? = null

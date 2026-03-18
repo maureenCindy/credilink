@@ -37,6 +37,8 @@ class OnboardingService(
             notificationChannel = request.notificationChannel
             dateFormat = request.dateFormat
             numberFormat = request.numberFormat
+            request.brandColor?.let { brandColor = it }
+            request.logoUrl?.let { logoUrl = it.ifBlank { null } }
         }
         tenantRepository.save(tenant)
 
@@ -131,6 +133,7 @@ class OnboardingService(
 
             try {
                 emailService.sendInviteEmail(
+                    tenantId = tenantId,
                     to = invitee.email, userName = firstName,
                     inviterName = inviterName, orgName = orgName,
                     inviteLink = "$frontendUrl/invite/$inviteToken",

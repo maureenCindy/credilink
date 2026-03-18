@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import {
   ChevronDown, ChevronLeft, X,
   Users, FileText, CreditCard, CheckCircle, ListTodo, BarChart3, Search,
-  Eye, Check, ClipboardList, UserPlus,
+  Eye, Check, UserPlus,
 } from 'lucide-react'
 
 /* ════════════════════════════════════════════
@@ -39,8 +39,8 @@ interface EntityDef {
 const ENTITIES: EntityDef[] = [
   {
     key: 'investors', icon: Users, name: 'Investors',
-    actions: ['View List', 'View Profile', 'Create', 'Edit', 'Export'],
-    deps: { Edit: 'View Profile', Create: 'View Profile' },
+    actions: ['View List', 'View Profile', 'Create', 'Edit', 'Export', 'View Documents', 'Upload Documents'],
+    deps: { Edit: 'View Profile', Create: 'View Profile', 'View Documents': 'View Profile', 'Upload Documents': 'View Documents' },
     tiers: [
       { key: 'none',      label: 'None',      fields: [] },
       { key: 'reference', label: 'Reference', fields: ['Investor Code'] },
@@ -52,8 +52,8 @@ const ENTITIES: EntityDef[] = [
   },
   {
     key: 'loans', icon: FileText, name: 'Loans',
-    actions: ['View List', 'View Detail', 'Create', 'Edit', 'Change Status', 'Export'],
-    deps: { Edit: 'View Detail', Create: 'View Detail', 'Change Status': 'View Detail' },
+    actions: ['View List', 'View Detail', 'Create', 'Edit', 'Change Status', 'Export', 'View Documents', 'Upload Documents', 'Delete Documents'],
+    deps: { Edit: 'View Detail', Create: 'View Detail', 'Change Status': 'View Detail', 'View Documents': 'View Detail', 'Upload Documents': 'View Documents', 'Delete Documents': 'View Documents' },
     tiers: [
       { key: 'none',      label: 'None',      fields: [] },
       { key: 'reference', label: 'Reference', fields: ['Loan Code', 'Status'] },
@@ -65,8 +65,8 @@ const ENTITIES: EntityDef[] = [
   },
   {
     key: 'repayments', icon: CreditCard, name: 'Repayments',
-    actions: ['View Schedule', 'Record Payment', 'Upload Proof', 'Export'],
-    deps: { 'Record Payment': 'View Schedule', 'Upload Proof': 'View Schedule' },
+    actions: ['View Schedule', 'Record Payment', 'Upload Proof', 'View Documents', 'Export'],
+    deps: { 'Record Payment': 'View Schedule', 'Upload Proof': 'View Schedule', 'View Documents': 'View Schedule' },
     tiers: [
       { key: 'none',      label: 'None',      fields: [] },
       { key: 'reference', label: 'Reference', fields: ['Due Date', 'Status'] },
@@ -109,17 +109,6 @@ const ENTITIES: EntityDef[] = [
       { key: 'full', label: 'Full', fields: ['All report data'] },
     ],
     allFields: ['All report data'],
-  },
-  {
-    key: 'agreements', icon: ClipboardList, name: 'Loan Agreement Docs',
-    actions: ['View', 'Create', 'Edit', 'Delete', 'Download'],
-    deps: { Edit: 'View', Delete: 'View', Download: 'View', Create: 'View' },
-    tiers: [
-      { key: 'none', label: 'None', fields: [] },
-      { key: 'basic', label: 'Basic', fields: ['Agreement Ref', 'Investor', 'Status'] },
-      { key: 'full', label: 'Full', fields: ['Agreement Ref', 'Investor', 'Status', 'Signed Date', 'Document', 'Notes'] },
-    ],
-    allFields: ['Agreement Ref', 'Investor', 'Status', 'Signed Date', 'Document', 'Notes'],
   },
   {
     key: 'auditlogs', icon: Search, name: 'Audit Logs',
@@ -266,6 +255,15 @@ export default function StaffGroupEditor({ group, readOnly = false, initialTab =
       const state = prev.featureAccess[entityKey]
       if (!state.enabled) return prev
 
+      // Loan document actions require full investor visibility
+      const LOAN_DOC_ACTIONS = ['View Documents', 'Upload Documents', 'Delete Documents']
+      if (entityKey === 'loans' && LOAN_DOC_ACTIONS.includes(action) && !state.actions.includes(action)) {
+        if (prev.fieldVisibility.investors !== 'full') {
+          toast.error('Loan document access requires full investor visibility')
+          return prev
+        }
+      }
+
       const entity = ENTITIES.find(e => e.key === entityKey)!
       const deps = entity.deps
 
@@ -296,10 +294,24 @@ export default function StaffGroupEditor({ group, readOnly = false, initialTab =
   }, [])
 
   const setTier = useCallback((entityKey: string, tierKey: string) => {
-    setDraft(prev => ({
-      ...prev,
-      fieldVisibility: { ...prev.fieldVisibility, [entityKey]: tierKey },
-    }))
+    setDraft(prev => {
+      const next = {
+        ...prev,
+        fieldVisibility: { ...prev.fieldVisibility, [entityKey]: tierKey },
+      }
+      // When investor visibility drops below full, strip loan document actions
+      if (entityKey === 'investors' && tierKey !== 'full') {
+        const LOAN_DOC_ACTIONS = ['View Documents', 'Upload Documents', 'Delete Documents']
+        const loanState = next.featureAccess.loans
+        if (loanState) {
+          const stripped = loanState.actions.filter(a => !LOAN_DOC_ACTIONS.includes(a))
+          if (stripped.length !== loanState.actions.length) {
+            next.featureAccess = { ...next.featureAccess, loans: { ...loanState, actions: stripped } }
+          }
+        }
+      }
+      return next
+    })
   }, [])
 
   /* ── Save ── */

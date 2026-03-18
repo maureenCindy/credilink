@@ -1,5 +1,6 @@
 package com.credilink.security
 
+import com.credilink.repository.UserRepository
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -14,7 +15,8 @@ import org.springframework.web.filter.OncePerRequestFilter
 @Component
 @Order(1)
 class JwtAuthFilter(
-    private val jwtTokenProvider: JwtTokenProvider
+    private val jwtTokenProvider: JwtTokenProvider,
+    private val userRepository: UserRepository
 ) : OncePerRequestFilter() {
 
     override fun doFilterInternal(
@@ -29,6 +31,15 @@ class JwtAuthFilter(
             val tenantId = jwtTokenProvider.getTenantIdFromToken(token)
             val role = jwtTokenProvider.getRoleFromToken(token)
             val email = jwtTokenProvider.getEmailFromToken(token)
+
+            // Check if user is still active in the database
+            val isActive = userRepository.existsByIdAndIsActive(userId, true)
+            if (!isActive) {
+                response.status = HttpServletResponse.SC_UNAUTHORIZED
+                response.contentType = "application/json"
+                response.writer.write("""{"message":"Account is disabled","status":401}""")
+                return
+            }
 
             val userDetails = CustomUserDetails(
                 id = userId,

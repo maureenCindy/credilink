@@ -2,6 +2,7 @@ package com.credilink.service
 
 import com.credilink.dto.response.EntityAccessResponse
 import com.credilink.dto.response.UserPermissionsResponse
+import com.credilink.permission.PermissionRegistry
 import com.credilink.repository.StaffGroupMemberRepository
 import com.credilink.repository.StaffGroupRepository
 import com.credilink.repository.UserRepository
@@ -18,28 +19,14 @@ class StaffPermissionService(
 ) {
 
     companion object {
-        /** All entities and their full action sets — OWNER gets all of these */
-        private val FULL_ACCESS: Map<String, EntityAccessResponse> = mapOf(
-            "investors" to EntityAccessResponse(true, listOf("View List", "View Profile", "Create", "Edit", "Export")),
-            "loans" to EntityAccessResponse(true, listOf("View List", "View Detail", "Create", "Edit", "Change Status", "Export")),
-            "repayments" to EntityAccessResponse(true, listOf("View Schedule", "Record Payment", "Upload Proof", "Export")),
-            "payments" to EntityAccessResponse(true, listOf("View", "Approve", "Reject", "Export")),
-            "tasks" to EntityAccessResponse(true, listOf("View Own", "View All", "Create", "Mark Complete")),
-            "reports" to EntityAccessResponse(true, listOf("View", "Export CSV", "Export PDF")),
-            "agreements" to EntityAccessResponse(true, listOf("View", "Create", "Edit", "Delete", "Download")),
-            "auditlogs" to EntityAccessResponse(true, listOf("View")),
-        )
+        /** Derived from PermissionRegistry — OWNER gets all actions for all entities */
+        private val FULL_ACCESS: Map<String, EntityAccessResponse> =
+            PermissionRegistry.ENTITIES.mapValues { (_, def) ->
+                EntityAccessResponse(true, def.actions.map { it.key })
+            }
 
-        private val FULL_VISIBILITY: Map<String, String> = mapOf(
-            "investors" to "full",
-            "loans" to "full",
-            "repayments" to "full",
-            "payments" to "full",
-            "tasks" to "full",
-            "reports" to "full",
-            "agreements" to "full",
-            "auditlogs" to "full",
-        )
+        private val FULL_VISIBILITY: Map<String, String> =
+            PermissionRegistry.ENTITIES.keys.associateWith { "full" }
     }
 
     @Transactional(readOnly = true)

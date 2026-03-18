@@ -91,7 +91,7 @@ export function AdvancedFilterPanel({
             <Filter className="h-5 w-5" />
             <h2 className="text-lg font-semibold">Filters & Sort</h2>
             {appliedCount > 0 && (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-white">
                 {appliedCount}
               </span>
             )}

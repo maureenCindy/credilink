@@ -130,7 +130,7 @@ export function ViewInvestorModal({ investor, onClose }: ViewInvestorModalProps)
                       investor.preferredChannels.map((ch) => (
                         <span
                           key={ch}
-                          className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground"
+                          className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-white"
                         >
                           {ch}
                         </span>

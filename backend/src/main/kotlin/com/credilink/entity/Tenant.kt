@@ -70,4 +70,10 @@ class Tenant : BaseEntity() {
 
     @Column(name = "task_reminder_days_before", nullable = false)
     var taskReminderDaysBefore: Int = 3
+
+    @Column(name = "brand_color", length = 7)
+    var brandColor: String = "#18181b"
+
+    @Column(name = "logo_url", length = 500)
+    var logoUrl: String? = null
 }

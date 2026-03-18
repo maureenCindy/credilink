@@ -31,4 +31,10 @@ data class UpdateTenantRequest(
     val agreementMode: String? = null,
 
     val allowExternalUpload: Boolean? = null,
+
+    @field:Size(max = 7, message = "Brand color must not exceed 7 characters")
+    val brandColor: String? = null,
+
+    @field:Size(max = 500, message = "Logo URL must not exceed 500 characters")
+    val logoUrl: String? = null,
 )

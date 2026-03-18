@@ -11,6 +11,7 @@ export const queryKeys = {
     list: (filters?: Record<string, unknown>) => [...queryKeys.users.all, 'list', filters] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
     permissions: ['users', 'permissions'] as const,
+    permissionMetadata: ['users', 'permission-metadata'] as const,
   },
   investors: {
     all: ['investors'] as const,
@@ -41,6 +42,8 @@ export const queryKeys = {
     subtasks: (taskId: string) => [...queryKeys.tasks.all, 'subtasks', taskId] as const,
     comments: (taskId: string) => [...queryKeys.tasks.all, 'comments', taskId] as const,
     attachments: (taskId: string) => [...queryKeys.tasks.all, 'attachments', taskId] as const,
+    reminders: (taskId: string) => [...queryKeys.tasks.all, 'reminders', taskId] as const,
+    activity: (taskId: string) => [...queryKeys.tasks.all, 'activity', taskId] as const,
   },
   staffGroups: {
     all: ['staff-groups'] as const,
@@ -52,6 +55,7 @@ export const queryKeys = {
     loanOfficer: ['dashboard', 'loan-officer'] as const,
     finance: ['dashboard', 'finance'] as const,
     investor: ['dashboard', 'investor'] as const,
+    staff: ['dashboard', 'staff'] as const,
   },
   auditLogs: {
     all: ['audit-logs'] as const,

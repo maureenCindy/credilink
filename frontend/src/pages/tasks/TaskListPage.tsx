@@ -1,7 +1,7 @@
 import { useState, useDeferredValue } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useTasks, useTaskSummary, useCreateTask, useUpdateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask } from '@/hooks/useTasks'
-import { usePermissions, Field as FieldGate } from '@/providers/PermissionProvider'
+import { useTasks, useMyTasks, useTaskSummary, useCreateTask, useUpdateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask, useBulkReassign } from '@/hooks/useTasks'
+import { usePermissions } from '@/providers/PermissionProvider'
 import { StatusFilter } from '@/components/common/StatusFilter'
 import { SearchInput } from '@/components/common/SearchInput'
 import { RowActionMenu } from '@/components/common/RowActionMenu'
@@ -12,7 +12,7 @@ import { StatCard, STAT_COLORS } from '@/components/common/StatCard'
 import { EmptyState } from '@/components/common/EmptyState'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
 import {
-  Plus, Pencil, Trash2, Play, CheckCircle, XCircle,
+  Plus, Pencil, Trash2, Play, CheckCircle, XCircle, RotateCcw,
   CircleDot, Clock, AlertTriangle, ListChecks, Hand,
   Filter, ArrowUpDown, Printer, Download, X,
   ListTree, MessageSquare, Eye, Paperclip, Search, UserRoundCog,
@@ -140,6 +140,17 @@ function isOverdue(task: Task): boolean {
   return new Date(task.dueDate) < new Date(new Date().toDateString())
 }
 
+function isDueSoon(task: Task): boolean {
+  if (!task.dueDate) return false
+  if (task.status === 'COMPLETED' || task.status === 'CANCELLED') return false
+  if (isOverdue(task)) return false
+  const dueDate = new Date(task.dueDate)
+  const now = new Date(new Date().toDateString())
+  const diffMs = dueDate.getTime() - now.getTime()
+  const diffDays = diffMs / (1000 * 60 * 60 * 24)
+  return diffDays <= 3
+}
+
 export default function TaskListPage() {
   const navigate = useNavigate()
   const [page, setPage] = useState(0)
@@ -156,15 +167,18 @@ export default function TaskListPage() {
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
   const [reassigningTask, setReassigningTask] = useState<Task | null>(null)
   const [reassignForm, setReassignForm] = useState<{ assignmentType: AssignmentType; assignedTo: string; assignedGroupId: string }>({ assignmentType: 'individual', assignedTo: '', assignedGroupId: '' })
+  const [myTasksOnly, setMyTasksOnly] = useState(false)
+  const [showBulkReassign, setShowBulkReassign] = useState(false)
+  const [bulkReassignForm, setBulkReassignForm] = useState<{ assignmentType: AssignmentType; assignedTo: string; assignedGroupId: string }>({ assignmentType: 'individual', assignedTo: '', assignedGroupId: '' })
   const deferredSearch = useDeferredValue(search)
 
-  const { can, isOwner } = usePermissions()
+  const { can, isOwner, isFieldVisible } = usePermissions()
   const canCreate = can('tasks', 'Create')
   const canDelete = isOwner
 
   const advancedFilterCount = advancedFilters.sort ? 1 : 0
 
-  const { data, isLoading } = useTasks({
+  const allTasksQuery = useTasks({
     page,
     size: 20,
     search: deferredSearch || undefined,
@@ -174,6 +188,10 @@ export default function TaskListPage() {
     parentOnly: true,
     sort: (advancedFilters.sort as string) || undefined,
   })
+  const myTasksQuery = useMyTasks({ page, size: 20 })
+
+  const data = myTasksOnly ? myTasksQuery.data : allTasksQuery.data
+  const isLoading = myTasksOnly ? myTasksQuery.isLoading : allTasksQuery.isLoading
 
   const { data: summaryData } = useTaskSummary()
   const { data: usersData } = useQuery({
@@ -197,6 +215,7 @@ export default function TaskListPage() {
   const deleteTask = useDeleteTask()
   const claimTask = useClaimTask()
   const reassignTask = useReassignTask()
+  const bulkReassign = useBulkReassign()
 
   const tasks = data?.data ?? []
   const pagination = data?.pagination
@@ -280,7 +299,8 @@ export default function TaskListPage() {
       priority: form.priority,
     }
     if (editingTask) {
-      updateTask.mutate({ id: editingTask.id, data: payload as UpdateTaskRequest }, {
+      const updatePayload = { ...payload, category: form.category || undefined }
+      updateTask.mutate({ id: editingTask.id, data: updatePayload as UpdateTaskRequest }, {
         onSuccess: () => setShowForm(false),
       })
     } else {
@@ -321,6 +341,9 @@ export default function TaskListPage() {
     if (task.status !== 'CANCELLED' && task.status !== 'COMPLETED') {
       actions.push({ label: 'Cancel', icon: XCircle, onClick: () => updateStatus.mutate({ id: task.id, status: 'CANCELLED' }), destructive: true })
     }
+    if (task.status === 'COMPLETED' || task.status === 'CANCELLED') {
+      actions.push({ label: 'Reopen', icon: RotateCcw, onClick: () => updateStatus.mutate({ id: task.id, status: 'OPEN' }) })
+    }
     if (canDelete) {
       actions.push({ label: 'Delete', icon: Trash2, onClick: () => deleteTask.mutate(task.id), destructive: true })
     }
@@ -338,11 +361,47 @@ export default function TaskListPage() {
     setSelectedIds(new Set())
   }
 
+  function handleBulkReassignSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    bulkReassign.mutate({
+      taskIds: [...selectedIds],
+      assignedTo: bulkReassignForm.assignmentType === 'individual' ? bulkReassignForm.assignedTo || undefined : undefined,
+      assignedGroupId: bulkReassignForm.assignmentType === 'group' ? bulkReassignForm.assignedGroupId || undefined : undefined,
+    }, {
+      onSuccess: () => {
+        setShowBulkReassign(false)
+        setSelectedIds(new Set())
+        setBulkReassignForm({ assignmentType: 'individual', assignedTo: '', assignedGroupId: '' })
+      },
+    })
+  }
+
+  async function handleExportCsv() {
+    try {
+      const res = await tasksApi.exportCsv({
+        status: status || undefined,
+        priority: priority || undefined,
+        category: category || undefined,
+        search: deferredSearch || undefined,
+      })
+      const blob = new Blob([res.data], { type: 'text/csv' })
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.setAttribute('download', 'tasks-export.csv')
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.URL.revokeObjectURL(url)
+    } catch { /* silently fail */ }
+  }
+
   const bulkActions = [
     { icon: CheckCircle, label: 'Complete', onClick: handleBulkComplete },
     { icon: XCircle, label: 'Cancel', onClick: handleBulkCancel },
+    { icon: UserRoundCog, label: 'Reassign', onClick: () => setShowBulkReassign(true) },
     { icon: Printer, label: 'Print', onClick: () => window.print() },
-    { icon: Download, label: 'Export CSV', onClick: () => {} },
+    { icon: Download, label: 'Export CSV', onClick: handleExportCsv },
   ]
 
   const hasFilters = !!(search || status || priority || category)
@@ -422,12 +481,18 @@ export default function TaskListPage() {
               className="sm:max-w-sm"
             />
             <button
+              onClick={() => { setMyTasksOnly(!myTasksOnly); setPage(0) }}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-md border px-3 text-sm font-medium whitespace-nowrap ${myTasksOnly ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+            >
+              {myTasksOnly ? 'My Tasks' : 'All Tasks'}
+            </button>
+            <button
               onClick={() => setShowAdvancedFilter(true)}
               className="relative inline-flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background hover:bg-muted"
             >
               <Filter className="h-4 w-4" />
               {advancedFilterCount > 0 && (
-                <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
+                <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-white">
                   {advancedFilterCount}
                 </span>
               )}
@@ -476,7 +541,7 @@ export default function TaskListPage() {
                       </th>
                       <th className="px-4 py-3 text-left font-medium">Title</th>
                       <th className="px-4 py-3 text-left font-medium">Assigned To</th>
-                      <FieldGate entity="tasks" minTier="full"><th className="px-4 py-3 text-left font-medium">Priority</th></FieldGate>
+                      {isFieldVisible('tasks', 'priority') && <th className="px-4 py-3 text-left font-medium">Priority</th>}
                       <th className="px-4 py-3 text-left font-medium">Status</th>
                       <th className="px-4 py-3 text-left font-medium">Due Date</th>
                       <th className="w-12 px-4 py-3" />
@@ -504,16 +569,14 @@ export default function TaskListPage() {
                             <div className="flex items-center gap-2">
                               <div>
                                 <p className="font-medium">{task.title}</p>
-                                <FieldGate entity="tasks" minTier="full">
-                                  {task.description && (
-                                    <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{task.description}</p>
-                                  )}
-                                </FieldGate>
+                                {isFieldVisible('tasks', 'description') && task.description && (
+                                  <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{task.description}</p>
+                                )}
                               </div>
                               {task.subTaskCount > 0 && (
                                 <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                                   <ListTree className="h-3 w-3" />
-                                  {task.subTaskCount}
+                                  {task.completedSubTaskCount}/{task.subTaskCount}
                                 </span>
                               )}
                               {task.commentCount > 0 && (
@@ -543,20 +606,24 @@ export default function TaskListPage() {
                               <span>{task.assignedToName ?? '—'}</span>
                             )}
                           </td>
-                          <FieldGate entity="tasks" minTier="full">
+                          {isFieldVisible('tasks', 'priority') && (
                             <td className="px-4 py-3">
                               <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${PRIORITY_COLORS[task.priority]}`}>
                                 {task.priority}
                               </span>
                             </td>
-                          </FieldGate>
+                          )}
                           <td className="px-4 py-3">
                             <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[task.status]}`}>
                               {task.status.replace(/_/g, ' ')}
                             </span>
                           </td>
-                          <td className={`px-4 py-3 tabular-nums ${isOverdue(task) ? 'font-medium text-red-600 dark:text-red-400' : ''}`}>
-                            {formatDueDate(task.dueDate)}
+                          <td className={`px-4 py-3 tabular-nums ${isOverdue(task) ? 'font-medium text-red-600 dark:text-red-400' : isDueSoon(task) ? 'font-medium text-amber-600 dark:text-amber-400' : ''}`}>
+                            <span className="inline-flex items-center gap-1">
+                              {isOverdue(task) && <AlertTriangle className="h-3.5 w-3.5 text-red-500" />}
+                              {isDueSoon(task) && <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />}
+                              {formatDueDate(task.dueDate)}
+                            </span>
                           </td>
                           <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                             <RowActionMenu actions={getRowActions(task)} />
@@ -708,20 +775,18 @@ export default function TaskListPage() {
                     className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm"
                   />
                 </div>
-                {!editingTask && (
-                  <div>
-                    <label className="text-sm font-medium">Category</label>
-                    <select
-                      value={form.category}
-                      onChange={(e) => setForm({ ...form, category: e.target.value })}
-                      className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm"
-                    >
-                      {CATEGORY_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>{o.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                <div>
+                  <label className="text-sm font-medium">Category</label>
+                  <select
+                    value={form.category}
+                    onChange={(e) => setForm({ ...form, category: e.target.value })}
+                    className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    {CATEGORY_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
               {!editingTask && (
                 <div>
@@ -755,6 +820,87 @@ export default function TaskListPage() {
                   className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                   {editingTask ? 'Update' : 'Create'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Reassign Modal */}
+      {showBulkReassign && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowBulkReassign(false) }}
+        >
+          <div className="relative w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-lg border bg-card p-6 shadow-lg">
+            <button
+              onClick={() => setShowBulkReassign(false)}
+              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-lg border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <h2 className="text-lg font-semibold">Bulk Reassign</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Reassign {selectedIds.size} task(s)</p>
+            <form onSubmit={handleBulkReassignSubmit} className="mt-4 space-y-4">
+              <div>
+                <label className="text-sm font-medium">Assign To</label>
+                <div className="mt-1 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBulkReassignForm({ ...bulkReassignForm, assignmentType: 'individual', assignedGroupId: '' })}
+                    className={`inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium ${bulkReassignForm.assignmentType === 'individual' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+                  >
+                    Individual
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkReassignForm({ ...bulkReassignForm, assignmentType: 'group', assignedTo: '' })}
+                    className={`inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium ${bulkReassignForm.assignmentType === 'group' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+                  >
+                    Group
+                  </button>
+                </div>
+                {bulkReassignForm.assignmentType === 'individual' ? (
+                  <select
+                    value={bulkReassignForm.assignedTo}
+                    onChange={(e) => setBulkReassignForm({ ...bulkReassignForm, assignedTo: e.target.value })}
+                    required
+                    className="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">Select user...</option>
+                    {users.map((u) => (
+                      <option key={u.id} value={u.id}>{u.firstName} {u.lastName} ({u.role})</option>
+                    ))}
+                  </select>
+                ) : (
+                  <select
+                    value={bulkReassignForm.assignedGroupId}
+                    onChange={(e) => setBulkReassignForm({ ...bulkReassignForm, assignedGroupId: e.target.value })}
+                    required
+                    className="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">Select group...</option>
+                    {staffGroups.map((g) => (
+                      <option key={g.id} value={g.id}>{g.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkReassign(false)}
+                  className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={bulkReassign.isPending}
+                  className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  Reassign
                 </button>
               </div>
             </form>

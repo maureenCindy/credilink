@@ -1,6 +1,6 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
-import type { Task, CreateTaskRequest, UpdateTaskRequest, ReassignTaskRequest, TaskSummary, TaskComment, TaskAttachment } from '@/types/task.types'
+import type { Task, CreateTaskRequest, UpdateTaskRequest, ReassignTaskRequest, BulkReassignRequest, TaskSummary, TaskComment, TaskAttachment, TaskReminder, TaskActivityEntry } from '@/types/task.types'
 
 export interface TaskListParams {
   page?: number
@@ -86,4 +86,25 @@ export const tasksApi = {
   // Reminders
   sendReminder: (taskId: string) =>
     apiClient.post<ApiResponse<null>>(`/tasks/${taskId}/remind`),
+
+  getReminders: (taskId: string) =>
+    apiClient.get<ApiResponse<TaskReminder[]>>(`/tasks/${taskId}/reminders`),
+
+  addReminder: (taskId: string, data: { scheduledAt: string; channel: string }) =>
+    apiClient.post<ApiResponse<TaskReminder>>(`/tasks/${taskId}/reminders`, data),
+
+  deleteReminder: (taskId: string, reminderId: string) =>
+    apiClient.delete<ApiResponse<null>>(`/tasks/${taskId}/reminders/${reminderId}`),
+
+  // Bulk
+  bulkReassign: (data: BulkReassignRequest) =>
+    apiClient.patch<ApiResponse<{ reassigned: number }>>('/tasks/bulk-reassign', data),
+
+  // Activity
+  getActivity: (taskId: string, params?: { page?: number; size?: number }) =>
+    apiClient.get<PaginatedResponse<TaskActivityEntry>>(`/tasks/${taskId}/activity`, { params }),
+
+  // Export
+  exportCsv: (params?: TaskListParams) =>
+    apiClient.get<Blob>('/tasks/export', { params, responseType: 'blob' }),
 }

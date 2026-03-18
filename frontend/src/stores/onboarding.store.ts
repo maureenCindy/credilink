@@ -11,6 +11,8 @@ export interface WorkspaceData {
   notificationChannel: 'email' | 'sms' | 'both'
   dateFormat: string
   numberFormat: string
+  brandColor: string
+  logoUrl: string
 }
 
 export type AgreementMode = 'NONE' | 'TEMPLATE' | 'UPLOAD'
@@ -85,6 +87,8 @@ const defaultWorkspace: WorkspaceData = {
   notificationChannel: 'email',
   dateFormat: 'DD/MM/YYYY',
   numberFormat: '1,234.56',
+  brandColor: '#18181b',
+  logoUrl: '',
 }
 
 const defaultAgreement: AgreementData = {
@@ -101,22 +105,22 @@ const defaultStaffGroups: StaffGroup[] = [
     name: 'Loan Officer',
     description: 'Day-to-day loan management and repayment processing.',
     colour: 'blue',
-    isSystem: true,
+    isSystem: false,
     featureAccess: {
       investors:  { enabled: true,  actions: ['View List', 'View Profile'] },
-      loans:      { enabled: true,  actions: ['View List', 'View Detail', 'Create', 'Edit'] },
-      repayments: { enabled: true,  actions: ['View Schedule', 'Record Payment', 'Upload Proof'] },
+      loans:      { enabled: true,  actions: ['View List', 'View Detail', 'Create', 'Edit', 'Change Status'] },
+      repayments: { enabled: true,  actions: ['View Schedule', 'Record Payment', 'Upload Proof', 'View Documents'] },
       payments:   { enabled: true,  actions: ['View'] },
-      tasks:      { enabled: true,  actions: ['View Own', 'Mark Complete'] },
+      tasks:      { enabled: true,  actions: ['View Own', 'Create', 'Mark Complete'] },
       reports:    { enabled: false, actions: [] },
       auditlogs:  { enabled: false, actions: [] },
     },
     fieldVisibility: {
-      investors: 'basic',
+      investors: 'reference',
       loans: 'standard',
       repayments: 'standard',
       payments: 'basic',
-      tasks: 'basic',
+      tasks: 'full',
       reports: 'none',
       auditlogs: 'none',
     },

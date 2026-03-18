@@ -75,6 +75,108 @@ class DashboardService(
         )
     }
 
+    @Transactional(readOnly = true)
+    fun getStaffDashboard(
+        tenantId: UUID,
+        userId: UUID,
+        userGroupIds: List<UUID>,
+        enabledEntities: Set<String>,
+        masker: ResponseShaper = ResponseShaper.OWNER_BYPASS
+    ): StaffDashboardResponse {
+        val today = LocalDate.now()
+        val openStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS)
+
+        // ── Tasks section (always built if tasks enabled) ──
+        val tasks = if ("tasks" in enabledEntities) {
+            var myOpen = taskRepository.countByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.OPEN)
+            var myInProgress = taskRepository.countByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
+            var myOverdue = taskRepository.countByAssignedToAndTenantIdAndStatusInAndDueDateBefore(userId, tenantId, openStatuses, today)
+            var dueSoon = taskRepository.countByAssignedToAndTenantIdAndStatusInAndDueDateBetween(userId, tenantId, openStatuses, today, today.plusDays(7))
+
+            if (userGroupIds.isNotEmpty()) {
+                myOpen += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.OPEN)
+                myInProgress += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.IN_PROGRESS)
+                myOverdue += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBefore(userGroupIds, tenantId, openStatuses, today)
+                dueSoon += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBetween(userGroupIds, tenantId, openStatuses, today, today.plusDays(7))
+            }
+
+            val upcoming = taskRepository.findByAssignedToAndTenantIdAndStatusInOrderByDueDateAsc(
+                userId, tenantId, openStatuses, PageRequest.of(0, 5)
+            ).content.map {
+                StaffTaskItem(
+                    id = it.id.toString(),
+                    title = it.title ?: "",
+                    status = it.status.name,
+                    priority = it.priority.name,
+                    dueDate = it.dueDate?.toString(),
+                    category = it.category?.name
+                )
+            }
+
+            StaffTaskSection(
+                myOpen = myOpen,
+                myInProgress = myInProgress,
+                myOverdue = myOverdue,
+                dueSoon = dueSoon,
+                upcomingTasks = upcoming
+            )
+        } else null
+
+        // ── Loans section ──
+        val loans = if ("loans" in enabledEntities) {
+            val myTotalLoans = loanRepository.countByTenantIdAndCreatedBy(tenantId, userId)
+            val myActiveLoans = loanRepository.countByTenantIdAndCreatedByAndStatusNot(tenantId, userId, LoanStatus.CLOSED)
+            val recentLoans = loanRepository.findByTenantIdAndCreatedByOrderByCreatedAtDesc(
+                tenantId, userId, PageRequest.of(0, 5)
+            ).content.map { it.toResponse(masker = masker) }
+
+            StaffLoanSection(
+                myActiveLoans = myActiveLoans,
+                myTotalLoans = myTotalLoans,
+                recentLoans = recentLoans
+            )
+        } else null
+
+        // ── Repayments section ──
+        val repayments = if ("repayments" in enabledEntities) {
+            val overdueStatuses = listOf(RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
+            val overdueAmount = repaymentScheduleRepository.sumOutstandingByTenantIdAndStatusInAndDueDateBefore(
+                tenantId, overdueStatuses, today
+            ) ?: BigDecimal.ZERO
+            val overdueCount = repaymentScheduleRepository.countByTenantIdAndStatusInAndDueDateBefore(
+                tenantId, overdueStatuses, today
+            )
+            val weekEnd = today.plusDays(7)
+            val dueThisWeekAmount = repaymentScheduleRepository.sumExpectedAmountByTenantIdAndStatusAndDueDateBetween(
+                tenantId, RepaymentStatus.PENDING, today, weekEnd
+            ) ?: BigDecimal.ZERO
+            val dueThisWeek = repaymentScheduleRepository.countByTenantIdAndStatusAndDueDateBetween(
+                tenantId, RepaymentStatus.PENDING, today, weekEnd
+            ).toLong()
+
+            StaffRepaymentSection(
+                overdueCount = overdueCount,
+                overdueAmount = overdueAmount,
+                dueThisWeek = dueThisWeek,
+                dueThisWeekAmount = dueThisWeekAmount
+            )
+        } else null
+
+        // ── Investors section ──
+        val investors = if ("investors" in enabledEntities) {
+            StaffInvestorSection(
+                totalInvestors = investorRepository.countByTenantId(tenantId)
+            )
+        } else null
+
+        return StaffDashboardResponse(
+            tasks = tasks,
+            loans = loans,
+            repayments = repayments,
+            investors = investors
+        )
+    }
+
     // ── KPIs (M-01, M-02, M-05, M-07) ──
 
     private fun buildKpis(tenantId: UUID, allLoans: List<Loan>, today: LocalDate): DashboardKpis {

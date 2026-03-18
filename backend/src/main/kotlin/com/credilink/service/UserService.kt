@@ -111,6 +111,7 @@ class UserService(
             val inviterName = currentUserEntity?.let { "${it.firstName} ${it.lastName}" } ?: "Your organization admin"
             val orgName = tenantRepository.findById(tenantId).orElse(null)?.name ?: "your organization"
             emailService.sendInviteEmail(
+                tenantId = tenantId,
                 to = request.email,
                 userName = "${request.firstName} ${request.lastName}",
                 inviterName = inviterName,
@@ -221,6 +222,56 @@ class UserService(
             entityId = userId,
             description = "Deleted user: ${user.email}"
         )
+    }
+
+    @Transactional
+    fun disableUser(userId: UUID, tenantId: UUID, actorId: UUID, reason: String?): UserResponse {
+        val user = userRepository.findById(userId)
+            .orElseThrow { ResourceNotFoundException("User not found") }
+        if (user.tenantId != tenantId) throw ResourceNotFoundException("User not found")
+        if (user.id == actorId) throw BadRequestException("You cannot disable your own account")
+        if (user.role == Role.OWNER) throw BadRequestException("Cannot disable an owner account")
+        if (!user.isActive && user.status == "Suspended") throw BadRequestException("User is already disabled")
+
+        user.isActive = false
+        user.status = "Suspended"
+        user.statusReason = reason ?: "Disabled by administrator"
+        val saved = userRepository.save(user)
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = actorId,
+            action = AuditAction.UPDATE,
+            entityType = "User",
+            entityId = userId,
+            description = "Disabled staff member: ${saved.email} — ${saved.statusReason}"
+        )
+
+        return saved.toResponse()
+    }
+
+    @Transactional
+    fun enableUser(userId: UUID, tenantId: UUID, actorId: UUID): UserResponse {
+        val user = userRepository.findById(userId)
+            .orElseThrow { ResourceNotFoundException("User not found") }
+        if (user.tenantId != tenantId) throw ResourceNotFoundException("User not found")
+        if (user.isActive && user.status == "Active") throw BadRequestException("User is already active")
+
+        user.isActive = true
+        user.status = "Active"
+        user.statusReason = null
+        val saved = userRepository.save(user)
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = actorId,
+            action = AuditAction.UPDATE,
+            entityType = "User",
+            entityId = userId,
+            description = "Re-enabled staff member: ${saved.email}"
+        )
+
+        return saved.toResponse()
     }
 
     @Transactional

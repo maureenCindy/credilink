@@ -53,4 +53,16 @@ class AuditService(
             else -> auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable)
         }
     }
+
+    @Transactional(readOnly = true)
+    fun getEntityAuditLogs(
+        tenantId: UUID,
+        entityType: String,
+        entityId: UUID,
+        pageable: Pageable
+    ): Page<AuditLog> {
+        return auditLogRepository.findByTenantIdAndEntityTypeAndEntityIdOrderByCreatedAtDesc(
+            tenantId, entityType, entityId, pageable
+        )
+    }
 }

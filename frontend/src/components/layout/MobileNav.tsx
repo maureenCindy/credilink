@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Menu, X, LayoutDashboard, Users, Landmark, CreditCard, CheckSquare, BarChart3, ScrollText, Settings, LogOut } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth.store'
 import { useLogout } from '@/hooks/useAuth'
+import { usePermissions } from '@/providers/PermissionProvider'
 import { NAV_ITEMS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
@@ -14,11 +15,11 @@ const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
 export function MobileNav() {
   const [open, setOpen] = useState(false)
   const location = useLocation()
-  const navigate = useNavigate()
   const logout = useLogout()
   const userRole = useAuthStore((s) => s.user?.role)
   const user = useAuthStore((s) => s.user)
   const tenantName = useAuthStore((s) => s.tenant?.name)
+  const { isOwner } = usePermissions()
 
   const visibleItems = NAV_ITEMS.filter(
     (item) => userRole && item.roles.includes(userRole)
@@ -94,13 +95,39 @@ export function MobileNav() {
 
         {/* Bottom section */}
         <div className="border-t border-sidebar-border px-2 py-3 space-y-1">
-          <button
-            onClick={() => navigate('/settings')}
-            className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          >
-            <Settings className="h-5 w-5 shrink-0" />
-            <span>Settings</span>
-          </button>
+          {user && (
+            <Link
+              to="/profile"
+              className={cn(
+                'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                location.pathname === '/profile'
+                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                  : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+              )}
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                {user.firstName?.[0]}{user.lastName?.[0]}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{user.firstName} {user.lastName}</p>
+                <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+              </div>
+            </Link>
+          )}
+          {isOwner && (
+            <Link
+              to="/settings"
+              className={cn(
+                'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                location.pathname.startsWith('/settings')
+                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                  : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+              )}
+            >
+              <Settings className="h-5 w-5 shrink-0" />
+              <span>Settings</span>
+            </Link>
+          )}
           <button
             onClick={logout}
             className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
@@ -108,14 +135,6 @@ export function MobileNav() {
             <LogOut className="h-5 w-5 shrink-0" />
             <span>Log out</span>
           </button>
-          {user && (
-            <div className="flex items-center gap-3 px-3 py-2">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-                {user.firstName?.[0]}{user.lastName?.[0]}
-              </div>
-              <p className="truncate text-sm text-muted-foreground">{user.email}</p>
-            </div>
-          )}
         </div>
       </div>
     </>

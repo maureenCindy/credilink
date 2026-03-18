@@ -19,6 +19,8 @@ export interface Tenant {
   agreementTemplateFileName?: string
   agreementTemplateUploadedAt?: string
   onboardingCompleted: boolean
+  brandColor?: string
+  logoUrl?: string
   subscriptionTier: SubscriptionTier
   status: TenantStatus
   createdAt: string

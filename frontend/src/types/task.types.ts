@@ -25,6 +25,7 @@ export interface Task {
   parentTaskId?: string
   category?: TaskCategory
   subTaskCount: number
+  completedSubTaskCount: number
   commentCount: number
   attachmentCount: number
   paymentInstructions?: PaymentInstructions
@@ -73,6 +74,7 @@ export interface UpdateTaskRequest {
   loanId?: string
   dueDate?: string
   priority: string
+  category?: string
 }
 
 export interface ReassignTaskRequest {
@@ -108,4 +110,29 @@ export interface TaskAttachment {
   uploadedAt: string
   uploadedBy: string
   uploadedByName?: string
+}
+
+export interface TaskReminder {
+  id: string
+  taskId: string
+  scheduledAt: string
+  sentAt: string | null
+  channel: string
+  createdAt: string
+}
+
+export interface TaskActivityEntry {
+  id: string
+  userId: string | null
+  action: string
+  entityType: string
+  entityId: string | null
+  description: string | null
+  createdAt: string
+}
+
+export interface BulkReassignRequest {
+  taskIds: string[]
+  assignedTo?: string
+  assignedGroupId?: string
 }

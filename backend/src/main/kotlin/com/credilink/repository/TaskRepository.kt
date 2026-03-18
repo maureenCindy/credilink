@@ -23,8 +23,14 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     fun countByTenantIdAndStatusInAndDueDateBefore(tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
     fun findByDueDateBetweenAndStatusIn(startDate: LocalDate, endDate: LocalDate, statuses: List<TaskStatus>): List<Task>
     fun countByParentTaskIdAndTenantId(parentTaskId: UUID, tenantId: UUID): Long
+    fun countByParentTaskIdAndTenantIdAndStatus(parentTaskId: UUID, tenantId: UUID, status: TaskStatus): Long
     fun findByParentTaskIdAndTenantId(parentTaskId: UUID, tenantId: UUID): List<Task>
     fun findByLoanIdAndTenantIdAndParentTaskIdIsNull(loanId: UUID, tenantId: UUID): Task?
     fun findByLoanIdAndDueDateAndCategory(loanId: UUID, dueDate: LocalDate, category: TaskCategory): Task?
     fun findByTenantIdAndCreatedAtBetween(tenantId: UUID, start: java.time.Instant, end: java.time.Instant): List<Task>
+    fun countByAssignedToAndTenantIdAndStatusInAndDueDateBefore(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
+    fun countByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBefore(assignedGroupIds: List<UUID>, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
+    fun countByAssignedToAndTenantIdAndStatusInAndDueDateBetween(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, start: LocalDate, end: LocalDate): Long
+    fun countByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBetween(assignedGroupIds: List<UUID>, tenantId: UUID, statuses: List<TaskStatus>, start: LocalDate, end: LocalDate): Long
+    fun findByAssignedToAndTenantIdAndStatusInOrderByDueDateAsc(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, pageable: Pageable): Page<Task>
 }

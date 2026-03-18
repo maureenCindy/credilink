@@ -21,3 +21,13 @@ export function useLoanOfficerDashboard() {
     },
   })
 }
+
+export function useStaffDashboard() {
+  return useQuery({
+    queryKey: queryKeys.dashboard.staff,
+    queryFn: async () => {
+      const { data } = await dashboardApi.getStaffDashboard()
+      return data.data
+    },
+  })
+}

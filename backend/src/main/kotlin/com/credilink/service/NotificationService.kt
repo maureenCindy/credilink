@@ -8,6 +8,7 @@ import com.credilink.enums.NotificationChannel
 import com.credilink.enums.NotificationType
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
+import com.credilink.messaging.MessagingFactory
 import com.credilink.repository.NotificationRepository
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Pageable
@@ -21,6 +22,7 @@ import java.util.UUID
 class NotificationService(
     private val notificationRepository: NotificationRepository,
     private val emailService: EmailService,
+    private val messagingFactory: MessagingFactory,
     private val messagingTemplate: SimpMessagingTemplate
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -86,7 +88,7 @@ class NotificationService(
             NotificationChannel.EMAIL -> {
                 if (!recipientEmail.isNullOrBlank()) {
                     try {
-                        emailService.sendNotificationEmail(recipientEmail, title, message)
+                        emailService.sendNotificationEmail(tenantId, recipientEmail, title, message)
                         saved.deliveryStatus = DeliveryStatus.SENT
                         saved.sentAt = Instant.now()
                     } catch (e: Exception) {
@@ -102,7 +104,23 @@ class NotificationService(
                 notificationRepository.save(saved)
             }
             NotificationChannel.SMS -> {
-                log.warn("SMS channel not yet implemented, notification {} stored as PENDING", saved.id)
+                if (!recipientEmail.isNullOrBlank()) {
+                    // recipientEmail is used as phone number for SMS
+                    try {
+                        val smsSender = messagingFactory.tenantSmsSender(tenantId)
+                        if (smsSender != null) {
+                            smsSender.send(recipientEmail, message)
+                            saved.deliveryStatus = DeliveryStatus.SENT
+                            saved.sentAt = Instant.now()
+                        } else {
+                            log.warn("SMS not configured for tenant {}, notification {} stored as PENDING", tenantId, saved.id)
+                        }
+                    } catch (e: Exception) {
+                        log.error("Failed to send SMS to {}: {}", recipientEmail, e.message)
+                        saved.deliveryStatus = DeliveryStatus.FAILED
+                    }
+                    notificationRepository.save(saved)
+                }
             }
         }
 

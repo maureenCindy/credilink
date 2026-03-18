@@ -16,6 +16,11 @@ data class OnboardingWorkspaceRequest(
     @field:NotBlank val notificationChannel: String,
     @field:NotBlank val dateFormat: String,
     @field:NotBlank val numberFormat: String,
+
+    @field:Size(max = 7)
+    val brandColor: String? = null,
+    @field:Size(max = 500)
+    val logoUrl: String? = null,
 )
 
 data class OnboardingAgreementRequest(

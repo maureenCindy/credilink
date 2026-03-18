@@ -1,9 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth.store'
-import { useUiStore } from '@/stores/ui.store'
 import { usePlanUsage, useTenantInfo } from '@/hooks/useTenant'
-import { useLogout } from '@/hooks/useAuth'
 import { usersApi } from '@/api/users.api'
 import { staffGroupsApi } from '@/api/staff-groups.api'
 import { tenantApi } from '@/api/tenant.api'
@@ -14,11 +12,13 @@ import { cn } from '@/lib/utils'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import type { StaffGroup } from '@/types/staff-group.types'
 import { SearchInput } from '@/components/common/SearchInput'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import StaffGroupEditor from './StaffGroupEditor'
+import CommsConfigTab from './CommsConfigTab'
 import {
-  Sun, Moon, Monitor, Pencil, X, Eye, Trash2, UsersRound, Plus, Filter,
+  Pencil, X, Eye, Trash2, UsersRound, Plus, Filter,
   DollarSign, Bell, Calendar, Hash, FileText, UserPlus, UserMinus,
-  Upload, Download, CheckCircle2, AlertTriangle,
+  Upload, Download, CheckCircle2, AlertTriangle, ShieldOff, ShieldCheck, Palette,
 } from 'lucide-react'
 
 /** After tenant update, sync the auth store's tenant summary so sidebar etc. reflect changes */
@@ -32,28 +32,25 @@ function syncAuthStoreTenant() {
   }).catch(() => {})
 }
 
-const ALL_TABS = ['My Profile', 'My Workspace', 'Billing', 'Plan Usage', 'Privacy'] as const
+const ALL_TABS = ['My Workspace', 'Email & SMS', 'Billing', 'Plan Usage'] as const
 type Tab = (typeof ALL_TABS)[number]
-const STAFF_TABS: Tab[] = ['My Profile', 'Privacy']
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<Tab>('My Profile')
+  const [activeTab, setActiveTab] = useState<Tab>('My Workspace')
   const { data: tenant } = useTenantInfo()
-  const userRole = useAuthStore((s) => s.user?.role)
-  const tabs = userRole === 'STAFF' ? STAFF_TABS : ALL_TABS
 
   return (
     <div className="w-full space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">
-          Manage your account, workspace, and preferences.
+          Manage your workspace and billing.
         </p>
       </div>
 
       {/* Tab bar */}
       <div className="flex gap-1 overflow-x-auto border-b">
-        {tabs.map((tab) => (
+        {ALL_TABS.map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -71,221 +68,16 @@ export default function SettingsPage() {
       </div>
 
       {/* Tab content */}
-      {activeTab === 'My Profile' && <MyProfileTab />}
       {activeTab === 'My Workspace' && <MyWorkspaceTab />}
+      {activeTab === 'Email & SMS' && <CommsConfigTab />}
       {activeTab === 'Billing' && <BillingTab />}
       {activeTab === 'Plan Usage' && <PlanUsageTab />}
-      {activeTab === 'Privacy' && <PrivacyTab />}
-    </div>
-  )
-}
-
-/* ─── My Profile Tab ─── */
-function MyProfileTab() {
-  const user = useAuthStore((s) => s.user)
-  const theme = useUiStore((s) => s.theme)
-  const setTheme = useUiStore((s) => s.setTheme)
-  const logout = useLogout()
-
-  const [editing, setEditing] = useState(false)
-  const [phone, setPhone] = useState(user?.phone ?? '')
-  const [saving, setSaving] = useState(false)
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
-
-  if (!user) return null
-
-  const handleSaveProfile = async () => {
-    setSaving(true)
-    try {
-      const response = await usersApi.updateProfile({ phone: phone || undefined })
-      const updated = response.data.data
-      // Update auth store with new user data
-      useAuthStore.getState().setAuth(
-        useAuthStore.getState().accessToken!,
-        { ...user, phone: updated.phone },
-        useAuthStore.getState().tenant!
-      )
-      toast.success('Profile updated')
-      setEditing(false)
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || 'Failed to update profile'
-      toast.error(msg)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleCancelEdit = () => {
-    setPhone(user.phone ?? '')
-    setEditing(false)
-  }
-
-  return (
-    <div className="space-y-6">
-      {/* Profile */}
-      <Section
-        title="Profile"
-        action={
-          !editing ? (
-            <button
-              onClick={() => { setPhone(user.phone ?? ''); setEditing(true) }}
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-              title="Edit profile"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
-          ) : (
-            <button
-              onClick={handleCancelEdit}
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-              title="Cancel editing"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )
-        }
-      >
-        <div className="mb-4 flex items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary text-xl font-semibold text-primary-foreground">
-            {user.firstName.charAt(0)}{user.lastName.charAt(0)}
-          </div>
-          <div>
-            <p className="font-semibold">{user.firstName} {user.lastName}</p>
-            <p className="text-sm text-muted-foreground">{ROLE_LABELS[user.role]}</p>
-          </div>
-        </div>
-
-        {!editing ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FieldDisplay label="Full Name" value={`${user.firstName} ${user.lastName}`} />
-            <FieldDisplay label="Email" value={user.email} />
-            <FieldDisplay label="Phone" value={user.phone ?? 'Not provided'} />
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FieldDisplay label="Full Name" value={`${user.firstName} ${user.lastName}`} />
-              <FieldDisplay label="Email" value={user.email} />
-            </div>
-            <div className="max-w-xs">
-              <label htmlFor="edit-phone" className="mb-1 block text-sm text-muted-foreground">
-                Phone
-              </label>
-              <input
-                id="edit-phone"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+1 234 567 8900"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={handleSaveProfile}
-                disabled={saving}
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-              >
-                {saving ? 'Saving...' : 'Save changes'}
-              </button>
-              <button
-                onClick={handleCancelEdit}
-                className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-      </Section>
-
-      {/* Appearance */}
-      <Section title="Appearance">
-        <p className="mb-4 text-sm text-muted-foreground">
-          Choose how Tenora looks to you.
-        </p>
-        <div className="flex gap-3">
-          {([
-            { value: 'light', label: 'Light', Icon: Sun },
-            { value: 'dark', label: 'Dark', Icon: Moon },
-            { value: 'system', label: 'System', Icon: Monitor },
-          ] as const).map(({ value, label, Icon }) => (
-            <button
-              key={value}
-              onClick={() => setTheme(value)}
-              className={cn(
-                'flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors',
-                theme === value
-                  ? 'border-primary bg-primary/5 text-foreground'
-                  : 'border-input text-muted-foreground hover:bg-accent'
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
-        </div>
-      </Section>
-
-      {/* Two-Factor Authentication */}
-      <TwoFactorSection />
-
-      {/* Session */}
-      <Section title="Session">
-        <p className="mb-4 text-sm text-muted-foreground">
-          Log out of your current session on this device.
-        </p>
-        <button
-          onClick={logout}
-          className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent"
-        >
-          Log out
-        </button>
-      </Section>
-
-      {/* Danger Zone — owner only */}
-      {user?.role !== 'STAFF' && (
-      <Section title="Danger Zone">
-        <p className="mb-4 text-sm text-muted-foreground">
-          Permanently delete your account and all associated data. This action cannot be undone.
-        </p>
-        {!showDeleteConfirm ? (
-          <button
-            onClick={() => setShowDeleteConfirm(true)}
-            className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90"
-          >
-            Delete account
-          </button>
-        ) : (
-          <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-4">
-            <p className="mb-3 text-sm font-medium">
-              Are you sure? This will permanently delete your account.
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setShowDeleteConfirm(false)}
-                className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent"
-              >
-                Cancel
-              </button>
-              <button
-                className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 opacity-50 cursor-not-allowed"
-                disabled
-                title="Coming soon"
-              >
-                Confirm deletion
-              </button>
-            </div>
-          </div>
-        )}
-      </Section>
-      )}
     </div>
   )
 }
 
 /* ─── My Workspace Tab ─── */
-const WORKSPACE_TABS = ['Identity', 'Preferences', 'Loan Agreement', 'Staff Groups', 'Staff'] as const
+const WORKSPACE_TABS = ['Identity', 'Preferences', 'Branding', 'Loan Agreement', 'Staff Groups', 'Staff'] as const
 type WorkspaceSubTab = (typeof WORKSPACE_TABS)[number]
 
 function MyWorkspaceTab() {
@@ -328,6 +120,7 @@ function MyWorkspaceTab() {
       <div className="min-w-0 flex-1 overflow-hidden space-y-6">
         {subTab === 'Identity' && <WorkspaceGeneralContent tenant={tenant} />}
         {subTab === 'Preferences' && <WorkspacePreferencesContent tenant={tenant} />}
+        {subTab === 'Branding' && <WorkspaceBrandingContent tenant={tenant} />}
         {subTab === 'Loan Agreement' && <WorkspaceLoanAgreementContent tenant={tenant} />}
         {subTab === 'Staff Groups' && <WorkspaceStaffGroupsContent />}
         {subTab === 'Staff' && <WorkspaceStaffContent />}
@@ -595,6 +388,181 @@ function WorkspacePreferencesContent({ tenant }: { tenant: import('@/types/tenan
                     <span className="text-sm">{fmt}</span>
                   </label>
                 ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex gap-3 pt-2">
+            <button onClick={handleSave} disabled={saving} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+              {saving ? 'Saving...' : 'Save changes'}
+            </button>
+            <button onClick={handleCancel} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const BRAND_COLORS = [
+  { color: '#18181b', label: 'Default' },
+  { color: '#1d4ed8', label: 'Blue' },
+  { color: '#059669', label: 'Green' },
+  { color: '#7c3aed', label: 'Purple' },
+  { color: '#dc2626', label: 'Red' },
+  { color: '#d97706', label: 'Amber' },
+  { color: '#0891b2', label: 'Teal' },
+  { color: '#be185d', label: 'Pink' },
+]
+
+function WorkspaceBrandingContent({ tenant }: { tenant: import('@/types/tenant.types').Tenant }) {
+  const queryClient = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState({
+    brandColor: tenant.brandColor ?? '#18181b',
+    logoUrl: tenant.logoUrl ?? '',
+  })
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await tenantApi.update({ brandColor: form.brandColor, logoUrl: form.logoUrl || undefined })
+      queryClient.invalidateQueries({ queryKey: queryKeys.tenant.current })
+      toast.success('Branding updated')
+      setEditing(false)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to update')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleCancel = () => {
+    setForm({ brandColor: tenant.brandColor ?? '#18181b', logoUrl: tenant.logoUrl ?? '' })
+    setEditing(false)
+  }
+
+  return (
+    <div className="rounded-lg border bg-card p-6">
+      <div className="mb-4 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <Palette className="h-4 w-4 text-muted-foreground" /> Brand Appearance
+        </div>
+        {!editing ? (
+          <button onClick={() => setEditing(true)} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit branding">
+            <Pencil className="h-4 w-4" />
+          </button>
+        ) : (
+          <button onClick={handleCancel} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Cancel">
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <p className="mb-6 text-sm text-muted-foreground">
+        Customise the look of emails and documents sent to your investors.
+      </p>
+
+      {!editing ? (
+        <>
+          <h3 className="text-sm font-semibold">Brand Colour</h3>
+          <hr className="mt-2 mb-3 border-border" />
+          <div className="flex items-center gap-3">
+            <div
+              className="h-8 w-8 rounded-md border"
+              style={{ backgroundColor: tenant.brandColor ?? '#18181b' }}
+            />
+            <span className="text-sm font-medium font-mono">{tenant.brandColor ?? '#18181b'}</span>
+          </div>
+
+          <h3 className="mt-6 text-sm font-semibold">Logo</h3>
+          <hr className="mt-2 mb-3 border-border" />
+          {tenant.logoUrl ? (
+            <div className="flex items-center gap-4">
+              <img src={tenant.logoUrl} alt="Logo" style={{ maxHeight: 40, maxWidth: 200 }} />
+              <span className="text-xs text-muted-foreground truncate max-w-xs">{tenant.logoUrl}</span>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No logo configured</p>
+          )}
+
+          <h3 className="mt-6 text-sm font-semibold">Preview</h3>
+          <hr className="mt-2 mb-3 border-border" />
+          <div className="overflow-hidden rounded-md border" style={{ maxWidth: 400 }}>
+            <div style={{ backgroundColor: tenant.brandColor ?? '#18181b', padding: '12px 20px' }}>
+              {tenant.logoUrl && <img src={tenant.logoUrl} alt="" style={{ maxHeight: 28, marginBottom: 6 }} />}
+              <p className="text-sm font-semibold text-white">Sample Email Subject</p>
+            </div>
+            <div className="p-4 text-xs text-muted-foreground">
+              This is how the header of your investor emails will look.
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="space-y-6">
+          <div>
+            <label className="mb-2 block text-sm font-medium">Brand Colour</label>
+            <div className="flex items-center gap-2 flex-wrap">
+              {BRAND_COLORS.map((bc) => (
+                <button
+                  key={bc.color}
+                  type="button"
+                  title={bc.label}
+                  onClick={() => setForm((f) => ({ ...f, brandColor: bc.color }))}
+                  className="h-9 w-9 rounded-md border-2 transition-all"
+                  style={{
+                    backgroundColor: bc.color,
+                    borderColor: form.brandColor === bc.color ? 'var(--primary)' : 'var(--border)',
+                    outline: form.brandColor === bc.color ? '2px solid var(--primary)' : 'none',
+                    outlineOffset: 2,
+                  }}
+                />
+              ))}
+              <input
+                type="color"
+                value={form.brandColor}
+                onChange={(e) => setForm((f) => ({ ...f, brandColor: e.target.value }))}
+                title="Pick custom colour"
+                className="h-9 w-9 cursor-pointer rounded-md border-2 border-dashed border-input p-0 bg-transparent"
+              />
+              <span className="ml-2 text-sm font-mono text-muted-foreground">{form.brandColor}</span>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">
+              Logo URL <span className="font-normal text-muted-foreground">(optional)</span>
+            </label>
+            <p className="mb-2 text-xs text-muted-foreground">A URL to your company logo. Used in email headers. Recommended max height: 40px.</p>
+            <input
+              type="url"
+              value={form.logoUrl}
+              onChange={(e) => setForm((f) => ({ ...f, logoUrl: e.target.value }))}
+              placeholder="https://example.com/logo.png"
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {form.logoUrl && (
+              <div className="mt-2 rounded-md border bg-muted/50 p-3">
+                <p className="mb-1 text-xs text-muted-foreground">Preview</p>
+                <img
+                  src={form.logoUrl}
+                  alt="Logo preview"
+                  style={{ maxHeight: 40, maxWidth: 200 }}
+                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+                />
+              </div>
+            )}
+          </div>
+
+          <div>
+            <p className="mb-2 text-sm font-medium">Email Header Preview</p>
+            <div className="overflow-hidden rounded-md border" style={{ maxWidth: 400 }}>
+              <div style={{ backgroundColor: form.brandColor, padding: '12px 20px' }}>
+                {form.logoUrl && <img src={form.logoUrl} alt="" style={{ maxHeight: 28, marginBottom: 6 }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }} />}
+                <p className="text-sm font-semibold text-white">Sample Email Subject</p>
+              </div>
+              <div className="p-4 text-xs text-muted-foreground">
+                This is how the header of your investor emails will look.
               </div>
             </div>
           </div>
@@ -946,6 +914,7 @@ function WorkspaceStaffGroupsContent() {
   const [editorReadOnly, setEditorReadOnly] = useState(false)
   const [editorInitialTab, setEditorInitialTab] = useState<'identity' | 'access' | 'visibility' | 'members'>('identity')
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<StaffGroup | null>(null)
   const [inviteForGroup, setInviteForGroup] = useState<StaffGroup | null>(null)
   const [inviting, setInviting] = useState(false)
   const [inviteForm, setInviteForm] = useState({ email: '', firstName: '', lastName: '' })
@@ -994,7 +963,13 @@ function WorkspaceStaffGroupsContent() {
       toast.error('Cannot delete a group that has members. Remove all members first.')
       return
     }
-    if (!window.confirm(`Delete "${group.name}"? This action cannot be undone.`)) return
+    setConfirmDeleteGroup(group)
+  }
+
+  const executeDeleteGroup = async () => {
+    const group = confirmDeleteGroup
+    if (!group) return
+    setConfirmDeleteGroup(null)
     setDeleting(group.id)
     try {
       await staffGroupsApi.delete(group.id)
@@ -1237,6 +1212,16 @@ function WorkspaceStaffGroupsContent() {
         </div>
       </div>
     )}
+
+    <ConfirmDialog
+      open={!!confirmDeleteGroup}
+      onConfirm={executeDeleteGroup}
+      onCancel={() => setConfirmDeleteGroup(null)}
+      title={`Delete "${confirmDeleteGroup?.name}"?`}
+      description="This action cannot be undone."
+      confirmLabel="Delete"
+      variant="danger"
+    />
     </>
   )
 }
@@ -1253,6 +1238,9 @@ function WorkspaceStaffContent() {
   const [inviteForm, setInviteForm] = useState({ email: '', firstName: '', lastName: '', group: '' })
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [actionLoading, setActionLoading] = useState(false)
+  const [confirmAction, setConfirmAction] = useState<{ type: 'remove' | 'delete' | 'enable'; userIds: string[]; label: string } | null>(null)
+  const [disableModal, setDisableModal] = useState<import('@/types/auth.types').User | null>(null)
+  const [disableReason, setDisableReason] = useState('')
   const currentUser = useAuthStore((s) => s.user)
 
   const fetchUsers = useCallback(() => {
@@ -1333,33 +1321,65 @@ function WorkspaceStaffContent() {
     return u && u.staffGroupId
   })
 
-  const handleRemoveFromGroup = async (userIds: string[]) => {
+  const handleRemoveFromGroup = (userIds: string[]) => {
     if (userIds.length === 0) return
     const label = userIds.length === 1 ? 'this user' : `${userIds.length} users`
-    if (!window.confirm(`Remove ${label} from their group?`)) return
+    setConfirmAction({ type: 'remove', userIds, label: `Remove ${label} from their group?` })
+  }
+
+  const handleDisableUser = (user: import('@/types/auth.types').User) => {
+    setDisableReason('')
+    setDisableModal(user)
+  }
+
+  const handleEnableUser = (user: import('@/types/auth.types').User) => {
+    setConfirmAction({ type: 'enable', userIds: [user.id], label: `Re-enable "${user.firstName} ${user.lastName}"? They will be able to log in again.` })
+  }
+
+  const handleDeleteUser = (user: import('@/types/auth.types').User) => {
+    setConfirmAction({ type: 'delete', userIds: [user.id], label: `Delete "${user.firstName} ${user.lastName}"? This action cannot be undone.` })
+  }
+
+  const executeConfirmAction = async () => {
+    if (!confirmAction) return
+    const { type, userIds } = confirmAction
+    setConfirmAction(null)
     setActionLoading(true)
     try {
-      const res = await usersApi.removeFromGroup(userIds)
-      toast.success(res.data.message)
-      setSelected(new Set())
+      if (type === 'remove') {
+        const res = await usersApi.removeFromGroup(userIds)
+        toast.success(res.data.message)
+        setSelected(new Set())
+      } else if (type === 'enable') {
+        await usersApi.enable(userIds[0])
+        const u = users.find(u => u.id === userIds[0])
+        toast.success(`"${u?.firstName} ${u?.lastName}" has been re-enabled`)
+      } else if (type === 'delete') {
+        await usersApi.delete(userIds[0])
+        const u = users.find(u => u.id === userIds[0])
+        toast.success(`"${u?.firstName} ${u?.lastName}" deleted`)
+        setSelected(prev => { const next = new Set(prev); next.delete(userIds[0]); return next })
+      }
       fetchUsers()
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to remove from group')
+      const fallback = type === 'remove' ? 'Failed to remove from group' : type === 'enable' ? 'Failed to enable user' : 'Failed to delete user'
+      toast.error(err?.response?.data?.message || fallback)
     } finally {
       setActionLoading(false)
     }
   }
 
-  const handleDeleteUser = async (user: import('@/types/auth.types').User) => {
-    if (!window.confirm(`Delete "${user.firstName} ${user.lastName}"? This action cannot be undone.`)) return
+  const executeDisable = async () => {
+    if (!disableModal) return
+    const user = disableModal
+    setDisableModal(null)
     setActionLoading(true)
     try {
-      await usersApi.delete(user.id)
-      toast.success(`"${user.firstName} ${user.lastName}" deleted`)
-      setSelected(prev => { const next = new Set(prev); next.delete(user.id); return next })
+      await usersApi.disable(user.id, disableReason.trim() || undefined)
+      toast.success(`"${user.firstName} ${user.lastName}" has been disabled`)
       fetchUsers()
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to delete user')
+      toast.error(err?.response?.data?.message || 'Failed to disable user')
     } finally {
       setActionLoading(false)
     }
@@ -1503,6 +1523,26 @@ function WorkspaceStaffContent() {
                   <td className="px-4 py-3">
                     {!isOwner && !isSelf && (
                     <div className="flex items-center justify-end gap-1">
+                      {user.status === 'Active' && (
+                        <button
+                          onClick={() => handleDisableUser(user)}
+                          disabled={actionLoading}
+                          className="rounded-md p-1.5 text-muted-foreground hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-900/30 dark:hover:text-red-400 disabled:opacity-50"
+                          title="Disable user"
+                        >
+                          <ShieldOff className="h-4 w-4" />
+                        </button>
+                      )}
+                      {user.status === 'Suspended' && (
+                        <button
+                          onClick={() => handleEnableUser(user)}
+                          disabled={actionLoading}
+                          className="rounded-md p-1.5 text-muted-foreground hover:bg-green-100 hover:text-green-700 dark:hover:bg-green-900/30 dark:hover:text-green-400 disabled:opacity-50"
+                          title="Re-enable user"
+                        >
+                          <ShieldCheck className="h-4 w-4" />
+                        </button>
+                      )}
                       {hasGroup && (
                         <button
                           onClick={() => handleRemoveFromGroup([user.id])}
@@ -1631,6 +1671,59 @@ function WorkspaceStaffContent() {
             >
               <UserPlus className="h-4 w-4" />
               {inviting ? 'Sending...' : 'Send Invitation'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* Confirm action modal (remove from group, delete, enable) */}
+    <ConfirmDialog
+      open={!!confirmAction}
+      onConfirm={executeConfirmAction}
+      onCancel={() => setConfirmAction(null)}
+      title={confirmAction?.type === 'remove' ? 'Remove from group' : confirmAction?.type === 'delete' ? 'Delete user' : 'Re-enable user'}
+      description={confirmAction?.label}
+      confirmLabel={confirmAction?.type === 'delete' ? 'Delete' : confirmAction?.type === 'remove' ? 'Remove' : 'Enable'}
+      variant={confirmAction?.type === 'enable' ? 'default' : 'danger'}
+    />
+
+    {/* Disable user modal with reason input */}
+    {disableModal && (
+      <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[10vh]">
+        <div className="w-full max-w-md rounded-lg border bg-card shadow-lg">
+          <div className="flex items-center justify-between border-b p-4">
+            <h3 className="text-base font-semibold">Disable User</h3>
+            <button onClick={() => setDisableModal(null)} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="space-y-4 p-4">
+            <p className="text-sm text-muted-foreground">
+              Disable <span className="font-medium text-foreground">"{disableModal.firstName} {disableModal.lastName}"</span>? They will be logged out immediately and unable to log in again.
+            </p>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Reason <span className="text-muted-foreground font-normal">(optional)</span></label>
+              <input
+                type="text"
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                placeholder="e.g. Contract ended"
+                value={disableReason}
+                onChange={e => setDisableReason(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') executeDisable() }}
+                autoFocus
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-3 border-t p-4">
+            <button onClick={() => setDisableModal(null)} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">
+              Cancel
+            </button>
+            <button
+              onClick={executeDisable}
+              className="inline-flex items-center rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-red-700"
+            >
+              Disable
             </button>
           </div>
         </div>
@@ -1799,270 +1892,6 @@ function PlanUsageTab() {
         </div>
       )}
     </div>
-  )
-}
-
-/* ─── Privacy Tab ─── */
-function PrivacyTab() {
-  return (
-    <div className="space-y-6">
-      <Section title="Privacy">
-        <p className="mb-6 text-sm text-muted-foreground">
-          Learn how your information is protected when using CrediLink, and review our
-          Privacy Policy and Terms of Service for more details.
-        </p>
-        <div className="space-y-3">
-          <a
-            href="/privacy-policy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between rounded-lg border p-4 text-sm font-medium transition-colors hover:bg-accent"
-          >
-            Privacy Policy
-            <svg className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-            </svg>
-          </a>
-          <a
-            href="/terms"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between rounded-lg border p-4 text-sm font-medium transition-colors hover:bg-accent"
-          >
-            Terms of Service
-            <svg className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-            </svg>
-          </a>
-        </div>
-      </Section>
-    </div>
-  )
-}
-
-/* ─── Two-Factor Authentication Section ─── */
-function TwoFactorSection() {
-  const user = useAuthStore((s) => s.user)
-  const [step, setStep] = useState<'idle' | 'setup' | 'disable'>('idle')
-  const [qrCodeUri, setQrCodeUri] = useState('')
-  const [secret, setSecret] = useState('')
-  const [code, setCode] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState('')
-
-  if (!user) return null
-
-  const handleSetup = async () => {
-    setIsLoading(true)
-    setError('')
-    try {
-      const response = await usersApi.setup2fa()
-      setSecret(response.data.data.secret)
-      setQrCodeUri(response.data.data.qrCodeUri)
-      setStep('setup')
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to initiate 2FA setup')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleVerify = async () => {
-    if (code.length !== 6) return
-    setIsLoading(true)
-    setError('')
-    try {
-      await usersApi.verify2fa(code)
-      toast.success('Two-factor authentication enabled successfully')
-      useAuthStore.getState().setAuth(
-        useAuthStore.getState().accessToken!,
-        { ...user, is2faEnabled: true },
-        useAuthStore.getState().tenant!
-      )
-      setStep('idle')
-      setCode('')
-      setSecret('')
-      setQrCodeUri('')
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Invalid verification code')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleDisable = async () => {
-    if (code.length !== 6) return
-    setIsLoading(true)
-    setError('')
-    try {
-      await usersApi.disable2fa(code)
-      toast.success('Two-factor authentication disabled')
-      useAuthStore.getState().setAuth(
-        useAuthStore.getState().accessToken!,
-        { ...user, is2faEnabled: false },
-        useAuthStore.getState().tenant!
-      )
-      setStep('idle')
-      setCode('')
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Invalid verification code')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleCancel = () => {
-    setStep('idle')
-    setCode('')
-    setError('')
-    setSecret('')
-    setQrCodeUri('')
-  }
-
-  return (
-    <Section title="Two-Factor Authentication">
-      {step === 'idle' && (
-        <>
-          <p className="mb-4 text-sm text-muted-foreground">
-            {user.is2faEnabled
-              ? 'Two-factor authentication is enabled on your account.'
-              : 'Add an extra layer of security to your account by enabling two-factor authentication.'}
-          </p>
-          <div className="flex items-center gap-3">
-            <span
-              className={cn(
-                'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
-                user.is2faEnabled
-                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                  : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
-              )}
-            >
-              {user.is2faEnabled ? 'Enabled' : 'Disabled'}
-            </span>
-            {user.is2faEnabled ? (
-              <button
-                onClick={() => { setStep('disable'); setCode(''); setError(''); }}
-                className="rounded-md border border-destructive/50 px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/5"
-              >
-                Disable 2FA
-              </button>
-            ) : (
-              <button
-                onClick={handleSetup}
-                disabled={isLoading}
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-              >
-                {isLoading ? 'Setting up...' : 'Enable 2FA'}
-              </button>
-            )}
-          </div>
-        </>
-      )}
-
-      {step === 'setup' && (
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Scan the QR code below with your authenticator app (e.g., Google Authenticator, Authy),
-            then enter the 6-digit code to verify.
-          </p>
-
-          <div className="flex justify-center">
-            <div className="rounded-lg border bg-white p-4">
-              <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrCodeUri)}`}
-                alt="2FA QR Code"
-                className="h-[200px] w-[200px]"
-              />
-            </div>
-          </div>
-
-          <div className="rounded-lg border bg-muted/50 p-3">
-            <p className="mb-1 text-xs font-medium text-muted-foreground">
-              Can't scan the QR code? Enter this key manually:
-            </p>
-            <p className="select-all break-all font-mono text-sm font-medium">{secret}</p>
-          </div>
-
-          <div className="space-y-2">
-            <label htmlFor="verify-code" className="text-sm font-medium">
-              Verification Code
-            </label>
-            <input
-              id="verify-code"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-              className="flex h-10 w-full max-w-xs rounded-md border border-input bg-background px-3 py-2 text-center text-lg tracking-widest ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              placeholder="000000"
-            />
-          </div>
-
-          {error && <p className="text-sm text-destructive">{error}</p>}
-
-          <div className="flex gap-3">
-            <button
-              onClick={handleVerify}
-              disabled={isLoading || code.length !== 6}
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {isLoading ? 'Verifying...' : 'Verify and enable'}
-            </button>
-            <button
-              onClick={handleCancel}
-              className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {step === 'disable' && (
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Enter the 6-digit code from your authenticator app to disable two-factor authentication.
-          </p>
-
-          <div className="space-y-2">
-            <label htmlFor="disable-code" className="text-sm font-medium">
-              Authentication Code
-            </label>
-            <input
-              id="disable-code"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-              className="flex h-10 w-full max-w-xs rounded-md border border-input bg-background px-3 py-2 text-center text-lg tracking-widest ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              placeholder="000000"
-            />
-          </div>
-
-          {error && <p className="text-sm text-destructive">{error}</p>}
-
-          <div className="flex gap-3">
-            <button
-              onClick={handleDisable}
-              disabled={isLoading || code.length !== 6}
-              className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
-            >
-              {isLoading ? 'Disabling...' : 'Disable 2FA'}
-            </button>
-            <button
-              onClick={handleCancel}
-              className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-    </Section>
   )
 }
 

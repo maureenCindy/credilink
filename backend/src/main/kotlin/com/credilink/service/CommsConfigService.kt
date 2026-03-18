@@ -1,0 +1,203 @@
+package com.credilink.service
+
+import com.credilink.dto.request.SaveEmailConfigRequest
+import com.credilink.dto.request.SaveSmsConfigRequest
+import com.credilink.dto.response.EmailConfigResponse
+import com.credilink.dto.response.SmsConfigResponse
+import com.credilink.entity.TenantEmailConfig
+import com.credilink.entity.TenantSmsConfig
+import com.credilink.enums.EmailProvider
+import com.credilink.messaging.MessagingFactory
+import com.credilink.messaging.SmtpEmailSender
+import com.credilink.messaging.WebhookSmsSender
+import com.credilink.repository.TenantEmailConfigRepository
+import com.credilink.repository.TenantSmsConfigRepository
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+@Service
+class CommsConfigService(
+    private val emailConfigRepository: TenantEmailConfigRepository,
+    private val smsConfigRepository: TenantSmsConfigRepository,
+    private val objectMapper: ObjectMapper
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    // ── Email Config ──
+
+    @Transactional(readOnly = true)
+    fun getEmailConfig(tenantId: UUID): EmailConfigResponse? {
+        return emailConfigRepository.findByTenantId(tenantId)?.toResponse()
+    }
+
+    @Transactional
+    fun saveEmailConfig(tenantId: UUID, request: SaveEmailConfigRequest): EmailConfigResponse {
+        val config = emailConfigRepository.findByTenantId(tenantId) ?: TenantEmailConfig().apply {
+            this.tenantId = tenantId
+        }
+
+        config.provider = try { EmailProvider.valueOf(request.provider.uppercase()) } catch (_: Exception) { EmailProvider.SMTP }
+        config.smtpHost = request.smtpHost
+        config.smtpPort = request.smtpPort
+        config.smtpUsername = request.smtpUsername
+        config.smtpPassword = request.smtpPassword
+        config.fromAddress = request.fromAddress
+        config.fromName = request.fromName
+        config.enabled = request.enabled
+        config.verified = false // reset on save; must re-test
+
+        return emailConfigRepository.save(config).toResponse()
+    }
+
+    @Transactional
+    fun testEmailConfig(tenantId: UUID, testRecipient: String): Boolean {
+        val config = emailConfigRepository.findByTenantId(tenantId) ?: return false
+
+        return try {
+            val sender = SmtpEmailSender.create(
+                host = config.smtpHost ?: return false,
+                port = config.smtpPort ?: 587,
+                username = config.smtpUsername ?: return false,
+                password = config.smtpPassword ?: return false,
+                fromAddress = config.fromAddress,
+                fromName = config.fromName
+            )
+
+            if (!sender.testConnection()) return false
+
+            sender.send(
+                to = testRecipient,
+                subject = "RepayIntel — Email Configuration Test",
+                htmlBody = buildTestEmailHtml()
+            )
+
+            config.verified = true
+            emailConfigRepository.save(config)
+            true
+        } catch (e: Exception) {
+            log.error("Email config test failed for tenant {}: {}", tenantId, e.message)
+            config.verified = false
+            emailConfigRepository.save(config)
+            false
+        }
+    }
+
+    @Transactional
+    fun deleteEmailConfig(tenantId: UUID) {
+        emailConfigRepository.findByTenantId(tenantId)?.let {
+            emailConfigRepository.delete(it)
+        }
+    }
+
+    // ── SMS Config ──
+
+    @Transactional(readOnly = true)
+    fun getSmsConfig(tenantId: UUID): SmsConfigResponse? {
+        return smsConfigRepository.findByTenantId(tenantId)?.toResponse()
+    }
+
+    @Transactional
+    fun saveSmsConfig(tenantId: UUID, request: SaveSmsConfigRequest): SmsConfigResponse {
+        val config = smsConfigRepository.findByTenantId(tenantId) ?: TenantSmsConfig().apply {
+            this.tenantId = tenantId
+        }
+
+        config.webhookUrl = request.webhookUrl
+        config.httpMethod = request.httpMethod.uppercase()
+        config.headers = request.headers
+        config.bodyTemplate = request.bodyTemplate
+        config.fromName = request.fromName
+        config.enabled = request.enabled
+        config.verified = false
+
+        return smsConfigRepository.save(config).toResponse()
+    }
+
+    @Transactional
+    fun testSmsConfig(tenantId: UUID, testPhone: String): Boolean {
+        val config = smsConfigRepository.findByTenantId(tenantId) ?: return false
+
+        return try {
+            val sender = WebhookSmsSender(
+                webhookUrl = config.webhookUrl ?: return false,
+                httpMethod = config.httpMethod,
+                headerJson = config.headers,
+                bodyTemplate = config.bodyTemplate,
+                objectMapper = objectMapper
+            )
+
+            sender.send(testPhone, "RepayIntel SMS test — your SMS configuration is working correctly.")
+
+            config.verified = true
+            smsConfigRepository.save(config)
+            true
+        } catch (e: Exception) {
+            log.error("SMS config test failed for tenant {}: {}", tenantId, e.message)
+            config.verified = false
+            smsConfigRepository.save(config)
+            false
+        }
+    }
+
+    @Transactional
+    fun deleteSmsConfig(tenantId: UUID) {
+        smsConfigRepository.findByTenantId(tenantId)?.let {
+            smsConfigRepository.delete(it)
+        }
+    }
+
+    // ── Mappers ──
+
+    private fun TenantEmailConfig.toResponse() = EmailConfigResponse(
+        id = id.toString(),
+        provider = provider.name,
+        smtpHost = smtpHost,
+        smtpPort = smtpPort,
+        smtpUsername = smtpUsername,  // decrypted by converter
+        fromAddress = fromAddress,
+        fromName = fromName,
+        enabled = enabled,
+        verified = verified,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+
+    private fun TenantSmsConfig.toResponse() = SmsConfigResponse(
+        id = id.toString(),
+        webhookUrl = webhookUrl,
+        httpMethod = httpMethod,
+        headers = headers,  // decrypted by converter
+        bodyTemplate = bodyTemplate,
+        fromName = fromName,
+        enabled = enabled,
+        verified = verified,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+
+    private fun buildTestEmailHtml(): String {
+        return """
+            <!DOCTYPE html>
+            <html>
+            <head><meta charset="UTF-8"></head>
+            <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+                <div style="max-width:600px;margin:0 auto;padding:24px;">
+                    <div style="background:#ffffff;border-radius:8px;padding:32px;border:1px solid #e4e4e7;">
+                        <h2 style="margin:0 0 16px;color:#18181b;font-size:18px;">Email Configuration Test</h2>
+                        <div style="color:#3f3f46;font-size:14px;line-height:1.6;">
+                            <p>Your email configuration is working correctly.</p>
+                            <p>Emails from your platform will now be sent using these settings.</p>
+                        </div>
+                    </div>
+                    <p style="text-align:center;color:#a1a1aa;font-size:12px;margin-top:16px;">
+                        RepayIntel — Investment & Loan Management
+                    </p>
+                </div>
+            </body>
+            </html>
+        """.trimIndent()
+    }
+}

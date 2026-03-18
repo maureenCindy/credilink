@@ -9,6 +9,7 @@ import com.credilink.entity.StaffGroupMember
 import com.credilink.entity.User
 import com.credilink.enums.AuditAction
 import com.credilink.exception.BadRequestException
+import com.credilink.permission.PermissionRegistry
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
 import com.credilink.repository.StaffGroupMemberRepository
@@ -41,6 +42,7 @@ class StaffGroupService(
     @Transactional
     fun createGroup(tenantId: UUID, request: CreateStaffGroupRequest, userId: UUID): StaffGroupResponse {
         requireUniqueName(request.name, tenantId)
+        validateGroupPermissions(request.featureAccess)
 
         val group = StaffGroup().apply {
             this.tenantId = tenantId
@@ -71,6 +73,8 @@ class StaffGroupService(
         if (group.name != request.name) {
             requireUniqueName(request.name, tenantId)
         }
+
+        validateGroupPermissions(request.featureAccess)
 
         group.apply {
             name = request.name
@@ -159,6 +163,26 @@ class StaffGroupService(
         }
         val assignedCount = userRepository.countByStaffGroupIdAndTenantId(group.id!!, group.tenantId!!)
         return group.toResponse(usersMap, assignedCount)
+    }
+
+    private fun validateGroupPermissions(featureAccess: Map<String, EntityAccessPayload>) {
+        for ((entity, access) in featureAccess) {
+            if (!access.enabled) continue
+
+            val def = PermissionRegistry.getEntityDef(entity)
+                ?: throw BadRequestException("Unknown entity: $entity")
+
+            val validActions = def.actions.map { it.key }.toSet()
+            val unknownActions = access.actions.toSet() - validActions
+            if (unknownActions.isNotEmpty()) {
+                throw BadRequestException("Unknown actions for $entity: $unknownActions")
+            }
+
+            val violations = PermissionRegistry.validateActionDeps(entity, access.actions)
+            if (violations.isNotEmpty()) {
+                throw BadRequestException("Dependency violations for $entity: ${violations.joinToString()}")
+            }
+        }
     }
 
     companion object {

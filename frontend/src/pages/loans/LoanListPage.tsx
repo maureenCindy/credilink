@@ -1,6 +1,6 @@
 import { useState, useDeferredValue, lazy, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Can, Field as FieldGate, usePermissions } from '@/providers/PermissionProvider'
+import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { useLoans, useLoanStatusCounts, useDeleteLoan } from '@/hooks/useLoans'
 import { useGenerateReport } from '@/hooks/useReports'
 import { useTenantStore } from '@/stores/tenant.store'
@@ -133,7 +133,7 @@ export default function LoanListPage() {
   const generateReport = useGenerateReport()
   const usage = useTenantStore((s) => s.usage)
   const canCreateLoan = useTenantStore((s) => s.canCreateLoan)
-  const { can } = usePermissions()
+  const { can, isFieldVisible } = usePermissions()
 
   const loans = data?.data ?? []
   const pagination = data?.pagination
@@ -307,7 +307,7 @@ export default function LoanListPage() {
             >
               <Filter className="h-4 w-4" />
               {advancedFilterCount > 0 && (
-                <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
+                <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-white">
                   {advancedFilterCount}
                 </span>
               )}
@@ -367,13 +367,13 @@ export default function LoanListPage() {
                         />
                       </th>
                       <th className="px-4 py-3 text-left font-medium">Loan</th>
-                      <th className="px-4 py-3 text-left font-medium">Investor</th>
-                      <th className="px-4 py-3 text-right font-medium">Principal</th>
-                      <th className="px-4 py-3 text-right font-medium">Rate</th>
-                      <th className="px-4 py-3 text-left font-medium">Model</th>
+                      {(isFieldVisible('loans', 'investorName') || isFieldVisible('loans', 'investorInitials')) && <th className="px-4 py-3 text-left font-medium">Investor</th>}
+                      {isFieldVisible('loans', 'principalAmount') && <th className="px-4 py-3 text-right font-medium">Principal</th>}
+                      {isFieldVisible('loans', 'interestRate') && <th className="px-4 py-3 text-right font-medium">Rate</th>}
+                      {isFieldVisible('loans', 'interestRate') && <th className="px-4 py-3 text-left font-medium">Model</th>}
                       <th className="px-4 py-3 text-left font-medium">Status</th>
-                      <th className="px-4 py-3 text-left font-medium">Maturity</th>
-                      <th className="px-4 py-3 text-right font-medium">Days Left</th>
+                      {isFieldVisible('loans', 'maturityDate') && <th className="px-4 py-3 text-left font-medium">Maturity</th>}
+                      {isFieldVisible('loans', 'maturityDate') && <th className="px-4 py-3 text-right font-medium">Days Left</th>}
                       <th className="px-4 py-3 text-left font-medium">Officer</th>
                       <th className="w-12 px-4 py-3" />
                     </tr>
@@ -403,50 +403,50 @@ export default function LoanListPage() {
                           <td className="px-4 py-3">
                             <div>
                               <p className="font-mono text-xs font-medium">{loan.loanCode}</p>
-                              {loan.maturityAmount != null && (
+                              {loan.maturityAmount != null && isFieldVisible('loans', 'maturityAmount') && (
                                 <p className="text-[11px] text-muted-foreground tabular-nums">
-                                  <FieldGate entity="loans" minTier="full" >
-                                    Mat: {formatCurrency(loan.maturityAmount, loan.currency, 0)}
-                                  </FieldGate>
+                                  Mat: {formatCurrency(loan.maturityAmount, loan.currency, 0)}
                                 </p>
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-3">
-                            <FieldGate entity="loans" minTier="basic" >
+                          {(isFieldVisible('loans', 'investorName') || isFieldVisible('loans', 'investorInitials')) && (
+                            <td className="px-4 py-3">
                               <div className="flex items-center gap-2.5">
                                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
-                                  {loan.investorName?.split(' ').map(n => n.charAt(0)).join('').slice(0, 2)}
+                                  {loan.investorInitials || loan.investorName?.split(' ').map(n => n.charAt(0)).join('').slice(0, 2) || '??'}
                                 </div>
-                                <span className="truncate">{loan.investorName}</span>
+                                {isFieldVisible('loans', 'investorName') && (
+                                  <span className="truncate">{loan.investorName}</span>
+                                )}
                               </div>
-                            </FieldGate>
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums font-medium">
-                            <FieldGate entity="loans" minTier="standard" >
+                            </td>
+                          )}
+                          {isFieldVisible('loans', 'principalAmount') && (
+                            <td className="px-4 py-3 text-right tabular-nums font-medium">
                               {formatCurrency(loan.principalAmount, loan.currency, 0)}
-                            </FieldGate>
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            <FieldGate entity="loans" minTier="standard" >
+                            </td>
+                          )}
+                          {isFieldVisible('loans', 'interestRate') && (
+                            <td className="px-4 py-3 text-right tabular-nums">
                               {loan.interestRate}%
-                            </FieldGate>
-                          </td>
-                          <td className="px-4 py-3">
-                            <FieldGate entity="loans" minTier="standard" >
+                            </td>
+                          )}
+                          {isFieldVisible('loans', 'interestRate') && (
+                            <td className="px-4 py-3">
                               <span className="text-xs text-muted-foreground">{formatInterestModelShort(loan.interestModel)}</span>
-                            </FieldGate>
-                          </td>
+                            </td>
+                          )}
                           <td className="px-4 py-3">
                             <StatusBadge status={loan.status} variant="loan" />
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-xs text-muted-foreground whitespace-nowrap">
-                            <FieldGate entity="loans" minTier="basic" >
+                          {isFieldVisible('loans', 'maturityDate') && (
+                            <td className="px-4 py-3 tabular-nums text-xs text-muted-foreground whitespace-nowrap">
                               {new Date(loan.maturityDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-                            </FieldGate>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <FieldGate entity="loans" minTier="basic" >
+                            </td>
+                          )}
+                          {isFieldVisible('loans', 'maturityDate') && (
+                            <td className="px-4 py-3 text-right">
                               {loan.status === 'ACTIVE' || loan.status === 'MATURED' ? (
                                 <span
                                   className={`tabular-nums text-xs font-medium ${
@@ -462,8 +462,8 @@ export default function LoanListPage() {
                               ) : (
                                 <span className="text-xs text-muted-foreground">-</span>
                               )}
-                            </FieldGate>
-                          </td>
+                            </td>
+                          )}
                           <td className="px-4 py-3 text-xs text-muted-foreground">
                             {loan.assignedOfficerName ?? '-'}
                           </td>

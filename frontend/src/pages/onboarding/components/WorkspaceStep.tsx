@@ -1,7 +1,18 @@
 import type { ReactNode } from 'react'
-import { Mail, MessageSquare, BellRing } from 'lucide-react'
+import { Mail, MessageSquare, BellRing, Palette } from 'lucide-react'
 import { useOnboardingStore } from '@/stores/onboarding.store'
 import StepPanel, { StepFooter } from './StepPanel'
+
+const BRAND_COLORS = [
+  { color: '#18181b', label: 'Default' },
+  { color: '#1d4ed8', label: 'Blue' },
+  { color: '#059669', label: 'Green' },
+  { color: '#7c3aed', label: 'Purple' },
+  { color: '#dc2626', label: 'Red' },
+  { color: '#d97706', label: 'Amber' },
+  { color: '#0891b2', label: 'Teal' },
+  { color: '#be185d', label: 'Pink' },
+]
 
 const CURRENCIES = [
   { code: 'USD', label: 'US Dollar' },
@@ -140,6 +151,80 @@ export default function WorkspaceStep({ active, onNext, onBack, saving }: Props)
               <option>1.234,56 (period thousands)</option>
             </select>
           </div>
+        </div>
+
+        <div className="ob-divider" />
+        <div className="ob-section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Palette size={16} /> Brand Appearance
+        </div>
+        <div className="ob-form-sublabel" style={{ marginBottom: 16 }}>
+          Customise the look of emails and documents sent to your investors.
+        </div>
+
+        <div className="ob-form-group">
+          <label className="ob-form-label">Brand Colour</label>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {BRAND_COLORS.map((bc) => (
+              <div
+                key={bc.color}
+                title={bc.label}
+                onClick={() => setWorkspace({ brandColor: bc.color })}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 8,
+                  backgroundColor: bc.color,
+                  cursor: 'pointer',
+                  border: workspace.brandColor === bc.color
+                    ? '2.5px solid var(--ob-eyebrow, #1d4ed8)'
+                    : '2px solid var(--ob-input-border, #e4e4e7)',
+                  outline: workspace.brandColor === bc.color ? '2px solid var(--ob-eyebrow, #1d4ed8)' : 'none',
+                  outlineOffset: 2,
+                  transition: 'all 0.15s',
+                }}
+              />
+            ))}
+            <div style={{ position: 'relative' }}>
+              <input
+                type="color"
+                value={workspace.brandColor}
+                onChange={(e) => setWorkspace({ brandColor: e.target.value })}
+                title="Pick custom colour"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 8,
+                  border: '2px dashed var(--ob-input-border, #e4e4e7)',
+                  cursor: 'pointer',
+                  padding: 0,
+                  background: 'transparent',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="ob-form-group">
+          <label className="ob-form-label">Logo URL <span style={{ fontWeight: 400, color: 'var(--ob-text-muted)' }}>(optional)</span></label>
+          <div className="ob-form-sublabel">A URL to your company logo. Used in email headers. Recommended max height: 40px.</div>
+          <input
+            className="ob-form-input"
+            type="url"
+            placeholder="https://example.com/logo.png"
+            value={workspace.logoUrl}
+            onChange={(e) => setWorkspace({ logoUrl: e.target.value })}
+          />
+          {workspace.logoUrl && (
+            <div style={{ marginTop: 8, padding: '12px 16px', borderRadius: 8, background: 'var(--ob-surface-1)', border: '1px solid var(--ob-surface-border)' }}>
+              <div style={{ fontSize: 12, color: 'var(--ob-text-muted)', marginBottom: 6 }}>Preview</div>
+              <img
+                src={workspace.logoUrl}
+                alt="Logo preview"
+                style={{ maxHeight: 40, maxWidth: 200 }}
+                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+              />
+            </div>
+          )}
         </div>
       </div>
 

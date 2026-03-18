@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { useTask, useSubTasks, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask } from '@/hooks/useTasks'
+import { useTask, useSubTasks, useCreateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask, useTaskReminders, useAddReminder, useDeleteReminder, useTaskActivity } from '@/hooks/useTasks'
 import { useRepayments } from '@/hooks/useLoans'
 import { loansApi } from '@/api/loans.api'
 import { usersApi } from '@/api/users.api'
 import { staffGroupsApi } from '@/api/staff-groups.api'
-import { usePermissions, Field as FieldGate } from '@/providers/PermissionProvider'
+import { usePermissions } from '@/providers/PermissionProvider'
 import { queryKeys } from '@/lib/query-keys'
 import { TaskCommentThread } from '@/components/tasks/TaskCommentThread'
 import { TaskAttachments } from '@/components/tasks/TaskAttachments'
@@ -16,11 +16,11 @@ import { cn } from '@/lib/utils'
 import { paymentsApi } from '@/api/payments.api'
 import { formatCurrency } from '@/lib/format'
 import {
-  ChevronLeft, Play, CheckCircle2, XCircle, Trash2, Hand,
+  ChevronLeft, Play, CheckCircle2, XCircle, Trash2, Hand, RotateCcw,
   User, Users, Calendar, Flag, ListTree, MessageSquare, Link as LinkIcon, Paperclip, Banknote, CreditCard,
-  Receipt, FileText, Download, UserRoundCog,
+  Receipt, FileText, Download, UserRoundCog, Plus, Bell, AlertTriangle, Activity,
 } from 'lucide-react'
-import type { Task, ReassignTaskRequest } from '@/types/task.types'
+import type { Task, ReassignTaskRequest, CreateTaskRequest } from '@/types/task.types'
 
 const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
   OPEN: { bg: 'bg-blue-100 dark:bg-blue-950/40', text: 'text-blue-700 dark:text-blue-300', label: 'Open' },
@@ -54,10 +54,21 @@ function isOverdue(task: Task): boolean {
   return new Date(task.dueDate) < new Date(new Date().toDateString())
 }
 
+function isDueSoon(task: Task): boolean {
+  if (!task.dueDate) return false
+  if (task.status === 'COMPLETED' || task.status === 'CANCELLED') return false
+  if (isOverdue(task)) return false
+  const dueDate = new Date(task.dueDate)
+  const now = new Date(new Date().toDateString())
+  const diffMs = dueDate.getTime() - now.getTime()
+  const diffDays = diffMs / (1000 * 60 * 60 * 24)
+  return diffDays <= 3
+}
+
 export default function TaskDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { isOwner, can } = usePermissions()
+  const { isOwner, can, isFieldVisible } = usePermissions()
   const canCreate = can('tasks', 'Create')
   const canDelete = isOwner
 
@@ -70,10 +81,27 @@ export default function TaskDetailPage() {
   const deleteTask = useDeleteTask()
   const claimTask = useClaimTask()
   const reassignTask = useReassignTask()
+  const createTask = useCreateTask()
   const [recordPaymentTask, setRecordPaymentTask] = useState<Task | null>(null)
   const [reassigningTask, setReassigningTask] = useState<Task | null>(null)
   const [reassignTab, setReassignTab] = useState<'individual' | 'group'>('individual')
   const [reassignValue, setReassignValue] = useState('')
+
+  // Sub-task creation
+  const [showSubTaskForm, setShowSubTaskForm] = useState(false)
+  const [subTaskForm, setSubTaskForm] = useState({ title: '', assignedTo: '', dueDate: '', priority: 'MEDIUM' })
+
+  // Reminders
+  const { data: remindersData } = useTaskReminders(id!)
+  const reminders = remindersData?.data ?? []
+  const addReminder = useAddReminder()
+  const deleteReminder = useDeleteReminder()
+  const [showReminderForm, setShowReminderForm] = useState(false)
+  const [reminderForm, setReminderForm] = useState({ scheduledAt: '', channel: 'IN_APP' })
+
+  // Activity
+  const [activityPage, setActivityPage] = useState(0)
+  const { data: activityData } = useTaskActivity(id!, { page: activityPage, size: 10 })
 
   const { data: usersData } = useQuery({
     queryKey: queryKeys.users.list(),
@@ -184,11 +212,9 @@ export default function TaskDetailPage() {
                 </span>
               )}
             </div>
-            <FieldGate entity="tasks" minTier="full">
-              {task.description && (
-                <p className="mt-2 text-sm text-muted-foreground">{task.description}</p>
-              )}
-            </FieldGate>
+            {isFieldVisible('tasks', 'description') && task.description && (
+              <p className="mt-2 text-sm text-muted-foreground">{task.description}</p>
+            )}
           </div>
 
           {/* Status actions */}
@@ -245,6 +271,15 @@ export default function TaskDetailPage() {
                 <XCircle className="h-4 w-4" /> Cancel
               </button>
             )}
+            {isDone && (
+              <button
+                onClick={() => updateStatus.mutate({ id: task.id, status: 'OPEN' })}
+                disabled={updateStatus.isPending}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
+              >
+                <RotateCcw className="h-4 w-4" /> Reopen
+              </button>
+            )}
             {canDelete && (
               <button
                 onClick={() => {
@@ -267,20 +302,26 @@ export default function TaskDetailPage() {
             label="Assigned To"
             value={task.assignedToName ?? '—'}
           />
-          <FieldGate entity="tasks" minTier="full">
+          {isFieldVisible('tasks', 'assignedByName') && (
             <DetailItem
               icon={<User className="h-4 w-4" />}
               label="Assigned By"
               value={task.assignedByName ?? '—'}
             />
-          </FieldGate>
+          )}
           <DetailItem
             icon={<Calendar className="h-4 w-4" />}
             label="Due Date"
-            value={fmtDate(task.dueDate)}
-            valueClassName={isOverdue(task) ? 'font-medium text-red-600' : undefined}
+            value={
+              <span className="inline-flex items-center gap-1">
+                {isOverdue(task) && <AlertTriangle className="h-3.5 w-3.5 text-red-500" />}
+                {isDueSoon(task) && <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />}
+                {fmtDate(task.dueDate)}
+              </span>
+            }
+            valueClassName={isOverdue(task) ? 'font-medium text-red-600' : isDueSoon(task) ? 'font-medium text-amber-600' : undefined}
           />
-          <FieldGate entity="tasks" minTier="full">
+          {isFieldVisible('tasks', 'priority') && (
             <DetailItem
               icon={<Flag className="h-4 w-4" />}
               label="Priority"
@@ -291,7 +332,7 @@ export default function TaskDetailPage() {
                 </span>
               }
             />
-          </FieldGate>
+          )}
           {task.loanCode && (
             <DetailItem
               icon={<LinkIcon className="h-4 w-4" />}
@@ -333,25 +374,125 @@ export default function TaskDetailPage() {
       </div>
 
       {/* Sub-tasks */}
-      {task.subTaskCount > 0 && (
+      {!task.parentTaskId && (
         <div className="rounded-xl border bg-card p-6 shadow-sm">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <ListTree className="h-4 w-4" />
-            Sub-tasks ({task.subTaskCount})
-          </h2>
-          <div className="mt-4 space-y-2">
-            {subTasks.map((sub) => (
-              <SubTaskRow
-                key={sub.id}
-                task={sub}
-                updateStatus={updateStatus}
-                hasLoan={!!loan}
-                onRecordPayment={() => setRecordPaymentTask(sub)}
-                canReassign={canCreate}
-                onReassign={() => openReassign(sub)}
-              />
-            ))}
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <ListTree className="h-4 w-4" />
+              Sub-tasks ({task.subTaskCount})
+            </h2>
+            {canCreate && (
+              <button
+                onClick={() => setShowSubTaskForm(!showSubTaskForm)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium hover:bg-muted"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Sub-task
+              </button>
+            )}
           </div>
+          {task.subTaskCount > 0 && (
+            <div className="mt-3">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span>{task.completedSubTaskCount}/{task.subTaskCount} completed</span>
+                <span className="text-muted-foreground">
+                  ({Math.round((task.completedSubTaskCount / task.subTaskCount) * 100)}%)
+                </span>
+              </div>
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${Math.round((task.completedSubTaskCount / task.subTaskCount) * 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
+          {showSubTaskForm && (
+            <form
+              className="mt-4 space-y-3 rounded-lg border bg-muted/30 p-4"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!subTaskForm.title.trim()) return
+                const payload: CreateTaskRequest = {
+                  title: subTaskForm.title,
+                  assignedTo: subTaskForm.assignedTo || task.assignedTo || undefined,
+                  dueDate: subTaskForm.dueDate || undefined,
+                  priority: subTaskForm.priority,
+                  parentTaskId: task.id,
+                }
+                createTask.mutate(payload, {
+                  onSuccess: () => {
+                    setShowSubTaskForm(false)
+                    setSubTaskForm({ title: '', assignedTo: '', dueDate: '', priority: 'MEDIUM' })
+                  },
+                })
+              }}
+            >
+              <input
+                value={subTaskForm.title}
+                onChange={(e) => setSubTaskForm({ ...subTaskForm, title: e.target.value })}
+                placeholder="Sub-task title"
+                required
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                autoFocus
+              />
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  value={subTaskForm.assignedTo}
+                  onChange={(e) => setSubTaskForm({ ...subTaskForm, assignedTo: e.target.value })}
+                  className="rounded-md border bg-background px-2 py-1.5 text-xs"
+                >
+                  <option value="">Same assignee</option>
+                  {allUsers.map((u: any) => (
+                    <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>
+                  ))}
+                </select>
+                <input
+                  type="date"
+                  value={subTaskForm.dueDate}
+                  onChange={(e) => setSubTaskForm({ ...subTaskForm, dueDate: e.target.value })}
+                  className="rounded-md border bg-background px-2 py-1.5 text-xs"
+                />
+                <select
+                  value={subTaskForm.priority}
+                  onChange={(e) => setSubTaskForm({ ...subTaskForm, priority: e.target.value })}
+                  className="rounded-md border bg-background px-2 py-1.5 text-xs"
+                >
+                  <option value="LOW">Low</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HIGH">High</option>
+                  <option value="URGENT">Urgent</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setShowSubTaskForm(false)} className="h-8 rounded-md border px-3 text-xs font-medium hover:bg-muted">Cancel</button>
+                <button type="submit" disabled={createTask.isPending} className="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+                  {createTask.isPending ? 'Creating...' : 'Create'}
+                </button>
+              </div>
+            </form>
+          )}
+          {task.subTaskCount > 0 && (
+            <div className="mt-4 space-y-2">
+              {subTasks.map((sub) => (
+                <SubTaskRow
+                  key={sub.id}
+                  task={sub}
+                  updateStatus={updateStatus}
+                  hasLoan={!!loan}
+                  onRecordPayment={() => setRecordPaymentTask(sub)}
+                  canReassign={canCreate}
+                  onReassign={() => openReassign(sub)}
+                />
+              ))}
+            </div>
+          )}
+          {task.subTaskCount === 0 && !showSubTaskForm && (
+            <div className="mt-4 rounded-lg border border-dashed py-8 text-center">
+              <ListTree className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">No sub-tasks yet</p>
+            </div>
+          )}
         </div>
       )}
 
@@ -510,6 +651,151 @@ export default function TaskDetailPage() {
         </div>
       </div>
 
+      {/* Reminders */}
+      <div className="rounded-xl border bg-card p-6 shadow-sm">
+        <div className="flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <Bell className="h-4 w-4" />
+            Reminders ({reminders.length})
+          </h2>
+          {canCreate && (
+            <button
+              onClick={() => setShowReminderForm(!showReminderForm)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium hover:bg-muted"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Reminder
+            </button>
+          )}
+        </div>
+        {showReminderForm && (
+          <form
+            className="mt-4 flex items-end gap-2 rounded-lg border bg-muted/30 p-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!reminderForm.scheduledAt) return
+              const scheduledInstant = new Date(reminderForm.scheduledAt).toISOString()
+              addReminder.mutate({ taskId: task.id, data: { scheduledAt: scheduledInstant, channel: reminderForm.channel } }, {
+                onSuccess: () => {
+                  setShowReminderForm(false)
+                  setReminderForm({ scheduledAt: '', channel: 'IN_APP' })
+                },
+              })
+            }}
+          >
+            <div className="flex-1">
+              <label className="text-xs font-medium">Date & Time</label>
+              <input
+                type="datetime-local"
+                value={reminderForm.scheduledAt}
+                onChange={(e) => setReminderForm({ ...reminderForm, scheduledAt: e.target.value })}
+                required
+                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium">Channel</label>
+              <select
+                value={reminderForm.channel}
+                onChange={(e) => setReminderForm({ ...reminderForm, channel: e.target.value })}
+                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+              >
+                <option value="IN_APP">In-App</option>
+                <option value="EMAIL">Email</option>
+                <option value="SMS">SMS</option>
+              </select>
+            </div>
+            <button
+              type="submit"
+              disabled={addReminder.isPending}
+              className="h-9 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              Add
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowReminderForm(false)}
+              className="h-9 rounded-md border px-3 text-xs font-medium hover:bg-muted"
+            >
+              Cancel
+            </button>
+          </form>
+        )}
+        <div className="mt-4 space-y-2">
+          {reminders.length === 0 ? (
+            <div className="rounded-lg border border-dashed py-8 text-center">
+              <Bell className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">No reminders scheduled</p>
+            </div>
+          ) : (
+            reminders.map((r) => (
+              <div key={r.id} className="flex items-center justify-between rounded-lg border px-4 py-2.5">
+                <div className="flex items-center gap-3">
+                  <div className={cn('h-2 w-2 rounded-full', r.sentAt ? 'bg-emerald-500' : 'bg-amber-500')} />
+                  <div>
+                    <p className="text-sm">
+                      {new Date(r.scheduledAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      {' '}
+                      {new Date(r.scheduledAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {r.channel} · {r.sentAt ? 'Sent' : 'Pending'}
+                    </p>
+                  </div>
+                </div>
+                {!r.sentAt && canCreate && (
+                  <button
+                    onClick={() => deleteReminder.mutate({ taskId: task.id, reminderId: r.id })}
+                    disabled={deleteReminder.isPending}
+                    className="rounded p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                    title="Delete reminder"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Activity Log */}
+      <div className="rounded-xl border bg-card p-6 shadow-sm">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <Activity className="h-4 w-4" />
+          Activity
+        </h2>
+        <div className="mt-4 space-y-3">
+          {(activityData?.data ?? []).length === 0 ? (
+            <div className="rounded-lg border border-dashed py-8 text-center">
+              <Activity className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">No activity recorded</p>
+            </div>
+          ) : (
+            <>
+              {(activityData?.data ?? []).map((entry) => (
+                <div key={entry.id} className="flex items-start gap-3 border-l-2 border-muted pl-4 py-1">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm">{entry.description}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {entry.action.replace(/_/g, ' ')} · {fmtDateTime(entry.createdAt)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+              {activityData?.pagination && !activityData.pagination.isLast && (
+                <button
+                  onClick={() => setActivityPage((p) => p + 1)}
+                  className="w-full rounded-md border py-2 text-xs font-medium text-muted-foreground hover:bg-muted"
+                >
+                  Load more
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
       {/* Record Payment Modal */}
       {recordPaymentTask && loan && loanId && (() => {
         const entry = repaymentSchedule.find(
@@ -661,7 +947,11 @@ function SubTaskRow({ task, updateStatus, hasLoan, onRecordPayment, canReassign,
             <span>{task.assignedToName}</span>
           ) : null}
           {task.dueDate && (
-            <span className={cn(isOverdue(task) && 'font-medium text-red-600')}>
+            <span className={cn(
+              isOverdue(task) && 'font-medium text-red-600',
+              isDueSoon(task) && 'font-medium text-amber-600',
+            )}>
+              {(isOverdue(task) || isDueSoon(task)) && <AlertTriangle className="mr-0.5 inline h-3 w-3" />}
               Due {fmtDate(task.dueDate)}
             </span>
           )}
@@ -676,6 +966,15 @@ function SubTaskRow({ task, updateStatus, hasLoan, onRecordPayment, canReassign,
         </span>
       )}
       <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        {isDone && (
+          <button
+            onClick={() => updateStatus.mutate({ id: task.id, status: 'OPEN' })}
+            className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            title="Reopen"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        )}
         {!isDone && canReassign && onReassign && (
           <button
             onClick={onReassign}

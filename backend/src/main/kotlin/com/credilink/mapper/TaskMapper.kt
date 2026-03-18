@@ -12,6 +12,7 @@ fun Task.toResponse(
     assignedGroupName: String? = null,
     claimedByName: String? = null,
     subTaskCount: Long = 0,
+    completedSubTaskCount: Long = 0,
     commentCount: Long = 0,
     attachmentCount: Long = 0,
     paymentInstructions: PaymentInstructionsResponse? = null,
@@ -41,6 +42,7 @@ fun Task.toResponse(
         parentTaskId = parentTaskId?.toString(),
         category = category?.name,
         subTaskCount = subTaskCount,
+        completedSubTaskCount = completedSubTaskCount,
         commentCount = commentCount,
         attachmentCount = attachmentCount,
         paymentInstructions = paymentInstructions

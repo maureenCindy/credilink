@@ -21,6 +21,8 @@ fun Tenant.toResponse() = TenantResponse(
     agreementTemplateFileName = agreementTemplateFileName,
     agreementTemplateUploadedAt = agreementTemplateUploadedAt?.toString(),
     onboardingCompleted = onboardingCompleted,
+    brandColor = brandColor,
+    logoUrl = logoUrl,
     createdAt = createdAt.toString(),
 )
 

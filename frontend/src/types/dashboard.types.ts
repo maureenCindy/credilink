@@ -128,3 +128,46 @@ export interface LoanOfficerDashboard {
   myCollectionRate: number
   recentLoans: Loan[]
 }
+
+// ── Staff Dashboard (permission-aware sections) ──
+
+export interface StaffDashboard {
+  tasks: StaffTaskSection | null
+  loans: StaffLoanSection | null
+  repayments: StaffRepaymentSection | null
+  investors: StaffInvestorSection | null
+}
+
+export interface StaffTaskSection {
+  myOpen: number
+  myInProgress: number
+  myOverdue: number
+  dueSoon: number
+  upcomingTasks: StaffTaskItem[]
+}
+
+export interface StaffTaskItem {
+  id: string
+  title: string
+  status: string
+  priority: string
+  dueDate: string | null
+  category: string | null
+}
+
+export interface StaffLoanSection {
+  myActiveLoans: number
+  myTotalLoans: number
+  recentLoans: Loan[]
+}
+
+export interface StaffRepaymentSection {
+  overdueCount: number
+  overdueAmount: number
+  dueThisWeek: number
+  dueThisWeekAmount: number
+}
+
+export interface StaffInvestorSection {
+  totalInvestors: number
+}

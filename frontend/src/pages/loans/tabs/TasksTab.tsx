@@ -11,7 +11,7 @@ import type { Task, TaskPriority } from '@/types/task.types'
 import type { RepaymentScheduleEntry } from '@/types/loan.types'
 import { cn } from '@/lib/utils'
 import { staffGroupsApi } from '@/api/staff-groups.api'
-import { Plus, CheckCircle2, Play, ClipboardList, User, Users, UserPlus, MessageSquare, ChevronDown, ChevronRight, Banknote, Bell, CreditCard } from 'lucide-react'
+import { Plus, CheckCircle2, Play, ClipboardList, User, Users, UserPlus, MessageSquare, ChevronDown, ChevronRight, Banknote, Bell, CreditCard, AlertTriangle } from 'lucide-react'
 
 const PRIORITY_DOT: Record<TaskPriority, string> = {
   LOW: 'bg-slate-400',
@@ -25,6 +25,16 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }>
   IN_PROGRESS: { bg: 'bg-amber-100 dark:bg-amber-950/40', text: 'text-amber-700 dark:text-amber-300', label: 'In Progress' },
   COMPLETED: { bg: 'bg-emerald-100 dark:bg-emerald-950/40', text: 'text-emerald-700 dark:text-emerald-300', label: 'Completed' },
   CANCELLED: { bg: 'bg-muted', text: 'text-muted-foreground', label: 'Cancelled' },
+}
+
+function isDueSoon(t: Task): boolean {
+  if (!t.dueDate) return false
+  if (t.status === 'COMPLETED' || t.status === 'CANCELLED') return false
+  const dueDate = new Date(t.dueDate)
+  const now = new Date()
+  if (dueDate < now) return false // overdue, not due soon
+  const diffMs = dueDate.getTime() - new Date(now.toDateString()).getTime()
+  return diffMs / (1000 * 60 * 60 * 24) <= 3
 }
 
 interface TasksTabProps {
@@ -265,7 +275,7 @@ function ParentTaskCard({
               {style.label}
             </span>
             <span className="text-[10px] text-muted-foreground">
-              {task.subTaskCount} sub-task{task.subTaskCount !== 1 ? 's' : ''}
+              {task.completedSubTaskCount}/{task.subTaskCount} sub-task{task.subTaskCount !== 1 ? 's' : ''} completed
             </span>
           </div>
         </div>
@@ -394,7 +404,11 @@ function TaskCard({
                 <span>{task.assignedGroupName}{task.claimedByName ? ` (claimed by ${task.claimedByName})` : ''}</span>
               )}
               {task.dueDate && (
-                <span className={cn(isOverdue(task) && 'font-medium text-red-600 dark:text-red-400')}>
+                <span className={cn(
+                  isOverdue(task) && 'font-medium text-red-600 dark:text-red-400',
+                  isDueSoon(task) && 'font-medium text-amber-600 dark:text-amber-400',
+                )}>
+                  {(isOverdue(task) || isDueSoon(task)) && <AlertTriangle className="mr-0.5 inline h-3 w-3" />}
                   Due {fmtDate(task.dueDate)}
                 </span>
               )}

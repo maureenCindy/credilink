@@ -24,7 +24,7 @@ import { ViewInvestorModal } from '@/components/investors/ViewInvestorModal'
 import { EditInvestorModal } from '@/components/investors/EditInvestorModal'
 import { ExportInvestorsModal } from '@/components/investors/ExportInvestorsModal'
 import { ImportInvestorsModal } from '@/components/investors/ImportInvestorsModal'
-import { Can, Field as FieldGate, usePermissions } from '@/providers/PermissionProvider'
+import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { formatRelative } from '@/lib/date'
 import {
   Eye,
@@ -134,7 +134,7 @@ export default function InvestorListPage() {
 
   const usage = useTenantStore((s) => s.usage)
   const canCreate = useTenantStore((s) => s.canCreateInvestor)
-  const { can } = usePermissions()
+  const { can, isFieldVisible } = usePermissions()
 
   const investors = data?.data ?? []
   const pagination = data?.pagination
@@ -341,7 +341,7 @@ export default function InvestorListPage() {
             >
               <Filter className="h-4 w-4" />
               {advancedFilterCount > 0 && (
-                <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
+                <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-white">
                   {advancedFilterCount}
                 </span>
               )}
@@ -362,16 +362,16 @@ export default function InvestorListPage() {
                   <tr className="border-b bg-muted/50">
                     <th className="w-10 px-4 py-3"><div className="h-4 w-4" /></th>
                     <th className="px-4 py-3 text-left font-medium">Investor</th>
-                    <th className="px-4 py-3 text-left font-medium">Email</th>
-                    <th className="px-4 py-3 text-left font-medium">Phone</th>
-                    <th className="px-4 py-3 text-left font-medium">Currencies</th>
+                    {isFieldVisible('investors', 'email') && <th className="px-4 py-3 text-left font-medium">Email</th>}
+                    {isFieldVisible('investors', 'phone') && <th className="px-4 py-3 text-left font-medium">Phone</th>}
+                    {isFieldVisible('investors', 'preferredCurrencies') && <th className="px-4 py-3 text-left font-medium">Currencies</th>}
                     <th className="px-4 py-3 text-left font-medium">Status</th>
                     <th className="px-4 py-3 text-left font-medium">Joined</th>
                     <th className="w-12 px-4 py-3" />
                   </tr>
                 </thead>
                 <tbody>
-                  <TableSkeleton columns={8} />
+                  <TableSkeleton columns={4 + (isFieldVisible('investors', 'email') ? 1 : 0) + (isFieldVisible('investors', 'phone') ? 1 : 0) + (isFieldVisible('investors', 'preferredCurrencies') ? 1 : 0) + 1} />
                 </tbody>
               </table>
             </div>
@@ -411,9 +411,9 @@ export default function InvestorListPage() {
                         />
                       </th>
                       <th className="px-4 py-3 text-left font-medium">Investor</th>
-                      <th className="px-4 py-3 text-left font-medium">Email</th>
-                      <th className="px-4 py-3 text-left font-medium">Phone</th>
-                      <th className="px-4 py-3 text-left font-medium">Currencies</th>
+                      {isFieldVisible('investors', 'email') && <th className="px-4 py-3 text-left font-medium">Email</th>}
+                      {isFieldVisible('investors', 'phone') && <th className="px-4 py-3 text-left font-medium">Phone</th>}
+                      {isFieldVisible('investors', 'preferredCurrencies') && <th className="px-4 py-3 text-left font-medium">Currencies</th>}
                       <th className="px-4 py-3 text-left font-medium">Status</th>
                       <th className="px-4 py-3 text-left font-medium">Joined</th>
                       <th className="w-12 px-4 py-3" />
@@ -439,22 +439,30 @@ export default function InvestorListPage() {
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
                             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-{investor.firstName?.charAt(0)}{investor.surname?.charAt(0)}
+                              {isFieldVisible('investors', 'firstName')
+                                ? `${investor.firstName?.charAt(0) ?? ''}${investor.surname?.charAt(0) ?? ''}`
+                                : investor.investorCode?.slice(0, 2) ?? '??'}
                             </div>
                             <div className="min-w-0">
-                              <p className="truncate font-medium">
-{investor.firstName} {investor.surname}
-                              </p>
+                              {isFieldVisible('investors', 'firstName') ? (
+                                <p className="truncate font-medium">
+                                  {investor.firstName} {investor.surname}
+                                </p>
+                              ) : null}
                               <p className="truncate font-mono text-xs text-muted-foreground">
                                 {investor.investorCode}
                               </p>
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-muted-foreground">{investor.email}</td>
-                        <td className="px-4 py-3 text-muted-foreground">{investor.phone}</td>
-                        <td className="px-4 py-3">
-                          <FieldGate entity="investors" minTier="standard">
+                        {isFieldVisible('investors', 'email') && (
+                          <td className="px-4 py-3 text-muted-foreground">{investor.email}</td>
+                        )}
+                        {isFieldVisible('investors', 'phone') && (
+                          <td className="px-4 py-3 text-muted-foreground">{investor.phone}</td>
+                        )}
+                        {isFieldVisible('investors', 'preferredCurrencies') && (
+                          <td className="px-4 py-3">
                             <div className="flex flex-wrap gap-1">
                               {investor.preferredCurrencies?.length > 0 ? (
                                 investor.preferredCurrencies.map((c) => (
@@ -469,8 +477,8 @@ export default function InvestorListPage() {
                                 <span className="text-xs text-muted-foreground">-</span>
                               )}
                             </div>
-                          </FieldGate>
-                        </td>
+                          </td>
+                        )}
                         <td className="px-4 py-3">
                           <StatusBadge status={investor.status} variant="investor" />
                         </td>

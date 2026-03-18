@@ -3,7 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
 import { useAuthStore } from '@/stores/auth.store'
-import type { UserPermissions, PermissionEntity, FieldTier } from '@/types/permissions.types'
+import type {
+  UserPermissions,
+  PermissionEntity,
+  PermissionMetadata,
+  FieldMeta,
+  FieldTier,
+} from '@/types/permissions.types'
 
 // ── Context ──
 
@@ -12,6 +18,8 @@ interface PermissionContextValue {
   isLoaded: boolean
   /** The raw permissions object */
   permissions: UserPermissions | null
+  /** The scoped metadata (entities, fields, actions visible to this user) */
+  metadata: PermissionMetadata | null
   /** Check if the user can perform an action on an entity */
   can: (entity: PermissionEntity, action: string) => boolean
   /** Check if an entity is enabled at all */
@@ -20,6 +28,10 @@ interface PermissionContextValue {
   fieldTier: (entity: PermissionEntity) => FieldTier
   /** Check if a field meets the minimum visibility tier */
   canSeeField: (entity: PermissionEntity, minTier: FieldTier) => boolean
+  /** Get visible fields for an entity (from metadata) */
+  visibleFields: (entity: string) => FieldMeta[]
+  /** Check if a specific field key is visible for the user */
+  isFieldVisible: (entity: string, fieldKey: string) => boolean
   /** Shortcut: true if user is OWNER */
   isOwner: boolean
 }
@@ -29,10 +41,13 @@ const TIER_ORDER: FieldTier[] = ['none', 'reference', 'basic', 'standard', 'full
 const PermissionContext = createContext<PermissionContextValue>({
   isLoaded: false,
   permissions: null,
+  metadata: null,
   can: () => false,
   canAccess: () => false,
   fieldTier: () => 'none',
   canSeeField: () => false,
+  visibleFields: () => [],
+  isFieldVisible: () => false,
   isOwner: false,
 })
 
@@ -42,28 +57,44 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const userRole = useAuthStore((s) => s.user?.role)
 
-  const { data: permissions, isSuccess } = useQuery({
+  const enabled = isAuthenticated && (userRole === 'OWNER' || userRole === 'STAFF')
+
+  const { data: permissions, isSuccess: permissionsLoaded } = useQuery({
     queryKey: queryKeys.users.permissions,
     queryFn: async () => {
       const { data } = await usersApi.getMyPermissions()
       return data.data!
     },
-    enabled: isAuthenticated && (userRole === 'OWNER' || userRole === 'STAFF'),
+    enabled,
     staleTime: 5 * 60 * 1000,
+  })
+
+  const { data: metadata, isSuccess: metadataLoaded } = useQuery({
+    queryKey: queryKeys.users.permissionMetadata,
+    queryFn: async () => {
+      const { data } = await usersApi.getPermissionMetadata()
+      return data.data!
+    },
+    enabled,
+    staleTime: 10 * 60 * 1000,
   })
 
   const value = useMemo<PermissionContextValue>(() => {
     const isOwner = userRole === 'OWNER'
+    const isLoaded = permissionsLoaded && metadataLoaded
 
     // While loading, OWNER gets full access, STAFF gets nothing (safe default)
-    if (!isSuccess || !permissions) {
+    if (!permissionsLoaded || !permissions) {
       return {
-        isLoaded: isSuccess,
+        isLoaded: false,
         permissions: null,
+        metadata: metadata ?? null,
         can: () => isOwner,
         canAccess: () => isOwner,
         fieldTier: () => isOwner ? 'full' : 'none',
         canSeeField: () => isOwner,
+        visibleFields: () => [],
+        isFieldVisible: () => isOwner,
         isOwner,
       }
     }
@@ -90,8 +121,39 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       return TIER_ORDER.indexOf(currentTier) >= TIER_ORDER.indexOf(minTier)
     }
 
-    return { isLoaded: true, permissions, can, canAccess, fieldTier, canSeeField, isOwner }
-  }, [permissions, isSuccess, userRole])
+    // Build a set of visible field keys per entity from metadata for fast lookup
+    const fieldKeyIndex = new Map<string, Set<string>>()
+    if (metadata) {
+      for (const [entityKey, entityMeta] of Object.entries(metadata.entities)) {
+        fieldKeyIndex.set(entityKey, new Set(entityMeta.fields.map((f) => f.key)))
+      }
+    }
+
+    const visibleFields = (entity: string): FieldMeta[] => {
+      if (isOwner && metadata) return metadata.entities[entity]?.fields ?? []
+      return metadata?.entities[entity]?.fields ?? []
+    }
+
+    const isFieldVisible = (entity: string, fieldKey: string): boolean => {
+      if (isOwner) return true
+      const keys = fieldKeyIndex.get(entity)
+      if (!keys) return false
+      return keys.has(fieldKey)
+    }
+
+    return {
+      isLoaded,
+      permissions,
+      metadata: metadata ?? null,
+      can,
+      canAccess,
+      fieldTier,
+      canSeeField,
+      visibleFields,
+      isFieldVisible,
+      isOwner,
+    }
+  }, [permissions, permissionsLoaded, metadata, metadataLoaded, userRole])
 
   return (
     <PermissionContext.Provider value={value}>

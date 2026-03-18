@@ -13,7 +13,7 @@ import { PaymentHistoryTab } from './tabs/PaymentHistoryTab'
 import { DocumentsTab } from './tabs/DocumentsTab'
 import { ActivityTab } from './tabs/ActivityTab'
 import { TasksTab } from './tabs/TasksTab'
-import { Can, Field as FieldGate } from '@/providers/PermissionProvider'
+import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
 import { Download, ArrowRight, ChevronLeft, FileCheck, Pencil, Lock, CalendarClock, StickyNote, Send } from 'lucide-react'
 
@@ -172,6 +172,7 @@ export default function LoanDetailPage() {
   // Notes editing
   const [editingNotes, setEditingNotes] = useState(false)
   const [notesText, setNotesText] = useState('')
+  const { isFieldVisible, canSeeField } = usePermissions()
 
   const loan = loanData?.data
   const repayments = repaymentsData?.data ?? []
@@ -267,13 +268,13 @@ export default function LoanDetailPage() {
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
             <div className="absolute left-0 right-0 top-0 h-0.5 bg-primary" />
             <p className="text-[10px] text-muted-foreground">Disbursed</p>
-            <p className="text-[12px] font-medium"><FieldGate entity="loans" minTier="basic">{fmtDate(loan.disbursementDate)}</FieldGate></p>
+            <p className="text-[12px] font-medium">{isFieldVisible('loans', 'disbursementDate') ? fmtDate(loan.disbursementDate) : '—'}</p>
           </div>
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
             <div className={cn('absolute left-0 right-0 top-0 h-0.5', overdueDays ? 'bg-red-500' : 'bg-violet-500')} />
             <p className="text-[10px] text-muted-foreground">Maturity</p>
             <p className={cn('text-[12px] font-medium', overdueDays && 'text-destructive')}>
-              <FieldGate entity="loans" minTier="basic">{fmtDate(loan.maturityDate)}</FieldGate>
+              {isFieldVisible('loans', 'maturityDate') ? fmtDate(loan.maturityDate) : '—'}
             </p>
           </div>
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
@@ -282,15 +283,14 @@ export default function LoanDetailPage() {
               {overdueDays ? 'Overdue' : 'To maturity'}
             </p>
             <p className={cn('text-[12px] font-semibold', overdueDays && 'text-destructive')}>
-              <FieldGate entity="loans" minTier="basic">{overdueDays ? `${overdueDays}d` : loan.status === 'DRAFT' ? '—' : `${Math.max(0, dtm)}d`}</FieldGate>
+              {isFieldVisible('loans', 'maturityDate') ? (overdueDays ? `${overdueDays}d` : loan.status === 'DRAFT' ? '—' : `${Math.max(0, dtm)}d`) : '—'}
             </p>
           </div>
         </div>
       </div>
 
       {/* Next payment due */}
-      <FieldGate entity="loans" minTier="standard">
-      {isActive && nextPayment && (() => {
+      {isFieldVisible('loans', 'principalAmount') && isActive && nextPayment && (() => {
         const expected = parseFloat(String(nextPayment.expectedAmount)) || 0
         const paid = parseFloat(String(nextPayment.actualAmountPaid ?? 0)) || 0
         const remaining = Math.max(expected - paid, 0)
@@ -327,11 +327,9 @@ export default function LoanDetailPage() {
           </div>
         )
       })()}
-      </FieldGate>
 
       {/* Progress */}
-      <FieldGate entity="loans" minTier="standard">
-      {scheduleStats && (
+      {isFieldVisible('loans', 'principalAmount') && scheduleStats && (
         <div className="border-b px-5 py-4">
           <SidebarLabel>Repayment progress</SidebarLabel>
           <div className="flex items-center gap-3">
@@ -361,41 +359,26 @@ export default function LoanDetailPage() {
           </div>
         </div>
       )}
-      </FieldGate>
 
       {/* Key metrics */}
       <div className="border-b px-4 py-4">
         <SidebarLabel className="px-1">Financials</SidebarLabel>
         <div className="grid grid-cols-2 gap-2">
-          <FieldGate entity="loans" minTier="standard">
-            <MetricCard label="Principal" value={fmtCurrency(loan.principalAmount, currency)} accent="primary" />
-          </FieldGate>
-          <FieldGate entity="loans" minTier="full">
-            <MetricCard label="Maturity amount" value={loan.maturityAmount ? fmtCurrency(loan.maturityAmount, currency) : '—'} accent="violet" />
-          </FieldGate>
-          <FieldGate entity="loans" minTier="full">
-            <MetricCard label="Total interest" value={loan.totalInterest ? fmtCurrency(loan.totalInterest, currency) : '—'} accent="amber" />
-          </FieldGate>
-          <FieldGate entity="loans" minTier="standard">
-            <MetricCard label="Monthly repayment" value={loan.monthlyRepayment ? fmtCurrency(loan.monthlyRepayment, currency) : '—'} accent="emerald" />
-          </FieldGate>
-          <FieldGate entity="loans" minTier="standard">
-            <MetricCard label="Interest rate" value={`${loan.interestRate}%`} accent="primary" />
-          </FieldGate>
-          <FieldGate entity="loans" minTier="full">
-            <MetricCard label="Effective rate" value={loan.effectiveRate ? `${loan.effectiveRate}%` : '—'} accent="primary" />
-          </FieldGate>
+          {isFieldVisible('loans', 'principalAmount') && <MetricCard label="Principal" value={fmtCurrency(loan.principalAmount, currency)} accent="primary" />}
+          {isFieldVisible('loans', 'maturityAmount') && <MetricCard label="Maturity amount" value={loan.maturityAmount ? fmtCurrency(loan.maturityAmount, currency) : '—'} accent="violet" />}
+          {isFieldVisible('loans', 'totalInterest') && <MetricCard label="Total interest" value={loan.totalInterest ? fmtCurrency(loan.totalInterest, currency) : '—'} accent="amber" />}
+          {isFieldVisible('loans', 'monthlyRepayment') && <MetricCard label="Monthly repayment" value={loan.monthlyRepayment ? fmtCurrency(loan.monthlyRepayment, currency) : '—'} accent="emerald" />}
+          {isFieldVisible('loans', 'interestRate') && <MetricCard label="Interest rate" value={`${loan.interestRate}%`} accent="primary" />}
+          {isFieldVisible('loans', 'effectiveRate') && <MetricCard label="Effective rate" value={loan.effectiveRate ? `${loan.effectiveRate}%` : '—'} accent="primary" />}
         </div>
       </div>
 
       {/* Loan details */}
       <div className="border-b px-5 py-4">
         <SidebarLabel>Loan details</SidebarLabel>
-        <FieldGate entity="loans" minTier="basic">
-          <DetailRow label="Tenor" value={`${loan.tenorMonths ?? '—'} months / ${loan.tenorDays ?? '—'} days`} />
-          <DetailRow label="Repayment periods" value={String(loan.repaymentPeriods)} />
-          <DetailRow label="Currency" value={loan.currency} />
-        </FieldGate>
+        {isFieldVisible('loans', 'tenorMonths') && <DetailRow label="Tenor" value={`${loan.tenorMonths ?? '—'} months / ${loan.tenorDays ?? '—'} days`} />}
+        {isFieldVisible('loans', 'repaymentPeriods') && <DetailRow label="Repayment periods" value={String(loan.repaymentPeriods)} />}
+        <DetailRow label="Currency" value={loan.currency} />
         <DetailRow label="Loan code" value={loan.loanCode} mono />
       </div>
 
@@ -418,7 +401,7 @@ export default function LoanDetailPage() {
       )}
 
       {/* Investor */}
-      <FieldGate entity="loans" minTier="basic">
+      {isFieldVisible('loans', 'investorName') && (
       <div className="px-5 py-4">
         <SidebarLabel>Investor</SidebarLabel>
         <button
@@ -437,7 +420,7 @@ export default function LoanDetailPage() {
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </button>
       </div>
-      </FieldGate>
+      )}
     </>
   )
 
@@ -694,20 +677,20 @@ export default function LoanDetailPage() {
               )}
 
               {activeTab === 'comments' && (
-                <FieldGate entity="loans" minTier="full">
-                  <CommentsTab
-                    notes={loan.notes}
-                    editingNotes={editingNotes}
-                    setEditingNotes={setEditingNotes}
-                    notesText={notesText}
-                    setNotesText={setNotesText}
-                    onSave={() => {
-                      updateNotes.mutate({ id: id!, notes: notesText })
-                      setEditingNotes(false)
-                    }}
-                    isSaving={updateNotes.isPending}
-                  />
-                </FieldGate>
+                canSeeField('loans', 'full')
+                  ? <CommentsTab
+                      notes={loan.notes}
+                      editingNotes={editingNotes}
+                      setEditingNotes={setEditingNotes}
+                      notesText={notesText}
+                      setNotesText={setNotesText}
+                      onSave={() => {
+                        updateNotes.mutate({ id: id!, notes: notesText })
+                        setEditingNotes(false)
+                      }}
+                      isSaving={updateNotes.isPending}
+                    />
+                  : <div className="text-center py-10 text-muted-foreground">You do not have permission to view loan notes</div>
               )}
 
               {activeTab === 'activity' && (

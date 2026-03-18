@@ -10,5 +10,8 @@ enum class AuditAction {
     REJECT,
     EXPORT,
     IMPORT,
-    VIEW
+    VIEW,
+    REASSIGN,
+    STATUS_CHANGE,
+    CLAIM
 }

@@ -1,7 +1,7 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse, PaginationParams } from '@/types/api.types'
 import type { User, Role } from '@/types/auth.types'
-import type { UserPermissions } from '@/types/permissions.types'
+import type { UserPermissions, PermissionMetadata } from '@/types/permissions.types'
 
 interface InvitePayload {
   email: string
@@ -50,6 +50,12 @@ export const usersApi = {
   removeFromGroup: (userIds: string[]) =>
     apiClient.patch<ApiResponse<{ removed: number }>>('/users/remove-from-group', { userIds }),
 
+  disable: (id: string, reason?: string) =>
+    apiClient.patch<ApiResponse<User>>(`/users/${id}/disable`, reason ? { reason } : {}),
+
+  enable: (id: string) =>
+    apiClient.patch<ApiResponse<User>>(`/users/${id}/enable`),
+
   delete: (id: string) =>
     apiClient.delete<ApiResponse<null>>(`/users/${id}`),
 
@@ -58,4 +64,7 @@ export const usersApi = {
 
   getMyPermissions: () =>
     apiClient.get<ApiResponse<UserPermissions>>('/users/me/permissions'),
+
+  getPermissionMetadata: () =>
+    apiClient.get<ApiResponse<PermissionMetadata>>('/permissions/metadata'),
 }

@@ -67,6 +67,7 @@ class NotificationScheduler(
                 // Email notification
                 if (!investor.email.isNullOrBlank()) {
                     emailService.sendRepaymentReminder(
+                        tenantId = tenantId,
                         to = investor.email!!,
                         investorName = investorName,
                         loanCode = loan.loanCode!!,
@@ -116,6 +117,7 @@ class NotificationScheduler(
                 // Email notification
                 if (!investor.email.isNullOrBlank()) {
                     emailService.sendOverdueAlert(
+                        tenantId = tenantId,
                         to = investor.email!!,
                         investorName = investorName,
                         loanCode = loan.loanCode!!,

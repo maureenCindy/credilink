@@ -20,6 +20,7 @@ interface UserRepository : JpaRepository<User, UUID> {
     fun findByGoogleId(googleId: String): User?
 
     fun countByStaffGroupIdAndTenantId(staffGroupId: UUID, tenantId: UUID): Long
+    fun existsByIdAndIsActive(id: UUID, isActive: Boolean): Boolean
 
     @Modifying
     @Query("UPDATE User u SET u.staffGroupId = null WHERE u.tenantId = :tenantId AND u.staffGroupId IS NOT NULL")

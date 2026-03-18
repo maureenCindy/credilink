@@ -22,5 +22,31 @@ export type PermissionEntity =
   | 'payments'
   | 'tasks'
   | 'reports'
-  | 'agreements'
   | 'auditlogs'
+
+// ── Metadata types (from GET /api/v1/permissions/metadata) ──
+
+export interface FieldMeta {
+  key: string
+  label: string
+  minTier: string
+}
+
+export interface ActionMeta {
+  key: string
+  label: string
+  requires: string[]
+}
+
+export interface EntityMeta {
+  label: string
+  actions: ActionMeta[]
+  fields: FieldMeta[]
+  tiers: string[]
+}
+
+export interface PermissionMetadata {
+  version: string
+  tiers: string[]
+  entities: Record<string, EntityMeta>
+}

@@ -39,12 +39,25 @@ data class UpdateTaskRequest(
     val dueDate: String? = null,
 
     @field:NotBlank(message = "Priority is required")
-    val priority: String
+    val priority: String,
+
+    val category: String? = null
 )
 
 data class ReassignTaskRequest(
     val assignedTo: String? = null,
     val assignedGroupId: String? = null
+)
+
+data class BulkReassignRequest(
+    val taskIds: List<String>,
+    val assignedTo: String? = null,
+    val assignedGroupId: String? = null
+)
+
+data class CreateTaskReminderRequest(
+    val scheduledAt: String,
+    val channel: String = "IN_APP"
 )
 
 data class UpdateTaskStatusRequest(
