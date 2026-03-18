@@ -18,7 +18,6 @@ interface UserRepository : JpaRepository<User, UUID> {
     fun countByTenantId(tenantId: UUID): Long
     fun countByTenantIdAndRoleNot(tenantId: UUID, role: Role): Long
     fun existsByEmailAndTenantId(email: String, tenantId: UUID): Boolean
-    fun findByPasswordResetToken(token: String): User?
     fun findByGoogleId(googleId: String): User?
 
     fun countByStaffGroupIdAndTenantId(staffGroupId: UUID, tenantId: UUID): Long
