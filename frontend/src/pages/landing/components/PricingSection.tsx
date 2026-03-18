@@ -19,12 +19,12 @@ export default function PricingSection({ scrollTo }: PricingSectionProps) {
             <p className="pricing-desc">For individuals just getting started managing a small number of private investors.</p>
             <div className="pricing-divider" />
             <ul className="pricing-features">
-              <li className="pricing-feat">2 investors</li>
-              <li className="pricing-feat">2 active loans</li>
-              <li className="pricing-feat">1 staff account</li>
-              <li className="pricing-feat">Basic dashboard</li>
-              <li className="pricing-feat">Loan agreement workflow</li>
-              <li className="pricing-feat muted">Reports &amp; export</li>
+              <li className="pricing-feat">1 investor</li>
+              <li className="pricing-feat">1 active loan</li>
+              <li className="pricing-feat">Single user</li>
+              <li className="pricing-feat">Basic loan tracking</li>
+              <li className="pricing-feat muted">Email notifications</li>
+              <li className="pricing-feat muted">Reports &amp; exports</li>
               <li className="pricing-feat muted">Multi-currency</li>
               <li className="pricing-feat muted">Audit logs</li>
             </ul>
@@ -35,18 +35,19 @@ export default function PricingSection({ scrollTo }: PricingSectionProps) {
           <div className="pricing-card featured reveal reveal-delay-2">
             <div className="pricing-popular">Most Popular</div>
             <div className="pricing-name">Pro</div>
-            <div className="pricing-price"><sup>$</sup>29<small>/month</small></div>
+            <div className="pricing-price"><sup>$</sup>49<small>/month</small></div>
+            <p className="pricing-zar">R899/month</p>
             <p className="pricing-desc">For growing portfolios that need automation, team collaboration, and reporting.</p>
             <div className="pricing-divider" />
             <ul className="pricing-features">
-              <li className="pricing-feat">5 investors</li>
-              <li className="pricing-feat">10 active loans</li>
-              <li className="pricing-feat">4 staff accounts</li>
-              <li className="pricing-feat">Full owner dashboard</li>
-              <li className="pricing-feat">Loan agreement workflow</li>
-              <li className="pricing-feat">CSV export</li>
-              <li className="pricing-feat">Multi-currency</li>
-              <li className="pricing-feat muted">Audit logs</li>
+              <li className="pricing-feat">3 investors</li>
+              <li className="pricing-feat">3 active loans</li>
+              <li className="pricing-feat">2 staff accounts</li>
+              <li className="pricing-feat">Everything in Starter</li>
+              <li className="pricing-feat">Email notifications</li>
+              <li className="pricing-feat">Reports &amp; exports</li>
+              <li className="pricing-feat muted">SMS notifications</li>
+              <li className="pricing-feat muted">Priority support</li>
             </ul>
             <button className="btn-pricing btn-pricing-solid" onClick={() => scrollTo('auth-section')}>Start Free Trial</button>
           </div>
@@ -54,18 +55,19 @@ export default function PricingSection({ scrollTo }: PricingSectionProps) {
           {/* Max */}
           <div className="pricing-card reveal reveal-delay-3">
             <div className="pricing-name">Max</div>
-            <div className="pricing-price"><sup>$</sup>79<small>/month</small></div>
-            <p className="pricing-desc">For established operations that need unlimited scale, full auditability, and investor self-service.</p>
+            <div className="pricing-price"><sup>$</sup>149<small>/month</small></div>
+            <p className="pricing-zar">R2,699/month</p>
+            <p className="pricing-desc">For established operations that need unlimited scale, full auditability, and priority support.</p>
             <div className="pricing-divider" />
             <ul className="pricing-features">
               <li className="pricing-feat">Unlimited investors</li>
               <li className="pricing-feat">Unlimited loans</li>
               <li className="pricing-feat">Unlimited staff</li>
-              <li className="pricing-feat">Advanced analytics</li>
-              <li className="pricing-feat">CSV + PDF export</li>
-              <li className="pricing-feat">Multi-currency</li>
+              <li className="pricing-feat">Everything in Pro</li>
+              <li className="pricing-feat">SMS notifications</li>
+              <li className="pricing-feat">Priority support</li>
+              <li className="pricing-feat">Custom branding</li>
               <li className="pricing-feat">Full audit logs</li>
-              <li className="pricing-feat">Field-level permissions</li>
             </ul>
             <button className="btn-pricing btn-pricing-outline" onClick={() => scrollTo('auth-section')}>Start Free Trial</button>
           </div>

@@ -800,6 +800,7 @@
 }
 .landing-page .pricing-price sup { font-size: 22px; vertical-align: top; margin-top: 8px; display: inline-block; }
 .landing-page .pricing-price small { font-family: var(--font-body); font-size: 14px; color: var(--muted-foreground); font-weight: 300; }
+.landing-page .pricing-zar { font-size: 13px; color: var(--muted-foreground); font-weight: 400; margin-bottom: 4px; margin-top: -2px; }
 .landing-page .pricing-desc { font-size: 13px; color: var(--muted-foreground); margin-bottom: 24px; font-weight: 300; line-height: 1.5; }
 .landing-page .pricing-divider { height: 1px; background: var(--border); margin-bottom: 24px; }
 .landing-page .pricing-features { list-style: none; display: flex; flex-direction: column; gap: 11px; margin-bottom: 32px; padding: 0; }
