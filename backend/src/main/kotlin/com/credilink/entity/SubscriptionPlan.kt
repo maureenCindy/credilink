@@ -26,4 +26,7 @@ class SubscriptionPlan : BaseEntity() {
 
     @Column(name = "monthly_price", nullable = false, precision = 10, scale = 2)
     var monthlyPrice: BigDecimal? = null
+
+    @Column(name = "monthly_price_zar", nullable = false, precision = 10, scale = 2)
+    var monthlyPriceZar: BigDecimal? = null
 }

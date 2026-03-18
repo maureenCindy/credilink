@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
+import { useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth.store'
 import { usePlanUsage, useTenantInfo } from '@/hooks/useTenant'
+import { useBillingPlans, useBillingTransactions, useCreateCheckout } from '@/hooks/useBilling'
 import { usersApi } from '@/api/users.api'
 import { staffGroupsApi } from '@/api/staff-groups.api'
 import { tenantApi } from '@/api/tenant.api'
@@ -11,6 +13,7 @@ import { ROLE_LABELS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import type { StaffGroup } from '@/types/staff-group.types'
+import type { SubscriptionPlanDetail } from '@/types/billing.types'
 import { SearchInput } from '@/components/common/SearchInput'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import StaffGroupEditor from './StaffGroupEditor'
@@ -19,6 +22,7 @@ import {
   Pencil, X, Eye, Trash2, UsersRound, Plus, Filter,
   DollarSign, Bell, Calendar, Hash, FileText, UserPlus, UserMinus,
   Upload, Download, CheckCircle2, AlertTriangle, ShieldOff, ShieldCheck, Palette,
+  Zap, Check, CreditCard, Crown,
 } from 'lucide-react'
 
 /** After tenant update, sync the auth store's tenant summary so sidebar etc. reflect changes */
@@ -36,8 +40,37 @@ const ALL_TABS = ['My Workspace', 'Email & SMS', 'Billing', 'Plan Usage'] as con
 type Tab = (typeof ALL_TABS)[number]
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<Tab>('My Workspace')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab') as Tab | null
+  const [activeTab, setActiveTab] = useState<Tab>(
+    tabParam && ALL_TABS.includes(tabParam as Tab) ? tabParam as Tab : 'My Workspace'
+  )
   const { data: tenant } = useTenantInfo()
+
+  // Handle URL params for checkout callbacks
+  useEffect(() => {
+    const checkout = searchParams.get('checkout')
+    const cancelled = searchParams.get('cancelled')
+    const failed = searchParams.get('failed')
+
+    if (checkout === 'success') {
+      toast.success('Payment processing! Your plan will be upgraded shortly.')
+      setSearchParams({ tab: 'Billing' }, { replace: true })
+    } else if (cancelled === 'true') {
+      toast.info('Payment was cancelled.')
+      setSearchParams({ tab: 'Billing' }, { replace: true })
+    } else if (failed === 'true') {
+      toast.error('Payment failed. Please try again.')
+      setSearchParams({ tab: 'Billing' }, { replace: true })
+    }
+  }, [])
+
+  // Sync tab from URL param
+  useEffect(() => {
+    if (tabParam && ALL_TABS.includes(tabParam as Tab) && tabParam !== activeTab) {
+      setActiveTab(tabParam as Tab)
+    }
+  }, [tabParam])
 
   return (
     <div className="w-full space-y-6">
@@ -97,15 +130,15 @@ function MyWorkspaceTab() {
   }
 
   return (
-    <div className="flex gap-6">
-      {/* Vertical sub-tabs */}
-      <div className="flex w-40 shrink-0 flex-col gap-1 border-r pr-4">
+    <div className="flex flex-col md:flex-row md:gap-6">
+      {/* Sub-tabs — horizontal scroll on mobile, vertical sidebar on md+ */}
+      <div className="flex gap-1 overflow-x-auto border-b pb-2 md:w-40 md:shrink-0 md:flex-col md:gap-1 md:overflow-x-visible md:border-b-0 md:border-r md:pb-0 md:pr-4">
         {WORKSPACE_TABS.map((tab) => (
           <button
             key={tab}
             onClick={() => setSubTab(tab)}
             className={cn(
-              'rounded-md px-3 py-2 text-left text-sm font-medium transition-colors',
+              'whitespace-nowrap rounded-md px-3 py-2 text-left text-sm font-medium transition-colors',
               subTab === tab
                 ? 'bg-accent text-foreground'
                 : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
@@ -117,7 +150,7 @@ function MyWorkspaceTab() {
       </div>
 
       {/* Sub-tab content */}
-      <div className="min-w-0 flex-1 overflow-hidden space-y-6">
+      <div className="mt-4 min-w-0 flex-1 overflow-hidden space-y-6 md:mt-0">
         {subTab === 'Identity' && <WorkspaceGeneralContent tenant={tenant} />}
         {subTab === 'Preferences' && <WorkspacePreferencesContent tenant={tenant} />}
         {subTab === 'Branding' && <WorkspaceBrandingContent tenant={tenant} />}
@@ -1030,7 +1063,7 @@ function WorkspaceStaffGroupsContent() {
         </div>
       ) : (
         <>
-        <div className="rounded-md border">
+        <div className="overflow-x-auto rounded-md border">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b bg-muted/50">
@@ -1451,7 +1484,7 @@ function WorkspaceStaffContent() {
         </div>
       ) : (
         <>
-        <div className="rounded-md border">
+        <div className="overflow-x-auto rounded-md border">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b bg-muted/50">
@@ -1735,79 +1768,206 @@ function WorkspaceStaffContent() {
 
 /* ─── Billing Tab ─── */
 function BillingTab() {
-  const { data: usage, isLoading } = usePlanUsage()
+  const { data: usage } = usePlanUsage()
   const { data: tenant } = useTenantInfo()
+  const { data: plans, isLoading: plansLoading } = useBillingPlans()
+  const { data: txData, isLoading: txLoading } = useBillingTransactions()
+  const createCheckout = useCreateCheckout()
+  const [currencyModal, setCurrencyModal] = useState<SubscriptionPlanDetail | null>(null)
 
-  if (isLoading) {
+  const currentTier = usage?.tier ?? tenant?.subscriptionTier ?? 'STARTER'
+  const tierOrder = (t: string) => t === 'STARTER' ? 0 : t === 'PRO' ? 1 : t === 'MAX' ? 2 : -1
+
+  const handleUpgrade = (plan: SubscriptionPlanDetail) => {
+    setCurrencyModal(plan)
+  }
+
+  const handleCheckout = (currency: 'USD' | 'ZAR') => {
+    if (!currencyModal) return
+    createCheckout.mutate({ targetTier: currencyModal.tier, currency })
+    setCurrencyModal(null)
+  }
+
+  if (plansLoading) {
     return <div className="flex justify-center py-12"><LoadingSpinner size="lg" /></div>
   }
 
-  const planDescriptions: Record<string, string> = {
-    STARTER: '5 investors, 10 loans, 2 users',
-    PRO: '25 investors, unlimited loans, 5 users',
-    MAX: 'Unlimited investors, loans, and users',
-  }
-
-  const tier = usage?.tier ?? tenant?.subscriptionTier ?? ''
-  const isMax = tier === 'MAX'
+  const transactions = txData ? ('data' in txData ? txData.data : []) : []
 
   return (
-    <div className="space-y-6">
-      {/* Current plan */}
-      <Section title="Current Plan">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <p className="text-lg font-bold">{tier || '-'}</p>
-              {isMax && (
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-medium text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
-                  Top tier
-                </span>
-              )}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {planDescriptions[tier] ?? 'Custom plan'}
-            </p>
+    <div className="space-y-8">
+      {/* Pricing Cards */}
+      <Section title="Choose Your Plan">
+        <div className="grid gap-4 md:grid-cols-3">
+          {(plans ?? []).map((plan) => {
+            const isCurrent = plan.tier === currentTier
+            const isUpgrade = tierOrder(plan.tier) > tierOrder(currentTier)
+
+            return (
+              <div
+                key={plan.tier}
+                className={cn(
+                  'relative rounded-lg border p-5 transition-shadow',
+                  isCurrent
+                    ? 'border-primary bg-primary/5 shadow-md'
+                    : 'border-border hover:shadow-sm'
+                )}
+              >
+                {isCurrent && (
+                  <span className="absolute -top-2.5 left-4 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                    Current Plan
+                  </span>
+                )}
+
+                <div className="mb-4">
+                  <div className="flex items-center gap-2">
+                    {plan.tier === 'MAX' ? (
+                      <Crown className="h-5 w-5 text-amber-500" />
+                    ) : plan.tier === 'PRO' ? (
+                      <Zap className="h-5 w-5 text-blue-500" />
+                    ) : (
+                      <CreditCard className="h-5 w-5 text-muted-foreground" />
+                    )}
+                    <h3 className="text-lg font-bold">{plan.tier}</h3>
+                  </div>
+                  <div className="mt-2">
+                    {plan.monthlyPrice === 0 ? (
+                      <p className="text-2xl font-bold">Free</p>
+                    ) : (
+                      <>
+                        <p className="text-2xl font-bold">${plan.monthlyPrice}<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
+                        <p className="text-sm text-muted-foreground">R{plan.monthlyPriceZar.toLocaleString()}/mo</p>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mb-4 space-y-1.5 text-sm text-muted-foreground">
+                  <p>{plan.maxInvestors >= 999999 ? 'Unlimited' : plan.maxInvestors} investor{plan.maxInvestors !== 1 ? 's' : ''}</p>
+                  <p>{plan.maxLoans >= 999999 ? 'Unlimited' : plan.maxLoans} loan{plan.maxLoans !== 1 ? 's' : ''}</p>
+                  <p>{plan.maxUsers >= 999999 ? 'Unlimited' : plan.maxUsers} staff</p>
+                </div>
+
+                <ul className="mb-5 space-y-1.5">
+                  {plan.features.map((f) => (
+                    <li key={f} className="flex items-start gap-2 text-sm">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                {isCurrent ? (
+                  <button
+                    disabled
+                    className="w-full rounded-md border border-primary/30 bg-primary/10 px-4 py-2 text-sm font-medium text-primary"
+                  >
+                    Current Plan
+                  </button>
+                ) : isUpgrade ? (
+                  <button
+                    onClick={() => handleUpgrade(plan)}
+                    disabled={createCheckout.isPending}
+                    className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                  >
+                    {createCheckout.isPending ? 'Processing...' : 'Upgrade'}
+                  </button>
+                ) : (
+                  <button
+                    disabled
+                    className="w-full rounded-md border border-input px-4 py-2 text-sm font-medium text-muted-foreground"
+                    title="Downgrades are not supported"
+                  >
+                    Downgrade
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </Section>
+
+      {/* Payment History */}
+      <Section title="Payment History">
+        {txLoading ? (
+          <div className="flex justify-center py-6"><LoadingSpinner /></div>
+        ) : transactions.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-input p-6 text-center">
+            <p className="text-sm text-muted-foreground">No payment history yet.</p>
           </div>
-          {!isMax && (
-            <button className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-              Upgrade plan
-            </button>
-          )}
-        </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-left text-muted-foreground">
+                  <th className="pb-2 pr-4 font-medium">Date</th>
+                  <th className="pb-2 pr-4 font-medium">Plan</th>
+                  <th className="pb-2 pr-4 font-medium">Amount</th>
+                  <th className="pb-2 pr-4 font-medium">Currency</th>
+                  <th className="pb-2 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {transactions.map((tx) => (
+                  <tr key={tx.id} className="border-b last:border-0">
+                    <td className="py-3 pr-4">{new Date(tx.createdAt).toLocaleDateString()}</td>
+                    <td className="py-3 pr-4 font-medium">{tx.targetTier}</td>
+                    <td className="py-3 pr-4">{tx.currency === 'ZAR' ? 'R' : '$'}{Number(tx.amount).toLocaleString()}</td>
+                    <td className="py-3 pr-4">{tx.currency}</td>
+                    <td className="py-3">
+                      <span className={cn(
+                        'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium',
+                        tx.status === 'COMPLETED' && 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300',
+                        tx.status === 'PENDING' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
+                        tx.status === 'FAILED' && 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
+                      )}>
+                        {tx.status.charAt(0) + tx.status.slice(1).toLowerCase()}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Section>
 
-      {/* Payment method */}
-      <Section title="Payment Method">
-        <div className="rounded-lg border border-dashed border-input p-6 text-center">
-          <p className="text-sm text-muted-foreground">
-            Payment integration coming soon.
-          </p>
+      {/* Currency Picker Modal */}
+      {currencyModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setCurrencyModal(null)}>
+          <div className="w-full max-w-sm rounded-lg bg-card border shadow-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b p-4">
+              <h3 className="text-base font-semibold">Choose Currency</h3>
+              <button onClick={() => setCurrencyModal(null)} className="rounded-md p-1 text-muted-foreground hover:bg-accent">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Select your payment currency for the <span className="font-medium text-foreground">{currencyModal.tier}</span> plan.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => handleCheckout('USD')}
+                  className="flex flex-col items-center gap-1 rounded-lg border border-input p-4 hover:border-primary hover:bg-primary/5 transition-colors"
+                >
+                  <DollarSign className="h-6 w-6 text-emerald-600" />
+                  <span className="text-lg font-bold">${currencyModal.monthlyPrice}</span>
+                  <span className="text-xs text-muted-foreground">USD</span>
+                </button>
+                <button
+                  onClick={() => handleCheckout('ZAR')}
+                  className="flex flex-col items-center gap-1 rounded-lg border border-input p-4 hover:border-primary hover:bg-primary/5 transition-colors"
+                >
+                  <span className="text-lg font-bold text-emerald-600">R</span>
+                  <span className="text-lg font-bold">R{currencyModal.monthlyPriceZar.toLocaleString()}</span>
+                  <span className="text-xs text-muted-foreground">ZAR</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
-      </Section>
-
-      {/* Invoices */}
-      <Section title="Invoices">
-        <div className="rounded-lg border border-dashed border-input p-6 text-center">
-          <p className="text-sm text-muted-foreground">
-            No invoices yet.
-          </p>
-        </div>
-      </Section>
-
-      {/* Cancel plan */}
-      <Section title="Cancel Plan">
-        <p className="mb-4 text-sm text-muted-foreground">
-          Cancelling your plan will downgrade you to the free tier at the end of your billing period.
-        </p>
-        <button
-          className="rounded-md border border-destructive/50 px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/5"
-          disabled
-          title="Coming soon"
-        >
-          Cancel plan
-        </button>
-      </Section>
+      )}
     </div>
   )
 }
@@ -1834,7 +1994,7 @@ function PlanUsageTab() {
   const resources = [
     { label: 'Investors', current: usage.currentInvestors, max: usage.maxInvestors },
     { label: 'Loans', current: usage.currentLoans, max: usage.maxLoans },
-    { label: 'Users', current: usage.currentUsers, max: usage.maxUsers },
+    { label: 'Staff', current: usage.currentUsers, max: usage.maxUsers },
   ]
 
   return (

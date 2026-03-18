@@ -68,4 +68,9 @@ export const queryKeys = {
   importExport: {
     sections: ['import-export', 'sections'] as const,
   },
+  billing: {
+    all: ['billing'] as const,
+    plans: ['billing', 'plans'] as const,
+    transactions: (page?: number) => ['billing', 'transactions', page] as const,
+  },
 } as const

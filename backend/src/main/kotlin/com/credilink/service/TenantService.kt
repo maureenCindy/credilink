@@ -115,7 +115,7 @@ class TenantService(
             currentLoans = loanRepository.countByTenantId(tenantId),
             maxLoans = plan.maxLoans!!,
             activeLoans = loanRepository.countByTenantIdAndStatusIn(tenantId, activeStatuses),
-            currentUsers = userRepository.countByTenantId(tenantId),
+            currentUsers = userRepository.countByTenantIdAndRoleNot(tenantId, com.credilink.enums.Role.OWNER),
             maxUsers = plan.maxUsers!!
         )
     }

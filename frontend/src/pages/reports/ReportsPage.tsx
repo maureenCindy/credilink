@@ -86,15 +86,34 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="flex gap-6">
-      {/* Left sidebar */}
-      <div className="w-56 shrink-0">
+    <div className="space-y-4 lg:space-y-0 lg:flex lg:gap-6">
+      {/* Left sidebar — horizontal scroll on mobile, vertical on lg+ */}
+      <div className="shrink-0 lg:w-56">
         <h1 className="text-lg font-bold tracking-tight">Reports</h1>
         <p className="mb-4 text-xs text-muted-foreground">Generate and preview reports</p>
 
-        <nav className="space-y-4">
+        <nav className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:gap-0 lg:space-y-4 lg:overflow-x-visible lg:pb-0">
+          {/* Mobile: flat list of report buttons */}
+          <div className="flex gap-1.5 lg:hidden">
+            {REPORTS.map((r) => (
+              <button
+                key={r.id}
+                onClick={() => setActiveReport(r.id)}
+                className={cn(
+                  'flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors',
+                  activeReport === r.id
+                    ? 'bg-primary/10 font-medium text-primary'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                )}
+              >
+                <r.icon className="h-3.5 w-3.5 shrink-0" />
+                {r.label}
+              </button>
+            ))}
+          </div>
+          {/* Desktop: categorised sidebar */}
           {CATEGORIES.map((cat) => (
-            <div key={cat}>
+            <div key={cat} className="hidden lg:block">
               <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{cat}</p>
               <div className="space-y-0.5">
                 {REPORTS.filter((r) => r.category === cat).map((r) => (
@@ -121,12 +140,12 @@ export default function ReportsPage() {
       {/* Main content */}
       <div className="min-w-0 flex-1 space-y-4">
         {/* Header bar */}
-        <div className="flex items-center justify-between rounded-lg border bg-card px-5 py-4 shadow-sm">
+        <div className="flex flex-col gap-3 rounded-lg border bg-card px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-[15px] font-semibold">{report.label}</h2>
             <p className="text-xs text-muted-foreground">{report.description}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {report.needsDateRange && (
               <>
                 <input
@@ -212,7 +231,7 @@ function SummaryCard({ label, value, sub }: { label: string; value: string; sub?
 function ReportSkeleton() {
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[1,2,3,4].map((i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-muted" />)}
       </div>
       <div className="h-64 animate-pulse rounded-lg bg-muted" />
@@ -258,7 +277,7 @@ function InvestorStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-5 gap-3 px-5 py-3">
+          <div className="grid grid-cols-2 gap-3 px-5 py-3 sm:grid-cols-3 lg:grid-cols-5">
             <SummaryCard label="Total Funded" value={Number(stmt.summary.totalFunded).toLocaleString()} />
             <SummaryCard label="Total Repaid" value={Number(stmt.summary.totalRepaid).toLocaleString()} />
             <SummaryCard label="Outstanding" value={Number(stmt.summary.totalOutstanding).toLocaleString()} />
@@ -307,13 +326,13 @@ function PortfolioSummaryView() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <SummaryCard label="Total Exposure" value={Number(report.totalExposure).toLocaleString()} />
         <SummaryCard label="Total Investors" value={String(report.totalInvestors)} />
         <SummaryCard label="Active Loans" value={String(report.activeLoans)} />
         <SummaryCard label="On-Time Rate" value={`${report.overallOnTimeRate}%`} />
       </div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
             <th className={TH}>Investor</th><th className={TH}>Code</th><th className={cn(TH, 'text-right')}>Active Loans</th>
@@ -353,12 +372,12 @@ function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SummaryCard label="Total Due" value={Number(report.totalDue).toLocaleString()} />
         <SummaryCard label="Total Paid" value={Number(report.totalPaid).toLocaleString()} />
         <SummaryCard label="Outstanding" value={Number(report.totalOutstanding).toLocaleString()} />
       </div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
             <th className={TH}>Loan</th><th className={TH}>Investor</th><th className={TH}>Period</th>
@@ -399,13 +418,13 @@ function CollectionsView({ dateFrom, dateTo }: { dateFrom: string; dateTo: strin
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <SummaryCard label="Expected" value={Number(report.totalExpected).toLocaleString()} />
         <SummaryCard label="Collected" value={Number(report.totalCollected).toLocaleString()} />
         <SummaryCard label="Shortfall" value={Number(report.shortfall).toLocaleString()} />
         <SummaryCard label="Collection Rate" value={`${report.collectionRate}%`} />
       </div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
             <th className={TH}>Loan</th><th className={TH}>Investor</th><th className={TH}>Currency</th>
@@ -461,7 +480,7 @@ function OverdueAgingView() {
           </p>
         </div>
       </div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
             <th className={TH}>Loan</th><th className={TH}>Investor</th><th className={TH}>Currency</th>
@@ -516,7 +535,7 @@ function LoanBookView() {
           <SummaryCard key={s.status} label={s.status} value={String(s.count)} sub={`${Number(s.principal).toLocaleString()} principal`} />
         ))}
       </div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
             <th className={TH}>Loan</th><th className={TH}>Investor</th><th className={TH}>Status</th>
@@ -567,7 +586,7 @@ function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: st
           <SummaryCard key={m.method} label={m.method || 'Unknown'} value={String(m.count)} sub={Number(m.amount).toLocaleString()} />
         ))}
       </div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
             <th className={TH}>Date</th><th className={TH}>Loan</th><th className={TH}>Investor</th>
@@ -622,7 +641,7 @@ function TaskPerformanceView({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
           ))}
         </div>
       )}
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
             <th className={TH}>Title</th><th className={TH}>Category</th><th className={TH}>Assigned To</th>
@@ -664,7 +683,7 @@ function DisbursementsView({ dateFrom, dateTo }: { dateFrom: string; dateTo: str
         <SummaryCard label="Total Disbursed" value={Number(report.totalDisbursed).toLocaleString()} />
         <SummaryCard label="Disbursement Count" value={String(report.disbursementCount)} />
       </div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
             <th className={TH}>Loan</th><th className={TH}>Investor</th><th className={TH}>Currency</th>
@@ -707,7 +726,7 @@ function AuditTrailView() {
   return (
     <div className="space-y-4">
       <SummaryCard label="Total Entries" value={String(report.totalEntries)} />
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
             <th className={TH}>Timestamp</th><th className={TH}>User</th><th className={TH}>Action</th>

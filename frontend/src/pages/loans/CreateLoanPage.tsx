@@ -281,7 +281,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                     control={control}
                     name="interestModel"
                     render={({ field }) => (
-                      <div className="grid grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         {INTEREST_MODELS.map((model) => {
                           const selected = field.value === model.value
                           return (
@@ -387,7 +387,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                 </div>
 
                 {/* Periods & Tenor */}
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div className="space-y-1.5">
                     <label className="text-[13px] font-medium text-muted-foreground">
                       Repayment periods <span className="text-destructive">*</span>
@@ -445,7 +445,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                       <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
                       <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Live calculator</span>
                     </div>
-                    <div className="grid grid-cols-4 gap-4">
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                       <div>
                         <p className="text-xs text-muted-foreground">Total interest</p>
                         <p className="text-base font-semibold tracking-tight">
@@ -515,7 +515,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                         {preview.schedule.length} payment{preview.schedule.length !== 1 ? 's' : ''}
                       </span>
                     </div>
-                    <div className="max-h-[240px] overflow-y-auto">
+                    <div className="max-h-[240px] overflow-auto">
                       <table className="w-full text-[13px]">
                         <thead>
                           <tr className="sticky top-0 z-10 border-b bg-muted">

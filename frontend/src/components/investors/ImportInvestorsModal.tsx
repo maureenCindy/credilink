@@ -132,7 +132,7 @@ export function ImportInvestorsModal({ onClose }: ImportInvestorsModalProps) {
               </div>
 
               {hasErrors && result.errors.length > 0 && (
-                <div className="max-h-48 overflow-y-auto rounded-md border">
+                <div className="max-h-48 overflow-auto rounded-md border">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b bg-muted/50">

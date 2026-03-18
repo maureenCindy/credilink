@@ -1,6 +1,7 @@
 package com.credilink.repository
 
 import com.credilink.entity.User
+import com.credilink.enums.Role
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
@@ -15,6 +16,7 @@ interface UserRepository : JpaRepository<User, UUID> {
     fun findByTenantId(tenantId: UUID, pageable: Pageable): Page<User>
     fun findByInviteToken(inviteToken: String): User?
     fun countByTenantId(tenantId: UUID): Long
+    fun countByTenantIdAndRoleNot(tenantId: UUID, role: Role): Long
     fun existsByEmailAndTenantId(email: String, tenantId: UUID): Boolean
     fun findByPasswordResetToken(token: String): User?
     fun findByGoogleId(googleId: String): User?

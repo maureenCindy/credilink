@@ -593,7 +593,7 @@ export default function LoanDetailPage() {
               onClick={() => setShowSidebar(false)}
             >
               <div
-                className="absolute inset-y-0 left-0 w-90 max-w-[85vw] overflow-y-auto bg-card shadow-xl"
+                className="absolute inset-y-0 left-0 w-full max-w-[85vw] overflow-y-auto bg-card shadow-xl sm:w-90"
                 onClick={(e) => e.stopPropagation()}
               >
                 {sidebarContent}

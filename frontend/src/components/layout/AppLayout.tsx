@@ -17,7 +17,7 @@ export default function AppLayout() {
         <div
           className={cn(
             'flex flex-1 flex-col overflow-hidden transition-all duration-300',
-            sidebarCollapsed ? 'ml-16' : 'ml-64'
+            sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
           )}
         >
           <Header />

@@ -546,7 +546,7 @@ export default function TaskDetailPage() {
                   </p>
                 </div>
               </div>
-              <div className="overflow-hidden rounded-lg border">
+              <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full text-[13px]">
                   <thead>
                     <tr className="border-b bg-muted">

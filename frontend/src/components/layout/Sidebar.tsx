@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
   BarChart3, ScrollText, Settings, ChevronLeft, ChevronRight,
-  LogOut, UsersRound, Calculator,
+  LogOut, UsersRound, Calculator, Zap,
 } from 'lucide-react'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -45,7 +45,7 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        'fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-border bg-card transition-all duration-300',
+        'fixed left-0 top-0 z-40 hidden h-screen flex-col border-r border-border bg-card transition-all duration-300 lg:flex',
         collapsed ? 'w-16' : 'w-64'
       )}
     >
@@ -156,6 +156,14 @@ export function Sidebar() {
               <p className="truncate text-sm font-medium">{user?.firstName} {user?.lastName}</p>
               {planTier && userRole !== 'STAFF' && (
                 <p className="truncate text-xs text-muted-foreground">{planTier.charAt(0) + planTier.slice(1).toLowerCase()} Plan</p>
+              )}
+              {isOwner && planTier !== 'MAX' && (
+                <Link
+                  to="/settings?tab=Billing"
+                  className="mt-1 inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
+                >
+                  <Zap className="h-3 w-3" /> Upgrade
+                </Link>
               )}
             </div>
           )}

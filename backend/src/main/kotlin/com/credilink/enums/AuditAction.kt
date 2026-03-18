@@ -13,5 +13,6 @@ enum class AuditAction {
     VIEW,
     REASSIGN,
     STATUS_CHANGE,
-    CLAIM
+    CLAIM,
+    TIER_UPGRADE
 }

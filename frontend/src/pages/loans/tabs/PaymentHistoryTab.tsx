@@ -117,7 +117,7 @@ export function PaymentHistoryTab({ loanId, currency }: PaymentHistoryTabProps) 
           <p className="text-sm text-muted-foreground">No payments recorded yet.</p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border">
+        <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b bg-muted">

@@ -44,6 +44,10 @@ app:
     client-id: ${GOOGLE_CLIENT_ID:}
   encryption:
     key: ${ENCRYPTION_KEY:change-me-in-prod-32-chars-long!}
+  yoco:
+    secret-key: ${YOCO_SECRET_KEY:}
+    webhook-secret: ${YOCO_WEBHOOK_SECRET:}
+    api-url: https://payments.yoco.com/api
 
 # OpenAPI / Swagger
 springdoc:

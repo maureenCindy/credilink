@@ -723,7 +723,7 @@ export default function StaffGroupEditor({ group, readOnly = false, initialTab =
                   </button>
                 </div>
               ) : assignedStaff.length > 0 ? (
-                <div className="rounded-md border">
+                <div className="overflow-x-auto rounded-md border">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b bg-muted/50">

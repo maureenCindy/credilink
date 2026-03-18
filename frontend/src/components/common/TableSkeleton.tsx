@@ -30,7 +30,7 @@ export function TableSkeleton({ columns, rows = 8, standalone = false }: TableSk
   }
 
   return (
-    <div className="rounded-md border">
+    <div className="overflow-x-auto rounded-md border">
       <table className="w-full text-sm">
         <tbody>
           <SkeletonRows columns={columns} rows={rows} />
