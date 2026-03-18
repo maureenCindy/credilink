@@ -49,6 +49,10 @@ dependencies {
     implementation("com.opencsv:opencsv:5.9")
     implementation("org.apache.pdfbox:pdfbox:3.0.4")
 
+    // Cloudflare R2 / S3-compatible storage
+    implementation(platform("software.amazon.awssdk:bom:2.25.60"))
+    implementation("software.amazon.awssdk:s3")
+
     // Kotlin
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
     implementation("org.jetbrains.kotlin:kotlin-reflect")

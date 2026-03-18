@@ -39,7 +39,7 @@ class AgreementGenerationService(
             return
         }
 
-        val path = fileStorageService.load(templatePath)
+        val templateBytes = fileStorageService.loadBytes(templatePath)
         val investor = loan.investor ?: return
         val today = LocalDate.now()
 
@@ -82,7 +82,7 @@ class AgreementGenerationService(
         }
 
         // Open DOCX, replace placeholders, write to bytes
-        val bytes = path.toFile().inputStream().use { input ->
+        val bytes = java.io.ByteArrayInputStream(templateBytes).use { input ->
             XWPFDocument(input).use { doc ->
                 fillPlaceholders(doc, replacements)
                 val out = ByteArrayOutputStream()

@@ -13,7 +13,7 @@ import com.credilink.repository.PaymentRepository
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.repository.TaskRepository
 import com.credilink.repository.UserRepository
-import org.springframework.core.io.UrlResource
+import org.springframework.core.io.Resource
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
@@ -235,14 +235,13 @@ class PaymentService(
         return fileStorageService.store(file, tenantId, "payment-proof")
     }
 
-    fun downloadProof(paymentId: UUID, tenantId: UUID): Pair<UrlResource, String> {
+    fun downloadProof(paymentId: UUID, tenantId: UUID): Pair<Resource, String> {
         val payment = paymentRepository.findByIdAndTenantId(paymentId, tenantId)
             ?: throw ResourceNotFoundException("Payment not found")
-        val path = payment.proofOfPaymentPath
+        val key = payment.proofOfPaymentPath
             ?: throw ResourceNotFoundException("No proof of payment uploaded")
-        val filePath = fileStorageService.load(path)
-        val resource = UrlResource(filePath.toUri())
-        val fileName = filePath.fileName.toString().substringAfter("_")
+        val resource = fileStorageService.loadAsResource(key)
+        val fileName = resource.filename ?: "proof"
         return Pair(resource, fileName)
     }
 

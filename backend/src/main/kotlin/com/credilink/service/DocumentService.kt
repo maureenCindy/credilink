@@ -14,11 +14,9 @@ import com.credilink.repository.KycDocumentRepository
 import com.credilink.repository.LoanDocumentRepository
 import com.credilink.repository.LoanRepository
 import org.springframework.core.io.Resource
-import org.springframework.core.io.UrlResource
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.multipart.MultipartFile
-import java.nio.file.Paths
 import java.time.Instant
 import java.util.UUID
 
@@ -85,13 +83,7 @@ class DocumentService(
             throw ResourceNotFoundException("KYC document not found for this investor")
         }
 
-        val path = Paths.get(document.filePath!!)
-        val resource = UrlResource(path.toUri())
-
-        if (!resource.exists() || !resource.isReadable) {
-            throw ResourceNotFoundException("File not found on disk")
-        }
-
+        val resource = fileStorageService.loadAsResource(document.filePath!!)
         return Pair(resource, document)
     }
 
@@ -160,13 +152,7 @@ class DocumentService(
             throw ResourceNotFoundException("Loan document not found for this loan")
         }
 
-        val path = Paths.get(document.filePath!!)
-        val resource = UrlResource(path.toUri())
-
-        if (!resource.exists() || !resource.isReadable) {
-            throw ResourceNotFoundException("File not found on disk")
-        }
-
+        val resource = fileStorageService.loadAsResource(document.filePath!!)
         return Pair(resource, document)
     }
 

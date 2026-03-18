@@ -13,7 +13,7 @@ import com.credilink.service.TenantService
 import jakarta.servlet.http.Cookie
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
-import org.springframework.core.io.InputStreamResource
+import org.springframework.core.io.Resource
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -75,10 +75,10 @@ class TenantController(
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun downloadAgreementTemplate(
         @AuthenticationPrincipal user: CustomUserDetails,
-    ): ResponseEntity<InputStreamResource> {
-        val (path, fileName) = agreementTemplateService.getTemplateFile(user.tenantId)
-        val contentType = java.nio.file.Files.probeContentType(path) ?: "application/octet-stream"
-        val resource = InputStreamResource(java.io.FileInputStream(path.toFile()))
+    ): ResponseEntity<Resource> {
+        val (resource, fileName) = agreementTemplateService.getTemplateFile(user.tenantId)
+        val contentType = if (fileName.endsWith(".pdf")) "application/pdf"
+            else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType(contentType))
             .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"$fileName\"")

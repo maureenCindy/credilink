@@ -29,10 +29,10 @@ class AuditLog : TenantAwareBaseEntity() {
     @Column(name = "entity_id")
     var entityId: UUID? = null
 
-    @Column(name = "before_state", columnDefinition = "TEXT")
+    @Column(name = "before_state", columnDefinition = "jsonb")
     var beforeState: String? = null
 
-    @Column(name = "after_state", columnDefinition = "TEXT")
+    @Column(name = "after_state", columnDefinition = "jsonb")
     var afterState: String? = null
 
     @Column(name = "ip_address", length = 45)

@@ -46,8 +46,11 @@ app:
     client-id: ${GOOGLE_CLIENT_ID:}
   encryption:
     key: ${ENCRYPTION_KEY:change-me-in-prod-32-chars-long!}
-  file-storage:
-    path: ${FILE_STORAGE_PATH:./uploads}
+  r2:
+    access-key-id: ${R2_ACCESS_KEY_ID:}
+    secret-access-key: ${R2_SECRET_ACCESS_KEY:}
+    endpoint: ${R2_ENDPOINT:}
+    bucket: ${R2_BUCKET:}
   yoco:
     secret-key: ${YOCO_SECRET_KEY:}
     webhook-secret: ${YOCO_WEBHOOK_SECRET:}

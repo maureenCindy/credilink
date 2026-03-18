@@ -53,12 +53,20 @@ class AgreementTemplateService(
         private const val MAX_FILE_SIZE = 10 * 1024 * 1024L // 10MB
     }
 
-    fun getTemplateFile(tenantId: UUID): Pair<java.nio.file.Path, String> {
+    fun getTemplateFile(tenantId: UUID): Pair<org.springframework.core.io.Resource, String> {
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val filePath = tenant.agreementTemplateFilePath
             ?: throw BadRequestException("No template uploaded")
         val fileName = tenant.agreementTemplateFileName ?: "template"
-        return fileStorageService.load(filePath) to fileName
+        return fileStorageService.loadAsResource(filePath) to fileName
+    }
+
+    fun getTemplateBytes(tenantId: UUID): Pair<ByteArray, String> {
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        val filePath = tenant.agreementTemplateFilePath
+            ?: throw BadRequestException("No template uploaded")
+        val fileName = tenant.agreementTemplateFileName ?: "template"
+        return fileStorageService.loadBytes(filePath) to fileName
     }
 
     fun analyzeTemplate(file: MultipartFile): TagAnalysisResult {
