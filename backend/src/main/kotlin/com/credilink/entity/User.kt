@@ -58,12 +58,6 @@ class User : TenantAwareBaseEntity() {
     @Column(name = "google_id", length = 255)
     var googleId: String? = null
 
-    @Column(name = "password_reset_token", length = 255)
-    var passwordResetToken: String? = null
-
-    @Column(name = "password_reset_token_expires_at")
-    var passwordResetTokenExpiresAt: Instant? = null
-
     @Column(name = "staff_group_id")
     var staffGroupId: UUID? = null
 
