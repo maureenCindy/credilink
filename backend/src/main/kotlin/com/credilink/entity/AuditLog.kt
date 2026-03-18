@@ -2,6 +2,8 @@ package com.credilink.entity
 
 import com.credilink.enums.AuditAction
 import jakarta.persistence.*
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.util.UUID
 
 /**
@@ -29,9 +31,11 @@ class AuditLog : TenantAwareBaseEntity() {
     @Column(name = "entity_id")
     var entityId: UUID? = null
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "before_state", columnDefinition = "jsonb")
     var beforeState: String? = null
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "after_state", columnDefinition = "jsonb")
     var afterState: String? = null
 

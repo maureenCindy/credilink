@@ -83,7 +83,7 @@ class Loan : TenantAwareBaseEntity() {
     @Column(name = "assigned_group_id")
     var assignedGroupId: UUID? = null
 
-    @Column(name = "created_by", nullable = false)
+    @Column(name = "created_by")
     var createdBy: UUID? = null
 
     @OneToMany(mappedBy = "loan", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
