@@ -58,7 +58,7 @@ export function MobileNav() {
       >
         <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
           <div className="truncate">
-            <h2 className="text-sm font-bold text-sidebar-foreground">Tenora</h2>
+            <h2 className="text-sm font-bold text-sidebar-foreground">RepayIntel</h2>
             <p className="truncate text-xs text-muted-foreground">{tenantName}</p>
           </div>
           <button

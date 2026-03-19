@@ -132,7 +132,7 @@ export default function ProfilePage() {
       {/* Appearance */}
       <Section title="Appearance">
         <p className="mb-4 text-sm text-muted-foreground">
-          Choose how Tenora looks to you.
+          Choose how RepayItel app looks to you.
         </p>
         <div className="flex gap-3">
           {([
