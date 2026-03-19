@@ -51,6 +51,12 @@ app:
     secret-access-key: ${R2_SECRET_ACCESS_KEY:}
     endpoint: ${R2_ENDPOINT:}
     bucket: ${R2_BUCKET:}
+  email:
+    provider: ${EMAIL_PROVIDER:smtp}
+  resend:
+    api-key: ${RESEND_API_KEY:}
+    from-address: ${RESEND_FROM_ADDRESS:noreply@repayintel.com}
+    from-name: ${RESEND_FROM_NAME:RepayIntel}
   yoco:
     secret-key: ${YOCO_SECRET_KEY:}
     webhook-secret: ${YOCO_WEBHOOK_SECRET:}

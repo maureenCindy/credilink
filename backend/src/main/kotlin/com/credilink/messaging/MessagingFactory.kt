@@ -1,10 +1,12 @@
 package com.credilink.messaging
 
+import com.credilink.enums.EmailProvider
 import com.credilink.repository.TenantEmailConfigRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.TenantSmsConfigRepository
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.stereotype.Component
 import java.util.UUID
@@ -15,22 +17,36 @@ class MessagingFactory(
     private val emailConfigRepository: TenantEmailConfigRepository,
     private val smsConfigRepository: TenantSmsConfigRepository,
     private val tenantRepository: TenantRepository,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    @Value("\${app.email.provider:smtp}") private val emailProvider: String,
+    @Value("\${app.resend.api-key:}") private val resendApiKey: String,
+    @Value("\${app.resend.from-address:noreply@repayintel.com}") private val resendFromAddress: String,
+    @Value("\${app.resend.from-name:RepayIntel}") private val resendFromName: String
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
      * Returns the platform's email sender (for auth-related / platform→owner comms).
+     * Uses Resend if configured, otherwise falls back to SMTP.
      */
     fun platformEmailSender(): EmailSender {
+        if (emailProvider.equals("resend", ignoreCase = true) && resendApiKey.isNotBlank()) {
+            return ResendEmailSender(resendApiKey, resendFromAddress, resendFromName)
+        }
         return SmtpEmailSender(platformMailSender)
     }
 
     /**
-     * Returns the tenant's configured email sender. Falls back to platform sender
-     * if tenant config is missing, disabled, or invalid.
+     * Returns the tenant's configured email sender.
+     * When platform provider is Resend, always uses Resend (SMTP is blocked on Render).
+     * Otherwise checks tenant's custom SMTP config, falling back to platform sender.
      */
     fun tenantEmailSender(tenantId: UUID): EmailSender {
+        // If platform is set to Resend, always use it — tenant SMTP won't work on hosts that block port 587
+        if (emailProvider.equals("resend", ignoreCase = true) && resendApiKey.isNotBlank()) {
+            return ResendEmailSender(resendApiKey, resendFromAddress, resendFromName)
+        }
+
         val config = emailConfigRepository.findByTenantId(tenantId)
 
         if (config == null || !config.enabled) {
@@ -39,14 +55,25 @@ class MessagingFactory(
         }
 
         return try {
-            SmtpEmailSender.create(
-                host = config.smtpHost ?: return platformEmailSender(),
-                port = config.smtpPort ?: 587,
-                username = config.smtpUsername ?: return platformEmailSender(),
-                password = config.smtpPassword ?: return platformEmailSender(),
-                fromAddress = config.fromAddress,
-                fromName = config.fromName
-            )
+            when (config.provider) {
+                EmailProvider.RESEND -> {
+                    val apiKey = config.resendApiKey
+                    if (apiKey.isNullOrBlank()) return platformEmailSender()
+                    ResendEmailSender(
+                        apiKey = apiKey,
+                        defaultFromAddress = config.resendFromAddress ?: config.fromAddress ?: "noreply@repayintel.com",
+                        defaultFromName = config.resendFromName ?: config.fromName ?: "RepayIntel"
+                    )
+                }
+                else -> SmtpEmailSender.create(
+                    host = config.smtpHost ?: return platformEmailSender(),
+                    port = config.smtpPort ?: 587,
+                    username = config.smtpUsername ?: return platformEmailSender(),
+                    password = config.smtpPassword ?: return platformEmailSender(),
+                    fromAddress = config.fromAddress,
+                    fromName = config.fromName
+                )
+            }
         } catch (e: Exception) {
             log.error("Failed to create tenant email sender for {}: {}", tenantId, e.message)
             platformEmailSender()

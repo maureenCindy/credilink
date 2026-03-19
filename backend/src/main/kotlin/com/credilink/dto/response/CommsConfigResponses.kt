@@ -10,6 +10,8 @@ data class EmailConfigResponse(
     val smtpUsername: String?,
     val fromAddress: String?,
     val fromName: String?,
+    val resendFromAddress: String?,
+    val resendFromName: String?,
     val enabled: Boolean,
     val verified: Boolean,
     val createdAt: Instant?,

@@ -36,6 +36,16 @@ class TenantEmailConfig : BaseEntity() {
     @Column(name = "from_name", length = 255)
     var fromName: String? = null
 
+    @Convert(converter = EncryptionConverter::class)
+    @Column(name = "resend_api_key", length = 500)
+    var resendApiKey: String? = null
+
+    @Column(name = "resend_from_address", length = 255)
+    var resendFromAddress: String? = null
+
+    @Column(name = "resend_from_name", length = 255)
+    var resendFromName: String? = null
+
     @Column(name = "enabled", nullable = false)
     var enabled: Boolean = false
 

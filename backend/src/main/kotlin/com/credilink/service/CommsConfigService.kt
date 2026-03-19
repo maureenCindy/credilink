@@ -7,7 +7,7 @@ import com.credilink.dto.response.SmsConfigResponse
 import com.credilink.entity.TenantEmailConfig
 import com.credilink.entity.TenantSmsConfig
 import com.credilink.enums.EmailProvider
-import com.credilink.messaging.MessagingFactory
+import com.credilink.messaging.ResendEmailSender
 import com.credilink.messaging.SmtpEmailSender
 import com.credilink.messaging.WebhookSmsSender
 import com.credilink.repository.TenantEmailConfigRepository
@@ -43,9 +43,16 @@ class CommsConfigService(
         config.smtpHost = request.smtpHost
         config.smtpPort = request.smtpPort
         config.smtpUsername = request.smtpUsername
-        config.smtpPassword = request.smtpPassword
+        if (!request.smtpPassword.isNullOrBlank()) {
+            config.smtpPassword = request.smtpPassword
+        }
         config.fromAddress = request.fromAddress
         config.fromName = request.fromName
+        if (!request.resendApiKey.isNullOrBlank()) {
+            config.resendApiKey = request.resendApiKey
+        }
+        config.resendFromAddress = request.resendFromAddress
+        config.resendFromName = request.resendFromName
         config.enabled = request.enabled
         config.verified = false // reset on save; must re-test
 
@@ -57,16 +64,28 @@ class CommsConfigService(
         val config = emailConfigRepository.findByTenantId(tenantId) ?: return false
 
         return try {
-            val sender = SmtpEmailSender.create(
-                host = config.smtpHost ?: return false,
-                port = config.smtpPort ?: 587,
-                username = config.smtpUsername ?: return false,
-                password = config.smtpPassword ?: return false,
-                fromAddress = config.fromAddress,
-                fromName = config.fromName
-            )
-
-            if (!sender.testConnection()) return false
+            val sender = when (config.provider) {
+                EmailProvider.RESEND -> {
+                    val apiKey = config.resendApiKey ?: return false
+                    ResendEmailSender(
+                        apiKey = apiKey,
+                        defaultFromAddress = config.resendFromAddress ?: config.fromAddress ?: "noreply@repayintel.com",
+                        defaultFromName = config.resendFromName ?: config.fromName ?: "RepayIntel"
+                    )
+                }
+                else -> {
+                    val smtp = SmtpEmailSender.create(
+                        host = config.smtpHost ?: return false,
+                        port = config.smtpPort ?: 587,
+                        username = config.smtpUsername ?: return false,
+                        password = config.smtpPassword ?: return false,
+                        fromAddress = config.fromAddress,
+                        fromName = config.fromName
+                    )
+                    if (!smtp.testConnection()) return false
+                    smtp
+                }
+            }
 
             sender.send(
                 to = testRecipient,
@@ -159,6 +178,8 @@ class CommsConfigService(
         smtpUsername = smtpUsername,  // decrypted by converter
         fromAddress = fromAddress,
         fromName = fromName,
+        resendFromAddress = resendFromAddress,
+        resendFromName = resendFromName,
         enabled = enabled,
         verified = verified,
         createdAt = createdAt,

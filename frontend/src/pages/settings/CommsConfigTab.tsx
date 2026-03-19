@@ -28,22 +28,33 @@ function EmailConfigSection() {
 
   const [editing, setEditing] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [provider, setProvider] = useState<'SMTP' | 'RESEND'>('SMTP')
   const [form, setForm] = useState<SaveEmailConfigRequest>({
+    provider: 'SMTP',
     smtpHost: '',
     smtpPort: 587,
     smtpUsername: '',
     smtpPassword: '',
+    resendApiKey: '',
+    resendFromAddress: '',
+    resendFromName: '',
     fromAddress: '',
     fromName: '',
     enabled: true,
   })
 
   const startEdit = () => {
+    const p = (config?.provider === 'RESEND' ? 'RESEND' : 'SMTP') as 'SMTP' | 'RESEND'
+    setProvider(p)
     setForm({
+      provider: p,
       smtpHost: config?.smtpHost ?? '',
       smtpPort: config?.smtpPort ?? 587,
       smtpUsername: config?.smtpUsername ?? '',
       smtpPassword: '',
+      resendApiKey: '',
+      resendFromAddress: config?.resendFromAddress ?? '',
+      resendFromName: config?.resendFromName ?? '',
       fromAddress: config?.fromAddress ?? '',
       fromName: config?.fromName ?? '',
       enabled: config?.enabled ?? true,
@@ -51,9 +62,18 @@ function EmailConfigSection() {
     setEditing(true)
   }
 
+  const handleProviderChange = (p: 'SMTP' | 'RESEND') => {
+    setProvider(p)
+    setForm({ ...form, provider: p })
+  }
+
   const handleSave = () => {
-    if (!form.smtpHost || !form.smtpUsername || !form.smtpPassword) {
-      toast.error('Please fill in all required fields')
+    if (provider === 'SMTP' && (!form.smtpHost || !form.smtpUsername)) {
+      toast.error('SMTP host and username are required')
+      return
+    }
+    if (provider === 'RESEND' && !form.resendApiKey) {
+      toast.error('Resend API key is required')
       return
     }
     saveConfig.mutate(form, {
@@ -105,21 +125,28 @@ function EmailConfigSection() {
         </span>
       ) : null}
     >
-      <p className="mb-4 text-sm text-muted-foreground">
-        Configure your SMTP settings so emails to investors and staff are sent from your own address.
-        Without this, the platform's default sender is used.
-      </p>
+      <div className="mb-4 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300">
+        By default, emails are sent using the platform's email service. Configure your own provider below to send from your own domain.
+      </div>
 
       {!editing ? (
         <>
           {config ? (
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <FieldDisplay label="SMTP Host" value={config.smtpHost ?? '—'} />
-                <FieldDisplay label="Port" value={String(config.smtpPort ?? '—')} />
-                <FieldDisplay label="Username" value={config.smtpUsername ?? '—'} />
-                <FieldDisplay label="From Address" value={config.fromAddress ?? '—'} />
-                <FieldDisplay label="From Name" value={config.fromName ?? '—'} />
+                <FieldDisplay label="Provider" value={config.provider} />
+                {config.provider === 'SMTP' ? (
+                  <>
+                    <FieldDisplay label="SMTP Host" value={config.smtpHost ?? '—'} />
+                    <FieldDisplay label="Port" value={String(config.smtpPort ?? '—')} />
+                    <FieldDisplay label="Username" value={config.smtpUsername ?? '—'} />
+                  </>
+                ) : (
+                  <>
+                    <FieldDisplay label="From Address" value={config.resendFromAddress ?? config.fromAddress ?? '—'} />
+                    <FieldDisplay label="From Name" value={config.resendFromName ?? config.fromName ?? '—'} />
+                  </>
+                )}
                 <FieldDisplay label="Status" value={config.enabled ? 'Enabled' : 'Disabled'} />
               </div>
               <div className="flex gap-3">
@@ -151,32 +178,96 @@ function EmailConfigSection() {
         </>
       ) : (
         <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="SMTP Host *" value={form.smtpHost} onChange={(v) => setForm({ ...form, smtpHost: v })} placeholder="smtp.gmail.com" />
-            <FormField label="Port" value={String(form.smtpPort ?? '')} onChange={(v) => setForm({ ...form, smtpPort: parseInt(v) || 587 })} placeholder="587" />
-            <FormField label="Username *" value={form.smtpUsername} onChange={(v) => setForm({ ...form, smtpUsername: v })} placeholder="you@example.com" />
-            <div>
-              <label className="mb-1 block text-sm text-muted-foreground">Password *</label>
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={form.smtpPassword}
-                  onChange={(e) => setForm({ ...form, smtpPassword: e.target.value })}
-                  placeholder="App password or SMTP password"
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
+          {/* Provider Toggle */}
+          <div>
+            <label className="mb-2 block text-sm font-medium">Email Provider</label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleProviderChange('SMTP')}
+                className={cn(
+                  'rounded-md border px-4 py-2 text-sm font-medium transition-colors',
+                  provider === 'SMTP'
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-input hover:bg-accent'
+                )}
+              >
+                SMTP
+              </button>
+              <button
+                type="button"
+                onClick={() => handleProviderChange('RESEND')}
+                className={cn(
+                  'rounded-md border px-4 py-2 text-sm font-medium transition-colors',
+                  provider === 'RESEND'
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-input hover:bg-accent'
+                )}
+              >
+                Resend
+              </button>
+            </div>
+          </div>
+
+          {provider === 'SMTP' ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label="SMTP Host *" value={form.smtpHost ?? ''} onChange={(v) => setForm({ ...form, smtpHost: v })} placeholder="smtp.gmail.com" />
+              <FormField label="Port" value={String(form.smtpPort ?? '')} onChange={(v) => setForm({ ...form, smtpPort: parseInt(v) || 587 })} placeholder="587" />
+              <FormField label="Username *" value={form.smtpUsername ?? ''} onChange={(v) => setForm({ ...form, smtpUsername: v })} placeholder="you@example.com" />
+              <div>
+                <label className="mb-1 block text-sm text-muted-foreground">Password *</label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={form.smtpPassword ?? ''}
+                    onChange={(e) => setForm({ ...form, smtpPassword: e.target.value })}
+                    placeholder="App password or SMTP password"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+              <FormField label="From Address" value={form.fromAddress ?? ''} onChange={(v) => setForm({ ...form, fromAddress: v })} placeholder="noreply@yourdomain.com" />
+              <FormField label="From Name" value={form.fromName ?? ''} onChange={(v) => setForm({ ...form, fromName: v })} placeholder="Your Company" />
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-sm text-muted-foreground">API Key *</label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={form.resendApiKey ?? ''}
+                    onChange={(e) => setForm({ ...form, resendApiKey: e.target.value })}
+                    placeholder="re_xxxxxxxxxx"
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm font-mono ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+              <FormField label="From Address" value={form.resendFromAddress ?? ''} onChange={(v) => setForm({ ...form, resendFromAddress: v })} placeholder="noreply@yourdomain.com" />
+              <FormField label="From Name" value={form.resendFromName ?? ''} onChange={(v) => setForm({ ...form, resendFromName: v })} placeholder="Your Company" />
+              <div className="sm:col-span-2">
+                <p className="text-xs text-muted-foreground">
+                  Get your API key from <a href="https://resend.com/api-keys" target="_blank" rel="noopener noreferrer" className="text-primary underline">resend.com/api-keys</a>.
+                  Your sending domain must be verified in Resend.
+                </p>
               </div>
             </div>
-            <FormField label="From Address" value={form.fromAddress ?? ''} onChange={(v) => setForm({ ...form, fromAddress: v })} placeholder="noreply@yourdomain.com" />
-            <FormField label="From Name" value={form.fromName ?? ''} onChange={(v) => setForm({ ...form, fromName: v })} placeholder="Your Company" />
-          </div>
+          )}
+
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} className="rounded border-input" />
             Enable this email configuration

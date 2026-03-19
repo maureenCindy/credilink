@@ -6,6 +6,8 @@ export interface EmailConfig {
   smtpUsername: string | null
   fromAddress: string | null
   fromName: string | null
+  resendFromAddress: string | null
+  resendFromName: string | null
   enabled: boolean
   verified: boolean
   createdAt: string | null
@@ -27,10 +29,13 @@ export interface SmsConfig {
 
 export interface SaveEmailConfigRequest {
   provider?: string
-  smtpHost: string
+  smtpHost?: string
   smtpPort?: number
-  smtpUsername: string
-  smtpPassword: string
+  smtpUsername?: string
+  smtpPassword?: string
+  resendApiKey?: string
+  resendFromAddress?: string
+  resendFromName?: string
   fromAddress?: string
   fromName?: string
   enabled?: boolean

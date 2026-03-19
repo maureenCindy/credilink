@@ -5,17 +5,18 @@ import jakarta.validation.constraints.NotBlank
 data class SaveEmailConfigRequest(
     val provider: String = "SMTP",
 
-    @field:NotBlank(message = "SMTP host is required")
-    val smtpHost: String,
-
+    // SMTP fields
+    val smtpHost: String? = null,
     val smtpPort: Int = 587,
+    val smtpUsername: String? = null,
+    val smtpPassword: String? = null,
 
-    @field:NotBlank(message = "SMTP username is required")
-    val smtpUsername: String,
+    // Resend fields
+    val resendApiKey: String? = null,
+    val resendFromAddress: String? = null,
+    val resendFromName: String? = null,
 
-    @field:NotBlank(message = "SMTP password is required")
-    val smtpPassword: String,
-
+    // Common fields
     val fromAddress: String? = null,
     val fromName: String? = null,
     val enabled: Boolean = true

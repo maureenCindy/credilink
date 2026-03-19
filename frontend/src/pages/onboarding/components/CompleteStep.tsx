@@ -32,11 +32,6 @@ export default function CompleteStep({ active }: Props) {
     navigate('/dashboard', { replace: true })
   }
 
-  const handleTour = () => {
-    reset()
-    navigate('/dashboard?tour=true', { replace: true })
-  }
-
   return (
     <StepPanel active={active}>
       <div className="ob-complete-wrap">
@@ -102,9 +97,6 @@ export default function CompleteStep({ active }: Props) {
         <div style={{ display: 'flex', gap: 12 }}>
           <button className="ob-btn ob-btn-emerald ob-btn-lg" onClick={handleDashboard}>
             Go to Dashboard &rarr;
-          </button>
-          <button className="ob-btn ob-btn-outline ob-btn-lg" onClick={handleTour}>
-            Take a product tour
           </button>
         </div>
       </div>
