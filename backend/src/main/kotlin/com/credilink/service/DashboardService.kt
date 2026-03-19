@@ -88,14 +88,14 @@ class DashboardService(
 
         // ── Tasks section (always built if tasks enabled) ──
         val tasks = if ("tasks" in enabledEntities) {
-            var myOpen = taskRepository.countByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.OPEN)
-            var myInProgress = taskRepository.countByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
+            var myOpen = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.OPEN)
+            var myInProgress = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
             var myOverdue = taskRepository.countByAssignedToAndTenantIdAndStatusInAndDueDateBefore(userId, tenantId, openStatuses, today)
             var dueSoon = taskRepository.countByAssignedToAndTenantIdAndStatusInAndDueDateBetween(userId, tenantId, openStatuses, today, today.plusDays(7))
 
             if (userGroupIds.isNotEmpty()) {
-                myOpen += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.OPEN)
-                myInProgress += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.IN_PROGRESS)
+                myOpen += taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.OPEN)
+                myInProgress += taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.IN_PROGRESS)
                 myOverdue += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBefore(userGroupIds, tenantId, openStatuses, today)
                 dueSoon += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBetween(userGroupIds, tenantId, openStatuses, today, today.plusDays(7))
             }

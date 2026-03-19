@@ -292,6 +292,16 @@ class TaskService(
             }
         }
 
+        // Cascade assignment to sub-tasks
+        val subTasks = taskRepository.findByParentTaskIdAndTenantId(saved.id!!, tenantId)
+        for (subTask in subTasks) {
+            subTask.assignedTo = saved.assignedTo
+            subTask.assignedGroupId = saved.assignedGroupId
+            subTask.claimedBy = null
+            subTask.claimedAt = null
+            taskRepository.save(subTask)
+        }
+
         val newAssigneeName = saved.assignedTo?.let { userRepository.findById(it).orElse(null) }
             ?.let { "${it.firstName} ${it.lastName}" }
         val newGroupName = saved.assignedGroupId?.let { staffGroupRepository.findById(it).orElse(null)?.name }
@@ -303,7 +313,7 @@ class TaskService(
             action = AuditAction.REASSIGN,
             entityType = "Task",
             entityId = saved.id,
-            description = "Reassigned task '${saved.title}' to $assigneeDesc"
+            description = "Reassigned task '${saved.title}' and ${subTasks.size} sub-tasks to $assigneeDesc"
         )
 
         return enrichTaskResponse(saved)
