@@ -517,7 +517,7 @@ function CalculatorContent() {
               {/* Loan cost cards */}
               <div className="mb-4 rounded-xl border bg-card p-4">
                 <h3 className="mb-3 text-sm font-medium">This loan — cost breakdown</h3>
-                <div className="mb-2.5 grid grid-cols-3 gap-2.5">
+                <div className="mb-2.5 grid grid-cols-2 gap-2.5 lg:grid-cols-3">
                   <ResultCard
                     label="Principal"
                     value={fmt(preview.loanCost.principal)}
@@ -734,14 +734,18 @@ function ImpactRow({ label, before, after, delta, deltaType, isLast }: {
   }
 
   return (
-    <div className={cn('flex items-center gap-3 py-2.5', !isLast && 'border-b')}>
-      <span className="flex-1 text-sm text-muted-foreground">{label}</span>
-      <span className="min-w-20 text-right font-mono text-xs text-muted-foreground">{before}</span>
-      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" />
-      <span className="min-w-20 font-mono text-xs font-medium">{after}</span>
-      <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium', deltaStyles[deltaType])}>
-        {delta}
-      </span>
+    <div className={cn('py-2.5', !isLast && 'border-b')}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 flex-1 text-sm text-muted-foreground">{label}</span>
+        <span className={cn('shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium', deltaStyles[deltaType])}>
+          {delta}
+        </span>
+      </div>
+      <div className="mt-1 flex items-center gap-2">
+        <span className="font-mono text-xs text-muted-foreground">{before}</span>
+        <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/50" />
+        <span className="font-mono text-xs font-medium">{after}</span>
+      </div>
     </div>
   )
 }
