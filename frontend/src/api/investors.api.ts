@@ -75,6 +75,9 @@ export const investorsApi = {
   batchDelete: (ids: string[]) =>
     apiClient.delete<ApiResponse<void>>('/investors/batch', { data: { ids } }),
 
+  getStatusCounts: () =>
+    apiClient.get<ApiResponse<Record<string, number>>>('/investors/status-counts'),
+
   // Payment methods
   getPaymentMethods: (investorId: string) =>
     apiClient.get<ApiResponse<InvestorPaymentMethod[]>>(`/investors/${investorId}/payment-methods`),

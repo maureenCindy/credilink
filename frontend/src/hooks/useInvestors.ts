@@ -19,6 +19,13 @@ export function useInvestors(params?: UseInvestorsParams) {
   })
 }
 
+export function useInvestorStatusCounts() {
+  return useQuery({
+    queryKey: queryKeys.investors.statusCounts,
+    queryFn: () => investorsApi.getStatusCounts().then((res) => res.data),
+  })
+}
+
 export function useInvestor(id: string) {
   return useQuery({
     queryKey: queryKeys.investors.detail(id),
@@ -114,6 +121,7 @@ export function useBatchUpdateStatus() {
       investorsApi.batchUpdateStatus(data).then((res) => res.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.investors.statusCounts })
       toast.success('Investor status updated successfully')
     },
     onError: (error) => {

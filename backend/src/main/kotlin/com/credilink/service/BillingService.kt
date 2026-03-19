@@ -176,10 +176,18 @@ class BillingService(
         billingTransactionRepository.save(transaction)
 
         // Upgrade tenant tier
-        val tenant = tenantRepository.findById(transaction.tenantId!!).orElse(null)
+        val txTenantId = transaction.tenantId ?: run {
+            log.warn("Transaction {} has no tenantId, skipping tier upgrade", checkoutId)
+            return
+        }
+        val txTargetTier = transaction.targetTier ?: run {
+            log.warn("Transaction {} has no targetTier, skipping tier upgrade", checkoutId)
+            return
+        }
+        val tenant = tenantRepository.findById(txTenantId).orElse(null)
         if (tenant != null) {
             val oldTier = tenant.subscriptionTier
-            tenant.subscriptionTier = transaction.targetTier!!
+            tenant.subscriptionTier = txTargetTier
             tenantRepository.save(tenant)
 
             auditService.log(
@@ -188,12 +196,12 @@ class BillingService(
                 action = AuditAction.TIER_UPGRADE,
                 entityType = "TENANT",
                 entityId = tenant.id,
-                description = "Subscription upgraded from $oldTier to ${transaction.targetTier}",
+                description = "Subscription upgraded from $oldTier to $txTargetTier",
                 beforeState = oldTier.name,
-                afterState = transaction.targetTier!!.name
+                afterState = txTargetTier.name
             )
 
-            log.info("Tenant {} upgraded from {} to {}", tenant.id, oldTier, transaction.targetTier)
+            log.info("Tenant {} upgraded from {} to {}", tenant.id, oldTier, txTargetTier)
         }
     }
 

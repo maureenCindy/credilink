@@ -13,6 +13,7 @@ import com.credilink.repository.TenantRepository
 import com.credilink.service.EmailService
 import com.credilink.service.NotificationService
 import com.credilink.service.TaskService
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -41,6 +42,7 @@ class NotificationScheduler(
      * falls within the tenant's reminder window (today + taskReminderDaysBefore).
      */
     @Scheduled(cron = "0 0 7 * * *")
+    @SchedulerLock(name = "activatePendingTasks", lockAtMostFor = "10m", lockAtLeastFor = "1m")
     @Transactional
     fun activatePendingTasks() {
         val today = LocalDate.now()
@@ -82,6 +84,7 @@ class NotificationScheduler(
      * and sends reminders to investors.
      */
     @Scheduled(cron = "0 0 8 * * *")
+    @SchedulerLock(name = "sendRepaymentReminders", lockAtMostFor = "10m", lockAtLeastFor = "1m")
     fun sendRepaymentReminders() {
         val today = LocalDate.now()
         val threeDaysFromNow = today.plusDays(3)
@@ -133,6 +136,7 @@ class NotificationScheduler(
      * and sends overdue alerts.
      */
     @Scheduled(cron = "0 0 9 * * *")
+    @SchedulerLock(name = "sendOverdueAlerts", lockAtMostFor = "10m", lockAtLeastFor = "1m")
     fun sendOverdueAlerts() {
         val today = LocalDate.now()
 
@@ -187,6 +191,7 @@ class NotificationScheduler(
      * and sends reminders to all group members.
      */
     @Scheduled(cron = "0 30 8 * * *")
+    @SchedulerLock(name = "sendGroupTaskReminders", lockAtMostFor = "10m", lockAtLeastFor = "1m")
     fun sendGroupTaskReminders() {
         val today = LocalDate.now()
         val threeDaysFromNow = today.plusDays(3)
@@ -227,6 +232,7 @@ class NotificationScheduler(
      * and sends in-app notifications.
      */
     @Scheduled(cron = "0 */5 * * * *")
+    @SchedulerLock(name = "processTaskReminders", lockAtMostFor = "4m", lockAtLeastFor = "30s")
     @Transactional
     fun processTaskReminders() {
         val now = Instant.now()

@@ -33,6 +33,13 @@ class InvestorService(
     private val auditService: AuditService
 ) {
     @Transactional(readOnly = true)
+    fun getStatusCounts(tenantId: UUID): Map<String, Long> {
+        return InvestorStatus.entries.associate { status ->
+            status.name to investorRepository.countByTenantIdAndStatus(tenantId, status)
+        } + ("ALL" to investorRepository.countByTenantId(tenantId))
+    }
+
+    @Transactional(readOnly = true)
     fun getInvestors(
         tenantId: UUID,
         search: String?,

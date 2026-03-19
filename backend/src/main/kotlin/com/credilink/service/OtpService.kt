@@ -3,6 +3,7 @@ package com.credilink.service
 import com.credilink.entity.User
 import com.credilink.repository.UserRepository
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -13,6 +14,7 @@ import java.time.Instant
 class OtpService(
     private val userRepository: UserRepository,
     private val passwordEncoder: PasswordEncoder,
+    @Value("\${app.otp.expiry-seconds:600}") private val otpExpirySeconds: Long,
     private val emailService: EmailService,
     @org.springframework.beans.factory.annotation.Value("\${spring.profiles.active:prod}")
     private val activeProfile: String
@@ -30,7 +32,7 @@ class OtpService(
     fun sendOtp(user: User): String? {
         val otp = generateOtp()
         user.otpCode = passwordEncoder.encode(otp)
-        user.otpExpiresAt = Instant.now().plusSeconds(600) // 10 minutes
+        user.otpExpiresAt = Instant.now().plusSeconds(otpExpirySeconds)
         userRepository.save(user)
 
         if (isDevMode) {
@@ -53,8 +55,9 @@ class OtpService(
     }
 
     fun verifyOtp(user: User, code: String): Boolean {
-        if (user.otpCode == null || user.otpExpiresAt == null) return false
-        if (user.otpExpiresAt!!.isBefore(Instant.now())) return false
+        val expiresAt = user.otpExpiresAt
+        if (user.otpCode == null || expiresAt == null) return false
+        if (expiresAt.isBefore(Instant.now())) return false
         return passwordEncoder.matches(code, user.otpCode)
     }
 

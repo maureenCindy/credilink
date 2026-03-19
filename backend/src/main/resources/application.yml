@@ -58,6 +58,13 @@ app:
     api-key: ${RESEND_API_KEY:}
     from-address: ${RESEND_FROM_ADDRESS:noreply@repayintel.com}
     from-name: ${RESEND_FROM_NAME:RepayIntel}
+  otp:
+    expiry-seconds: ${OTP_EXPIRY_SECONDS:600}
+  invite-token:
+    expiry-seconds: ${INVITE_TOKEN_EXPIRY_SECONDS:604800}
+  rate-limit:
+    max-requests: ${RATE_LIMIT_MAX_REQUESTS:10}
+    window-ms: ${RATE_LIMIT_WINDOW_MS:60000}
   yoco:
     secret-key: ${YOCO_SECRET_KEY:}
     webhook-secret: ${YOCO_WEBHOOK_SECRET:}

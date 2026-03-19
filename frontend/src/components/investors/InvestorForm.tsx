@@ -61,6 +61,9 @@ function MultiSelect({
       <button
         type="button"
         onClick={() => setOpen(!open)}
+        aria-label={placeholder}
+        aria-expanded={open}
+        aria-haspopup="listbox"
         className={`flex min-h-10 w-full items-center justify-between rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
           error ? 'border-destructive' : 'border-input'
         }`}
@@ -90,7 +93,7 @@ function MultiSelect({
       </button>
 
       {open && (
-        <div className="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md border bg-popover p-1 shadow-md">
+        <div role="listbox" aria-label={placeholder} className="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md border bg-popover p-1 shadow-md">
           {options.map((opt) => {
             const isSelected = selected.includes(opt.value)
             return (

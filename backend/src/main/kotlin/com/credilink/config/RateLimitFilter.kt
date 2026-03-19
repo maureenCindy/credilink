@@ -3,6 +3,7 @@ package com.credilink.config
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
@@ -15,13 +16,14 @@ import java.util.concurrent.atomic.AtomicLong
  * Limits requests per IP using a sliding window.
  */
 @Component
-class RateLimitFilter : OncePerRequestFilter() {
+class RateLimitFilter(
+    @Value("\${app.rate-limit.max-requests:10}") private val maxRequests: Int,
+    @Value("\${app.rate-limit.window-ms:60000}") private val windowMs: Long
+) : OncePerRequestFilter() {
 
     private val buckets = ConcurrentHashMap<String, RateBucket>()
 
     companion object {
-        private const val MAX_REQUESTS = 10
-        private const val WINDOW_MS = 60_000L // 1 minute
         private const val CLEANUP_THRESHOLD = 10_000
 
         private val RATE_LIMITED_PATHS = listOf(
@@ -50,8 +52,8 @@ class RateLimitFilter : OncePerRequestFilter() {
 
         cleanupIfNeeded()
 
-        val bucket = buckets.computeIfAbsent(key) { RateBucket() }
-        if (!bucket.tryConsume()) {
+        val bucket = buckets.computeIfAbsent(key) { RateBucket(windowMs) }
+        if (!bucket.tryConsume(maxRequests, windowMs)) {
             response.status = HttpStatus.TOO_MANY_REQUESTS.value()
             response.contentType = "application/json"
             response.writer.write("""{"message":"Too many requests. Please try again later.","status":429}""")
@@ -64,22 +66,22 @@ class RateLimitFilter : OncePerRequestFilter() {
     private fun cleanupIfNeeded() {
         if (buckets.size > CLEANUP_THRESHOLD) {
             val now = System.currentTimeMillis()
-            buckets.entries.removeIf { now - it.value.windowStart.get() > WINDOW_MS * 2 }
+            buckets.entries.removeIf { now - it.value.windowStart.get() > windowMs * 2 }
         }
     }
 
-    private class RateBucket {
+    private class RateBucket(@Suppress("UNUSED_PARAMETER") windowMs: Long) {
         val windowStart = AtomicLong(System.currentTimeMillis())
         private val count = AtomicInteger(0)
 
-        fun tryConsume(): Boolean {
+        fun tryConsume(maxRequests: Int, windowMs: Long): Boolean {
             val now = System.currentTimeMillis()
-            if (now - windowStart.get() > WINDOW_MS) {
+            if (now - windowStart.get() > windowMs) {
                 windowStart.set(now)
                 count.set(1)
                 return true
             }
-            return count.incrementAndGet() <= MAX_REQUESTS
+            return count.incrementAndGet() <= maxRequests
         }
     }
 }

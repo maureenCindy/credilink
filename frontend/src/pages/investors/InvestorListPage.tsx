@@ -2,6 +2,7 @@ import { useState, useDeferredValue } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   useInvestors,
+  useInvestorStatusCounts,
   useDeleteInvestor,
   useBatchUpdateStatus,
   useBatchDeleteInvestors,
@@ -43,6 +44,17 @@ import {
   Search,
 } from 'lucide-react'
 import type { Investor } from '@/types/investor.types'
+
+type ModalState =
+  | { type: 'closed' }
+  | { type: 'view'; investor: Investor }
+  | { type: 'edit'; investor: Investor }
+  | { type: 'status'; investors: Investor[] }
+  | { type: 'delete'; investors: Investor[] }
+  | { type: 'export' }
+  | { type: 'import' }
+
+const CLOSED_MODAL: ModalState = { type: 'closed' }
 
 const STATUS_OPTIONS = [
   { label: 'All Statuses', value: '' },
@@ -100,13 +112,8 @@ export default function InvestorListPage() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  const [viewInvestor, setViewInvestor] = useState<Investor | null>(null)
-  const [editInvestor, setEditInvestor] = useState<Investor | null>(null)
-  const [statusModalInvestors, setStatusModalInvestors] = useState<Investor[] | null>(null)
-  const [deleteModalInvestors, setDeleteModalInvestors] = useState<Investor[] | null>(null)
+  const [modal, setModal] = useState<ModalState>(CLOSED_MODAL)
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false)
-  const [showExportModal, setShowExportModal] = useState(false)
-  const [showImportModal, setShowImportModal] = useState(false)
   const [advancedFilters, setAdvancedFilters] = useState<FilterValues>(DEFAULT_FILTERS)
   const deferredSearch = useDeferredValue(search)
 
@@ -128,9 +135,7 @@ export default function InvestorListPage() {
   })
 
   // Status counts for KPI cards
-  const { data: activeData } = useInvestors({ page: 0, size: 1, status: 'ACTIVE' })
-  const { data: suspendedData } = useInvestors({ page: 0, size: 1, status: 'SUSPENDED' })
-  const { data: disabledData } = useInvestors({ page: 0, size: 1, status: 'DISABLED' })
+  const { data: statusCounts } = useInvestorStatusCounts()
 
   const usage = useTenantStore((s) => s.usage)
   const canCreate = useTenantStore((s) => s.canCreateInvestor)
@@ -138,10 +143,11 @@ export default function InvestorListPage() {
 
   const investors = data?.data ?? []
   const pagination = data?.pagination
-  const totalInvestors = (activeData?.pagination?.totalElements ?? 0) + (suspendedData?.pagination?.totalElements ?? 0) + (disabledData?.pagination?.totalElements ?? 0)
-  const activeCount = activeData?.pagination?.totalElements ?? 0
-  const suspendedCount = suspendedData?.pagination?.totalElements ?? 0
-  const disabledCount = disabledData?.pagination?.totalElements ?? 0
+  const counts = statusCounts?.data ?? {}
+  const activeCount = counts.ACTIVE ?? 0
+  const suspendedCount = counts.SUSPENDED ?? 0
+  const disabledCount = counts.DISABLED ?? 0
+  const totalInvestors = activeCount + suspendedCount + disabledCount
 
   const allSelected = investors.length > 0 && investors.every((i) => selectedIds.has(i.id))
 
@@ -167,19 +173,19 @@ export default function InvestorListPage() {
   }
 
   function handleConfirmDelete() {
-    if (!deleteModalInvestors) return
-    const ids = deleteModalInvestors.map((i) => i.id)
+    if (modal.type !== 'delete') return
+    const ids = modal.investors.map((i) => i.id)
     if (ids.length === 1) {
       deleteMutation.mutate(ids[0], {
         onSuccess: () => {
-          setDeleteModalInvestors(null)
+          setModal(CLOSED_MODAL)
           setSelectedIds(new Set())
         },
       })
     } else {
       batchDeleteMutation.mutate(ids, {
         onSuccess: () => {
-          setDeleteModalInvestors(null)
+          setModal(CLOSED_MODAL)
           setSelectedIds(new Set())
         },
       })
@@ -187,13 +193,13 @@ export default function InvestorListPage() {
   }
 
   function handleUpdateStatus(newStatus: string, remarks: string) {
-    if (!statusModalInvestors) return
-    const ids = statusModalInvestors.map((i) => i.id)
+    if (modal.type !== 'status') return
+    const ids = modal.investors.map((i) => i.id)
     batchUpdateStatusMutation.mutate(
       { ids, status: newStatus, remarks: remarks || undefined },
       {
         onSuccess: () => {
-          setStatusModalInvestors(null)
+          setModal(CLOSED_MODAL)
           setSelectedIds(new Set())
         },
       }
@@ -201,18 +207,18 @@ export default function InvestorListPage() {
   }
 
   const bulkActions = [
-    ...(can('investors', 'Edit') ? [{ icon: Pencil, label: 'Update Status', onClick: () => setStatusModalInvestors(getSelectedInvestors()) }] : []),
+    ...(can('investors', 'Edit') ? [{ icon: Pencil, label: 'Update Status', onClick: () => setModal({ type: 'status', investors: getSelectedInvestors() }) }] : []),
     { icon: Printer, label: 'Print', onClick: () => window.print() },
-    ...(can('investors', 'Export') ? [{ icon: Download, label: 'Export', onClick: () => setShowExportModal(true) }] : []),
-    ...(can('investors', 'Edit') ? [{ icon: Trash2, label: 'Delete', onClick: () => setDeleteModalInvestors(getSelectedInvestors()), destructive: true }] : []),
+    ...(can('investors', 'Export') ? [{ icon: Download, label: 'Export', onClick: () => setModal({ type: 'export' }) }] : []),
+    ...(can('investors', 'Edit') ? [{ icon: Trash2, label: 'Delete', onClick: () => setModal({ type: 'delete', investors: getSelectedInvestors() }), destructive: true }] : []),
   ]
 
   function getRowActions(investor: Investor) {
     return [
-      { label: 'View', icon: Eye, onClick: () => setViewInvestor(investor) },
-      ...(can('investors', 'Edit') ? [{ label: 'Edit', icon: Pencil, onClick: () => setEditInvestor(investor) }] : []),
-      ...(can('investors', 'Edit') ? [{ label: 'Update Status', icon: Pencil, onClick: () => setStatusModalInvestors([investor]) }] : []),
-      ...(can('investors', 'Edit') ? [{ label: 'Delete', icon: Trash2, onClick: () => setDeleteModalInvestors([investor]), destructive: true }] : []),
+      { label: 'View', icon: Eye, onClick: () => setModal({ type: 'view', investor }) },
+      ...(can('investors', 'Edit') ? [{ label: 'Edit', icon: Pencil, onClick: () => setModal({ type: 'edit', investor }) }] : []),
+      ...(can('investors', 'Edit') ? [{ label: 'Update Status', icon: Pencil, onClick: () => setModal({ type: 'status', investors: [investor] }) }] : []),
+      ...(can('investors', 'Edit') ? [{ label: 'Delete', icon: Trash2, onClick: () => setModal({ type: 'delete', investors: [investor] }), destructive: true }] : []),
     ]
   }
 
@@ -229,50 +235,50 @@ export default function InvestorListPage() {
       )}
 
       {/* Modals */}
-      {viewInvestor && (
-        <ViewInvestorModal investor={viewInvestor} onClose={() => setViewInvestor(null)} />
+      {modal.type === 'view' && (
+        <ViewInvestorModal investor={modal.investor} onClose={() => setModal(CLOSED_MODAL)} />
       )}
-      {editInvestor && (
-        <EditInvestorModal investor={editInvestor} onClose={() => setEditInvestor(null)} />
+      {modal.type === 'edit' && (
+        <EditInvestorModal investor={modal.investor} onClose={() => setModal(CLOSED_MODAL)} />
       )}
-      {statusModalInvestors && (
+      {modal.type === 'status' && (
         <UpdateStatusModal
           title="Update Investor Status"
-          items={statusModalInvestors.map((i) => ({
+          items={modal.investors.map((i) => ({
             id: i.id,
             label: `${i.firstName} ${i.surname}`,
             currentStatus: i.status,
           }))}
           statusOptions={STATUS_CHANGE_OPTIONS}
-          onClose={() => setStatusModalInvestors(null)}
+          onClose={() => setModal(CLOSED_MODAL)}
           onSubmit={handleUpdateStatus}
           isPending={batchUpdateStatusMutation.isPending}
           renderStatusBadge={(s) => <StatusBadge status={s} variant="investor" />}
         />
       )}
-      {deleteModalInvestors && (
+      {modal.type === 'delete' && (
         <ConfirmDeleteModal
-          title={deleteModalInvestors.length === 1 ? 'Delete Investor' : 'Delete Investors'}
-          items={deleteModalInvestors.map((i) => ({
+          title={modal.investors.length === 1 ? 'Delete Investor' : 'Delete Investors'}
+          items={modal.investors.map((i) => ({
             id: i.id,
             label: `${i.firstName} ${i.surname}`,
           }))}
-          onClose={() => setDeleteModalInvestors(null)}
+          onClose={() => setModal(CLOSED_MODAL)}
           onConfirm={handleConfirmDelete}
           isPending={deleteMutation.isPending || batchDeleteMutation.isPending}
         />
       )}
-      {showExportModal && (
+      {modal.type === 'export' && (
         <ExportInvestorsModal
-          onClose={() => setShowExportModal(false)}
+          onClose={() => setModal(CLOSED_MODAL)}
           filters={{
             status: status || undefined,
             search: deferredSearch || undefined,
           }}
         />
       )}
-      {showImportModal && (
-        <ImportInvestorsModal onClose={() => setShowImportModal(false)} />
+      {modal.type === 'import' && (
+        <ImportInvestorsModal onClose={() => setModal(CLOSED_MODAL)} />
       )}
 
       {/* Page Header */}
@@ -283,10 +289,10 @@ export default function InvestorListPage() {
         </div>
         <div className="flex items-center gap-2">
           <Can entity="investors" action="Export">
-            <IconButton icon={Download} tooltip="Export Investors" onClick={() => setShowExportModal(true)} />
+            <IconButton icon={Download} tooltip="Export Investors" onClick={() => setModal({ type: 'export' })} />
           </Can>
           <Can entity="investors" action="Create">
-            <IconButton icon={Upload} tooltip="Import Investors" onClick={() => setShowImportModal(true)} />
+            <IconButton icon={Upload} tooltip="Import Investors" onClick={() => setModal({ type: 'import' })} />
           </Can>
           <Can entity="investors" action="Create">
             <Link

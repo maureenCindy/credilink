@@ -40,7 +40,8 @@ class UserService(
     private val auditService: AuditService,
     private val emailService: EmailService,
     private val jwtTokenProvider: JwtTokenProvider,
-    @Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String
+    @Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String,
+    @Value("\${app.invite-token.expiry-seconds:604800}") private val inviteTokenExpirySeconds: Long
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -90,7 +91,7 @@ class UserService(
             role = request.role
             isActive = false
             this.inviteToken = inviteToken
-            inviteTokenExpiresAt = Instant.now().plusSeconds(7 * 24 * 3600)
+            inviteTokenExpiresAt = Instant.now().plusSeconds(inviteTokenExpirySeconds)
             staffGroupId = request.staffGroupId
             status = "Pending"
             statusReason = "Invitation sent"
@@ -99,8 +100,9 @@ class UserService(
         val savedUser = userRepository.save(user)
 
         // Sync junction table so staff_group_members is the single source of membership
-        if (savedUser.staffGroupId != null) {
-            val group = staffGroupRepository.findById(savedUser.staffGroupId!!).orElse(null)
+        val groupId = savedUser.staffGroupId
+        if (groupId != null) {
+            val group = staffGroupRepository.findById(groupId).orElse(null)
             if (group != null) {
                 staffGroupMemberRepository.save(StaffGroupMember().apply {
                     this.group = group
@@ -207,9 +209,9 @@ class UserService(
         for (uid in userIds) {
             val user = userRepository.findById(uid).orElse(null) ?: continue
             if (user.tenantId != tenantId) continue
-            if (user.staffGroupId == null) continue
+            val userGroupId = user.staffGroupId ?: continue
             // Remove from junction table first
-            val junctionRow = staffGroupMemberRepository.findByGroupIdAndUserId(user.staffGroupId!!, uid)
+            val junctionRow = staffGroupMemberRepository.findByGroupIdAndUserId(userGroupId, uid)
             if (junctionRow != null) staffGroupMemberRepository.delete(junctionRow)
             user.staffGroupId = null
             userRepository.save(user)

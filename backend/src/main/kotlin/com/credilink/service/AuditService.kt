@@ -3,8 +3,10 @@ package com.credilink.service
 import com.credilink.entity.AuditLog
 import com.credilink.enums.AuditAction
 import com.credilink.repository.AuditLogRepository
+import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
+import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -13,7 +15,9 @@ import java.util.UUID
 class AuditService(
     private val auditLogRepository: AuditLogRepository
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
 
+    @Async("auditExecutor")
     @Transactional
     fun log(
         tenantId: UUID,
@@ -25,17 +29,21 @@ class AuditService(
         beforeState: String? = null,
         afterState: String? = null
     ) {
-        val auditLog = AuditLog().apply {
-            this.tenantId = tenantId
-            this.userId = userId
-            this.action = action
-            this.entityType = entityType
-            this.entityId = entityId
-            this.description = description
-            this.beforeState = beforeState
-            this.afterState = afterState
+        try {
+            val auditLog = AuditLog().apply {
+                this.tenantId = tenantId
+                this.userId = userId
+                this.action = action
+                this.entityType = entityType
+                this.entityId = entityId
+                this.description = description
+                this.beforeState = beforeState
+                this.afterState = afterState
+            }
+            auditLogRepository.save(auditLog)
+        } catch (e: Exception) {
+            log.error("Failed to write audit log: tenant={}, action={}, entity={}", tenantId, action, entityType, e)
         }
-        auditLogRepository.save(auditLog)
     }
 
     @Transactional(readOnly = true)

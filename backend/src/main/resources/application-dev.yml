@@ -25,4 +25,4 @@ app:
   encryption:
     key: credilink-dev-encryption-key-32b
   google:
-    client-id: 77908423316-ujif5s0lhjl1o7cifnk2q495s1hn78m1.apps.googleusercontent.com
+    client-id: ${GOOGLE_CLIENT_ID:}

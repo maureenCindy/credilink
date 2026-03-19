@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-type BadgeVariant = 'loan' | 'payment' | 'repayment' | 'investor';
+type BadgeVariant = 'loan' | 'payment' | 'repayment' | 'investor' | 'task';
 
 interface StatusBadgeProps {
   status: string;
@@ -35,6 +35,13 @@ const colorMap: Record<BadgeVariant, Record<string, string>> = {
     ACTIVE: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
     SUSPENDED: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
     DISABLED: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
+  },
+  task: {
+    PENDING: 'bg-slate-100 text-slate-600 dark:bg-slate-900/30 dark:text-slate-400',
+    OPEN: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
+    IN_PROGRESS: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
+    COMPLETED: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+    CANCELLED: 'bg-muted text-muted-foreground',
   },
 };
 

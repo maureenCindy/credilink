@@ -29,6 +29,16 @@ class InvestorController(
     private fun shaperFor(user: CustomUserDetails) =
         staffPermissionService.getResponseShaper(user.id, user.tenantId, user.role)
 
+    @GetMapping("/status-counts")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun getStatusCounts(
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<Map<String, Long>>> {
+        staffPermissionService.requireAccess(user, "investors", "View List")
+        val counts = investorService.getStatusCounts(user.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = counts, message = "Success", status = 200))
+    }
+
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getInvestors(

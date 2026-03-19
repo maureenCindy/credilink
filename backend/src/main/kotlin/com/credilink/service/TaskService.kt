@@ -138,24 +138,27 @@ class TaskService(
             "You have been assigned a task: ${saved.title}"
         }
 
-        if (saved.assignedTo != null && saved.assignedTo != createdBy) {
+        val savedAssignee = saved.assignedTo
+        val savedGroupId = saved.assignedGroupId
+        if (savedAssignee != null && savedAssignee != createdBy) {
             notificationService.sendInApp(
                 tenantId = tenantId,
-                userId = saved.assignedTo!!,
+                userId = savedAssignee,
                 type = NotificationType.TASK_ASSIGNED,
                 title = "New Task Assigned",
                 message = msg,
                 referenceType = "TASK",
                 referenceId = saved.id
             )
-        } else if (saved.assignedGroupId != null) {
+        } else if (savedGroupId != null) {
             // Notify all group members
-            val members = staffGroupMemberRepository.findByGroupId(saved.assignedGroupId!!)
+            val members = staffGroupMemberRepository.findByGroupId(savedGroupId)
             members.forEach { member ->
-                if (member.userId != null && member.userId != createdBy) {
+                val memberId = member.userId
+                if (memberId != null && memberId != createdBy) {
                     notificationService.sendInApp(
                         tenantId = tenantId,
-                        userId = member.userId!!,
+                        userId = memberId,
                         type = NotificationType.TASK_ASSIGNED,
                         title = "New Group Task",
                         message = msg,
@@ -207,23 +210,26 @@ class TaskService(
         val saved = taskRepository.save(task)
 
         // Notify new assignee if changed
-        if (saved.assignedTo != null && saved.assignedTo != previousAssignee && saved.assignedTo != userId) {
+        val newAssignee = saved.assignedTo
+        val newGroupId = saved.assignedGroupId
+        if (newAssignee != null && newAssignee != previousAssignee && newAssignee != userId) {
             notificationService.sendInApp(
                 tenantId = tenantId,
-                userId = saved.assignedTo!!,
+                userId = newAssignee,
                 type = NotificationType.TASK_ASSIGNED,
                 title = "Task Reassigned",
                 message = "You have been assigned a task: ${saved.title}",
                 referenceType = "TASK",
                 referenceId = saved.id
             )
-        } else if (saved.assignedGroupId != null && saved.assignedGroupId != previousGroupId) {
-            val members = staffGroupMemberRepository.findByGroupId(saved.assignedGroupId!!)
+        } else if (newGroupId != null && newGroupId != previousGroupId) {
+            val members = staffGroupMemberRepository.findByGroupId(newGroupId)
             members.forEach { member ->
-                if (member.userId != null && member.userId != userId) {
+                val memberId = member.userId
+                if (memberId != null && memberId != userId) {
                     notificationService.sendInApp(
                         tenantId = tenantId,
-                        userId = member.userId!!,
+                        userId = memberId,
                         type = NotificationType.TASK_ASSIGNED,
                         title = "Group Task Reassigned",
                         message = "A task has been assigned to your group: ${saved.title}",
@@ -273,23 +279,26 @@ class TaskService(
         }
 
         // Notify
-        if (saved.assignedTo != null && saved.assignedTo != userId) {
+        val reassignedTo = saved.assignedTo
+        val reassignedGroupId = saved.assignedGroupId
+        if (reassignedTo != null && reassignedTo != userId) {
             notificationService.sendInApp(
                 tenantId = tenantId,
-                userId = saved.assignedTo!!,
+                userId = reassignedTo,
                 type = NotificationType.TASK_ASSIGNED,
                 title = "Task Reassigned",
                 message = "You have been assigned a task: ${saved.title}",
                 referenceType = "TASK",
                 referenceId = saved.id
             )
-        } else if (saved.assignedGroupId != null) {
-            val members = staffGroupMemberRepository.findByGroupId(saved.assignedGroupId!!)
+        } else if (reassignedGroupId != null) {
+            val members = staffGroupMemberRepository.findByGroupId(reassignedGroupId)
             members.forEach { member ->
-                if (member.userId != null && member.userId != userId) {
+                val memberId = member.userId
+                if (memberId != null && memberId != userId) {
                     notificationService.sendInApp(
                         tenantId = tenantId,
-                        userId = member.userId!!,
+                        userId = memberId,
                         type = NotificationType.TASK_ASSIGNED,
                         title = "Task Reassigned to Group",
                         message = "A task has been assigned to your group: ${saved.title}",
@@ -421,9 +430,8 @@ class TaskService(
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
 
-        if (task.assignedGroupId == null) {
-            throw BadRequestException("This task is not a group task")
-        }
+        val groupId = task.assignedGroupId
+            ?: throw BadRequestException("This task is not a group task")
 
         if (task.claimedBy != null) {
             throw BadRequestException("This task has already been claimed")
@@ -434,7 +442,7 @@ class TaskService(
         }
 
         // Verify user is a member of the assigned group
-        if (!staffGroupMemberRepository.existsByGroupMembership(task.assignedGroupId!!, userId)) {
+        if (!staffGroupMemberRepository.existsByGroupMembership(groupId, userId)) {
             throw BadRequestException("You are not a member of the assigned group")
         }
 
@@ -496,7 +504,8 @@ class TaskService(
         val tenant = tenantRepository.findById(tenantId).orElse(null) ?: return
         val daysBefore = tenant.taskReminderDaysBefore.toLong()
         val tz = ZoneId.of(tenant.timezone)
-        val reminderDate = task.dueDate!!.minusDays(daysBefore)
+        val dueDate = task.dueDate ?: return
+        val reminderDate = dueDate.minusDays(daysBefore)
         val scheduledAt = reminderDate.atTime(LocalTime.of(8, 0)).atZone(tz).toInstant()
 
         if (scheduledAt.isBefore(Instant.now())) return
