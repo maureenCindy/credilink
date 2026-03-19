@@ -20,7 +20,7 @@ spring:
 
   flyway:
     enabled: true
-    repair-on-migrate: true
+    repair-on-migrate: false
 
   mail:
     host: ${MAIL_HOST:smtp.gmail.com}

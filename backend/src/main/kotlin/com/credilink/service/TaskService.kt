@@ -361,20 +361,21 @@ class TaskService(
 
     @Transactional(readOnly = true)
     fun getTaskSummary(tenantId: UUID, userId: UUID, userGroupIds: List<UUID> = emptyList()): TaskSummaryResponse {
-        val totalPending = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.PENDING)
-        val totalOpen = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.OPEN)
-        val totalInProgress = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.IN_PROGRESS)
-        val totalCompleted = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.COMPLETED)
-        val totalOverdue = taskRepository.countByTenantIdAndStatusInAndDueDateBefore(
+        // Use leaf-task counts to exclude parent/container tasks from dashboard metrics
+        val totalPending = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.PENDING)
+        val totalOpen = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.OPEN)
+        val totalInProgress = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.IN_PROGRESS)
+        val totalCompleted = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.COMPLETED)
+        val totalOverdue = taskRepository.countLeafTasksByTenantIdAndStatusInAndDueDateBefore(
             tenantId, listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS), LocalDate.now()
         )
-        var myOpen = taskRepository.countByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.OPEN)
-        var myInProgress = taskRepository.countByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
+        var myOpen = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.OPEN)
+        var myInProgress = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
 
         // Include group-assigned tasks in "my" counts
         if (userGroupIds.isNotEmpty()) {
-            myOpen += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.OPEN)
-            myInProgress += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.IN_PROGRESS)
+            myOpen += taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.OPEN)
+            myInProgress += taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.IN_PROGRESS)
         }
 
         return TaskSummaryResponse(

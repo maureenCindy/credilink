@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor
+import org.springframework.data.jpa.repository.Query
 import java.time.LocalDate
 import java.util.UUID
 
@@ -36,4 +37,17 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     fun countByAssignedToAndTenantIdAndStatusInAndDueDateBetween(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, start: LocalDate, end: LocalDate): Long
     fun countByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBetween(assignedGroupIds: List<UUID>, tenantId: UUID, statuses: List<TaskStatus>, start: LocalDate, end: LocalDate): Long
     fun findByAssignedToAndTenantIdAndStatusInOrderByDueDateAsc(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, pageable: Pageable): Page<Task>
+
+    // Summary counts excluding parent tasks (tasks that have children)
+    @Query("SELECT COUNT(t) FROM Task t WHERE t.tenantId = :tenantId AND t.status = :status AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
+    fun countLeafTasksByTenantIdAndStatus(tenantId: UUID, status: TaskStatus): Long
+
+    @Query("SELECT COUNT(t) FROM Task t WHERE t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate < :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
+    fun countLeafTasksByTenantIdAndStatusInAndDueDateBefore(tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
+
+    @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status = :status AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
+    fun countLeafTasksByAssignedToAndTenantIdAndStatus(assignedTo: UUID, tenantId: UUID, status: TaskStatus): Long
+
+    @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedGroupId IN :groupIds AND t.tenantId = :tenantId AND t.status = :status AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
+    fun countLeafTasksByAssignedGroupIdInAndTenantIdAndStatus(groupIds: List<UUID>, tenantId: UUID, status: TaskStatus): Long
 }

@@ -25,7 +25,7 @@ class Task : TenantAwareBaseEntity() {
     @Column(name = "category", length = 20)
     var category: TaskCategory? = null
 
-    @Column(name = "assigned_to", nullable = false)
+    @Column(name = "assigned_to")
     var assignedTo: UUID? = null
 
     @Column(name = "assigned_by", nullable = false)
