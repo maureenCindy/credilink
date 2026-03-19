@@ -42,7 +42,9 @@ class ReportDataService(
 
         // Batch-fetch all loans for all investors
         val investorIds = investors.mapNotNull { it.id }
-        val allLoans = investorIds.flatMap { loanRepository.findByInvestorIdAndTenantId(it, tenantId) }
+        val allLoans = if (investorIds.isNotEmpty()) {
+            loanRepository.findByInvestorIdInAndTenantId(investorIds, tenantId)
+        } else emptyList()
         val loansByInvestor = allLoans.groupBy { it.investor?.id }
 
         // Batch-fetch all schedules for all loans in one query
@@ -86,7 +88,7 @@ class ReportDataService(
 
             // On-time rate: paid schedules that were paid on or before due date
             val investorSchedules = loans.flatMap { loan -> schedulesByLoan[loan.id] ?: emptyList() }
-            val dueSchedules = investorSchedules.filter { it.dueDate != null && it.dueDate!! <= dateTo }
+            val dueSchedules = investorSchedules.filter { it.dueDate?.let { d -> d <= dateTo } ?: false }
             val paidOnTime = dueSchedules.count { it.status == RepaymentStatus.PAID }
             val onTimeRate = if (dueSchedules.isNotEmpty()) (paidOnTime.toDouble() / dueSchedules.size * 100) else 100.0
 
@@ -123,7 +125,7 @@ class ReportDataService(
 
         val byInvestor = loans.groupBy { it.investor?.id }
         val investorRows = byInvestor.map { (_, investorLoans) ->
-            val inv = investorLoans.first().investor!!
+            val inv = investorLoans.first().investor ?: throw IllegalStateException("Loan must have an associated investor")
             val exposure = investorLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
             val exposurePct = if (totalExposure > BigDecimal.ZERO)
                 exposure.multiply(BigDecimal(100)).divide(totalExposure, 1, RoundingMode.HALF_UP).toDouble()
@@ -132,7 +134,7 @@ class ReportDataService(
             val schedules = investorLoans.flatMap { loan -> schedulesByLoan[loan.id] ?: emptyList() }
             val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
             val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
-            val dueSchedules = schedules.filter { it.dueDate != null && it.dueDate!! <= LocalDate.now() }
+            val dueSchedules = schedules.filter { it.dueDate?.let { d -> d <= LocalDate.now() } ?: false }
             val paidOnTime = dueSchedules.count { it.status == RepaymentStatus.PAID }
             val onTimeRate = if (dueSchedules.isNotEmpty()) (paidOnTime.toDouble() / dueSchedules.size * 100) else 100.0
 
@@ -241,7 +243,7 @@ class ReportDataService(
         val overdueSchedules = repaymentScheduleRepository.findByTenantIdAndStatusAndDueDateBefore(
             tenantId, RepaymentStatus.OVERDUE, today
         ) + repaymentScheduleRepository.findByTenantIdAndStatus(tenantId, RepaymentStatus.PARTIAL).filter {
-            it.dueDate != null && it.dueDate!! < today
+            it.dueDate?.let { d -> d < today } ?: false
         }
 
         val entries = overdueSchedules.map { s ->
@@ -392,7 +394,7 @@ class ReportDataService(
             val daysToComplete = if (t.completedAt != null && t.createdAt != null) {
                 ChronoUnit.DAYS.between(t.createdAt, t.completedAt).toInt()
             } else null
-            val isOverdue = t.dueDate != null && t.dueDate!! < today &&
+            val isOverdue = (t.dueDate?.let { it < today } ?: false) &&
                 t.status != TaskStatus.COMPLETED && t.status != TaskStatus.CANCELLED
 
             TaskPerformanceRow(

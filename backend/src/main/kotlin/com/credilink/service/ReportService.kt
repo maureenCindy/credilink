@@ -132,7 +132,7 @@ class ReportService(
         val headers = arrayOf("Payment Date", "Loan", "Amount", "Currency", "Method", "Reference", "Status", "Recorded At")
         val payments = paymentRepository.findByTenantId(tenantId, org.springframework.data.domain.Pageable.unpaged()).content
         val data = payments.map { p ->
-            val loan = loanRepository.findById(p.loanId!!).orElse(null)
+            val loan = p.loanId?.let { loanRepository.findById(it).orElse(null) }
             arrayOf(
                 p.paymentDate?.toString() ?: "", loan?.loanCode ?: "—",
                 p.amount?.toPlainString() ?: "0", p.currency ?: "",

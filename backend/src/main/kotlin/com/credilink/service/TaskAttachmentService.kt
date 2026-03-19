@@ -76,7 +76,7 @@ class TaskAttachmentService(
             throw ResourceNotFoundException("Attachment not found for this task")
         }
 
-        val resource = fileStorageService.loadAsResource(attachment.filePath!!)
+        val resource = fileStorageService.loadAsResource(attachment.filePath ?: throw IllegalStateException("Attachment filePath must not be null"))
         return Pair(resource, attachment)
     }
 
@@ -89,7 +89,7 @@ class TaskAttachmentService(
             throw ResourceNotFoundException("Attachment not found for this task")
         }
 
-        fileStorageService.delete(attachment.filePath!!)
+        fileStorageService.delete(attachment.filePath ?: throw IllegalStateException("Attachment filePath must not be null"))
         taskAttachmentRepository.delete(attachment)
     }
 }

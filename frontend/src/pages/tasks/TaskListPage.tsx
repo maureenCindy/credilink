@@ -1,5 +1,6 @@
 import { useState, useDeferredValue } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { useTasks, useMyTasks, useTaskSummary, useCreateTask, useUpdateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask, useBulkReassign } from '@/hooks/useTasks'
 import { usePermissions } from '@/providers/PermissionProvider'
 import { BulkActionsBar } from '@/components/common/BulkActionsBar'
@@ -283,7 +284,9 @@ export default function TaskListPage() {
       a.click()
       a.remove()
       window.URL.revokeObjectURL(url)
-    } catch { /* silently fail */ }
+    } catch {
+      toast.error('Failed to export tasks')
+    }
   }
 
   const bulkActions = [

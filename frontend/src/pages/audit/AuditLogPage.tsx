@@ -4,6 +4,15 @@ import { PageHeader } from '@/components/common/PageHeader'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { formatDateTime } from '@/lib/date'
 
+const formatJson = (value: string | null | undefined): string => {
+  if (!value) return ''
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2)
+  } catch {
+    return value
+  }
+}
+
 const ENTITY_TYPES = [
   { value: '', label: 'All Entity Types' },
   { value: 'Loan', label: 'Loan' },
@@ -140,11 +149,7 @@ export default function AuditLogPage() {
                                   Before
                                 </p>
                                 <pre className="max-h-48 overflow-auto rounded-md bg-muted p-3 text-xs">
-                                  {JSON.stringify(
-                                    JSON.parse(entry.beforeState),
-                                    null,
-                                    2,
-                                  )}
+                                  {formatJson(entry.beforeState)}
                                 </pre>
                               </div>
                             )}
@@ -154,11 +159,7 @@ export default function AuditLogPage() {
                                   After
                                 </p>
                                 <pre className="max-h-48 overflow-auto rounded-md bg-muted p-3 text-xs">
-                                  {JSON.stringify(
-                                    JSON.parse(entry.afterState),
-                                    null,
-                                    2,
-                                  )}
+                                  {formatJson(entry.afterState)}
                                 </pre>
                               </div>
                             )}

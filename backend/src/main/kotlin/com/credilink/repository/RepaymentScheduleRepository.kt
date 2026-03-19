@@ -115,4 +115,80 @@ interface RepaymentScheduleRepository : JpaRepository<RepaymentSchedule, UUID> {
         @Param("status") status: RepaymentStatus,
         @Param("loanIds") loanIds: List<UUID>
     ): BigDecimal?
+
+    // ── Combined aggregate queries to reduce round-trips ──
+
+    /** Returns [unpaidAmount, count] for overdue repayments in a single query. */
+    @Query(
+        "SELECT COALESCE(SUM(r.expectedAmount - COALESCE(r.actualAmountPaid, 0)), 0), COUNT(r) " +
+        "FROM RepaymentSchedule r WHERE r.tenantId = :tenantId AND r.status IN :statuses AND r.dueDate < :date"
+    )
+    fun sumUnpaidAndCountByTenantIdAndStatusInAndDueDateBefore(
+        @Param("tenantId") tenantId: UUID,
+        @Param("statuses") statuses: List<RepaymentStatus>,
+        @Param("date") date: LocalDate
+    ): Array<Any>
+
+    /** Returns [expectedAmount, count] for pending repayments in a date range in a single query. */
+    @Query(
+        "SELECT COALESCE(SUM(r.expectedAmount), 0), COUNT(r) " +
+        "FROM RepaymentSchedule r WHERE r.tenantId = :tenantId AND r.status = :status AND r.dueDate BETWEEN :start AND :end"
+    )
+    fun sumExpectedAndCountByTenantIdAndStatusAndDueDateBetween(
+        @Param("tenantId") tenantId: UUID,
+        @Param("status") status: RepaymentStatus,
+        @Param("start") start: LocalDate,
+        @Param("end") end: LocalDate
+    ): Array<Any>
+
+    /** Returns [totalExpected, totalCollected] for collection rate calculation in a single query. */
+    @Query(
+        "SELECT COALESCE(SUM(r.expectedAmount), 0), COALESCE(SUM(r.actualAmountPaid), 0) " +
+        "FROM RepaymentSchedule r WHERE r.tenantId = :tenantId AND r.dueDate <= :date"
+    )
+    fun sumExpectedAndCollectedByTenantIdAndDueDateBefore(
+        @Param("tenantId") tenantId: UUID,
+        @Param("date") date: LocalDate
+    ): Array<Any>
+
+    /** Returns [totalCount, paidCount] for count-based collection rate in a single query. */
+    @Query(
+        "SELECT COUNT(r), SUM(CASE WHEN r.status = com.credilink.enums.RepaymentStatus.PAID THEN 1 ELSE 0 END) " +
+        "FROM RepaymentSchedule r WHERE r.tenantId = :tenantId"
+    )
+    fun countTotalAndPaidByTenantId(
+        @Param("tenantId") tenantId: UUID
+    ): Array<Any>
+
+    /**
+     * Forecast bands: returns rows of [bandIndex, expectedAmount, count] grouped by date band.
+     * Band 0 = start..+30d, Band 1 = +31..+60d, Band 2 = +61..+90d.
+     */
+    @Query(
+        "SELECT " +
+        "  CASE " +
+        "    WHEN r.dueDate BETWEEN :b0Start AND :b0End THEN 0 " +
+        "    WHEN r.dueDate BETWEEN :b1Start AND :b1End THEN 1 " +
+        "    WHEN r.dueDate BETWEEN :b2Start AND :b2End THEN 2 " +
+        "  END, " +
+        "  COALESCE(SUM(r.expectedAmount), 0), COUNT(r) " +
+        "FROM RepaymentSchedule r " +
+        "WHERE r.tenantId = :tenantId AND r.status = :status " +
+        "  AND r.dueDate BETWEEN :b0Start AND :b2End " +
+        "GROUP BY CASE " +
+        "    WHEN r.dueDate BETWEEN :b0Start AND :b0End THEN 0 " +
+        "    WHEN r.dueDate BETWEEN :b1Start AND :b1End THEN 1 " +
+        "    WHEN r.dueDate BETWEEN :b2Start AND :b2End THEN 2 " +
+        "  END"
+    )
+    fun sumExpectedAndCountByBands(
+        @Param("tenantId") tenantId: UUID,
+        @Param("status") status: RepaymentStatus,
+        @Param("b0Start") b0Start: LocalDate,
+        @Param("b0End") b0End: LocalDate,
+        @Param("b1Start") b1Start: LocalDate,
+        @Param("b1End") b1End: LocalDate,
+        @Param("b2Start") b2Start: LocalDate,
+        @Param("b2End") b2End: LocalDate
+    ): List<Array<Any>>
 }

@@ -46,14 +46,16 @@ export function useWebSocket() {
           // Invalidate queries so the list refreshes
           queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all })
           queryClient.invalidateQueries({ queryKey: queryKeys.notifications.unreadCount })
-        } catch (err) {
-          console.error('Failed to parse WebSocket notification:', err)
+        } catch {
+          // Malformed notification — ignored in production
         }
       })
     }
 
     client.onStompError = (frame) => {
-      console.error('STOMP error:', frame.headers['message'], frame.body)
+      if (import.meta.env.DEV) {
+        console.error('STOMP error:', frame.headers['message'], frame.body)
+      }
     }
 
     client.activate()

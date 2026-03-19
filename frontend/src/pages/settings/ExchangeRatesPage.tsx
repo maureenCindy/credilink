@@ -87,6 +87,7 @@ export default function ExchangeRatesPage() {
                 value={form.fromCurrency}
                 onChange={(e) => setForm({ ...form, fromCurrency: e.target.value })}
                 required
+                aria-label="From currency"
                 className="h-10 rounded-md border bg-background px-3 text-sm"
               >
                 <option value="">From</option>
@@ -96,6 +97,7 @@ export default function ExchangeRatesPage() {
                 value={form.toCurrency}
                 onChange={(e) => setForm({ ...form, toCurrency: e.target.value })}
                 required
+                aria-label="To currency"
                 className="h-10 rounded-md border bg-background px-3 text-sm"
               >
                 <option value="">To</option>
@@ -108,6 +110,7 @@ export default function ExchangeRatesPage() {
                 onChange={(e) => setForm({ ...form, rate: e.target.value })}
                 placeholder="Rate"
                 required
+                aria-label="Exchange rate"
                 className="h-10 rounded-md border bg-background px-3 text-sm"
               />
               <input
@@ -115,6 +118,7 @@ export default function ExchangeRatesPage() {
                 value={form.effectiveDate}
                 onChange={(e) => setForm({ ...form, effectiveDate: e.target.value })}
                 required
+                aria-label="Effective date"
                 className="h-10 rounded-md border bg-background px-3 text-sm"
               />
               <div className="flex gap-2">

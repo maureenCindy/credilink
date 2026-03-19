@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { paymentsApi } from '@/api/payments.api'
 import { queryKeys } from '@/lib/query-keys'
 import { formatCurrency } from '@/lib/format'
@@ -58,7 +59,7 @@ export function PaymentHistoryTab({ loanId, currency }: PaymentHistoryTabProps) 
       link.remove()
       window.URL.revokeObjectURL(url)
     } catch {
-      // silently fail
+      toast.error('Failed to download payment proof')
     }
   }
 

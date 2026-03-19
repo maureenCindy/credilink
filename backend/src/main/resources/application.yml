@@ -39,7 +39,7 @@ server:
 
 # JWT Configuration
 app:
-  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  frontend-url: ${FRONTEND_URL}
   jwt:
     secret: ${JWT_SECRET:change-me-in-production-must-be-at-least-256-bits}
     expiry-ms: ${JWT_EXPIRY_MS:900000}

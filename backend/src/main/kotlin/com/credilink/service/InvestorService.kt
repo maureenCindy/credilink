@@ -104,7 +104,8 @@ class InvestorService(
         nextOfKinRepository.save(nok)
 
         // Create payment methods
-        request.paymentMethods?.forEachIndexed { index, pm ->
+        val paymentMethods = request.paymentMethods
+        paymentMethods?.forEachIndexed { index, pm ->
             val method = InvestorPaymentMethod().apply {
                 this.tenantId = tenantId
                 this.investorId = savedInvestor.id
@@ -116,7 +117,7 @@ class InvestorService(
                 this.branchCode = pm.branchCode
                 this.mobileProvider = pm.mobileProvider
                 this.currency = pm.currency
-                this.isDefault = pm.isDefault || (index == 0 && request.paymentMethods!!.none { it.isDefault })
+                this.isDefault = pm.isDefault || (index == 0 && paymentMethods.none { it.isDefault })
             }
             paymentMethodRepository.save(method)
         }

@@ -41,7 +41,7 @@ class OtpService(
 
         try {
             emailService.sendOtpEmail(
-                to = user.email!!,
+                to = user.email ?: throw IllegalStateException("User email is required to send OTP"),
                 userName = "${user.firstName ?: ""} ${user.lastName ?: ""}".trim().ifEmpty { "there" },
                 otpCode = otp
             )

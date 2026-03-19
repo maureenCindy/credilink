@@ -1,4 +1,4 @@
-import { useState, useDeferredValue, lazy, Suspense } from 'react'
+import { useState, useDeferredValue, useCallback, useMemo, lazy, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { useLoans, useLoanStatusCounts, useDeleteLoan } from '@/hooks/useLoans'
@@ -142,26 +142,39 @@ export default function LoanListPage() {
   // For a proper total we'd need a backend endpoint, but we can show total count
   const totalLoans = Object.values(statusCounts).reduce((a, b) => a + b, 0)
 
+  const maturityMap = useMemo(() => {
+    const map = new Map<string, { daysToMaturity: number; isOverdue: boolean; isUrgent: boolean }>()
+    for (const loan of loans) {
+      const daysToMaturity = computeDaysToMaturity(loan.maturityDate)
+      map.set(loan.id, {
+        daysToMaturity,
+        isOverdue: daysToMaturity < 0 && loan.status === 'ACTIVE',
+        isUrgent: daysToMaturity >= 0 && daysToMaturity <= 30 && loan.status === 'ACTIVE',
+      })
+    }
+    return map
+  }, [loans])
+
   const allSelected = loans.length > 0 && loans.every((l) => selectedIds.has(l.id))
 
-  function toggleAll() {
+  const toggleAll = useCallback(() => {
     if (allSelected) {
       setSelectedIds(new Set())
     } else {
       setSelectedIds(new Set(loans.map((l) => l.id)))
     }
-  }
+  }, [allSelected, loans])
 
-  function toggleOne(id: string) {
+  const toggleOne = useCallback((id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     })
-  }
+  }, [])
 
-  function getRowActions(loan: Loan) {
+  const getRowActions = useCallback((loan: Loan) => {
     const actions = [
       { label: 'View', icon: Eye, onClick: () => navigate(`/loans/${loan.id}`) },
     ]
@@ -178,21 +191,61 @@ export default function LoanListPage() {
       })
     }
     return actions
-  }
+  }, [navigate, can])
 
-  function handleConfirmDelete() {
+  const handleConfirmDelete = useCallback(() => {
     if (!deleteModalLoan) return
     deleteLoan.mutate(deleteModalLoan.id, {
       onSuccess: () => setDeleteModalLoan(null),
     })
-  }
+  }, [deleteModalLoan, deleteLoan])
 
-  const bulkActions = [
+  const handleStatusCardClick = useCallback((key: string) => {
+    setStatus(key)
+    setPage(0)
+  }, [])
+
+  const handleRowNavigate = useCallback((loanId: string) => {
+    navigate(`/loans/${loanId}`)
+  }, [navigate])
+
+  const handleStopPropagation = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation()
+  }, [])
+
+  const handleApplyAdvancedFilters = useCallback((f: FilterValues) => {
+    setAdvancedFilters(f)
+    setPage(0)
+  }, [])
+
+  const handleStatusChange = useCallback((v: string) => {
+    setStatus(v)
+    setPage(0)
+  }, [])
+
+  const handleSearchChange = useCallback((v: string) => {
+    setSearch(v)
+    setPage(0)
+  }, [])
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedIds(new Set())
+  }, [])
+
+  const handlePrevPage = useCallback(() => {
+    setPage((p) => Math.max(0, p - 1))
+  }, [])
+
+  const handleNextPage = useCallback(() => {
+    setPage((p) => p + 1)
+  }, [])
+
+  const bulkActions = useMemo(() => [
     { icon: Printer, label: 'Print', onClick: () => window.print() },
     ...(can('loans', 'Export')
       ? [{ icon: Download, label: 'Export CSV', onClick: () => generateReport.mutate({ type: 'LOAN_PORTFOLIO', format: 'CSV' }) }]
       : []),
-  ]
+  ], [can, generateReport])
 
   return (
     <div className="space-y-6">
@@ -201,7 +254,7 @@ export default function LoanListPage() {
         <AdvancedFilterPanel
           sections={FILTER_SECTIONS}
           values={advancedFilters}
-          onApply={(f) => { setAdvancedFilters(f); setPage(0) }}
+          onApply={handleApplyAdvancedFilters}
           onClose={() => setShowAdvancedFilter(false)}
         />
       )}
@@ -268,7 +321,7 @@ export default function LoanListPage() {
         {STATUS_CARD_CONFIG.map(({ key, label, color, bg }) => (
           <div
             key={key}
-            onClick={() => { setStatus(key); setPage(0) }}
+            onClick={() => handleStatusCardClick(key)}
             className="cursor-pointer rounded-lg border bg-card p-4 shadow-sm transition-colors hover:bg-muted/30"
           >
             <div className="flex items-center justify-between">
@@ -291,18 +344,19 @@ export default function LoanListPage() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <StatusFilter
               value={status}
-              onChange={(v) => { setStatus(v); setPage(0) }}
+              onChange={handleStatusChange}
               options={STATUS_OPTIONS}
               className="sm:w-44"
             />
             <SearchInput
               value={search}
-              onChange={(v) => { setSearch(v); setPage(0) }}
+              onChange={handleSearchChange}
               placeholder="Search by loan code or investor..."
               className="sm:max-w-sm"
             />
             <button
               onClick={() => setShowAdvancedFilter(true)}
+              aria-label="Open advanced filters"
               className="relative inline-flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background hover:bg-muted"
             >
               <Filter className="h-4 w-4" />
@@ -316,7 +370,7 @@ export default function LoanListPage() {
 
           <BulkActionsBar
             selectedCount={selectedIds.size}
-            onClearSelection={() => setSelectedIds(new Set())}
+            onClearSelection={handleClearSelection}
             actions={bulkActions}
           />
 
@@ -380,19 +434,21 @@ export default function LoanListPage() {
                   </thead>
                   <tbody>
                     {loans.map((loan: Loan) => {
-                      const daysToMaturity = computeDaysToMaturity(loan.maturityDate)
-                      const isOverdue = daysToMaturity < 0 && loan.status === 'ACTIVE'
-                      const isUrgent = daysToMaturity >= 0 && daysToMaturity <= 30 && loan.status === 'ACTIVE'
+                      const { daysToMaturity, isOverdue, isUrgent } = maturityMap.get(loan.id) ?? {
+                        daysToMaturity: computeDaysToMaturity(loan.maturityDate),
+                        isOverdue: false,
+                        isUrgent: false,
+                      }
 
                       return (
                         <tr
                           key={loan.id}
-                          onClick={() => navigate(`/loans/${loan.id}`)}
+                          onClick={() => handleRowNavigate(loan.id)}
                           className={`cursor-pointer border-b last:border-0 transition-colors hover:bg-muted/30 ${
                             selectedIds.has(loan.id) ? 'bg-muted/20' : ''
                           }`}
                         >
-                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                          <td className="px-4 py-3" onClick={handleStopPropagation}>
                             <input
                               type="checkbox"
                               checked={selectedIds.has(loan.id)}
@@ -467,7 +523,7 @@ export default function LoanListPage() {
                           <td className="px-4 py-3 text-xs text-muted-foreground">
                             {loan.assignedOfficerName ?? '-'}
                           </td>
-                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                          <td className="px-4 py-3" onClick={handleStopPropagation}>
                             <RowActionMenu actions={getRowActions(loan)} />
                           </td>
                         </tr>
@@ -487,14 +543,14 @@ export default function LoanListPage() {
                   <div className="flex gap-2">
                     <button
                       disabled={pagination.isFirst}
-                      onClick={() => setPage((p) => Math.max(0, p - 1))}
+                      onClick={handlePrevPage}
                       className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
                     >
                       Previous
                     </button>
                     <button
                       disabled={pagination.isLast}
-                      onClick={() => setPage((p) => p + 1)}
+                      onClick={handleNextPage}
                       className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
                     >
                       Next
@@ -516,6 +572,7 @@ export default function LoanListPage() {
           <div className="relative my-8 w-full max-w-3xl animate-in fade-in slide-in-from-bottom-4 duration-200">
             <button
               onClick={() => setShowCreateModal(false)}
+              aria-label="Close create loan modal"
               className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-lg border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X className="h-4 w-4" />

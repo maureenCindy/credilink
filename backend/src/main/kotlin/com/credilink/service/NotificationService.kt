@@ -91,8 +91,11 @@ class NotificationService(
                         emailService.sendNotificationEmail(tenantId, recipientEmail, title, message)
                         notification.deliveryStatus = DeliveryStatus.SENT
                         notification.sentAt = Instant.now()
+                    } catch (e: org.springframework.mail.MailException) {
+                        log.warn("Failed to send email notification to {}", recipientEmail, e)
+                        notification.deliveryStatus = DeliveryStatus.FAILED
                     } catch (e: Exception) {
-                        log.error("Failed to send email notification to {}: {}", recipientEmail, e.message)
+                        log.warn("Unexpected failure sending email notification to {}", recipientEmail, e)
                         notification.deliveryStatus = DeliveryStatus.FAILED
                     }
                 }
@@ -114,7 +117,7 @@ class NotificationService(
                             log.warn("SMS not configured for tenant {}, notification will be stored as PENDING", tenantId)
                         }
                     } catch (e: Exception) {
-                        log.error("Failed to send SMS to {}: {}", recipientEmail, e.message)
+                        log.warn("Failed to send SMS to {}", recipientEmail, e)
                         notification.deliveryStatus = DeliveryStatus.FAILED
                     }
                 }
@@ -129,8 +132,10 @@ class NotificationService(
                 "/topic/notifications/${userId}",
                 saved.toResponse()
             )
+        } catch (e: org.springframework.messaging.MessagingException) {
+            log.warn("Failed to send WebSocket notification to user {}", userId, e)
         } catch (e: Exception) {
-            log.error("Failed to send WebSocket notification to user {}: {}", userId, e.message)
+            log.warn("Unexpected failure sending WebSocket notification to user {}", userId, e)
         }
 
         return saved

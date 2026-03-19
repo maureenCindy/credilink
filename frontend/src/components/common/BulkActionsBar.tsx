@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { X } from 'lucide-react'
 
 interface BulkAction {
@@ -13,7 +14,7 @@ interface BulkActionsBarProps {
   actions: BulkAction[]
 }
 
-function ActionButton({
+const ActionButton = memo(function ActionButton({
   icon: Icon,
   label,
   onClick,
@@ -36,7 +37,7 @@ function ActionButton({
       </span>
     </div>
   )
-}
+})
 
 export function BulkActionsBar({ selectedCount, onClearSelection, actions }: BulkActionsBarProps) {
   if (selectedCount === 0) return null

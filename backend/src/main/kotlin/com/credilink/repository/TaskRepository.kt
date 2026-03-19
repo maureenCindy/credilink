@@ -63,4 +63,66 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
 
     @Query("SELECT t.parentTaskId, COUNT(t) FROM Task t WHERE t.parentTaskId IN :parentIds AND t.tenantId = :tenantId AND t.status = :status GROUP BY t.parentTaskId")
     fun countByParentTaskIdsAndTenantIdAndStatus(parentIds: Collection<UUID>, tenantId: UUID, status: TaskStatus): List<Array<Any>>
+
+    // ── Combined aggregate queries to reduce round-trips ──
+
+    /** Returns rows of [status, count] for leaf tasks assigned to a user, grouped by status. */
+    @Query(
+        "SELECT t.status, COUNT(t) FROM Task t " +
+        "WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status IN :statuses " +
+        "AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id) " +
+        "GROUP BY t.status"
+    )
+    fun countLeafTasksByAssignedToAndTenantIdGroupByStatus(
+        assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>
+    ): List<Array<Any>>
+
+    /** Returns rows of [status, count] for leaf tasks assigned to groups, grouped by status. */
+    @Query(
+        "SELECT t.status, COUNT(t) FROM Task t " +
+        "WHERE t.assignedGroupId IN :groupIds AND t.tenantId = :tenantId AND t.status IN :statuses " +
+        "AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id) " +
+        "GROUP BY t.status"
+    )
+    fun countLeafTasksByAssignedGroupIdInAndTenantIdGroupByStatus(
+        groupIds: List<UUID>, tenantId: UUID, statuses: List<TaskStatus>
+    ): List<Array<Any>>
+
+    /** Returns [overdueCount, dueSoonCount] for tasks assigned to a user in a single query. */
+    @Query(
+        "SELECT " +
+        "  SUM(CASE WHEN t.dueDate < :today THEN 1 ELSE 0 END), " +
+        "  SUM(CASE WHEN t.dueDate BETWEEN :today AND :weekEnd THEN 1 ELSE 0 END) " +
+        "FROM Task t " +
+        "WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status IN :statuses " +
+        "AND t.dueDate <= :weekEnd"
+    )
+    fun countOverdueAndDueSoonByAssignedTo(
+        assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, today: LocalDate, weekEnd: LocalDate
+    ): Array<Any>
+
+    /** Returns [overdueCount, dueSoonCount] for tasks assigned to groups in a single query. */
+    @Query(
+        "SELECT " +
+        "  SUM(CASE WHEN t.dueDate < :today THEN 1 ELSE 0 END), " +
+        "  SUM(CASE WHEN t.dueDate BETWEEN :today AND :weekEnd THEN 1 ELSE 0 END) " +
+        "FROM Task t " +
+        "WHERE t.assignedGroupId IN :groupIds AND t.tenantId = :tenantId AND t.status IN :statuses " +
+        "AND t.dueDate <= :weekEnd"
+    )
+    fun countOverdueAndDueSoonByAssignedGroupIdIn(
+        groupIds: List<UUID>, tenantId: UUID, statuses: List<TaskStatus>, today: LocalDate, weekEnd: LocalDate
+    ): Array<Any>
+
+    /** Returns [totalDueTasks, overdueTasks] for health score in a single query. */
+    @Query(
+        "SELECT " +
+        "  SUM(CASE WHEN t.status IN :allStatuses THEN 1 ELSE 0 END), " +
+        "  SUM(CASE WHEN t.status IN :overdueStatuses THEN 1 ELSE 0 END) " +
+        "FROM Task t " +
+        "WHERE t.tenantId = :tenantId AND t.dueDate < :date AND t.status IN :allStatuses"
+    )
+    fun countDueAndOverdueByTenantId(
+        tenantId: UUID, allStatuses: List<TaskStatus>, overdueStatuses: List<TaskStatus>, date: LocalDate
+    ): Array<Any>
 }

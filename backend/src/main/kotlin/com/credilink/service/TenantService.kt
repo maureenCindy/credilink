@@ -103,20 +103,21 @@ class TenantService(
     @Transactional(readOnly = true)
     fun getUsage(tenantId: UUID): PlanUsageResponse {
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
-        val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier!!)
+        val tier = tenant.subscriptionTier
+        val plan = subscriptionPlanRepository.findByTier(tier)
             ?: throw IllegalStateException("No plan found")
 
         val activeStatuses = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.RESTRUCTURED)
 
         return PlanUsageResponse(
-            tier = tenant.subscriptionTier!!.name,
+            tier = tier.name,
             currentInvestors = investorRepository.countByTenantId(tenantId),
-            maxInvestors = plan.maxInvestors!!,
+            maxInvestors = plan.maxInvestors ?: throw IllegalStateException("Plan maxInvestors must not be null"),
             currentLoans = loanRepository.countByTenantId(tenantId),
-            maxLoans = plan.maxLoans!!,
+            maxLoans = plan.maxLoans ?: throw IllegalStateException("Plan maxLoans must not be null"),
             activeLoans = loanRepository.countByTenantIdAndStatusIn(tenantId, activeStatuses),
             currentUsers = userRepository.countByTenantIdAndRoleNot(tenantId, com.credilink.enums.Role.OWNER),
-            maxUsers = plan.maxUsers!!
+            maxUsers = plan.maxUsers ?: throw IllegalStateException("Plan maxUsers must not be null")
         )
     }
 

@@ -26,9 +26,9 @@ class RepaymentService(
 
     @Transactional
     fun generateSchedule(loan: Loan) {
-        val periods = loan.repaymentPeriods!!
-        val disbursementDate = loan.disbursementDate!!
-        val maturityAmount = loan.maturityAmount ?: loan.principalAmount!!
+        val periods = loan.repaymentPeriods ?: throw IllegalStateException("Loan repaymentPeriods is required to generate schedule")
+        val disbursementDate = loan.disbursementDate ?: throw IllegalStateException("Loan disbursementDate is required to generate schedule")
+        val maturityAmount = loan.maturityAmount ?: loan.principalAmount ?: throw IllegalStateException("Loan must have maturityAmount or principalAmount")
         val monthlyRepayment = loan.monthlyRepayment
 
         // For bullet loans, single payment at maturity

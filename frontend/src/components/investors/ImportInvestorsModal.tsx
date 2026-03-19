@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react'
-import { X, Upload, Download, FileText, FileSpreadsheet, CheckCircle2, AlertCircle } from 'lucide-react'
+import { X, Upload, Download, FileText, FileSpreadsheet, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { useDownloadTemplate, useImportInvestors } from '@/hooks/useImportExport'
 import type { ExportFormat, ImportResult } from '@/types/import-export.types'
 
@@ -44,7 +44,7 @@ export function ImportInvestorsModal({ onClose }: ImportInvestorsModalProps) {
       <div className="w-full max-w-lg rounded-lg border bg-card shadow-lg">
         <div className="flex items-center justify-between border-b px-6 py-4">
           <h2 className="text-lg font-semibold">Import Investors</h2>
-          <button onClick={onClose} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
+          <button onClick={onClose} disabled={importMutation.isPending} className="rounded-md p-1 text-muted-foreground hover:bg-muted disabled:opacity-50">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -87,14 +87,28 @@ export function ImportInvestorsModal({ onClose }: ImportInvestorsModalProps) {
               </p>
             </div>
             <div
-              onClick={() => fileInputRef.current?.click()}
-              className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed py-8 transition-colors hover:border-primary hover:bg-muted/30"
+              onClick={() => !importMutation.isPending && fileInputRef.current?.click()}
+              className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed py-8 transition-colors ${
+                importMutation.isPending
+                  ? 'pointer-events-none opacity-60'
+                  : 'hover:border-primary hover:bg-muted/30'
+              }`}
             >
-              <Upload className="mb-2 h-8 w-8 text-muted-foreground" />
-              {selectedFile ? (
-                <p className="text-sm font-medium">{selectedFile.name}</p>
+              {importMutation.isPending ? (
+                <>
+                  <Loader2 className="mb-2 h-8 w-8 animate-spin text-primary" />
+                  <p className="text-sm font-medium text-primary">Importing...</p>
+                </>
+              ) : selectedFile ? (
+                <>
+                  <Upload className="mb-2 h-8 w-8 text-muted-foreground" />
+                  <p className="text-sm font-medium">{selectedFile.name}</p>
+                </>
               ) : (
-                <p className="text-sm text-muted-foreground">Click to select a file</p>
+                <>
+                  <Upload className="mb-2 h-8 w-8 text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">Click to select a file</p>
+                </>
               )}
               <input
                 ref={fileInputRef}
@@ -160,7 +174,8 @@ export function ImportInvestorsModal({ onClose }: ImportInvestorsModalProps) {
         <div className="flex items-center justify-end gap-3 border-t px-6 py-4">
           <button
             onClick={onClose}
-            className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted"
+            disabled={importMutation.isPending}
+            className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50"
           >
             {result ? 'Close' : 'Cancel'}
           </button>

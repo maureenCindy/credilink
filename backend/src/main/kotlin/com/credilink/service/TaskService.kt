@@ -523,7 +523,7 @@ class TaskService(
     private fun enrichTaskResponses(tasks: List<Task>, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): List<TaskResponse> {
         if (tasks.isEmpty()) return emptyList()
 
-        val tenantId = tasks.first().tenantId!!
+        val tenantId = tasks.first().tenantId ?: throw IllegalStateException("Task tenantId must not be null")
         val taskIds = tasks.mapNotNull { it.id }
 
         // Batch-fetch all referenced users
@@ -612,18 +612,19 @@ class TaskService(
         val groupName = task.assignedGroupId?.let { staffGroupRepository.findById(it).orElse(null)?.name }
         val claimedByUser = task.claimedBy?.let { userRepository.findById(it).orElse(null) }
         val completedByUser = task.completedBy?.let { userRepository.findById(it).orElse(null) }
-        val subTaskCount = taskRepository.countByParentTaskIdAndTenantId(task.id!!, task.tenantId!!)
+        val taskTenantId = task.tenantId ?: throw IllegalStateException("Task tenantId must not be null")
+        val subTaskCount = taskRepository.countByParentTaskIdAndTenantId(task.id!!, taskTenantId)
         val completedSubTaskCount = if (subTaskCount > 0) {
-            taskRepository.countByParentTaskIdAndTenantIdAndStatus(task.id!!, task.tenantId!!, TaskStatus.COMPLETED)
+            taskRepository.countByParentTaskIdAndTenantIdAndStatus(task.id!!, taskTenantId, TaskStatus.COMPLETED)
         } else 0L
-        val commentCount = taskCommentRepository.countByTaskIdAndTenantId(task.id!!, task.tenantId!!)
-        val attachmentCount = taskAttachmentRepository.countByTaskIdAndTenantId(task.id!!, task.tenantId!!)
+        val commentCount = taskCommentRepository.countByTaskIdAndTenantId(task.id!!, taskTenantId)
+        val attachmentCount = taskAttachmentRepository.countByTaskIdAndTenantId(task.id!!, taskTenantId)
 
         // Enrich repayment tasks with payment instructions
         val paymentInstructions: PaymentInstructionsResponse? =
             if (task.category == TaskCategory.REPAYMENT && loan != null) {
                 loan.investor?.id?.let { investorId ->
-                    investorPaymentMethodService.getPaymentInstructions(investorId, task.tenantId!!)
+                    investorPaymentMethodService.getPaymentInstructions(investorId, taskTenantId)
                 }
             } else null
 

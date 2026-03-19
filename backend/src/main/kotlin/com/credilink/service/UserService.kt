@@ -40,7 +40,7 @@ class UserService(
     private val auditService: AuditService,
     private val emailService: EmailService,
     private val jwtTokenProvider: JwtTokenProvider,
-    @Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String,
+    @Value("\${app.frontend-url}") private val frontendUrl: String,
     @Value("\${app.invite-token.expiry-seconds:604800}") private val inviteTokenExpirySeconds: Long
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -141,8 +141,10 @@ class UserService(
                     .replaceFirstChar { it.uppercase() }
             )
             log.info("Invite email sent to {}", request.email)
+        } catch (e: org.springframework.mail.MailException) {
+            log.warn("Failed to send invite email to {}", request.email, e)
         } catch (e: Exception) {
-            log.error("Failed to send invite email to {}: {}", request.email, e.message)
+            log.warn("Unexpected failure sending invite email to {}", request.email, e)
         }
 
         return savedUser.toResponse()

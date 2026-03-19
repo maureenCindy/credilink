@@ -57,9 +57,12 @@ class DashboardService(
 
     @Transactional(readOnly = true)
     fun getLoanOfficerDashboard(tenantId: UUID, userId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): LoanOfficerDashboardResponse {
-        val myTotalLoans = loanRepository.countByTenantIdAndCreatedBy(tenantId, userId)
-        val myActiveLoans = loanRepository.countByTenantIdAndCreatedByAndStatusNot(tenantId, userId, LoanStatus.CLOSED)
+        // Combined: [totalCount, activeCount] in one query instead of two
+        val loanCounts = loanRepository.countTotalAndActiveByTenantIdAndCreatedBy(tenantId, userId, LoanStatus.CLOSED)
+        val myTotalLoans = (loanCounts[0] as Long)
+        val myActiveLoans = (loanCounts[1] as Long)
         val myOverdueLoans = 0L
+        // Combined: [totalCount, paidCount] in one query instead of two
         val myCollectionRate = calculateCollectionRate(tenantId)
         val recentLoansPage = loanRepository.findByTenantIdAndCreatedByOrderByCreatedAtDesc(
             tenantId, userId, PageRequest.of(0, 5)
@@ -88,16 +91,30 @@ class DashboardService(
 
         // ── Tasks section (always built if tasks enabled) ──
         val tasks = if ("tasks" in enabledEntities) {
-            var myOpen = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.OPEN)
-            var myInProgress = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
-            var myOverdue = taskRepository.countByAssignedToAndTenantIdAndStatusInAndDueDateBefore(userId, tenantId, openStatuses, today)
-            var dueSoon = taskRepository.countByAssignedToAndTenantIdAndStatusInAndDueDateBetween(userId, tenantId, openStatuses, today, today.plusDays(7))
+            val weekEnd = today.plusDays(7)
+
+            // Combined: [status, count] grouped by status — 1 query instead of 2
+            val userStatusCounts = taskRepository.countLeafTasksByAssignedToAndTenantIdGroupByStatus(userId, tenantId, openStatuses)
+                .associate { (it[0] as TaskStatus) to (it[1] as Long) }
+            var myOpen = userStatusCounts[TaskStatus.OPEN] ?: 0L
+            var myInProgress = userStatusCounts[TaskStatus.IN_PROGRESS] ?: 0L
+
+            // Combined: [overdueCount, dueSoonCount] — 1 query instead of 2
+            val userDateCounts = taskRepository.countOverdueAndDueSoonByAssignedTo(userId, tenantId, openStatuses, today, weekEnd)
+            var myOverdue = (userDateCounts[0] as? Long) ?: 0L
+            var dueSoon = (userDateCounts[1] as? Long) ?: 0L
 
             if (userGroupIds.isNotEmpty()) {
-                myOpen += taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.OPEN)
-                myInProgress += taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.IN_PROGRESS)
-                myOverdue += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBefore(userGroupIds, tenantId, openStatuses, today)
-                dueSoon += taskRepository.countByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBetween(userGroupIds, tenantId, openStatuses, today, today.plusDays(7))
+                // Combined: 1 query instead of 2
+                val groupStatusCounts = taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdGroupByStatus(userGroupIds, tenantId, openStatuses)
+                    .associate { (it[0] as TaskStatus) to (it[1] as Long) }
+                myOpen += groupStatusCounts[TaskStatus.OPEN] ?: 0L
+                myInProgress += groupStatusCounts[TaskStatus.IN_PROGRESS] ?: 0L
+
+                // Combined: 1 query instead of 2
+                val groupDateCounts = taskRepository.countOverdueAndDueSoonByAssignedGroupIdIn(userGroupIds, tenantId, openStatuses, today, weekEnd)
+                myOverdue += (groupDateCounts[0] as? Long) ?: 0L
+                dueSoon += (groupDateCounts[1] as? Long) ?: 0L
             }
 
             val upcoming = taskRepository.findByAssignedToAndTenantIdAndStatusInOrderByDueDateAsc(
@@ -124,8 +141,10 @@ class DashboardService(
 
         // ── Loans section ──
         val loans = if ("loans" in enabledEntities) {
-            val myTotalLoans = loanRepository.countByTenantIdAndCreatedBy(tenantId, userId)
-            val myActiveLoans = loanRepository.countByTenantIdAndCreatedByAndStatusNot(tenantId, userId, LoanStatus.CLOSED)
+            // Combined: [totalCount, activeCount] in one query instead of two
+            val loanCounts = loanRepository.countTotalAndActiveByTenantIdAndCreatedBy(tenantId, userId, LoanStatus.CLOSED)
+            val myTotalLoans = (loanCounts[0] as Long)
+            val myActiveLoans = (loanCounts[1] as Long)
             val recentLoans = loanRepository.findByTenantIdAndCreatedByOrderByCreatedAtDesc(
                 tenantId, userId, PageRequest.of(0, 5)
             ).content.map { it.toResponse(masker = masker) }
@@ -140,19 +159,20 @@ class DashboardService(
         // ── Repayments section ──
         val repayments = if ("repayments" in enabledEntities) {
             val overdueStatuses = listOf(RepaymentStatus.PENDING, RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
-            val overdueAmount = repaymentScheduleRepository.sumUnpaidAmountByTenantIdAndStatusInAndDueDateBefore(
-                tenantId, overdueStatuses, today
-            ) ?: BigDecimal.ZERO
-            val overdueCount = repaymentScheduleRepository.countByTenantIdAndStatusInAndDueDateBefore(
+            // Combined: [unpaidAmount, count] in one query instead of two
+            val overdueResult = repaymentScheduleRepository.sumUnpaidAndCountByTenantIdAndStatusInAndDueDateBefore(
                 tenantId, overdueStatuses, today
             )
+            val overdueAmount = overdueResult[0] as BigDecimal
+            val overdueCount = overdueResult[1] as Long
+
             val weekEnd = today.plusDays(7)
-            val dueThisWeekAmount = repaymentScheduleRepository.sumExpectedAmountByTenantIdAndStatusAndDueDateBetween(
+            // Combined: [expectedAmount, count] in one query instead of two
+            val dueThisWeekResult = repaymentScheduleRepository.sumExpectedAndCountByTenantIdAndStatusAndDueDateBetween(
                 tenantId, RepaymentStatus.PENDING, today, weekEnd
-            ) ?: BigDecimal.ZERO
-            val dueThisWeek = repaymentScheduleRepository.countByTenantIdAndStatusAndDueDateBetween(
-                tenantId, RepaymentStatus.PENDING, today, weekEnd
-            ).toLong()
+            )
+            val dueThisWeekAmount = dueThisWeekResult[0] as BigDecimal
+            val dueThisWeek = (dueThisWeekResult[1] as Long)
 
             StaffRepaymentSection(
                 overdueCount = overdueCount,
@@ -183,24 +203,21 @@ class DashboardService(
         val totalPrincipal = allLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
         val investorCount = investorRepository.countByTenantId(tenantId)
 
-        // Overdue amount: sum unpaid amounts (expectedAmount - actualAmountPaid) for past-due entries
-        // Include PENDING (scheduler may not have flipped status yet), OVERDUE, and PARTIAL
+        // Combined: [unpaidAmount, count] in one query instead of two
         val overdueStatuses = listOf(RepaymentStatus.PENDING, RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
-        val overdueAmount = repaymentScheduleRepository.sumUnpaidAmountByTenantIdAndStatusInAndDueDateBefore(
-            tenantId, overdueStatuses, today
-        ) ?: BigDecimal.ZERO
-        val overdueCount = repaymentScheduleRepository.countByTenantIdAndStatusInAndDueDateBefore(
+        val overdueResult = repaymentScheduleRepository.sumUnpaidAndCountByTenantIdAndStatusInAndDueDateBefore(
             tenantId, overdueStatuses, today
         )
+        val overdueAmount = overdueResult[0] as BigDecimal
+        val overdueCount = overdueResult[1] as Long
 
         val monthEnd = today.withDayOfMonth(today.lengthOfMonth())
-        // "Due this month" = PENDING entries from today onwards (past-due ones are counted as overdue)
-        val dueThisMonth = repaymentScheduleRepository.sumExpectedAmountByTenantIdAndStatusAndDueDateBetween(
+        // Combined: [expectedAmount, count] in one query instead of two
+        val dueThisMonthResult = repaymentScheduleRepository.sumExpectedAndCountByTenantIdAndStatusAndDueDateBetween(
             tenantId, RepaymentStatus.PENDING, today, monthEnd
-        ) ?: BigDecimal.ZERO
-        val dueThisMonthCount = repaymentScheduleRepository.countByTenantIdAndStatusAndDueDateBetween(
-            tenantId, RepaymentStatus.PENDING, today, monthEnd
-        ).toLong()
+        )
+        val dueThisMonth = dueThisMonthResult[0] as BigDecimal
+        val dueThisMonthCount = (dueThisMonthResult[1] as Long)
 
         val blendedRate = if (totalPrincipal > BigDecimal.ZERO) {
             val weightedSum = allLoans.sumOf { loan ->
@@ -234,20 +251,28 @@ class DashboardService(
             Band("61 – 90 days", today.plusDays(61), today.plusDays(90))
         )
 
-        return bands.map { band ->
-            val amount = repaymentScheduleRepository.sumExpectedAmountByTenantIdAndStatusAndDueDateBetween(
-                tenantId, RepaymentStatus.PENDING, band.start, band.end
-            ) ?: BigDecimal.ZERO
-            val count = repaymentScheduleRepository.countByTenantIdAndStatusAndDueDateBetween(
-                tenantId, RepaymentStatus.PENDING, band.start, band.end
-            )
+        // Combined: 1 query with GROUP BY instead of 6 separate queries (2 per band)
+        val bandResults = repaymentScheduleRepository.sumExpectedAndCountByBands(
+            tenantId, RepaymentStatus.PENDING,
+            bands[0].start, bands[0].end,
+            bands[1].start, bands[1].end,
+            bands[2].start, bands[2].end
+        ).associate { row ->
+            val bandIndex = (row[0] as Int)
+            val amount = row[1] as BigDecimal
+            val count = row[2] as Long
+            bandIndex to Pair(amount, count)
+        }
+
+        return bands.mapIndexed { index, band ->
+            val bandData = bandResults[index]
+            val amount = bandData?.first ?: BigDecimal.ZERO
+            val count = (bandData?.second ?: 0L).toInt()
 
             val bulletMaturities = allLoans
                 .filter { loan ->
                     isBulletModel(loan.interestModel) &&
-                    loan.maturityDate != null &&
-                    !loan.maturityDate!!.isBefore(band.start) &&
-                    !loan.maturityDate!!.isAfter(band.end)
+                    loan.maturityDate?.let { !it.isBefore(band.start) && !it.isAfter(band.end) } ?: false
                 }
                 .map { loan ->
                     BulletMaturity(
@@ -279,15 +304,14 @@ class DashboardService(
         return bands.map { band ->
             val loans = allLoans
                 .filter { loan ->
-                    loan.maturityDate != null && loan.status != LoanStatus.CLOSED &&
-                    run {
-                        val days = ChronoUnit.DAYS.between(today, loan.maturityDate!!)
-                        days in band.minDays..band.maxDays
-                    }
+                    val md = loan.maturityDate
+                    md != null && loan.status != LoanStatus.CLOSED &&
+                    ChronoUnit.DAYS.between(today, md) in band.minDays..band.maxDays
                 }
-                .sortedBy { ChronoUnit.DAYS.between(today, it.maturityDate!!) }
+                .sortedBy { ChronoUnit.DAYS.between(today, it.maturityDate ?: today) }
                 .map { loan ->
-                    val days = ChronoUnit.DAYS.between(today, loan.maturityDate!!).toInt()
+                    val md = loan.maturityDate ?: today
+                    val days = ChronoUnit.DAYS.between(today, md).toInt()
                     MaturityLoan(
                         loanCode = loan.loanCode ?: "",
                         investorName = investorName(loan),
@@ -360,7 +384,7 @@ class DashboardService(
             .groupBy { it.loan?.id }
             .mapNotNull { (loanId, schedules) ->
                 val loan = loanMap[loanId] ?: return@mapNotNull null
-                val oldestDue = schedules.minOf { it.dueDate!! }
+                val oldestDue = schedules.mapNotNull { it.dueDate }.min()
                 val daysOverdue = ChronoUnit.DAYS.between(oldestDue, today).toInt()
                 val totalOutstanding = schedules.sumOf { (it.expectedAmount ?: BigDecimal.ZERO).subtract(it.actualAmountPaid ?: BigDecimal.ZERO) }
                 OverdueLoan(
@@ -401,18 +425,16 @@ class DashboardService(
     // ── Collection Rate (M-04) ──
 
     private fun buildCollectionRate(tenantId: UUID, today: LocalDate): CollectionRateMetric {
-        // Amount-based: total collected vs total expected for schedules due on or before today
-        val totalDueAmount = repaymentScheduleRepository.sumExpectedAmountByTenantIdAndDueDateBefore(
-            tenantId, today.plusDays(1) // inclusive of today
-        ) ?: BigDecimal.ZERO
+        // Combined: [totalExpected, totalCollected] in one query instead of two
+        val result = repaymentScheduleRepository.sumExpectedAndCollectedByTenantIdAndDueDateBefore(
+            tenantId, today.plusDays(1) // inclusive of today (query uses <=)
+        )
+        val totalDueAmount = result[0] as BigDecimal
+        val totalCollected = result[1] as BigDecimal
 
         if (totalDueAmount <= BigDecimal.ZERO) {
             return CollectionRateMetric(rate = null, activated = false)
         }
-
-        val totalCollected = repaymentScheduleRepository.sumActualAmountPaidByTenantIdAndDueDateBefore(
-            tenantId, today.plusDays(1)
-        ) ?: BigDecimal.ZERO
 
         val rate = totalCollected.multiply(BigDecimal(100))
             .divide(totalDueAmount, 2, RoundingMode.HALF_UP)
@@ -476,7 +498,7 @@ class DashboardService(
             loan.status == LoanStatus.ACTIVE &&
             loan.maturityDate != null &&
             run {
-                val days = ChronoUnit.DAYS.between(today, loan.maturityDate!!)
+                val days = ChronoUnit.DAYS.between(today, loan.maturityDate)
                 days in 0..60
             }
         }
@@ -495,13 +517,14 @@ class DashboardService(
         } else emptyMap()
 
         return candidates
-            .sortedBy { ChronoUnit.DAYS.between(today, it.maturityDate!!) }
+            .sortedBy { ChronoUnit.DAYS.between(today, it.maturityDate ?: today) }
             .map { loan ->
+                val md = loan.maturityDate ?: today
                 RenewalCandidate(
                     loanCode = loan.loanCode ?: "",
                     investorName = investorName(loan),
                     principalAmount = loan.principalAmount ?: BigDecimal.ZERO,
-                    daysToMaturity = ChronoUnit.DAYS.between(today, loan.maturityDate!!).toInt(),
+                    daysToMaturity = ChronoUnit.DAYS.between(today, md).toInt(),
                     collectionRate = collectionRates[loan.id]
                 )
             }
@@ -529,7 +552,7 @@ class DashboardService(
         val allSchedules = if (loanIds.isNotEmpty()) {
             repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(loanIds)
         } else emptyList()
-        val dueSchedules = allSchedules.filter { it.dueDate != null && !it.dueDate!!.isAfter(today) }
+        val dueSchedules = allSchedules.filter { it.dueDate?.let { d -> !d.isAfter(today) } ?: false }
         val totalDueAmount = dueSchedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
         val totalCollectedAmount = dueSchedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
         val collectionRateScore = if (totalDueAmount > BigDecimal.ZERO) {
@@ -538,7 +561,7 @@ class DashboardService(
 
         // 2. Overdue Repayments (35%) — % of due amount NOT overdue
         val overdueAmount = dueSchedules
-            .filter { it.dueDate!!.isBefore(today) && it.status != RepaymentStatus.PAID && it.status != RepaymentStatus.WAIVED }
+            .filter { (it.dueDate?.isBefore(today) ?: false) && it.status != RepaymentStatus.PAID && it.status != RepaymentStatus.WAIVED }
             .sumOf { (it.expectedAmount ?: BigDecimal.ZERO).subtract(it.actualAmountPaid ?: BigDecimal.ZERO) }
         val overdueRepaymentScore = if (totalDueAmount > BigDecimal.ZERO) {
             (BigDecimal.ONE.subtract(overdueAmount.divide(totalDueAmount, 6, RoundingMode.HALF_UP))).toDouble() * 100.0
@@ -562,9 +585,12 @@ class DashboardService(
         }
 
         // 4. Task Completion (15%) — % of due tasks completed on time
+        // Combined: [totalDueTasks, overdueTaskCount] in one query instead of two
         val overdueTaskStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS)
-        val totalDueTasks = taskRepository.countByTenantIdAndStatusInAndDueDateBefore(tenantId, listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED), today)
-        val overdueTaskCount = taskRepository.countByTenantIdAndStatusInAndDueDateBefore(tenantId, overdueTaskStatuses, today)
+        val allDueStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED)
+        val taskResult = taskRepository.countDueAndOverdueByTenantId(tenantId, allDueStatuses, overdueTaskStatuses, today)
+        val totalDueTasks = (taskResult[0] as? Long) ?: 0L
+        val overdueTaskCount = (taskResult[1] as? Long) ?: 0L
         val taskCompletionScore = if (totalDueTasks > 0) {
             ((totalDueTasks - overdueTaskCount).toDouble() / totalDueTasks.toDouble()) * 100.0
         } else 100.0
@@ -622,7 +648,7 @@ class DashboardService(
         val weightedDaysRun = allLoans.sumOf { loan ->
             val principal = loan.principalAmount ?: BigDecimal.ZERO
             val daysRun = if (loan.disbursementDate != null) {
-                ChronoUnit.DAYS.between(loan.disbursementDate!!, today).coerceAtLeast(0)
+                loan.disbursementDate?.let { ChronoUnit.DAYS.between(it, today).coerceAtLeast(0) } ?: 0L
             } else 0L
             principal.multiply(BigDecimal(daysRun))
         }
@@ -631,7 +657,7 @@ class DashboardService(
         val weightedDaysToMaturity = allLoans.sumOf { loan ->
             val principal = loan.principalAmount ?: BigDecimal.ZERO
             val daysToMat = if (loan.maturityDate != null) {
-                ChronoUnit.DAYS.between(today, loan.maturityDate!!)  // can be negative if overdue
+                loan.maturityDate?.let { ChronoUnit.DAYS.between(today, it) } ?: 0L  // can be negative if overdue
             } else 0L
             principal.multiply(BigDecimal(daysToMat))
         }
@@ -650,7 +676,7 @@ class DashboardService(
             ?.toString()
 
         val nearestMaturity = allLoans
-            .filter { it.maturityDate != null && !it.maturityDate!!.isBefore(today) }
+            .filter { it.maturityDate?.let { d -> !d.isBefore(today) } ?: false }
             .mapNotNull { it.maturityDate }
             .minOrNull()
             ?.toString()
@@ -667,9 +693,11 @@ class DashboardService(
     // ── Helpers ──
 
     private fun calculateCollectionRate(tenantId: UUID): Double {
-        val totalRepayments = repaymentScheduleRepository.countByTenantId(tenantId)
+        // Combined: [totalCount, paidCount] in one query instead of two
+        val result = repaymentScheduleRepository.countTotalAndPaidByTenantId(tenantId)
+        val totalRepayments = (result[0] as Long)
         if (totalRepayments == 0L) return 0.0
-        val paidRepayments = repaymentScheduleRepository.countByTenantIdAndStatus(tenantId, RepaymentStatus.PAID)
+        val paidRepayments = (result[1] as Long)
         return (paidRepayments.toDouble() / totalRepayments.toDouble()) * 100.0
     }
 

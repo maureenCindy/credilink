@@ -16,6 +16,7 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
     fun findByTenantId(tenantId: UUID, pageable: Pageable): Page<Loan>
     fun findByIdAndTenantId(id: UUID, tenantId: UUID): Loan?
     fun findByInvestorIdAndTenantId(investorId: UUID, tenantId: UUID): List<Loan>
+    fun findByInvestorIdInAndTenantId(investorIds: Collection<UUID>, tenantId: UUID): List<Loan>
     fun countByTenantId(tenantId: UUID): Long
     fun countByTenantIdAndStatusNot(tenantId: UUID, status: LoanStatus): Long
     fun countByTenantIdAndStatus(tenantId: UUID, status: LoanStatus): Long
@@ -60,4 +61,15 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
     fun countByTenantIdAndCreatedBy(tenantId: UUID, createdBy: UUID): Long
     fun countByTenantIdAndCreatedByAndStatusNot(tenantId: UUID, createdBy: UUID, status: LoanStatus): Long
     fun findByTenantIdAndCreatedByOrderByCreatedAtDesc(tenantId: UUID, createdBy: UUID, pageable: Pageable): Page<Loan>
+
+    /** Returns [totalCount, activeCount (status != excludeStatus)] in a single query. */
+    @Query(
+        "SELECT COUNT(l), SUM(CASE WHEN l.status <> :excludeStatus THEN 1 ELSE 0 END) " +
+        "FROM Loan l WHERE l.tenantId = :tenantId AND l.createdBy = :createdBy"
+    )
+    fun countTotalAndActiveByTenantIdAndCreatedBy(
+        @Param("tenantId") tenantId: UUID,
+        @Param("createdBy") createdBy: UUID,
+        @Param("excludeStatus") excludeStatus: LoanStatus
+    ): Array<Any>
 }

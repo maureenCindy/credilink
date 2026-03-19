@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { useQuery } from '@tanstack/react-query'
 import { useTask, useSubTasks, useCreateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask, useTaskReminders, useAddReminder, useDeleteReminder, useTaskActivity } from '@/hooks/useTasks'
 import { useRepayments } from '@/hooks/useLoans'
@@ -569,7 +570,9 @@ export default function TaskDetailPage() {
                                   a.click()
                                   a.remove()
                                   window.URL.revokeObjectURL(url)
-                                } catch { /* silently fail */ }
+                                } catch {
+                                  toast.error('Failed to download proof')
+                                }
                               }}
                               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
                               title="Download proof"

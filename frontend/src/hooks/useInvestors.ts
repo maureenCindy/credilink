@@ -1,6 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { investorsApi, type CreatePaymentMethodRequest } from '@/api/investors.api'
+import {
+  investorsApi,
+  type CreateInvestorRequest,
+  type UpdateInvestorRequest,
+  type UpdateNextOfKinRequest,
+  type CreatePaymentMethodRequest,
+} from '@/api/investors.api'
 import { queryKeys } from '@/lib/query-keys'
 import { getErrorMessage } from '@/lib/api-error'
 
@@ -38,7 +44,7 @@ export function useCreateInvestor() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (data: Parameters<typeof investorsApi.create>[0]) =>
+    mutationFn: (data: CreateInvestorRequest) =>
       investorsApi.create(data).then((res) => res.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
@@ -57,7 +63,7 @@ export function useUpdateInvestor(id: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (data: Parameters<typeof investorsApi.update>[1]) =>
+    mutationFn: (data: UpdateInvestorRequest) =>
       investorsApi.update(id, data).then((res) => res.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.detail(id) })
@@ -82,7 +88,7 @@ export function useUpdateNextOfKin(investorId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (data: Parameters<typeof investorsApi.updateNextOfKin>[1]) =>
+    mutationFn: (data: UpdateNextOfKinRequest) =>
       investorsApi.updateNextOfKin(investorId, data).then((res) => res.data),
     onSuccess: () => {
       queryClient.invalidateQueries({

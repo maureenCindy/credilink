@@ -83,23 +83,18 @@ class InvestorImportService(
         val allowedFields = fieldAccessConfig.getFieldsForSections(importSections)
             .filter { it.fieldName != "investorCode" }
 
-        val rows: List<Map<String, String>> = when (format.uppercase()) {
-            "XLSX" -> parseXlsx(inputStream)
-            else -> parseCsv(inputStream)
-        }
+        val rows = parseFile(inputStream, format)
 
         if (rows.isEmpty()) {
             return ImportResultResponse(0, 0, 0, emptyList())
         }
 
-        // Validate headers — reject forbidden columns
         val allowedHeaders = allowedFields.map { it.columnHeader.lowercase().replace(" *", "") }.toSet()
         val headerToField = allowedFields.associateBy { it.columnHeader.lowercase().replace(" *", "") }
 
         val errors = mutableListOf<ImportRowError>()
         val validInvestors = mutableListOf<Investor>()
 
-        // Check for emails already in DB
         val existingEmails = investorRepository.findAll(
             com.credilink.specification.InvestorSearchSpecification(tenantId, null).toSpec()
         ).mapNotNull { it.email?.lowercase() }.toSet()
@@ -108,14 +103,6 @@ class InvestorImportService(
 
         rows.forEachIndexed { index, row ->
             val rowNum = index + 2 // 1-indexed, +1 for header
-            val rowErrors = mutableListOf<ImportRowError>()
-
-            // Check for forbidden columns in this row
-            val rowHeaders = row.keys.map { it.lowercase() }
-            val forbidden = rowHeaders.filter { it !in allowedHeaders }
-            if (forbidden.isNotEmpty()) {
-                rowErrors.add(ImportRowError(rowNum, null, "Forbidden columns: ${forbidden.joinToString()}"))
-            }
 
             // Map headers to field names
             val fieldValues = mutableMapOf<String, String>()
@@ -126,60 +113,12 @@ class InvestorImportService(
                 }
             }
 
-            // Required field validation
-            val requiredFields = allowedFields.filter { it.required }
-            requiredFields.forEach { field ->
-                val value = fieldValues[field.fieldName]
-                if (value.isNullOrBlank()) {
-                    rowErrors.add(ImportRowError(rowNum, field.columnHeader, "${field.columnHeader} is required"))
-                }
-            }
-
-            // Email validation
-            val email = fieldValues["email"]
-            if (!email.isNullOrBlank()) {
-                if (!EMAIL_REGEX.matches(email)) {
-                    rowErrors.add(ImportRowError(rowNum, "Email", "Invalid email format"))
-                } else if (email.lowercase() in existingEmails) {
-                    rowErrors.add(ImportRowError(rowNum, "Email", "Email already exists"))
-                } else if (email.lowercase() in seenEmails) {
-                    rowErrors.add(ImportRowError(rowNum, "Email", "Duplicate email in file"))
-                } else {
-                    seenEmails.add(email.lowercase())
-                }
-            }
+            val rowErrors = validateRow(rowNum, row, fieldValues, allowedFields, allowedHeaders, existingEmails, seenEmails)
 
             if (rowErrors.isNotEmpty()) {
                 errors.addAll(rowErrors)
             } else {
-                // Build investor entity
-                val firstName = fieldValues["firstName"] ?: ""
-                val surname = fieldValues["surname"] ?: ""
-
-                var code = InvestorCodeGenerator.generate(firstName, surname)
-                var counter = 1
-                while (investorRepository.existsByInvestorCodeAndTenantId(code, tenantId)) {
-                    code = "${code}${counter++}"
-                }
-
-                val investor = Investor().apply {
-                    this.tenantId = tenantId
-                    this.investorCode = code
-                    this.surname = surname
-                    this.firstName = firstName
-                    this.nationalId = fieldValues["nationalId"]
-                    this.email = fieldValues["email"]
-                    this.phone = fieldValues["phone"]
-                    this.physicalAddress = fieldValues["physicalAddress"]
-                    this.bankName = fieldValues["bankName"]
-                    this.bankAccountNumber = fieldValues["bankAccountNumber"]
-                    this.bankBranchCode = fieldValues["bankBranchCode"]
-                    this.taxId = fieldValues["taxId"]
-                    this.preferredCurrencies = fieldValues["preferredCurrencies"] ?: "KES"
-                    this.preferredChannels = fieldValues["preferredChannels"] ?: "EMAIL"
-                    this.createdBy = userId
-                }
-                validInvestors.add(investor)
+                validInvestors.add(buildInvestorFromRow(fieldValues, tenantId, userId))
             }
         }
 
@@ -201,6 +140,89 @@ class InvestorImportService(
             errorCount = errors.groupBy { it.row }.size,
             errors = errors
         )
+    }
+
+    private fun parseFile(inputStream: InputStream, format: String): List<Map<String, String>> {
+        return when (format.uppercase()) {
+            "XLSX" -> parseXlsx(inputStream)
+            else -> parseCsv(inputStream)
+        }
+    }
+
+    private fun validateRow(
+        rowNum: Int,
+        row: Map<String, String>,
+        fieldValues: Map<String, String>,
+        allowedFields: List<FieldDefinition>,
+        allowedHeaders: Set<String>,
+        existingEmails: Set<String>,
+        seenEmails: MutableSet<String>
+    ): List<ImportRowError> {
+        val rowErrors = mutableListOf<ImportRowError>()
+
+        // Check for forbidden columns
+        val rowHeaders = row.keys.map { it.lowercase() }
+        val forbidden = rowHeaders.filter { it !in allowedHeaders }
+        if (forbidden.isNotEmpty()) {
+            rowErrors.add(ImportRowError(rowNum, null, "Forbidden columns: ${forbidden.joinToString()}"))
+        }
+
+        // Required field validation
+        allowedFields.filter { it.required }.forEach { field ->
+            val value = fieldValues[field.fieldName]
+            if (value.isNullOrBlank()) {
+                rowErrors.add(ImportRowError(rowNum, field.columnHeader, "${field.columnHeader} is required"))
+            }
+        }
+
+        // Email validation
+        val email = fieldValues["email"]
+        if (!email.isNullOrBlank()) {
+            if (!EMAIL_REGEX.matches(email)) {
+                rowErrors.add(ImportRowError(rowNum, "Email", "Invalid email format"))
+            } else if (email.lowercase() in existingEmails) {
+                rowErrors.add(ImportRowError(rowNum, "Email", "Email already exists"))
+            } else if (email.lowercase() in seenEmails) {
+                rowErrors.add(ImportRowError(rowNum, "Email", "Duplicate email in file"))
+            } else {
+                seenEmails.add(email.lowercase())
+            }
+        }
+
+        return rowErrors
+    }
+
+    private fun buildInvestorFromRow(
+        fieldValues: Map<String, String>,
+        tenantId: UUID,
+        createdBy: UUID
+    ): Investor {
+        val firstName = fieldValues["firstName"] ?: ""
+        val surname = fieldValues["surname"] ?: ""
+
+        var code = InvestorCodeGenerator.generate(firstName, surname)
+        var counter = 1
+        while (investorRepository.existsByInvestorCodeAndTenantId(code, tenantId)) {
+            code = "${code}${counter++}"
+        }
+
+        return Investor().apply {
+            this.tenantId = tenantId
+            this.investorCode = code
+            this.surname = surname
+            this.firstName = firstName
+            this.nationalId = fieldValues["nationalId"]
+            this.email = fieldValues["email"]
+            this.phone = fieldValues["phone"]
+            this.physicalAddress = fieldValues["physicalAddress"]
+            this.bankName = fieldValues["bankName"]
+            this.bankAccountNumber = fieldValues["bankAccountNumber"]
+            this.bankBranchCode = fieldValues["bankBranchCode"]
+            this.taxId = fieldValues["taxId"]
+            this.preferredCurrencies = fieldValues["preferredCurrencies"] ?: "KES"
+            this.preferredChannels = fieldValues["preferredChannels"] ?: "EMAIL"
+            this.createdBy = createdBy
+        }
     }
 
     private fun parseCsv(inputStream: InputStream): List<Map<String, String>> {

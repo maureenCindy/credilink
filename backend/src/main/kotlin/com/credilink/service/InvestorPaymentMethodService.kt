@@ -73,7 +73,7 @@ class InvestorPaymentMethodService(
             ?: throw ResourceNotFoundException("Payment method not found")
 
         if (request.isDefault && !entity.isDefault) {
-            clearDefaultFlag(entity.investorId!!, tenantId)
+            clearDefaultFlag(entity.investorId ?: throw IllegalStateException("Payment method investorId must not be null"), tenantId)
         }
 
         entity.method = request.method

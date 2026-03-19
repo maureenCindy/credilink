@@ -83,7 +83,7 @@ class DocumentService(
             throw ResourceNotFoundException("KYC document not found for this investor")
         }
 
-        val resource = fileStorageService.loadAsResource(document.filePath!!)
+        val resource = fileStorageService.loadAsResource(document.filePath ?: throw IllegalStateException("Document filePath must not be null"))
         return Pair(resource, document)
     }
 
@@ -96,7 +96,7 @@ class DocumentService(
             throw ResourceNotFoundException("KYC document not found")
         }
 
-        fileStorageService.delete(document.filePath!!)
+        fileStorageService.delete(document.filePath ?: throw IllegalStateException("Document filePath must not be null"))
         kycDocumentRepository.delete(document)
     }
 
@@ -152,7 +152,7 @@ class DocumentService(
             throw ResourceNotFoundException("Loan document not found for this loan")
         }
 
-        val resource = fileStorageService.loadAsResource(document.filePath!!)
+        val resource = fileStorageService.loadAsResource(document.filePath ?: throw IllegalStateException("Document filePath must not be null"))
         return Pair(resource, document)
     }
 
@@ -165,7 +165,7 @@ class DocumentService(
             throw ResourceNotFoundException("Loan document not found")
         }
 
-        fileStorageService.delete(document.filePath!!)
+        fileStorageService.delete(document.filePath ?: throw IllegalStateException("Document filePath must not be null"))
         loanDocumentRepository.delete(document)
     }
 }

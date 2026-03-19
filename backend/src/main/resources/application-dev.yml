@@ -24,5 +24,6 @@ app:
     expiry-ms: 900000
   encryption:
     key: credilink-dev-encryption-key-32b
+  frontend-url: http://localhost:5173
   google:
     client-id: ${GOOGLE_CLIENT_ID:}

@@ -1,0 +1,287 @@
+import { useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { investorsApi } from '@/api/investors.api'
+import { usePermissions } from '@/providers/PermissionProvider'
+import { cn } from '@/lib/utils'
+import { formatCurrency } from '@/lib/format'
+import { formatDate } from '@/lib/date'
+import { ArrowRight, CalendarClock } from 'lucide-react'
+import { StatusBadge } from '@/components/common/StatusBadge'
+import type { Loan, RepaymentScheduleEntry } from '@/types/loan.types'
+
+// ── Helpers ──
+
+function fmtInterestModel(model: string) {
+  const labels: Record<string, string> = {
+    COMPOUNDED_BULLET: 'Compounded bullet',
+    NON_COMPOUND_MONTHLY: 'Non-compound monthly',
+    NON_COMPOUND_BULLET: 'Non-compound bullet',
+  }
+  return labels[model] ?? model
+}
+
+function daysOverdue(maturityDate: string, status: string): number | null {
+  if (status !== 'ACTIVE') return null
+  const mat = new Date(maturityDate)
+  const now = new Date()
+  if (now <= mat) return null
+  return Math.floor((now.getTime() - mat.getTime()) / (1000 * 60 * 60 * 24))
+}
+
+function daysToMaturity(maturityDate: string): number {
+  const mat = new Date(maturityDate)
+  const now = new Date()
+  return Math.ceil((mat.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+}
+
+function initials(name: string): string {
+  return name
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2)
+}
+
+// ── Sub-components ──
+
+function SidebarLabel({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <p className={cn('mb-3 text-[10px] font-medium uppercase tracking-widest text-muted-foreground', className)}>
+      {children}
+    </p>
+  )
+}
+
+function MetricCard({ label, value, accent }: {
+  label: string
+  value: string
+  accent: 'primary' | 'violet' | 'amber' | 'emerald'
+}) {
+  const accentColors = {
+    primary: 'bg-primary',
+    violet: 'bg-violet-500',
+    amber: 'bg-amber-500',
+    emerald: 'bg-emerald-500',
+  }
+
+  return (
+    <div className="relative overflow-hidden rounded-xl border p-3">
+      <div className={cn('absolute left-0 right-0 top-0 h-0.5', accentColors[accent])} />
+      <p className="mb-1 text-[10px] text-muted-foreground">{label}</p>
+      <p className="text-[15px] font-light tabular-nums leading-none tracking-tight">{value}</p>
+    </div>
+  )
+}
+
+function DetailRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="flex items-center justify-between border-b border-border py-2.5 last:border-0">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className={cn('text-sm font-medium', mono && 'font-mono')}>{value}</span>
+    </div>
+  )
+}
+
+// ── Main sidebar component ──
+
+interface LoanDetailSidebarProps {
+  loan: Loan
+  nextPayment: RepaymentScheduleEntry | null
+  scheduleStats: {
+    paid: number
+    overdue: number
+    totalPaid: number
+    totalExpected: number
+    progressPct: number
+  } | null
+}
+
+export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDetailSidebarProps) {
+  const navigate = useNavigate()
+  const { isFieldVisible } = usePermissions()
+
+  const overdueDays = daysOverdue(loan.maturityDate, loan.status)
+  const dtm = daysToMaturity(loan.maturityDate)
+  const currency = loan.currency
+  const isActive = loan.status === 'ACTIVE'
+
+  // Fetch investor details
+  const { data: investorData } = useQuery({
+    queryKey: ['investors', 'detail', loan.investorId],
+    queryFn: () => investorsApi.getById(loan.investorId).then((r) => r.data),
+    enabled: !!loan.investorId,
+  })
+  const investor = investorData?.data
+
+  return (
+    <>
+      {/* Hero */}
+      <div className="border-b px-5 pb-5 pt-5">
+        <div className="mt-2 flex items-center gap-2">
+          <StatusBadge status={loan.status} variant="loan" />
+          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+            {fmtInterestModel(loan.interestModel)}
+          </span>
+        </div>
+        <div className="mt-3.5 grid grid-cols-3 gap-2">
+          <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
+            <div className="absolute left-0 right-0 top-0 h-0.5 bg-primary" />
+            <p className="text-[10px] text-muted-foreground">Disbursed</p>
+            <p className="text-[12px] font-medium">{isFieldVisible('loans', 'disbursementDate') ? formatDate(loan.disbursementDate) : '—'}</p>
+          </div>
+          <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
+            <div className={cn('absolute left-0 right-0 top-0 h-0.5', overdueDays ? 'bg-red-500' : 'bg-violet-500')} />
+            <p className="text-[10px] text-muted-foreground">Maturity</p>
+            <p className={cn('text-[12px] font-medium', overdueDays && 'text-destructive')}>
+              {isFieldVisible('loans', 'maturityDate') ? formatDate(loan.maturityDate) : '—'}
+            </p>
+          </div>
+          <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
+            <div className={cn('absolute left-0 right-0 top-0 h-0.5', overdueDays ? 'bg-red-500' : 'bg-emerald-500')} />
+            <p className="text-[10px] text-muted-foreground">
+              {overdueDays ? 'Overdue' : 'To maturity'}
+            </p>
+            <p className={cn('text-[12px] font-semibold', overdueDays && 'text-destructive')}>
+              {isFieldVisible('loans', 'maturityDate') ? (overdueDays ? `${overdueDays}d` : loan.status === 'DRAFT' ? '—' : `${Math.max(0, dtm)}d`) : '—'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Next payment due */}
+      {isFieldVisible('loans', 'principalAmount') && isActive && nextPayment && (() => {
+        const expected = parseFloat(String(nextPayment.expectedAmount)) || 0
+        const paid = parseFloat(String(nextPayment.actualAmountPaid ?? 0)) || 0
+        const remaining = Math.max(expected - paid, 0)
+        const isPartial = paid > 0 && paid < expected
+        return (
+          <div className="border-b px-5 py-4">
+            <SidebarLabel>Next payment due</SidebarLabel>
+            <div className="flex items-center gap-3 rounded-xl border p-3">
+              <div className={cn(
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
+                nextPayment.status === 'OVERDUE'
+                  ? 'bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400'
+                  : 'bg-primary/10 text-primary'
+              )}>
+                <CalendarClock className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-light tabular-nums leading-none">
+                  {formatCurrency(remaining, currency)}
+                </p>
+                {isPartial && (
+                  <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
+                    {formatCurrency(paid, currency)} of {formatCurrency(expected, currency)} paid
+                  </p>
+                )}
+                <p className={cn(
+                  'mt-0.5 text-[11px]',
+                  nextPayment.status === 'OVERDUE' ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground'
+                )}>
+                  {nextPayment.status === 'OVERDUE' ? 'Overdue' : 'Due'} {formatDate(nextPayment.dueDate)} · Period {nextPayment.periodNumber}
+                </p>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* Progress */}
+      {isFieldVisible('loans', 'principalAmount') && scheduleStats && (
+        <div className="border-b px-5 py-4">
+          <SidebarLabel>Repayment progress</SidebarLabel>
+          <div className="flex items-center gap-3">
+            <span className={cn(
+              'text-3xl font-light',
+              scheduleStats.progressPct >= 75 ? 'text-emerald-600 dark:text-emerald-400' :
+              scheduleStats.progressPct >= 40 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
+            )}>
+              {scheduleStats.progressPct.toFixed(0)}%
+            </span>
+            <div className="flex-1">
+              <div className="mb-1.5 h-2 overflow-hidden rounded-full bg-muted">
+                <div
+                  className={cn(
+                    'h-full rounded-full transition-all duration-500',
+                    scheduleStats.progressPct >= 75 ? 'bg-emerald-500' :
+                    scheduleStats.progressPct >= 40 ? 'bg-amber-500' : 'bg-primary'
+                  )}
+                  style={{ width: `${scheduleStats.progressPct}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[11px] text-muted-foreground">
+                <span>{formatCurrency(scheduleStats.totalPaid, currency)} repaid</span>
+                <span>of {formatCurrency(scheduleStats.totalExpected, currency)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Key metrics */}
+      <div className="border-b px-4 py-4">
+        <SidebarLabel className="px-1">Financials</SidebarLabel>
+        <div className="grid grid-cols-2 gap-2">
+          {isFieldVisible('loans', 'principalAmount') && <MetricCard label="Principal" value={formatCurrency(loan.principalAmount, currency)} accent="primary" />}
+          {isFieldVisible('loans', 'maturityAmount') && <MetricCard label="Maturity amount" value={loan.maturityAmount ? formatCurrency(loan.maturityAmount, currency) : '—'} accent="violet" />}
+          {isFieldVisible('loans', 'totalInterest') && <MetricCard label="Total interest" value={loan.totalInterest ? formatCurrency(loan.totalInterest, currency) : '—'} accent="amber" />}
+          {isFieldVisible('loans', 'monthlyRepayment') && <MetricCard label="Monthly repayment" value={loan.monthlyRepayment ? formatCurrency(loan.monthlyRepayment, currency) : '—'} accent="emerald" />}
+          {isFieldVisible('loans', 'interestRate') && <MetricCard label="Interest rate" value={`${loan.interestRate}%`} accent="primary" />}
+          {isFieldVisible('loans', 'effectiveRate') && <MetricCard label="Effective rate" value={loan.effectiveRate ? `${loan.effectiveRate}%` : '—'} accent="primary" />}
+        </div>
+      </div>
+
+      {/* Loan details */}
+      <div className="border-b px-5 py-4">
+        <SidebarLabel>Loan details</SidebarLabel>
+        {isFieldVisible('loans', 'tenorMonths') && <DetailRow label="Tenor" value={`${loan.tenorMonths ?? '—'} months / ${loan.tenorDays ?? '—'} days`} />}
+        {isFieldVisible('loans', 'repaymentPeriods') && <DetailRow label="Repayment periods" value={String(loan.repaymentPeriods)} />}
+        <DetailRow label="Currency" value={loan.currency} />
+        <DetailRow label="Loan code" value={loan.loanCode} mono />
+      </div>
+
+      {/* Assigned officer */}
+      {loan.assignedOfficerName && (
+        <div className="border-b px-5 py-4">
+          <SidebarLabel>Assigned officer</SidebarLabel>
+          <div className="rounded-xl border p-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-xs font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-400">
+                {initials(loan.assignedOfficerName)}
+              </div>
+              <div>
+                <p className="text-[13px] font-medium">{loan.assignedOfficerName}</p>
+                <p className="text-[11.5px] text-muted-foreground">Loan Officer</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Investor */}
+      {isFieldVisible('loans', 'investorName') && (
+      <div className="px-5 py-4">
+        <SidebarLabel>Investor</SidebarLabel>
+        <button
+          onClick={() => navigate(`/investors/${loan.investorId}`)}
+          className="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50"
+        >
+          <div className="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[13px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+            {initials(loan.investorName)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13.5px] font-medium">{loan.investorName}</p>
+            <p className="truncate text-[11.5px] text-muted-foreground">
+              {investor ? `${investor.investorCode}` : loan.investorId}
+            </p>
+          </div>
+          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </div>
+      )}
+    </>
+  )
+}

@@ -86,9 +86,9 @@ class Loan : TenantAwareBaseEntity() {
     @Column(name = "created_by")
     var createdBy: UUID? = null
 
-    @OneToMany(mappedBy = "loan", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
-    var repaymentSchedules: MutableList<RepaymentSchedule> = mutableListOf()
+    @OneToMany(mappedBy = "loan", cascade = [CascadeType.PERSIST, CascadeType.MERGE], fetch = FetchType.LAZY)
+    val repaymentSchedules: MutableList<RepaymentSchedule> = mutableListOf()
 
-    @OneToMany(mappedBy = "loan", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
-    var loanDocuments: MutableList<LoanDocument> = mutableListOf()
+    @OneToMany(mappedBy = "loan", cascade = [CascadeType.PERSIST, CascadeType.MERGE], fetch = FetchType.LAZY)
+    val loanDocuments: MutableList<LoanDocument> = mutableListOf()
 }

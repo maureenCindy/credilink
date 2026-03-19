@@ -37,7 +37,7 @@ class BillingService(
     private val yocoProperties: YocoProperties,
     private val objectMapper: ObjectMapper,
     private val restTemplate: RestTemplate,
-    @Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String
+    @Value("\${app.frontend-url}") private val frontendUrl: String
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -46,13 +46,13 @@ class BillingService(
         return subscriptionPlanRepository.findAll().map { plan ->
             SubscriptionPlanResponse(
                 id = plan.id.toString(),
-                tier = plan.tier!!.name,
-                maxInvestors = plan.maxInvestors!!,
-                maxLoans = plan.maxLoans!!,
-                maxUsers = plan.maxUsers!!,
+                tier = (plan.tier ?: throw IllegalStateException("Plan tier must not be null")).name,
+                maxInvestors = plan.maxInvestors ?: throw IllegalStateException("Plan maxInvestors must not be null"),
+                maxLoans = plan.maxLoans ?: throw IllegalStateException("Plan maxLoans must not be null"),
+                maxUsers = plan.maxUsers ?: throw IllegalStateException("Plan maxUsers must not be null"),
                 features = plan.features?.split(",")?.map { it.trim() } ?: emptyList(),
-                monthlyPrice = plan.monthlyPrice!!,
-                monthlyPriceZar = plan.monthlyPriceZar!!
+                monthlyPrice = plan.monthlyPrice ?: throw IllegalStateException("Plan monthlyPrice must not be null"),
+                monthlyPriceZar = plan.monthlyPriceZar ?: throw IllegalStateException("Plan monthlyPriceZar must not be null")
             )
         }.sortedBy { tierOrder(it.tier) }
     }
@@ -73,8 +73,8 @@ class BillingService(
 
         val currency = request.currency.uppercase()
         val amount = when (currency) {
-            "USD" -> plan.monthlyPrice!!
-            "ZAR" -> plan.monthlyPriceZar!!
+            "USD" -> plan.monthlyPrice ?: throw IllegalStateException("Plan monthlyPrice must not be null")
+            "ZAR" -> plan.monthlyPriceZar ?: throw IllegalStateException("Plan monthlyPriceZar must not be null")
             else -> throw IllegalArgumentException("Unsupported currency: $currency")
         }
 
@@ -192,7 +192,7 @@ class BillingService(
 
             auditService.log(
                 tenantId = tenant.id!!,
-                userId = tenant.ownerUserId ?: tenant.id!!,
+                userId = tenant.ownerUserId ?: tenant.id ?: throw IllegalStateException("Tenant ID must not be null"),
                 action = AuditAction.TIER_UPGRADE,
                 entityType = "TENANT",
                 entityId = tenant.id,
@@ -211,11 +211,11 @@ class BillingService(
             .map { tx ->
                 BillingTransactionResponse(
                     id = tx.id.toString(),
-                    targetTier = tx.targetTier!!.name,
-                    amount = tx.amount!!,
-                    currency = tx.currency!!,
+                    targetTier = (tx.targetTier ?: throw IllegalStateException("Transaction targetTier must not be null")).name,
+                    amount = tx.amount ?: throw IllegalStateException("Transaction amount must not be null"),
+                    currency = tx.currency ?: throw IllegalStateException("Transaction currency must not be null"),
                     status = tx.status.name,
-                    createdAt = tx.createdAt!!
+                    createdAt = tx.createdAt ?: throw IllegalStateException("Transaction createdAt must not be null")
                 )
             }
     }

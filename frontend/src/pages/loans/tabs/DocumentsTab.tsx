@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback } from 'react'
+import { toast } from 'sonner'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { documentsApi } from '@/api/documents.api'
 import { queryKeys } from '@/lib/query-keys'
@@ -88,7 +89,7 @@ export function DocumentsTab({ loanId, documentState, loanStatus }: DocumentsTab
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
     } catch {
-      // Download failed silently
+      toast.error('Failed to download document')
     }
   }
 

@@ -11,6 +11,7 @@ import com.credilink.repository.LoanRepository
 import com.credilink.repository.PaymentRepository
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.repository.TaskRepository
+import org.slf4j.LoggerFactory
 import org.springframework.core.io.Resource
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
@@ -37,6 +38,7 @@ class PaymentService(
     private val taskStatusHistoryService: TaskStatusHistoryService,
     private val paymentEnrichmentService: PaymentEnrichmentService
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional(readOnly = true)
     fun getPayments(
@@ -94,8 +96,11 @@ class PaymentService(
         }
         val saved = paymentRepository.save(payment)
 
+        log.info("Payment recorded: id={}, amount={} {}, loan={}, recordedBy={}, tenant={}",
+            saved.id, saved.amount, saved.currency, loan.loanCode, recordedBy, tenantId)
+
         // Update repayment schedule immediately since recording means payment was made
-        updateRepaymentSchedule(scheduleId, saved.paymentDate!!)
+        updateRepaymentSchedule(scheduleId, saved.paymentDate ?: throw IllegalStateException("Payment date must not be null"))
 
         auditService.log(
             tenantId = tenantId,
@@ -123,15 +128,22 @@ class PaymentService(
         payment.approvedAt = Instant.now()
         val saved = paymentRepository.save(payment)
 
+        log.info("Payment approved: id={}, amount={} {}, approvedBy={}, tenant={}",
+            saved.id, saved.amount, saved.currency, approvedBy, tenantId)
+
         // Update repayment schedule
-        updateRepaymentSchedule(payment.repaymentScheduleId!!, payment.paymentDate!!)
+        updateRepaymentSchedule(
+            payment.repaymentScheduleId ?: throw IllegalStateException("Payment repaymentScheduleId must not be null"),
+            payment.paymentDate ?: throw IllegalStateException("Payment date must not be null")
+        )
 
         // Send notification to the user who recorded the payment
-        val loan = loanRepository.findById(payment.loanId!!).orElse(null)
-        if (loan != null) {
+        val loan = payment.loanId?.let { loanRepository.findById(it).orElse(null) }
+        val recorder = payment.recordedBy
+        if (loan != null && recorder != null) {
             notificationService.sendInApp(
                 tenantId = tenantId,
-                userId = payment.recordedBy!!,
+                userId = recorder,
                 type = NotificationType.PAYMENT_RECEIVED,
                 title = "Payment Approved — ${loan.loanCode}",
                 message = "Payment of ${payment.amount} ${payment.currency} for ${loan.loanCode} has been approved",
@@ -167,12 +179,16 @@ class PaymentService(
         payment.rejectionReason = reason
         val saved = paymentRepository.save(payment)
 
+        log.info("Payment rejected: id={}, amount={} {}, rejectedBy={}, reason='{}', tenant={}",
+            saved.id, saved.amount, saved.currency, rejectedBy, reason, tenantId)
+
         // Notify the recorder
-        val loan = loanRepository.findById(payment.loanId!!).orElse(null)
-        if (loan != null) {
+        val loan = payment.loanId?.let { loanRepository.findById(it).orElse(null) }
+        val recorder = payment.recordedBy
+        if (loan != null && recorder != null) {
             notificationService.sendInApp(
                 tenantId = tenantId,
-                userId = payment.recordedBy!!,
+                userId = recorder,
                 type = NotificationType.SYSTEM_ALERT,
                 title = "Payment Rejected — ${loan.loanCode}",
                 message = "Payment of ${payment.amount} ${payment.currency} for ${loan.loanCode} was rejected: $reason",
@@ -273,9 +289,11 @@ class PaymentService(
             // Auto-complete the repayment task when fully paid
             if (newStatus == RepaymentStatus.PAID) {
                 val loan = repayment.loan
-                if (loan != null && repayment.dueDate != null) {
+                val loanId = loan?.id
+                val dueDate = repayment.dueDate
+                if (loan != null && loanId != null && dueDate != null) {
                     val task = taskRepository.findByLoanIdAndDueDateAndCategory(
-                        loan.id!!, repayment.dueDate!!, TaskCategory.REPAYMENT
+                        loanId, dueDate, TaskCategory.REPAYMENT
                     )
                     if (task != null && task.status != TaskStatus.COMPLETED && task.status != TaskStatus.CANCELLED) {
                         val oldTaskStatus = task.status
@@ -287,8 +305,8 @@ class PaymentService(
                         taskStatusHistoryService.recordStatusChange(task, oldTaskStatus, TaskStatus.COMPLETED, null)
 
                         auditService.log(
-                            tenantId = repayment.tenantId!!,
-                            userId = loan.createdBy!!,
+                            tenantId = repayment.tenantId ?: throw IllegalStateException("Repayment tenantId must not be null"),
+                            userId = loan.createdBy ?: throw IllegalStateException("Loan createdBy must not be null"),
                             action = AuditAction.STATUS_CHANGE,
                             entityType = "Task",
                             entityId = task.id,

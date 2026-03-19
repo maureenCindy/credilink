@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+
 import { documentsApi } from '@/api/documents.api'
 import { queryKeys } from '@/lib/query-keys'
 import { getErrorMessage } from '@/lib/api-error'
@@ -90,8 +91,9 @@ export function useDeleteLoanDocument(loanId: string) {
 
 // ── Download Helpers ─────────────────────────────────────────────────
 
-export function downloadKycDocument(investorId: string, documentId: string, fileName: string) {
-  return documentsApi.downloadKycDocument(investorId, documentId).then((res) => {
+export async function downloadKycDocument(investorId: string, documentId: string, fileName: string) {
+  try {
+    const res = await documentsApi.downloadKycDocument(investorId, documentId)
     const url = window.URL.createObjectURL(new Blob([res.data]))
     const link = document.createElement('a')
     link.href = url
@@ -100,11 +102,14 @@ export function downloadKycDocument(investorId: string, documentId: string, file
     link.click()
     link.remove()
     window.URL.revokeObjectURL(url)
-  })
+  } catch {
+    toast.error('Failed to download KYC document')
+  }
 }
 
-export function downloadLoanDocument(loanId: string, documentId: string, fileName: string) {
-  return documentsApi.downloadLoanDocument(loanId, documentId).then((res) => {
+export async function downloadLoanDocument(loanId: string, documentId: string, fileName: string) {
+  try {
+    const res = await documentsApi.downloadLoanDocument(loanId, documentId)
     const url = window.URL.createObjectURL(new Blob([res.data]))
     const link = document.createElement('a')
     link.href = url
@@ -113,5 +118,7 @@ export function downloadLoanDocument(loanId: string, documentId: string, fileNam
     link.click()
     link.remove()
     window.URL.revokeObjectURL(url)
-  })
+  } catch {
+    toast.error('Failed to download loan document')
+  }
 }

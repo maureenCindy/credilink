@@ -345,6 +345,7 @@ export default function InvestorListPage() {
             />
             <button
               onClick={() => setShowAdvancedFilter(true)}
+              aria-label="Open advanced filters"
               className="relative inline-flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background hover:bg-muted"
             >
               <Filter className="h-4 w-4" />

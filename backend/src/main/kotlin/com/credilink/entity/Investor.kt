@@ -60,12 +60,12 @@ class Investor : TenantAwareBaseEntity() {
     @Column(name = "created_by")
     var createdBy: UUID? = null
 
-    @OneToOne(mappedBy = "investor", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
+    @OneToOne(mappedBy = "investor", cascade = [CascadeType.PERSIST, CascadeType.MERGE], orphanRemoval = true, fetch = FetchType.LAZY)
     var nextOfKin: NextOfKin? = null
 
-    @OneToMany(mappedBy = "investor", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
-    var kycDocuments: MutableList<KycDocument> = mutableListOf()
+    @OneToMany(mappedBy = "investor", cascade = [CascadeType.PERSIST, CascadeType.MERGE], fetch = FetchType.LAZY)
+    val kycDocuments: MutableList<KycDocument> = mutableListOf()
 
     @OneToMany(mappedBy = "investor", fetch = FetchType.LAZY)
-    var loans: MutableList<Loan> = mutableListOf()
+    val loans: MutableList<Loan> = mutableListOf()
 }

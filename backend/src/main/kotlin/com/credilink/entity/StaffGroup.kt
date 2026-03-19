@@ -28,6 +28,6 @@ class StaffGroup : TenantAwareBaseEntity() {
     @Column(name = "field_visibility", columnDefinition = "jsonb")
     var fieldVisibility: Map<String, String> = emptyMap()
 
-    @OneToMany(mappedBy = "group", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
-    var members: MutableList<StaffGroupMember> = mutableListOf()
+    @OneToMany(mappedBy = "group", cascade = [CascadeType.PERSIST, CascadeType.MERGE], orphanRemoval = true, fetch = FetchType.LAZY)
+    val members: MutableList<StaffGroupMember> = mutableListOf()
 }

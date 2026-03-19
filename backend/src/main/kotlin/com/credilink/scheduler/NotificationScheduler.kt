@@ -74,7 +74,7 @@ class NotificationScheduler(
                     log.info("Activated {} pending tasks for tenant {}", pendingTasks.size, tenantId)
                 }
             } catch (e: Exception) {
-                log.error("Failed to activate pending tasks for tenant {}: {}", tenant.id, e.message)
+                log.warn("Failed to activate pending tasks for tenant {}", tenant.id, e)
             }
         }
     }
@@ -126,7 +126,7 @@ class NotificationScheduler(
                     )
                 }
             } catch (e: Exception) {
-                log.error("Failed to send repayment reminder for schedule {}: {}", repayment.id, e.message)
+                log.warn("Failed to send repayment reminder for schedule {}", repayment.id, e)
             }
         }
     }
@@ -181,7 +181,7 @@ class NotificationScheduler(
                 repayment.status = RepaymentStatus.OVERDUE
                 repaymentScheduleRepository.save(repayment)
             } catch (e: Exception) {
-                log.error("Failed to send overdue alert for schedule {}: {}", repayment.id, e.message)
+                log.warn("Failed to send overdue alert for schedule {}", repayment.id, e)
             }
         }
     }
@@ -222,7 +222,7 @@ class NotificationScheduler(
                     )
                 }
             } catch (e: Exception) {
-                log.error("Failed to send group task reminder for task {}: {}", task.id, e.message)
+                log.warn("Failed to send group task reminder for task {}", task.id, e)
             }
         }
     }
@@ -266,7 +266,7 @@ class NotificationScheduler(
                 reminder.sentAt = now
                 taskReminderRepository.save(reminder)
             } catch (e: Exception) {
-                log.error("Failed to process task reminder {}: {}", reminder.id, e.message)
+                log.warn("Failed to process task reminder {}", reminder.id, e)
             }
         }
     }

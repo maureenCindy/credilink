@@ -94,8 +94,14 @@ class LoanService(
         val disbursementDate = LocalDate.parse(request.disbursementDate)
         val maturityDate = LocalDate.parse(request.maturityDate)
 
+        if (disbursementDate.isBefore(LocalDate.now())) {
+            throw BadRequestException("Disbursement date must not be in the past")
+        }
         if (!maturityDate.isAfter(disbursementDate)) {
             throw BadRequestException("Maturity date must be after disbursement date")
+        }
+        if (maturityDate.isAfter(disbursementDate.plusYears(30))) {
+            throw BadRequestException("Maturity date must not be more than 30 years from disbursement date")
         }
 
         val tenorDays = ChronoUnit.DAYS.between(disbursementDate, maturityDate).toInt()
@@ -114,7 +120,10 @@ class LoanService(
         )
 
         // Generate unique loan code
-        var code = LoanCodeGenerator.generate(investor.firstName!!, investor.surname!!)
+        var code = LoanCodeGenerator.generate(
+            investor.firstName ?: throw IllegalStateException("Investor firstName is required for loan code generation"),
+            investor.surname ?: throw IllegalStateException("Investor surname is required for loan code generation")
+        )
         var counter = 1
         while (loanRepository.existsByLoanCodeAndTenantId(code, tenantId)) {
             code = "${code}${counter++}"
@@ -379,7 +388,8 @@ class LoanService(
         val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
         if (schedules.isEmpty()) return
 
-        val tenant = tenantRepository.findById(loan.tenantId!!).orElse(null)
+        val tenantIdValue = loan.tenantId ?: throw IllegalStateException("Loan tenantId must not be null")
+        val tenant = tenantRepository.findById(tenantIdValue).orElse(null)
         val reminderDays = tenant?.taskReminderDaysBefore?.toLong() ?: 3L
         val today = LocalDate.now()
 
@@ -399,7 +409,7 @@ class LoanService(
 
         // Create sub-tasks for each repayment schedule
         for (schedule in schedules) {
-            val isDueSoon = schedule.dueDate != null && !schedule.dueDate!!.isAfter(today.plusDays(reminderDays))
+            val isDueSoon = schedule.dueDate?.let { !it.isAfter(today.plusDays(reminderDays)) } ?: false
             val task = Task().apply {
                 tenantId = loan.tenantId
                 title = "Process repayment for ${loan.loanCode} - Period ${schedule.periodNumber}"
@@ -418,7 +428,7 @@ class LoanService(
 
             // Only create reminder for OPEN tasks (not PENDING — scheduler will handle those)
             if (savedTask.dueDate != null && savedTask.status == TaskStatus.OPEN) {
-                taskService.createTaskReminder(savedTask, loan.tenantId!!)
+                taskService.createTaskReminder(savedTask, tenantIdValue)
             }
         }
     }

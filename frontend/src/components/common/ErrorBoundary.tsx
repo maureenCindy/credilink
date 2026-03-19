@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 interface ErrorBoundaryProps {
   children: ReactNode
+  fallback?: ReactNode
 }
 
 interface ErrorBoundaryState {
@@ -23,28 +24,18 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     console.error('ErrorBoundary caught an error:', error, errorInfo)
   }
 
-  handleReload = () => {
-    window.location.reload()
-  }
-
   render() {
     if (this.state.hasError) {
-      return (
-        <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4">
-          <div className="w-full max-w-md rounded-lg bg-white p-8 shadow-md">
-            <h1 className="mb-2 text-xl font-semibold text-gray-900">
-              Something went wrong
-            </h1>
-            <p className="mb-6 text-sm text-gray-600">
-              {this.state.error?.message || 'An unexpected error occurred.'}
-            </p>
-            <button
-              onClick={this.handleReload}
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary/90"
-            >
-              Reload page
-            </button>
-          </div>
+      return this.props.fallback ?? (
+        <div className="flex flex-col items-center justify-center min-h-[50vh] gap-4">
+          <h2 className="text-xl font-semibold">Something went wrong</h2>
+          <p className="text-muted-foreground">{this.state.error?.message}</p>
+          <button
+            className="px-4 py-2 bg-primary text-primary-foreground rounded-md"
+            onClick={() => this.setState({ hasError: false, error: null })}
+          >
+            Try again
+          </button>
         </div>
       )
     }
@@ -52,3 +43,5 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return this.props.children
   }
 }
+
+export default ErrorBoundary

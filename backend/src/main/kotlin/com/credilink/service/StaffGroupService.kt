@@ -63,7 +63,8 @@ class StaffGroupService(
             entityId = saved.id, description = "Created staff group: ${saved.name}",
         )
 
-        return enrichGroupResponse(staffGroupRepository.findByIdAndTenantId(saved.id!!, tenantId)!!)
+        return enrichGroupResponse(staffGroupRepository.findByIdAndTenantId(saved.id!!, tenantId)
+            ?: throw IllegalStateException("Staff group not found after save"))
     }
 
     @Transactional
@@ -95,7 +96,8 @@ class StaffGroupService(
             entityId = group.id, description = "Updated staff group: ${group.name}",
         )
 
-        return enrichGroupResponse(staffGroupRepository.findByIdAndTenantId(id, tenantId)!!)
+        return enrichGroupResponse(staffGroupRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw IllegalStateException("Staff group not found after update"))
     }
 
     @Transactional
