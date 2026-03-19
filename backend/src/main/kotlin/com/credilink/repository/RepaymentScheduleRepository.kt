@@ -67,6 +67,13 @@ interface RepaymentScheduleRepository : JpaRepository<RepaymentSchedule, UUID> {
         @Param("date") date: LocalDate
     ): BigDecimal?
 
+    @Query("SELECT COALESCE(SUM(r.expectedAmount - COALESCE(r.actualAmountPaid, 0)), 0) FROM RepaymentSchedule r WHERE r.tenantId = :tenantId AND r.status IN :statuses AND r.dueDate < :date")
+    fun sumUnpaidAmountByTenantIdAndStatusInAndDueDateBefore(
+        @Param("tenantId") tenantId: UUID,
+        @Param("statuses") statuses: List<RepaymentStatus>,
+        @Param("date") date: LocalDate
+    ): BigDecimal?
+
     @Query("SELECT COUNT(r) FROM RepaymentSchedule r WHERE r.tenantId = :tenantId AND r.status IN :statuses AND r.dueDate < :date")
     fun countByTenantIdAndStatusInAndDueDateBefore(
         @Param("tenantId") tenantId: UUID,
