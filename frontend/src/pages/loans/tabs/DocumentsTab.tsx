@@ -83,7 +83,9 @@ export function DocumentsTab({ loanId, documentState, loanStatus }: DocumentsTab
       const a = document.createElement('a')
       a.href = url
       a.download = doc.fileName
+      document.body.appendChild(a)
       a.click()
+      document.body.removeChild(a)
       URL.revokeObjectURL(url)
     } catch {
       // Download failed silently

@@ -31,17 +31,6 @@ class DocumentController(
         }
     }
 
-    /**
-     * Loan documents may contain investor details, so access requires full investor visibility.
-     */
-    private fun requireFullInvestorVisibility(user: CustomUserDetails) {
-        if (user.role == "OWNER") return
-        val shaper = staffPermissionService.getResponseShaper(user.id, user.tenantId, user.role)
-        if (!shaper.canSee("investors", "full")) {
-            throw ForbiddenException("Access to loan documents requires full investor visibility")
-        }
-    }
-
     // ── KYC Documents ──────────────────────────────────────────────────
 
     @PostMapping("/kyc/{investorId}")
@@ -112,7 +101,6 @@ class DocumentController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<LoanDocumentResponse>> {
         requireAccess(user, "loans", "Upload Documents")
-        requireFullInvestorVisibility(user)
         val result = documentService.uploadLoanDocument(
             loanId = loanId,
             tenantId = user.tenantId,
@@ -131,7 +119,6 @@ class DocumentController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<List<LoanDocumentResponse>>> {
         requireAccess(user, "loans", "View Documents")
-        requireFullInvestorVisibility(user)
         val documents = documentService.getLoanDocuments(loanId, user.tenantId)
         return ResponseEntity.ok(
             ApiResponse(data = documents, message = "Success", status = 200)
@@ -145,7 +132,6 @@ class DocumentController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<Resource> {
         requireAccess(user, "loans", "View Documents")
-        requireFullInvestorVisibility(user)
         val (resource, document) = documentService.downloadLoanDocument(loanId, documentId, user.tenantId)
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType("application/octet-stream"))
@@ -159,7 +145,6 @@ class DocumentController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<Nothing>> {
         requireAccess(user, "loans", "Delete Documents")
-        requireFullInvestorVisibility(user)
         documentService.deleteLoanDocument(documentId, user.tenantId)
         return ResponseEntity.ok(
             ApiResponse(data = null, message = "Loan document deleted successfully", status = 200)
