@@ -10,7 +10,9 @@ import java.time.LocalDate
 import java.util.UUID
 
 interface RepaymentScheduleRepository : JpaRepository<RepaymentSchedule, UUID> {
+    fun findByTenantId(tenantId: UUID): List<RepaymentSchedule>
     fun findByLoanIdOrderByPeriodNumber(loanId: UUID): List<RepaymentSchedule>
+    fun findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(loanIds: Collection<UUID>): List<RepaymentSchedule>
     fun findByLoanIdAndTenantId(loanId: UUID, tenantId: UUID): List<RepaymentSchedule>
     fun findByDueDateBeforeAndStatus(date: LocalDate, status: RepaymentStatus): List<RepaymentSchedule>
     fun findByDueDateBetweenAndStatus(start: LocalDate, end: LocalDate, status: RepaymentStatus): List<RepaymentSchedule>

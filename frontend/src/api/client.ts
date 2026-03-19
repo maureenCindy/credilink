@@ -1,4 +1,4 @@
-import axios from 'axios'
+import axios, { AxiosError } from 'axios'
 import { useAuthStore } from '@/stores/auth.store'
 import { queryClient } from '@/lib/query-client'
 
@@ -38,10 +38,15 @@ apiClient.interceptors.response.use(
         useAuthStore.getState().setAuth(accessToken, user, tenant)
         originalRequest.headers.Authorization = `Bearer ${accessToken}`
         return apiClient(originalRequest)
-      } catch {
-        useAuthStore.getState().logout()
-        queryClient.clear()
-        window.location.href = '/'
+      } catch (refreshError) {
+        // Only logout when the refresh endpoint explicitly returns 401
+        // (token truly expired). Network/server errors should not force logout.
+        if (refreshError instanceof AxiosError && refreshError.response?.status === 401) {
+          useAuthStore.getState().logout()
+          queryClient.clear()
+          window.location.href = '/'
+        }
+        return Promise.reject(refreshError)
       }
     }
 

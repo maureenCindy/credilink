@@ -40,12 +40,24 @@ class ReportDataService(
             investorRepository.findByTenantId(tenantId)
         }
 
+        // Batch-fetch all loans for all investors
+        val investorIds = investors.mapNotNull { it.id }
+        val allLoans = investorIds.flatMap { loanRepository.findByInvestorIdAndTenantId(it, tenantId) }
+        val loansByInvestor = allLoans.groupBy { it.investor?.id }
+
+        // Batch-fetch all schedules for all loans in one query
+        val allLoanIds = allLoans.mapNotNull { it.id }
+        val allSchedules = if (allLoanIds.isNotEmpty()) {
+            repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(allLoanIds)
+        } else emptyList()
+        val schedulesByLoan = allSchedules.groupBy { it.loan?.id }
+
         return investors.map { investor ->
-            val loans = loanRepository.findByInvestorIdAndTenantId(investor.id!!, tenantId)
+            val loans = loansByInvestor[investor.id] ?: emptyList()
             val activeLoans = loans.filter { it.status != LoanStatus.DRAFT && it.status != LoanStatus.CLOSED }
 
             val loanRows = loans.filter { it.status != LoanStatus.DRAFT }.map { loan ->
-                val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
+                val schedules = schedulesByLoan[loan.id] ?: emptyList()
                 val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
                 val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
                 val nextDue = schedules
@@ -73,10 +85,8 @@ class ReportDataService(
             val totalOutstanding = loanRows.sumOf { it.outstanding }
 
             // On-time rate: paid schedules that were paid on or before due date
-            val allSchedules = loans.flatMap { loan ->
-                repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
-            }
-            val dueSchedules = allSchedules.filter { it.dueDate != null && it.dueDate!! <= dateTo }
+            val investorSchedules = loans.flatMap { loan -> schedulesByLoan[loan.id] ?: emptyList() }
+            val dueSchedules = investorSchedules.filter { it.dueDate != null && it.dueDate!! <= dateTo }
             val paidOnTime = dueSchedules.count { it.status == RepaymentStatus.PAID }
             val onTimeRate = if (dueSchedules.isNotEmpty()) (paidOnTime.toDouble() / dueSchedules.size * 100) else 100.0
 
@@ -104,6 +114,13 @@ class ReportDataService(
         val loans = loanRepository.findByTenantIdAndStatusInWithInvestor(tenantId, ACTIVE_STATUSES)
         val totalExposure = loans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
 
+        // Batch-fetch all schedules for all loans
+        val allLoanIds = loans.mapNotNull { it.id }
+        val allSchedules = if (allLoanIds.isNotEmpty()) {
+            repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(allLoanIds)
+        } else emptyList()
+        val schedulesByLoan = allSchedules.groupBy { it.loan?.id }
+
         val byInvestor = loans.groupBy { it.investor?.id }
         val investorRows = byInvestor.map { (_, investorLoans) ->
             val inv = investorLoans.first().investor!!
@@ -112,9 +129,7 @@ class ReportDataService(
                 exposure.multiply(BigDecimal(100)).divide(totalExposure, 1, RoundingMode.HALF_UP).toDouble()
             else 0.0
 
-            val schedules = investorLoans.flatMap { loan ->
-                repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
-            }
+            val schedules = investorLoans.flatMap { loan -> schedulesByLoan[loan.id] ?: emptyList() }
             val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
             val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
             val dueSchedules = schedules.filter { it.dueDate != null && it.dueDate!! <= LocalDate.now() }
@@ -273,8 +288,15 @@ class ReportDataService(
             loanRepository.findByTenantIdAndStatusNotWithInvestor(tenantId, LoanStatus.DRAFT)
         }
 
+        // Batch-fetch all schedules
+        val allLoanIds = loans.mapNotNull { it.id }
+        val allSchedules = if (allLoanIds.isNotEmpty()) {
+            repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(allLoanIds)
+        } else emptyList()
+        val schedulesByLoan = allSchedules.groupBy { it.loan?.id }
+
         val loanRows = loans.map { loan ->
-            val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
+            val schedules = schedulesByLoan[loan.id] ?: emptyList()
             val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
             val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
 
@@ -312,9 +334,18 @@ class ReportDataService(
     fun getPaymentHistoryReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): PaymentHistoryReportResponse {
         val payments = paymentRepository.findByTenantIdAndPaymentDateBetween(tenantId, dateFrom, dateTo)
 
+        // Batch-fetch loans and users
+        val loanIds = payments.mapNotNull { it.loanId }.distinct()
+        val loanMap = if (loanIds.isNotEmpty()) {
+            loanRepository.findAllById(loanIds).associateBy { it.id!! }
+        } else emptyMap()
+        val userIds = payments.mapNotNull { it.recordedBy }.distinct()
+        val userMap = if (userIds.isNotEmpty()) {
+            userRepository.findAllById(userIds).associate { it.id!! to "${it.firstName} ${it.lastName}" }
+        } else emptyMap()
+
         val rows = payments.map { p ->
-            val loan = p.loanId?.let { loanRepository.findById(it).orElse(null) }
-            val recorder = p.recordedBy?.let { userRepository.findById(it).orElse(null) }
+            val loan = p.loanId?.let { loanMap[it] }
             PaymentHistoryRow(
                 paymentDate = p.paymentDate?.toString() ?: "",
                 loanCode = loan?.loanCode ?: "—",
@@ -324,7 +355,7 @@ class ReportDataService(
                 method = p.paymentMethod?.name?.replace("_", " ") ?: "",
                 reference = p.paymentReference,
                 status = p.status.name.replace("_", " "),
-                recordedBy = recorder?.let { "${it.firstName} ${it.lastName}" },
+                recordedBy = p.recordedBy?.let { userMap[it] },
                 recordedAt = p.createdAt?.toString() ?: ""
             )
         }.sortedByDescending { it.paymentDate }
@@ -350,8 +381,14 @@ class ReportDataService(
         val tasks = taskRepository.findByTenantIdAndCreatedAtBetween(tenantId, startInstant, endInstant)
         val today = LocalDate.now()
 
+        // Batch-fetch assignees
+        val assigneeIds = tasks.mapNotNull { it.assignedTo }.distinct()
+        val assigneeMap = if (assigneeIds.isNotEmpty()) {
+            userRepository.findAllById(assigneeIds).associate { it.id!! to "${it.firstName} ${it.lastName}" }
+        } else emptyMap()
+
         val rows = tasks.map { t ->
-            val assignee = t.assignedTo?.let { userRepository.findById(it).orElse(null) }
+            val assigneeName = t.assignedTo?.let { assigneeMap[it] }
             val daysToComplete = if (t.completedAt != null && t.createdAt != null) {
                 ChronoUnit.DAYS.between(t.createdAt, t.completedAt).toInt()
             } else null
@@ -361,7 +398,7 @@ class ReportDataService(
             TaskPerformanceRow(
                 title = t.title ?: "",
                 category = t.category?.name,
-                assignedTo = assignee?.let { "${it.firstName} ${it.lastName}" },
+                assignedTo = assigneeName,
                 status = t.status.name,
                 priority = t.priority.name,
                 dueDate = t.dueDate?.toString(),

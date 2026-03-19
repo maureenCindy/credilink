@@ -115,7 +115,7 @@ class ReportService(
 
     private fun generateRepaymentSummary(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
         val headers = arrayOf("Loan Code", "Period", "Due Date", "Expected Amount", "Actual Paid", "Variance", "Outstanding", "Status")
-        val schedules = repaymentScheduleRepository.findAll().filter { it.tenantId == tenantId }
+        val schedules = repaymentScheduleRepository.findByTenantId(tenantId)
         val data = schedules.map { s ->
             val loanCode = s.loan?.loanCode ?: "—"
             arrayOf(
@@ -145,7 +145,7 @@ class ReportService(
 
     private fun generateInvestorSummary(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
         val headers = arrayOf("Investor Code", "Name", "Email", "Phone", "Status", "Active Loans")
-        val investors = investorRepository.findAll().filter { it.tenantId == tenantId }
+        val investors = investorRepository.findByTenantId(tenantId)
         val data = investors.map { inv ->
             val loanCount = loanRepository.findByInvestorIdAndTenantId(inv.id!!, tenantId)
                 .count { it.status != LoanStatus.CLOSED }

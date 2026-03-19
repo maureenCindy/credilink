@@ -52,7 +52,7 @@ class PaymentService(
             paymentRepository.findByTenantId(tenantId, pageable)
         }
 
-        val responses = page.content.map { enrichPaymentResponse(it) }
+        val responses = enrichPaymentResponses(page.content)
         val pagination = PaginationInfo(
             page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
         )
@@ -68,7 +68,7 @@ class PaymentService(
 
     @Transactional(readOnly = true)
     fun getPaymentsByLoan(loanId: UUID): List<PaymentResponse> {
-        return paymentRepository.findByLoanId(loanId).map { enrichPaymentResponse(it) }
+        return enrichPaymentResponses(paymentRepository.findByLoanId(loanId))
     }
 
     @Transactional
@@ -218,9 +218,11 @@ class PaymentService(
             BigDecimal(pending + overdue)
         }
 
-        val recentPayments = paymentRepository.findByTenantIdOrderByCreatedAtDesc(
-            tenantId, PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt"))
-        ).content.map { enrichPaymentResponse(it) }
+        val recentPayments = enrichPaymentResponses(
+            paymentRepository.findByTenantIdOrderByCreatedAtDesc(
+                tenantId, PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt"))
+            ).content
+        )
 
         return FinanceDashboardResponse(
             pendingApprovals = pendingApprovals,
@@ -297,6 +299,38 @@ class PaymentService(
                     }
                 }
             }
+        }
+    }
+
+    private fun enrichPaymentResponses(payments: List<Payment>): List<PaymentResponse> {
+        if (payments.isEmpty()) return emptyList()
+
+        // Batch-fetch loans
+        val loanIds = payments.mapNotNull { it.loanId }.distinct()
+        val loanMap = if (loanIds.isNotEmpty()) {
+            loanRepository.findAllById(loanIds).associateBy { it.id!! }
+        } else emptyMap()
+
+        // Batch-fetch users (recorders)
+        val userIds = payments.mapNotNull { it.recordedBy }.distinct()
+        val userMap = if (userIds.isNotEmpty()) {
+            userRepository.findAllById(userIds).associate { it.id!! to "${it.firstName} ${it.lastName}" }
+        } else emptyMap()
+
+        // Batch-fetch repayment schedules
+        val scheduleIds = payments.mapNotNull { it.repaymentScheduleId }.distinct()
+        val scheduleMap = if (scheduleIds.isNotEmpty()) {
+            repaymentScheduleRepository.findAllById(scheduleIds).associate { it.id!! to it.periodNumber }
+        } else emptyMap()
+
+        return payments.map { payment ->
+            val loan = payment.loanId?.let { loanMap[it] }
+            payment.toResponse(
+                loanCode = loan?.loanCode,
+                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" },
+                recordedByName = payment.recordedBy?.let { userMap[it] },
+                periodNumber = payment.repaymentScheduleId?.let { scheduleMap[it] }
+            )
         }
     }
 

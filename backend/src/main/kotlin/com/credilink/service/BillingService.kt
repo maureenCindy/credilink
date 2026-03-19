@@ -133,12 +133,11 @@ class BillingService(
 
     @Transactional
     fun handleWebhook(payload: String, signature: String?) {
-        // Verify HMAC-SHA256 signature
-        if (yocoProperties.webhookSecret.isNotBlank()) {
-            if (signature.isNullOrBlank() || !verifySignature(payload, signature)) {
-                log.warn("Invalid webhook signature")
-                throw SecurityException("Invalid webhook signature")
-            }
+        // Verify HMAC-SHA256 signature — always required
+        require(yocoProperties.webhookSecret.isNotBlank()) { "Webhook secret not configured" }
+        if (signature.isNullOrBlank() || !verifySignature(payload, signature)) {
+            log.warn("Invalid webhook signature")
+            throw SecurityException("Invalid webhook signature")
         }
 
         val event = objectMapper.readValue(payload, Map::class.java)
