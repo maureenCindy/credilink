@@ -128,7 +128,7 @@ class StaffGroupService(
 
     @Transactional(readOnly = true)
     fun isUserInGroup(userId: UUID, groupId: UUID): Boolean {
-        return staffGroupMemberRepository.existsByGroupIdAndUserId(groupId, userId)
+        return staffGroupMemberRepository.existsByGroupMembership(groupId, userId)
     }
 
     private fun findByIdAndTenant(id: UUID, tenantId: UUID): StaffGroup {

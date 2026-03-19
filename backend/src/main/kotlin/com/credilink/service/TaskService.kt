@@ -434,7 +434,7 @@ class TaskService(
         }
 
         // Verify user is a member of the assigned group
-        if (!staffGroupMemberRepository.existsByGroupIdAndUserId(task.assignedGroupId!!, userId)) {
+        if (!staffGroupMemberRepository.existsByGroupMembership(task.assignedGroupId!!, userId)) {
             throw BadRequestException("You are not a member of the assigned group")
         }
 
