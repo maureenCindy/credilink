@@ -434,8 +434,12 @@ class TaskService(
         }
 
         // Verify user is a member of the assigned group
-        if (!staffGroupMemberRepository.existsByGroupMembership(task.assignedGroupId!!, userId)) {
-            throw BadRequestException("You are not a member of the assigned group")
+        val isMember = staffGroupMemberRepository.findByGroupIdAndUserId(task.assignedGroupId!!, userId) != null
+        if (!isMember) {
+            val userGroups = staffGroupMemberRepository.findByUserId(userId).mapNotNull { it.group?.id }
+            throw BadRequestException(
+                "You are not a member of the assigned group. Task group: ${task.assignedGroupId}, your groups: $userGroups"
+            )
         }
 
         task.claimedBy = userId
