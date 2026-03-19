@@ -26,7 +26,19 @@ data class TaskResponse(
     val completedSubTaskCount: Long = 0,
     val commentCount: Long = 0,
     val attachmentCount: Long = 0,
-    val paymentInstructions: PaymentInstructionsResponse? = null
+    val paymentInstructions: PaymentInstructionsResponse? = null,
+    val completedBy: String? = null,
+    val completedByName: String? = null
+)
+
+data class TaskStatusHistoryResponse(
+    val id: String,
+    val taskId: String,
+    val fromStatus: String?,
+    val toStatus: String,
+    val changedBy: String?,
+    val changedByName: String?,
+    val changedAt: String
 )
 
 data class TaskSummaryResponse(

@@ -56,4 +56,7 @@ class Task : TenantAwareBaseEntity() {
 
     @Column(name = "claimed_at")
     var claimedAt: Instant? = null
+
+    @Column(name = "completed_by")
+    var completedBy: UUID? = null
 }

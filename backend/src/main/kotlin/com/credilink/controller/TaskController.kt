@@ -10,6 +10,7 @@ import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.AuditLogResponse
 import com.credilink.dto.response.TaskReminderResponse
 import com.credilink.dto.response.TaskResponse
+import com.credilink.dto.response.TaskStatusHistoryResponse
 import com.credilink.dto.response.TaskSummaryResponse
 import com.credilink.entity.TaskReminder
 import com.credilink.enums.NotificationChannel
@@ -25,6 +26,7 @@ import com.credilink.service.AuditService
 import com.credilink.service.StaffPermissionService
 import com.credilink.service.TaskExportService
 import com.credilink.service.TaskService
+import com.credilink.service.TaskStatusHistoryService
 import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
@@ -46,7 +48,8 @@ class TaskController(
     private val taskReminderRepository: TaskReminderRepository,
     private val userRepository: UserRepository,
     private val auditService: AuditService,
-    private val taskExportService: TaskExportService
+    private val taskExportService: TaskExportService,
+    private val taskStatusHistoryService: TaskStatusHistoryService
 ) {
     private fun requireAccess(user: CustomUserDetails, entity: String, action: String) {
         if (!staffPermissionService.hasAccess(user.id, user.tenantId, user.role, entity, action)) {
@@ -140,6 +143,32 @@ class TaskController(
         requireAccess(user, "tasks", "View Own")
         val subTasks = taskService.getSubTasks(id, user.tenantId, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = subTasks, message = "Success", status = 200))
+    }
+
+    @GetMapping("/{id}/history")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
+    fun getStatusHistory(
+        @PathVariable id: UUID,
+        @AuthenticationPrincipal user: CustomUserDetails
+    ): ResponseEntity<ApiResponse<List<TaskStatusHistoryResponse>>> {
+        requireAccess(user, "tasks", "View Own")
+        val history = taskStatusHistoryService.getHistory(id, user.tenantId)
+        val userIds = history.mapNotNull { it.changedBy }.distinct()
+        val userMap = if (userIds.isNotEmpty()) {
+            userRepository.findAllById(userIds).associate { it.id!! to "${it.firstName} ${it.lastName}" }
+        } else emptyMap()
+        val responses = history.map {
+            TaskStatusHistoryResponse(
+                id = it.id.toString(),
+                taskId = it.taskId.toString(),
+                fromStatus = it.fromStatus,
+                toStatus = it.toStatus!!,
+                changedBy = it.changedBy?.toString(),
+                changedByName = it.changedBy?.let { cb -> userMap[cb] },
+                changedAt = it.changedAt.toString()
+            )
+        }
+        return ResponseEntity.ok(ApiResponse(data = responses, message = "Success", status = 200))
     }
 
     @PostMapping

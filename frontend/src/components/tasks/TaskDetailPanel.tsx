@@ -8,21 +8,8 @@ import { TaskCommentThread } from './TaskCommentThread'
 import { RecordRepaymentModal } from '@/pages/loans/tabs/RecordRepaymentModal'
 import type { Task } from '@/types/task.types'
 import { cn } from '@/lib/utils'
+import { STATUS_STYLES, PRIORITY_STYLES } from '@/lib/task-constants'
 import { ChevronDown, ChevronRight, MessageSquare, CheckCircle2, Play, ListTree, CreditCard } from 'lucide-react'
-
-const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
-  OPEN: { bg: 'bg-blue-100 dark:bg-blue-950/40', text: 'text-blue-700 dark:text-blue-300', label: 'Open' },
-  IN_PROGRESS: { bg: 'bg-amber-100 dark:bg-amber-950/40', text: 'text-amber-700 dark:text-amber-300', label: 'In Progress' },
-  COMPLETED: { bg: 'bg-emerald-100 dark:bg-emerald-950/40', text: 'text-emerald-700 dark:text-emerald-300', label: 'Completed' },
-  CANCELLED: { bg: 'bg-muted', text: 'text-muted-foreground', label: 'Cancelled' },
-}
-
-const PRIORITY_DOT: Record<string, string> = {
-  LOW: 'bg-slate-400',
-  MEDIUM: 'bg-blue-500',
-  HIGH: 'bg-amber-500',
-  URGENT: 'bg-red-500',
-}
 
 interface TaskDetailPanelProps {
   task: Task
@@ -75,7 +62,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
                   const isDone = sub.status === 'COMPLETED' || sub.status === 'CANCELLED'
                   return (
                     <div key={sub.id} className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2">
-                      <div className={cn('h-1.5 w-1.5 shrink-0 rounded-full', PRIORITY_DOT[sub.priority])} />
+                      <div className={cn('h-1.5 w-1.5 shrink-0 rounded-full', PRIORITY_STYLES[sub.priority]?.dot)} />
                       <span className={cn('flex-1 text-xs', isDone && 'line-through text-muted-foreground')}>
                         {sub.title}
                       </span>

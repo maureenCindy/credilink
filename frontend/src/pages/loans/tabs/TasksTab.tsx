@@ -7,25 +7,12 @@ import { useCreateTask, useUpdateTaskStatus, useClaimTask, useSubTasks, useSendR
 import { TaskCommentThread } from '@/components/tasks/TaskCommentThread'
 import { PaymentInstructions } from '@/components/tasks/PaymentInstructions'
 import { RecordRepaymentModal } from './RecordRepaymentModal'
-import type { Task, TaskPriority } from '@/types/task.types'
+import type { Task } from '@/types/task.types'
 import type { RepaymentScheduleEntry } from '@/types/loan.types'
 import { cn } from '@/lib/utils'
 import { staffGroupsApi } from '@/api/staff-groups.api'
 import { Plus, CheckCircle2, Play, ClipboardList, User, Users, UserPlus, MessageSquare, ChevronDown, ChevronRight, Banknote, Bell, CreditCard, AlertTriangle } from 'lucide-react'
-
-const PRIORITY_DOT: Record<TaskPriority, string> = {
-  LOW: 'bg-slate-400',
-  MEDIUM: 'bg-blue-500',
-  HIGH: 'bg-amber-500',
-  URGENT: 'bg-red-500',
-}
-
-const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
-  OPEN: { bg: 'bg-blue-100 dark:bg-blue-950/40', text: 'text-blue-700 dark:text-blue-300', label: 'Open' },
-  IN_PROGRESS: { bg: 'bg-amber-100 dark:bg-amber-950/40', text: 'text-amber-700 dark:text-amber-300', label: 'In Progress' },
-  COMPLETED: { bg: 'bg-emerald-100 dark:bg-emerald-950/40', text: 'text-emerald-700 dark:text-emerald-300', label: 'Completed' },
-  CANCELLED: { bg: 'bg-muted', text: 'text-muted-foreground', label: 'Cancelled' },
-}
+import { STATUS_STYLES, PRIORITY_STYLES } from '@/lib/task-constants'
 
 function isDueSoon(t: Task): boolean {
   if (!t.dueDate) return false
@@ -375,7 +362,7 @@ function TaskCard({
       <div className={cn('p-3.5 transition-colors', isDone && 'opacity-60', !nested && 'rounded-xl border')}>
         <div className="flex items-start gap-3">
           {/* Priority dot */}
-          <div className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', PRIORITY_DOT[task.priority])} />
+          <div className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', PRIORITY_STYLES[task.priority]?.dot)} />
 
           {/* Content */}
           <div className="min-w-0 flex-1">

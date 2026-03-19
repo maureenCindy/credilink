@@ -50,7 +50,8 @@ class TaskService(
     private val taskReminderRepository: TaskReminderRepository,
     private val taskAttachmentRepository: TaskAttachmentRepository,
     private val tenantRepository: TenantRepository,
-    private val investorPaymentMethodService: InvestorPaymentMethodService
+    private val investorPaymentMethodService: InvestorPaymentMethodService,
+    private val taskStatusHistoryService: TaskStatusHistoryService
 ) {
 
     @Transactional(readOnly = true)
@@ -79,7 +80,7 @@ class TaskService(
             assignedGroupIds = assignedGroupIds,
         ).toSpec()
         val page = taskRepository.findAll(spec, pageable)
-        val responses = page.content.map { enrichTaskResponse(it, masker) }
+        val responses = enrichTaskResponses(page.content, masker)
         val pagination = PaginationInfo(
             page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
         )
@@ -98,7 +99,7 @@ class TaskService(
         taskRepository.findByIdAndTenantId(parentTaskId, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
         val subTasks = taskRepository.findByParentTaskIdAndTenantId(parentTaskId, tenantId)
-        return subTasks.map { enrichTaskResponse(it, masker) }
+        return enrichTaskResponses(subTasks, masker)
     }
 
     @Transactional
@@ -121,6 +122,8 @@ class TaskService(
             category = request.category?.let { TaskCategory.valueOf(it) }
         }
         val saved = taskRepository.save(task)
+
+        taskStatusHistoryService.recordStatusChange(saved, null, saved.status, createdBy)
 
         // Create reminder if task has a due date
         if (saved.dueDate != null) {
@@ -258,11 +261,16 @@ class TaskService(
         task.claimedAt = null
 
         // Reset to OPEN if reassigned
+        val oldStatus = task.status
         if (task.status == TaskStatus.IN_PROGRESS) {
             task.status = TaskStatus.OPEN
         }
 
         val saved = taskRepository.save(task)
+
+        if (oldStatus == TaskStatus.IN_PROGRESS) {
+            taskStatusHistoryService.recordStatusChange(saved, oldStatus, TaskStatus.OPEN, userId)
+        }
 
         // Notify
         if (saved.assignedTo != null && saved.assignedTo != userId) {
@@ -335,11 +343,15 @@ class TaskService(
         task.status = newStatus
         if (newStatus == TaskStatus.COMPLETED) {
             task.completedAt = Instant.now()
+            task.completedBy = userId
         } else {
             task.completedAt = null
+            task.completedBy = null
         }
 
         val saved = taskRepository.save(task)
+
+        taskStatusHistoryService.recordStatusChange(saved, oldStatus, newStatus, userId)
 
         auditService.log(
             tenantId = tenantId,
@@ -432,6 +444,8 @@ class TaskService(
 
         val saved = taskRepository.save(task)
 
+        taskStatusHistoryService.recordStatusChange(saved, TaskStatus.OPEN, TaskStatus.IN_PROGRESS, userId)
+
         auditService.log(
             tenantId = tenantId,
             userId = userId,
@@ -457,10 +471,14 @@ class TaskService(
             task.assignedGroupId = request.assignedGroupId?.let { UUID.fromString(it) }
             task.claimedBy = null
             task.claimedAt = null
+            val bulkOldStatus = task.status
             if (task.status == TaskStatus.IN_PROGRESS) {
                 task.status = TaskStatus.OPEN
             }
             taskRepository.save(task)
+            if (bulkOldStatus == TaskStatus.IN_PROGRESS) {
+                taskStatusHistoryService.recordStatusChange(task, bulkOldStatus, TaskStatus.OPEN, userId)
+            }
             auditService.log(
                 tenantId = tenantId,
                 userId = userId,
@@ -493,12 +511,98 @@ class TaskService(
         taskReminderRepository.save(reminder)
     }
 
+    private fun enrichTaskResponses(tasks: List<Task>, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): List<TaskResponse> {
+        if (tasks.isEmpty()) return emptyList()
+
+        val tenantId = tasks.first().tenantId!!
+        val taskIds = tasks.mapNotNull { it.id }
+
+        // Batch-fetch all referenced users
+        val allUserIds = (tasks.mapNotNull { it.assignedTo } +
+            tasks.mapNotNull { it.assignedBy } +
+            tasks.mapNotNull { it.claimedBy } +
+            tasks.mapNotNull { it.completedBy }).distinct()
+        val userMap = if (allUserIds.isNotEmpty()) {
+            userRepository.findAllById(allUserIds).associate { it.id!! to "${it.firstName} ${it.lastName}" }
+        } else emptyMap()
+
+        // Batch-fetch loans
+        val loanIds = tasks.mapNotNull { it.loanId }.distinct()
+        val loanMap = if (loanIds.isNotEmpty()) {
+            loanRepository.findAllById(loanIds).associateBy { it.id!! }
+        } else emptyMap()
+
+        // Batch-fetch groups
+        val groupIds = tasks.mapNotNull { it.assignedGroupId }.distinct()
+        val groupMap = if (groupIds.isNotEmpty()) {
+            staffGroupRepository.findAllById(groupIds).associate { it.id!! to it.name }
+        } else emptyMap()
+
+        // Batch-fetch sub-task counts
+        val subTaskCountMap = if (taskIds.isNotEmpty()) {
+            taskRepository.countByParentTaskIdsAndTenantId(taskIds, tenantId)
+                .associate { (it[0] as UUID) to (it[1] as Long) }
+        } else emptyMap()
+
+        val completedSubTaskCountMap = if (subTaskCountMap.isNotEmpty()) {
+            taskRepository.countByParentTaskIdsAndTenantIdAndStatus(
+                subTaskCountMap.keys, tenantId, TaskStatus.COMPLETED
+            ).associate { (it[0] as UUID) to (it[1] as Long) }
+        } else emptyMap()
+
+        // Batch-fetch comment and attachment counts
+        val commentCountMap = if (taskIds.isNotEmpty()) {
+            taskCommentRepository.countByTaskIdsAndTenantId(taskIds, tenantId)
+                .associate { (it[0] as UUID) to (it[1] as Long) }
+        } else emptyMap()
+
+        val attachmentCountMap = if (taskIds.isNotEmpty()) {
+            taskAttachmentRepository.countByTaskIdsAndTenantId(taskIds, tenantId)
+                .associate { (it[0] as UUID) to (it[1] as Long) }
+        } else emptyMap()
+
+        // Batch-fetch payment instructions for REPAYMENT tasks
+        val repaymentTasks = tasks.filter { it.category == TaskCategory.REPAYMENT && it.loanId != null }
+        val paymentInstructionsMap = mutableMapOf<UUID, PaymentInstructionsResponse>()
+        for (task in repaymentTasks) {
+            val loan = loanMap[task.loanId]
+            if (loan != null) {
+                loan.investor?.id?.let { investorId ->
+                    if (!paymentInstructionsMap.containsKey(task.id)) {
+                        val instructions = investorPaymentMethodService.getPaymentInstructions(investorId, tenantId)
+                        if (instructions != null) {
+                            paymentInstructionsMap[task.id!!] = instructions
+                        }
+                    }
+                }
+            }
+        }
+
+        return tasks.map { task ->
+            task.toResponse(
+                assignedToName = task.assignedTo?.let { userMap[it] },
+                assignedByName = task.assignedBy?.let { userMap[it] },
+                loanCode = task.loanId?.let { loanMap[it]?.loanCode },
+                assignedGroupName = task.assignedGroupId?.let { groupMap[it] },
+                claimedByName = task.claimedBy?.let { userMap[it] },
+                completedByName = task.completedBy?.let { userMap[it] },
+                subTaskCount = subTaskCountMap[task.id] ?: 0L,
+                completedSubTaskCount = completedSubTaskCountMap[task.id] ?: 0L,
+                commentCount = commentCountMap[task.id] ?: 0L,
+                attachmentCount = attachmentCountMap[task.id] ?: 0L,
+                paymentInstructions = paymentInstructionsMap[task.id],
+                masker = masker
+            )
+        }
+    }
+
     private fun enrichTaskResponse(task: Task, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): TaskResponse {
         val assignedToUser = task.assignedTo?.let { userRepository.findById(it).orElse(null) }
         val assignedByUser = task.assignedBy?.let { userRepository.findById(it).orElse(null) }
         val loan = task.loanId?.let { loanRepository.findById(it).orElse(null) }
         val groupName = task.assignedGroupId?.let { staffGroupRepository.findById(it).orElse(null)?.name }
         val claimedByUser = task.claimedBy?.let { userRepository.findById(it).orElse(null) }
+        val completedByUser = task.completedBy?.let { userRepository.findById(it).orElse(null) }
         val subTaskCount = taskRepository.countByParentTaskIdAndTenantId(task.id!!, task.tenantId!!)
         val completedSubTaskCount = if (subTaskCount > 0) {
             taskRepository.countByParentTaskIdAndTenantIdAndStatus(task.id!!, task.tenantId!!, TaskStatus.COMPLETED)
@@ -520,6 +624,7 @@ class TaskService(
             loanCode = loan?.loanCode,
             assignedGroupName = groupName,
             claimedByName = claimedByUser?.let { "${it.firstName} ${it.lastName}" },
+            completedByName = completedByUser?.let { "${it.firstName} ${it.lastName}" },
             subTaskCount = subTaskCount,
             completedSubTaskCount = completedSubTaskCount,
             commentCount = commentCount,

@@ -36,7 +36,8 @@ class PaymentService(
     private val userRepository: UserRepository,
     private val fileStorageService: FileStorageService,
     private val notificationService: NotificationService,
-    private val auditService: AuditService
+    private val auditService: AuditService,
+    private val taskStatusHistoryService: TaskStatusHistoryService
 ) {
 
     @Transactional(readOnly = true)
@@ -277,9 +278,22 @@ class PaymentService(
                         loan.id!!, repayment.dueDate!!, TaskCategory.REPAYMENT
                     )
                     if (task != null && task.status != TaskStatus.COMPLETED && task.status != TaskStatus.CANCELLED) {
+                        val oldTaskStatus = task.status
                         task.status = TaskStatus.COMPLETED
                         task.completedAt = Instant.now()
+                        task.completedBy = null // system-initiated
                         taskRepository.save(task)
+
+                        taskStatusHistoryService.recordStatusChange(task, oldTaskStatus, TaskStatus.COMPLETED, null)
+
+                        auditService.log(
+                            tenantId = repayment.tenantId!!,
+                            userId = loan.createdBy!!,
+                            action = AuditAction.STATUS_CHANGE,
+                            entityType = "Task",
+                            entityId = task.id,
+                            description = "Auto-completed repayment task '${task.title}' after full payment received"
+                        )
                     }
                 }
             }

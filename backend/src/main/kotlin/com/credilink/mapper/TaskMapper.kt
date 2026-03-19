@@ -11,6 +11,7 @@ fun Task.toResponse(
     loanCode: String? = null,
     assignedGroupName: String? = null,
     claimedByName: String? = null,
+    completedByName: String? = null,
     subTaskCount: Long = 0,
     completedSubTaskCount: Long = 0,
     commentCount: Long = 0,
@@ -23,7 +24,7 @@ fun Task.toResponse(
         id = id.toString(),
         title = title!!,
         description = masker.mask("tasks", "full", description, m),
-        assignedTo = assignedTo.toString(),
+        assignedTo = assignedTo?.toString() ?: "",
         assignedToName = assignedToName,
         assignedBy = assignedBy.toString(),
         assignedByName = masker.mask("tasks", "full", assignedByName, m),
@@ -45,6 +46,8 @@ fun Task.toResponse(
         completedSubTaskCount = completedSubTaskCount,
         commentCount = commentCount,
         attachmentCount = attachmentCount,
-        paymentInstructions = paymentInstructions
+        paymentInstructions = paymentInstructions,
+        completedBy = completedBy?.toString(),
+        completedByName = completedByName
     )
 }

@@ -29,6 +29,8 @@ export interface Task {
   commentCount: number
   attachmentCount: number
   paymentInstructions?: PaymentInstructions
+  completedBy?: string
+  completedByName?: string
 }
 
 export interface InvestorPaymentMethod {

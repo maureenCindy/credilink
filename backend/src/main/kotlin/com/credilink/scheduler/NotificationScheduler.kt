@@ -31,7 +31,8 @@ class NotificationScheduler(
     private val staffGroupMemberRepository: StaffGroupMemberRepository,
     private val taskReminderRepository: TaskReminderRepository,
     private val tenantRepository: TenantRepository,
-    private val taskService: TaskService
+    private val taskService: TaskService,
+    private val taskStatusHistoryService: com.credilink.service.TaskStatusHistoryService
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -58,6 +59,8 @@ class NotificationScheduler(
                 for (task in pendingTasks) {
                     task.status = TaskStatus.OPEN
                     taskRepository.save(task)
+
+                    taskStatusHistoryService.recordStatusChange(task, TaskStatus.PENDING, TaskStatus.OPEN, null)
 
                     // Create reminder for newly activated task
                     if (task.dueDate != null) {

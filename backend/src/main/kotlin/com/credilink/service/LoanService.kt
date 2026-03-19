@@ -49,7 +49,8 @@ class LoanService(
     private val tenantRepository: TenantRepository,
     private val loanDocumentRepository: LoanDocumentRepository,
     private val agreementGenerationService: AgreementGenerationService,
-    private val taskService: TaskService
+    private val taskService: TaskService,
+    private val taskStatusHistoryService: TaskStatusHistoryService
 ) {
     @Transactional(readOnly = true)
     fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): Pair<List<LoanResponse>, PaginationInfo> {
@@ -351,9 +352,12 @@ class LoanService(
         // Auto-complete parent task
         val parentTask = taskRepository.findByLoanIdAndTenantIdAndParentTaskIdIsNull(saved.id!!, tenantId)
         if (parentTask != null && parentTask.status != TaskStatus.COMPLETED) {
+            val oldParentStatus = parentTask.status
             parentTask.status = TaskStatus.COMPLETED
             parentTask.completedAt = java.time.Instant.now()
+            parentTask.completedBy = userId
             taskRepository.save(parentTask)
+            taskStatusHistoryService.recordStatusChange(parentTask, oldParentStatus, TaskStatus.COMPLETED, userId)
         }
 
         auditService.log(
