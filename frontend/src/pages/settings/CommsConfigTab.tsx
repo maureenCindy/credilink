@@ -72,7 +72,7 @@ function EmailConfigSection() {
       toast.error('SMTP host and username are required')
       return
     }
-    if (provider === 'RESEND' && !form.resendApiKey) {
+    if (provider === 'RESEND' && !form.resendApiKey && !config) {
       toast.error('Resend API key is required')
       return
     }
@@ -126,7 +126,7 @@ function EmailConfigSection() {
       ) : null}
     >
       <div className="mb-4 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300">
-        By default, emails are sent using the platform's email service. Configure your own provider below to send from your own domain.
+        By default, emails are sent using the platform's email service. Configure your own <strong>SMTP</strong> or <strong>Resend</strong> provider below to send from your own domain.
       </div>
 
       {!editing ? (
@@ -171,9 +171,25 @@ function EmailConfigSection() {
               </div>
             </div>
           ) : (
-            <button onClick={startEdit} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-              Configure Email
-            </button>
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                No email provider configured. Choose a provider to send emails from your own domain:
+              </p>
+              <div className="flex gap-3">
+                <button onClick={() => { startEdit(); handleProviderChange('RESEND') }} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+                  <Mail className="h-4 w-4" />
+                  Set up Resend
+                </button>
+                <button onClick={() => { startEdit(); handleProviderChange('SMTP') }} className="inline-flex items-center gap-2 rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">
+                  <Mail className="h-4 w-4" />
+                  Set up SMTP
+                </button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                <strong>Resend</strong> is recommended — simple API-based delivery with no port restrictions.{' '}
+                <a href="https://resend.com" target="_blank" rel="noopener noreferrer" className="text-primary underline">Learn more</a>
+              </p>
+            </div>
           )}
         </>
       ) : (
@@ -245,7 +261,7 @@ function EmailConfigSection() {
                     type={showPassword ? 'text' : 'password'}
                     value={form.resendApiKey ?? ''}
                     onChange={(e) => setForm({ ...form, resendApiKey: e.target.value })}
-                    placeholder="re_xxxxxxxxxx"
+                    placeholder={config?.provider === 'RESEND' ? '••••••••  (leave blank to keep current)' : 're_xxxxxxxxxx'}
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm font-mono ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <button
