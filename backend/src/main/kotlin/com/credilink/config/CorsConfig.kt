@@ -9,12 +9,12 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 
 @Configuration
 class CorsConfig(
-    @Value("\${app.cors.allowed-origins:http://localhost:5173}") private val allowedOrigins: String
+    @Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String
 ) {
     @Bean
     fun corsConfigurationSource(): CorsConfigurationSource {
         val configuration = CorsConfiguration()
-        configuration.allowedOrigins = allowedOrigins.split(",")
+        configuration.allowedOrigins = frontendUrl.split(",")
         configuration.allowedMethods = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         configuration.allowedHeaders = listOf("*")
         configuration.allowCredentials = true

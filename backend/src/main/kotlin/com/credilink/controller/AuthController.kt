@@ -17,7 +17,8 @@ import jakarta.servlet.http.HttpServletRequest
 @RestController
 @RequestMapping("/api/v1/auth")
 class AuthController(
-    private val authService: AuthService
+    private val authService: AuthService,
+    @org.springframework.beans.factory.annotation.Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String
 ) {
     @PostMapping("/otp/request")
     fun requestOtp(@Valid @RequestBody request: OtpRequest): ResponseEntity<ApiResponse<OtpRequestResponse>> {
@@ -77,13 +78,15 @@ class AuthController(
         return ResponseEntity.ok(ApiResponse(data = null, message = "Logged out successfully", status = 200))
     }
 
+    private val isSecure get() = frontendUrl.startsWith("https")
+
     private fun addRefreshTokenCookie(response: HttpServletResponse, refreshToken: String) {
         val cookie = Cookie("refresh_token", refreshToken).apply {
             isHttpOnly = true
-            secure = false // Set to true in production with HTTPS
+            secure = isSecure
             path = "/api/v1/auth"
             maxAge = 7 * 24 * 60 * 60 // 7 days
-            setAttribute("SameSite", "Lax")
+            setAttribute("SameSite", if (isSecure) "None" else "Lax")
         }
         response.addCookie(cookie)
     }
@@ -91,10 +94,10 @@ class AuthController(
     private fun clearRefreshTokenCookie(response: HttpServletResponse) {
         val cookie = Cookie("refresh_token", "").apply {
             isHttpOnly = true
-            secure = false
+            secure = isSecure
             path = "/api/v1/auth"
             maxAge = 0
-            setAttribute("SameSite", "Lax")
+            setAttribute("SameSite", if (isSecure) "None" else "Lax")
         }
         response.addCookie(cookie)
     }
