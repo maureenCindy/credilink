@@ -285,10 +285,14 @@ function WorkspacePreferencesContent({ tenant }: { tenant: import('@/types/tenan
   }
 
   const currencies = tenant.currency ? [tenant.currency] : []
-  const CHANNEL_LABELS: Record<string, string> = { email: 'Email', sms: 'SMS', sms_email: 'SMS + Email' }
-  const channels = tenant.notificationChannel
-    ? [CHANNEL_LABELS[tenant.notificationChannel] ?? tenant.notificationChannel]
-    : []
+  const channels: string[] = (() => {
+    const ch = tenant.notificationChannel
+    if (!ch) return []
+    if (ch === 'sms_email') return ['Email', 'SMS']
+    if (ch === 'email') return ['Email']
+    if (ch === 'sms') return ['SMS']
+    return [ch]
+  })()
 
   return (
     <div className="rounded-lg border bg-card p-6">
@@ -840,28 +844,28 @@ function WorkspaceLoanAgreementContent({ tenant }: { tenant: import('@/types/ten
 
           {tenant.agreementTemplateFileName ? (
             <div className="space-y-4">
-              <div className="flex items-center justify-between rounded-md border px-4 py-3">
+              <div className="rounded-md border px-4 py-3">
                 <div className="flex items-center gap-3">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10">
                     <FileText className="h-4 w-4 text-primary" />
                   </div>
-                  <div>
-                    <p className="text-sm font-medium">{tenant.agreementTemplateFileName}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{tenant.agreementTemplateFileName}</p>
                     <p className="text-xs text-muted-foreground">
                       Uploaded: {tenant.agreementTemplateUploadedAt ? new Date(tenant.agreementTemplateUploadedAt).toLocaleDateString() : '—'}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <button
                     onClick={handlePreviewTemplate}
                     disabled={previewing}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-50 disabled:pointer-events-none"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-50 disabled:pointer-events-none"
                   >
                     {previewing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
                     {previewing ? 'Loading…' : 'Preview'}
                   </button>
-                  <label className="cursor-pointer rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent">
+                  <label className="inline-flex cursor-pointer items-center justify-center rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent">
                     <input
                       type="file"
                       accept=".docx,.pdf"
