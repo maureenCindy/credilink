@@ -16,7 +16,7 @@ const InvestorDetailPage = lazy(() => import('@/pages/investors/InvestorDetailPa
 const LoanListPage = lazy(() => import('@/pages/loans/LoanListPage'))
 const CreateLoanPage = lazy(() => import('@/pages/loans/CreateLoanPage'))
 const LoanDetailPage = lazy(() => import('@/pages/loans/LoanDetailPage'))
-const LoanOfficerDashboardPage = lazy(() => import('@/pages/dashboard/LoanOfficerDashboardPage'))
+const StaffDashboardPage = lazy(() => import('@/pages/dashboard/StaffDashboardPage'))
 const TaskListPage = lazy(() => import('@/pages/tasks/TaskListPage'))
 const TaskDetailPage = lazy(() => import('@/pages/tasks/TaskDetailPage'))
 const ProfilePage = lazy(() => import('@/pages/settings/ProfilePage'))
@@ -124,8 +124,8 @@ export const router = createBrowserRouter([
             element: <SuspenseWrapper><LoanDetailPage /></SuspenseWrapper>,
           },
           {
-            path: '/dashboard/loan-officer',
-            element: <SuspenseWrapper><LoanOfficerDashboardPage /></SuspenseWrapper>,
+            path: '/dashboard/staff',
+            element: <SuspenseWrapper><StaffDashboardPage /></SuspenseWrapper>,
           },
           {
             path: '/tasks',

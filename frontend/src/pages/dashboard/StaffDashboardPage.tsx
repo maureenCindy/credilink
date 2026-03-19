@@ -18,7 +18,7 @@ const PRIORITY_DOT: Record<string, string> = {
   LOW: 'bg-blue-400',
 }
 
-export default function LoanOfficerDashboardPage() {
+export default function StaffDashboardPage() {
   const user = useAuthStore((s) => s.user)
   const { data: dashboard, isLoading, isError } = useStaffDashboard()
 
