@@ -48,7 +48,7 @@ export const useAuthStore = create<AuthStore>()(
         return
       }
       try {
-        const response = await axios.post('/api/v1/auth/refresh', {}, { withCredentials: true })
+        const response = await axios.post(`${import.meta.env.VITE_API_URL || ''}/api/v1/auth/refresh`, {}, { withCredentials: true })
         const { accessToken, user, tenant } = response.data.data
         set({ accessToken, user, tenant, isAuthenticated: true, isBootstrapping: false })
       } catch {

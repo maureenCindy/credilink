@@ -22,7 +22,7 @@ import {
   Pencil, X, Eye, Trash2, UsersRound, Plus, Filter,
   DollarSign, Bell, Calendar, Hash, FileText, UserPlus, UserMinus,
   Upload, Download, CheckCircle2, AlertTriangle, ShieldOff, ShieldCheck, Palette,
-  Zap, Check, CreditCard, Crown,
+  Zap, Check, CreditCard, Crown, Loader2,
 } from 'lucide-react'
 
 /** After tenant update, sync the auth store's tenant summary so sidebar etc. reflect changes */
@@ -617,6 +617,7 @@ function WorkspaceLoanAgreementContent({ tenant }: { tenant: import('@/types/ten
   const [editingMode, setEditingMode] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const [confirmModal, setConfirmModal] = useState(false)
   const [form, setForm] = useState({
     agreementMode: tenant.agreementMode ?? '',
@@ -704,6 +705,7 @@ function WorkspaceLoanAgreementContent({ tenant }: { tenant: import('@/types/ten
   }, [])
 
   const handlePreviewTemplate = async () => {
+    setPreviewing(true)
     try {
       const res = await tenantApi.downloadAgreementTemplate()
       const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' })
@@ -713,6 +715,8 @@ function WorkspaceLoanAgreementContent({ tenant }: { tenant: import('@/types/ten
       setTimeout(() => URL.revokeObjectURL(url), 10000)
     } catch {
       toast.error('Failed to load template preview')
+    } finally {
+      setPreviewing(false)
     }
   }
 
@@ -851,10 +855,11 @@ function WorkspaceLoanAgreementContent({ tenant }: { tenant: import('@/types/ten
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handlePreviewTemplate}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                    disabled={previewing}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-50 disabled:pointer-events-none"
                   >
-                    <Eye className="h-3.5 w-3.5" />
-                    Preview
+                    {previewing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
+                    {previewing ? 'Loading…' : 'Preview'}
                   </button>
                   <label className="cursor-pointer rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent">
                     <input
