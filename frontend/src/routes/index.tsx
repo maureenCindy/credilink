@@ -7,7 +7,7 @@ import { OwnerRoute } from './OwnerRoute'
 const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
 const SignupPage = lazy(() => import('@/pages/auth/SignupPage'))
 const InviteAcceptPage = lazy(() => import('@/pages/auth/InviteAcceptPage'))
-const AppLayout = lazy(() => import('@/components/layout/AppLayout'))
+import AppLayout from '@/components/layout/AppLayout'
 const AdminDashboardPage = lazy(() => import('@/pages/dashboard/AdminDashboardPage'))
 const DashboardRedirect = lazy(() => import('@/pages/dashboard/DashboardRedirect'))
 const InvestorListPage = lazy(() => import('@/pages/investors/InvestorListPage'))
@@ -85,7 +85,7 @@ export const router = createBrowserRouter([
     element: <ProtectedRoute />,
     children: [
       {
-        element: <SuspenseWrapper><AppLayout /></SuspenseWrapper>,
+        element: <AppLayout />,
         children: [
           {
             path: '/app',
