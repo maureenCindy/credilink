@@ -40,6 +40,10 @@ const METRIC_INFO: Record<string, string> = {
   'Renewal candidates': 'Proactively surfaces which investor relationships are healthy enough to offer renewal terms — before a loan simply lapses at maturity.',
   'Portfolio health': 'A single composite number (0–100) that tells you whether the portfolio is healthy enough to move on with your day, or whether you need to dig deeper.',
   'Portfolio timing': 'Two weighted-average timing signals for the portfolio. Days run tells you how seasoned the book is. Days to maturity tells you how much runway remains before obligations come due.',
+  'Collection rate': 'Percentage of expected repayment amounts actually collected to date. Calculated as total payments received divided by total amounts due. A falling rate is an early warning signal.',
+  'Repayments on track': 'Percentage of due repayment value that is NOT overdue. Measures how much of your expected collections are being paid on time. 100% means every due payment has been made.',
+  'Diversification': 'How spread out your capital is across investors. A single investor holding the entire portfolio scores 0% — if that relationship sours, your entire book is at risk. Aim for no single investor above 25%.',
+  'Task completion': 'Percentage of due tasks that were completed on time. Overdue open or in-progress tasks pull the score down. Measures operational discipline.',
 }
 
 const SECTION_SUBTITLE: Record<string, string> = {
@@ -634,7 +638,7 @@ function DashboardContent({
               )}
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-4 gap-3">
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <HealthComponent label="Collection rate" value={healthScore.components.collectionRateScore} weight={35} />
             <HealthComponent label="Repayments on track" value={healthScore.components.overdueRepaymentScore} weight={35} />
             <HealthComponent label="Diversification" value={healthScore.components.diversificationScore} weight={15} />
@@ -644,14 +648,18 @@ function DashboardContent({
       </div>
 
       {/* Activating Metrics Placeholders */}
-      {!dashboard.collectionRate.activated && (
+      {(!dashboard.collectionRate.activated || !totalInterestCost.activated) && (
         <div>
           <p className="mb-2.5 text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
-            Activating as payments are recorded
+            Activating as data becomes available
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
-            <PlaceholderCard title="Collection rate" sub="Record and approve first payment to activate collection rate tracking" />
-            <PlaceholderCard title="Interest accrued vs remaining" sub="Payment dates are needed to calculate the accrued/remaining split" />
+            {!dashboard.collectionRate.activated && (
+              <PlaceholderCard title="Collection rate" sub="Activates once repayments become due on active loans" />
+            )}
+            {!totalInterestCost.activated && (
+              <PlaceholderCard title="Interest accrued vs remaining" sub="Activates once a loan has disbursement and maturity dates" />
+            )}
           </div>
         </div>
       )}
@@ -786,7 +794,7 @@ function HealthComponent({ label, value, weight }: { label: string; value: numbe
 
   return (
     <div className="rounded-lg bg-muted/50 p-3">
-      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className="flex items-center text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}<InfoTip label={label} /></p>
       <p className={`mt-1 text-lg font-medium ${color}`}>{pct}%</p>
       <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-muted">
         <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />

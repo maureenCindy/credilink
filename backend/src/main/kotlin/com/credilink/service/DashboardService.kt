@@ -139,7 +139,7 @@ class DashboardService(
 
         // ── Repayments section ──
         val repayments = if ("repayments" in enabledEntities) {
-            val overdueStatuses = listOf(RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
+            val overdueStatuses = listOf(RepaymentStatus.PENDING, RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
             val overdueAmount = repaymentScheduleRepository.sumOutstandingByTenantIdAndStatusInAndDueDateBefore(
                 tenantId, overdueStatuses, today
             ) ?: BigDecimal.ZERO
@@ -183,8 +183,9 @@ class DashboardService(
         val totalPrincipal = allLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
         val investorCount = investorRepository.countByTenantId(tenantId)
 
-        // Overdue amount: sum outstanding balance of overdue/partial repayment entries past due date
-        val overdueStatuses = listOf(RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
+        // Overdue amount: sum outstanding balance of unpaid repayment entries past due date
+        // Include PENDING (scheduler may not have flipped status yet), OVERDUE, and PARTIAL
+        val overdueStatuses = listOf(RepaymentStatus.PENDING, RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
         val overdueAmount = repaymentScheduleRepository.sumOutstandingByTenantIdAndStatusInAndDueDateBefore(
             tenantId, overdueStatuses, today
         ) ?: BigDecimal.ZERO
@@ -192,13 +193,13 @@ class DashboardService(
             tenantId, overdueStatuses, today
         )
 
-        val monthStart = today.withDayOfMonth(1)
         val monthEnd = today.withDayOfMonth(today.lengthOfMonth())
+        // "Due this month" = PENDING entries from today onwards (past-due ones are counted as overdue)
         val dueThisMonth = repaymentScheduleRepository.sumExpectedAmountByTenantIdAndStatusAndDueDateBetween(
-            tenantId, RepaymentStatus.PENDING, monthStart, monthEnd
+            tenantId, RepaymentStatus.PENDING, today, monthEnd
         ) ?: BigDecimal.ZERO
         val dueThisMonthCount = repaymentScheduleRepository.countByTenantIdAndStatusAndDueDateBetween(
-            tenantId, RepaymentStatus.PENDING, monthStart, monthEnd
+            tenantId, RepaymentStatus.PENDING, today, monthEnd
         ).toLong()
 
         val blendedRate = if (totalPrincipal > BigDecimal.ZERO) {
@@ -348,7 +349,7 @@ class DashboardService(
     // ── Overdue Severity (M-09) ──
 
     private fun buildOverdueSeverity(tenantId: UUID, allLoans: List<Loan>, today: LocalDate): List<OverdueLoan> {
-        val overdueStatuses = listOf(RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
+        val overdueStatuses = listOf(RepaymentStatus.PENDING, RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
         val overdueSchedules = repaymentScheduleRepository.findByTenantIdAndStatusInAndDueDateBeforeOrderByDueDateAsc(
             tenantId, overdueStatuses, today
         )
@@ -418,7 +419,7 @@ class DashboardService(
             .toDouble()
             .coerceAtMost(100.0)
 
-        return CollectionRateMetric(rate = rate, activated = totalCollected > BigDecimal.ZERO)
+        return CollectionRateMetric(rate = rate, activated = true)
     }
 
     // ── Total Interest Cost (M-08) ──
@@ -535,7 +536,7 @@ class DashboardService(
 
         // 2. Overdue Repayments (35%) — % of due amount NOT overdue
         val overdueAmount = dueSchedules
-            .filter { it.status == RepaymentStatus.OVERDUE || (it.status == RepaymentStatus.PARTIAL && it.dueDate!!.isBefore(today)) }
+            .filter { it.dueDate!!.isBefore(today) && it.status != RepaymentStatus.PAID && it.status != RepaymentStatus.WAIVED }
             .sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
         val overdueRepaymentScore = if (totalDueAmount > BigDecimal.ZERO) {
             (BigDecimal.ONE.subtract(overdueAmount.divide(totalDueAmount, 6, RoundingMode.HALF_UP))).toDouble() * 100.0
@@ -551,17 +552,11 @@ class DashboardService(
         val maxExposurePct = if (totalPrincipal > BigDecimal.ZERO) {
             maxInvestorExposure.multiply(BigDecimal(100)).divide(totalPrincipal, 2, RoundingMode.HALF_UP).toDouble()
         } else 0.0
-        // If only 1 investor, don't penalize (small portfolios are normal)
-        val investorCount = allLoans.map { it.investor?.id }.distinct().size
-        val diversificationScore = if (investorCount <= 1) {
-            100.0
-        } else {
-            // Linear scale: 100% at one investor → 0 at 100% concentration, 50% concentration → 100 score
-            when {
-                maxExposurePct <= 50.0 -> 100.0
-                maxExposurePct >= 100.0 -> 0.0
-                else -> ((100.0 - maxExposurePct) / 50.0) * 100.0
-            }
+        // Diversification: penalize high concentration. Single investor = 0% diversification.
+        val diversificationScore = when {
+            maxExposurePct <= 25.0 -> 100.0
+            maxExposurePct >= 100.0 -> 0.0
+            else -> ((100.0 - maxExposurePct) / 75.0) * 100.0
         }
 
         // 4. Task Completion (15%) — % of due tasks completed on time
