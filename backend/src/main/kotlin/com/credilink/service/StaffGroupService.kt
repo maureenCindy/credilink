@@ -151,6 +151,13 @@ class StaffGroupService(
                 this.joinedAt = Instant.now()
             }
             staffGroupMemberRepository.save(member)
+
+            // Keep users.staff_group_id in sync
+            val user = userRepository.findById(memberId).orElse(null)
+            if (user != null && user.tenantId == tenantId) {
+                user.staffGroupId = group.id
+                userRepository.save(user)
+            }
         }
     }
 

@@ -2,9 +2,11 @@ package com.credilink.service
 
 import com.credilink.dto.request.*
 import com.credilink.entity.StaffGroup
+import com.credilink.entity.StaffGroupMember
 import com.credilink.enums.AuditAction
 import com.credilink.enums.Role
 import com.credilink.exception.BadRequestException
+import com.credilink.repository.StaffGroupMemberRepository
 import com.credilink.repository.StaffGroupRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
@@ -18,6 +20,7 @@ import java.util.UUID
 class OnboardingService(
     private val tenantRepository: TenantRepository,
     private val staffGroupRepository: StaffGroupRepository,
+    private val staffGroupMemberRepository: StaffGroupMemberRepository,
     private val userRepository: UserRepository,
     private val emailService: EmailService,
     private val auditService: AuditService,
@@ -129,7 +132,17 @@ class OnboardingService(
                 this.inviteToken = inviteToken
                 staffGroup?.id?.let { this.staffGroupId = it }
             }
-            userRepository.save(user)
+            val savedUser = userRepository.save(user)
+
+            // Sync junction table so staff_group_members is the single source of membership
+            if (staffGroup != null) {
+                staffGroupMemberRepository.save(StaffGroupMember().apply {
+                    this.group = staffGroup
+                    this.userId = savedUser.id
+                    this.tenantId = tenantId
+                    this.joinedAt = java.time.Instant.now()
+                })
+            }
 
             try {
                 emailService.sendInviteEmail(

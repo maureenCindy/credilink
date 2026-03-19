@@ -13,6 +13,9 @@ import com.credilink.exception.DuplicateResourceException
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
 import com.credilink.mapper.toSummary
+import com.credilink.entity.StaffGroupMember
+import com.credilink.repository.StaffGroupMemberRepository
+import com.credilink.repository.StaffGroupRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.security.CustomUserDetails
@@ -31,6 +34,8 @@ import java.util.UUID
 class UserService(
     private val userRepository: UserRepository,
     private val tenantRepository: TenantRepository,
+    private val staffGroupRepository: StaffGroupRepository,
+    private val staffGroupMemberRepository: StaffGroupMemberRepository,
     private val planEnforcementService: PlanEnforcementService,
     private val auditService: AuditService,
     private val emailService: EmailService,
@@ -92,6 +97,19 @@ class UserService(
         }
 
         val savedUser = userRepository.save(user)
+
+        // Sync junction table so staff_group_members is the single source of membership
+        if (savedUser.staffGroupId != null) {
+            val group = staffGroupRepository.findById(savedUser.staffGroupId!!).orElse(null)
+            if (group != null) {
+                staffGroupMemberRepository.save(StaffGroupMember().apply {
+                    this.group = group
+                    this.userId = savedUser.id
+                    this.tenantId = tenantId
+                    this.joinedAt = Instant.now()
+                })
+            }
+        }
 
         val currentUser = SecurityContextHolder.getContext().authentication?.principal as? CustomUserDetails
         if (currentUser != null) {
@@ -190,6 +208,9 @@ class UserService(
             val user = userRepository.findById(uid).orElse(null) ?: continue
             if (user.tenantId != tenantId) continue
             if (user.staffGroupId == null) continue
+            // Remove from junction table first
+            val junctionRow = staffGroupMemberRepository.findByGroupIdAndUserId(user.staffGroupId!!, uid)
+            if (junctionRow != null) staffGroupMemberRepository.delete(junctionRow)
             user.staffGroupId = null
             userRepository.save(user)
             count++
