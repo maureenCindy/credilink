@@ -156,6 +156,7 @@ function isDueSoon(task: Task): boolean {
 export default function TaskListPage() {
   const navigate = useNavigate()
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(20)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [priority, setPriority] = useState('')
@@ -182,7 +183,7 @@ export default function TaskListPage() {
 
   const allTasksQuery = useTasks({
     page,
-    size: 20,
+    size: pageSize,
     search: deferredSearch || undefined,
     status: status || undefined,
     priority: priority || undefined,
@@ -190,25 +191,30 @@ export default function TaskListPage() {
     parentOnly: true,
     sort: (advancedFilters.sort as string) || undefined,
   })
-  const myTasksQuery = useMyTasks({ page, size: 20 })
+  const myTasksQuery = useMyTasks({ page, size: pageSize })
 
   const data = myTasksOnly ? myTasksQuery.data : allTasksQuery.data
   const isLoading = myTasksOnly ? myTasksQuery.isLoading : allTasksQuery.isLoading
+  const isFetching = myTasksOnly ? myTasksQuery.isFetching : allTasksQuery.isFetching
 
   const { data: summaryData } = useTaskSummary()
+
+  // Lazy-load: only fetch users/groups when a modal is open
+  const needsUsers = showForm || !!reassigningTask || showBulkReassign
   const { data: usersData } = useQuery({
     queryKey: queryKeys.users.list(),
     queryFn: () => usersApi.getAll({ page: 0, size: 100 }).then((res) => res.data),
+    enabled: needsUsers,
   })
   const { data: parentTasksData } = useQuery({
     queryKey: [...queryKeys.tasks.all, 'parents'],
     queryFn: () => tasksApi.getAll({ parentOnly: true, size: 100 }).then((res) => res.data),
     enabled: showForm && !editingTask,
   })
-
   const { data: staffGroupsData } = useQuery({
     queryKey: queryKeys.staffGroups.list(),
     queryFn: () => staffGroupsApi.getAll().then((res) => res.data),
+    enabled: needsUsers,
   })
 
   const createTask = useCreateTask()
@@ -650,26 +656,47 @@ export default function TaskListPage() {
               </div>
 
               {/* Pagination */}
-              {pagination && pagination.totalPages > 1 && (
+              {pagination && (
                 <div className="flex items-center justify-between pt-2">
-                  <p className="text-sm text-muted-foreground">
-                    Page {pagination.page + 1} of {pagination.totalPages} ({pagination.totalElements} total)
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      disabled={pagination.isFirst}
-                      onClick={() => setPage((p) => Math.max(0, p - 1))}
-                      className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      disabled={pagination.isLast}
-                      onClick={() => setPage((p) => p + 1)}
-                      className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                    >
-                      Next
-                    </button>
+                  <div className="flex items-center gap-3">
+                    <p className="text-sm text-muted-foreground">
+                      Page {pagination.page + 1} of {pagination.totalPages} ({pagination.totalElements} total)
+                    </p>
+                    {isFetching && (
+                      <span className="text-xs text-muted-foreground animate-pulse">Loading...</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <label className="text-sm text-muted-foreground">Rows</label>
+                      <select
+                        value={pageSize}
+                        onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0) }}
+                        className="h-9 rounded-md border bg-background px-2 text-sm"
+                      >
+                        <option value={10}>10</option>
+                        <option value={20}>20</option>
+                        <option value={50}>50</option>
+                      </select>
+                    </div>
+                    {pagination.totalPages > 1 && (
+                      <div className="flex gap-2">
+                        <button
+                          disabled={pagination.isFirst}
+                          onClick={() => setPage((p) => Math.max(0, p - 1))}
+                          className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                        >
+                          Previous
+                        </button>
+                        <button
+                          disabled={pagination.isLast}
+                          onClick={() => setPage((p) => p + 1)}
+                          className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

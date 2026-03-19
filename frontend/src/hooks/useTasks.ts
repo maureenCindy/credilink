@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { tasksApi } from '@/api/tasks.api'
 import type { TaskListParams } from '@/api/tasks.api'
@@ -9,13 +9,15 @@ export function useTasks(params?: TaskListParams) {
   return useQuery({
     queryKey: queryKeys.tasks.list(params as Record<string, unknown>),
     queryFn: () => tasksApi.getAll(params).then((res) => res.data),
+    placeholderData: keepPreviousData,
   })
 }
 
 export function useMyTasks(params?: { page?: number; size?: number }) {
   return useQuery({
-    queryKey: [...queryKeys.tasks.all, 'my', params?.page],
+    queryKey: [...queryKeys.tasks.all, 'my', params?.page, params?.size],
     queryFn: () => tasksApi.getMy(params).then((res) => res.data),
+    placeholderData: keepPreviousData,
   })
 }
 
