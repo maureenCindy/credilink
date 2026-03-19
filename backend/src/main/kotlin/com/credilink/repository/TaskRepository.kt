@@ -50,4 +50,10 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
 
     @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedGroupId IN :groupIds AND t.tenantId = :tenantId AND t.status = :status AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
     fun countLeafTasksByAssignedGroupIdInAndTenantIdAndStatus(groupIds: List<UUID>, tenantId: UUID, status: TaskStatus): Long
+
+    @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate < :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
+    fun countLeafTasksByAssignedToAndTenantIdAndStatusInAndDueDateBefore(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
+
+    @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedGroupId IN :groupIds AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate < :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
+    fun countLeafTasksByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBefore(groupIds: List<UUID>, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
 }

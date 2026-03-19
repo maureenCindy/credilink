@@ -6,10 +6,11 @@ interface StatCardProps {
   icon: LucideIcon
   color?: string
   bg?: string
+  subtitle?: string
   onClick?: () => void
 }
 
-export function StatCard({ label, value, icon: Icon, color = 'text-foreground', bg = 'bg-primary/10', onClick }: StatCardProps) {
+export function StatCard({ label, value, icon: Icon, color = 'text-foreground', bg = 'bg-primary/10', subtitle, onClick }: StatCardProps) {
   return (
     <div
       onClick={onClick}
@@ -22,6 +23,7 @@ export function StatCard({ label, value, icon: Icon, color = 'text-foreground', 
         </div>
       </div>
       <p className={`mt-2 text-2xl font-bold tabular-nums ${color}`}>{value}</p>
+      {subtitle && <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>}
     </div>
   )
 }

@@ -36,5 +36,6 @@ data class TaskSummaryResponse(
     val totalCompleted: Long,
     val totalOverdue: Long,
     val myOpen: Long,
-    val myInProgress: Long
+    val myInProgress: Long,
+    val myOverdue: Long = 0
 )

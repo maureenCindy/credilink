@@ -90,6 +90,7 @@ export interface TaskSummary {
   totalOverdue: number
   myOpen: number
   myInProgress: number
+  myOverdue: number
 }
 
 export interface TaskComment {

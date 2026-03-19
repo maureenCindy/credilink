@@ -372,20 +372,24 @@ class TaskService(
     @Transactional(readOnly = true)
     fun getTaskSummary(tenantId: UUID, userId: UUID, userGroupIds: List<UUID> = emptyList()): TaskSummaryResponse {
         // Use leaf-task counts to exclude parent/container tasks from dashboard metrics
+        val today = LocalDate.now()
+        val openStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS)
         val totalPending = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.PENDING)
         val totalOpen = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.OPEN)
         val totalInProgress = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.IN_PROGRESS)
         val totalCompleted = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.COMPLETED)
         val totalOverdue = taskRepository.countLeafTasksByTenantIdAndStatusInAndDueDateBefore(
-            tenantId, listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS), LocalDate.now()
+            tenantId, openStatuses, today
         )
         var myOpen = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.OPEN)
         var myInProgress = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
+        var myOverdue = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatusInAndDueDateBefore(userId, tenantId, openStatuses, today)
 
         // Include group-assigned tasks in "my" counts
         if (userGroupIds.isNotEmpty()) {
             myOpen += taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.OPEN)
             myInProgress += taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdAndStatus(userGroupIds, tenantId, TaskStatus.IN_PROGRESS)
+            myOverdue += taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdAndStatusInAndDueDateBefore(userGroupIds, tenantId, openStatuses, today)
         }
 
         return TaskSummaryResponse(
@@ -395,7 +399,8 @@ class TaskService(
             totalCompleted = totalCompleted,
             totalOverdue = totalOverdue,
             myOpen = myOpen,
-            myInProgress = myInProgress
+            myInProgress = myInProgress,
+            myOverdue = myOverdue
         )
     }
 

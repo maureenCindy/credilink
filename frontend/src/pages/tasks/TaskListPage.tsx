@@ -77,13 +77,12 @@ const STATUS_COLORS: Record<string, string> = {
   CANCELLED: 'bg-muted text-muted-foreground',
 }
 
-const STATUS_CARD_CONFIG: { key: string; label: string; icon: typeof CircleDot; color: string; bg: string }[] = [
+const STATUS_CARD_CONFIG: { key: string; myKey?: string; label: string; icon: typeof CircleDot; color: string; bg: string }[] = [
   { key: 'totalPending', label: 'Pending', icon: Hourglass, ...STAT_COLORS.slate },
-  { key: 'totalOpen', label: 'Open', icon: CircleDot, ...STAT_COLORS.blue },
-  { key: 'totalInProgress', label: 'In Progress', icon: Clock, ...STAT_COLORS.yellow },
+  { key: 'totalOpen', myKey: 'myOpen', label: 'Open', icon: CircleDot, ...STAT_COLORS.blue },
+  { key: 'totalInProgress', myKey: 'myInProgress', label: 'In Progress', icon: Clock, ...STAT_COLORS.yellow },
   { key: 'totalCompleted', label: 'Completed', icon: CheckCircle, ...STAT_COLORS.emerald },
-  { key: 'totalOverdue', label: 'Overdue', icon: AlertTriangle, ...STAT_COLORS.red },
-  { key: 'myOpen', label: 'My Open', icon: ListChecks, ...STAT_COLORS.primary },
+  { key: 'totalOverdue', myKey: 'myOverdue', label: 'Overdue', icon: AlertTriangle, ...STAT_COLORS.red },
 ]
 
 const SORT_OPTIONS = [
@@ -440,17 +439,22 @@ export default function TaskListPage() {
 
       {/* Status Count Cards */}
       {summary && (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {STATUS_CARD_CONFIG.map(({ key, label, icon, color, bg }) => (
-            <StatCard
-              key={key}
-              label={label}
-              icon={icon}
-              color={color}
-              bg={bg}
-              value={(summary as unknown as Record<string, number>)[key] ?? 0}
-            />
-          ))}
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
+          {STATUS_CARD_CONFIG.map(({ key, myKey, label, icon, color, bg }) => {
+            const s = summary as unknown as Record<string, number>
+            const myCount = myKey ? s[myKey] ?? 0 : undefined
+            return (
+              <StatCard
+                key={key}
+                label={label}
+                icon={icon}
+                color={color}
+                bg={bg}
+                value={s[key] ?? 0}
+                subtitle={myCount !== undefined ? `${myCount} assigned to you` : undefined}
+              />
+            )
+          })}
         </div>
       )}
 
