@@ -97,6 +97,8 @@ function DashboardContent({
 
       <KpiCards kpis={kpis} currency={currency} />
 
+      <PortfolioHealth healthScore={healthScore} />
+
       <PortfolioTimingSection portfolioTiming={portfolioTiming} />
 
       {/* Charts Row */}
@@ -129,8 +131,6 @@ function DashboardContent({
         <TotalInterestCost totalInterestCost={totalInterestCost} currency={currency} />
         <RenewalCandidates renewalCandidates={renewalCandidates} currency={currency} />
       </div>
-
-      <PortfolioHealth healthScore={healthScore} />
 
       <ActivatingMetrics collectionRate={dashboard.collectionRate} totalInterestCost={totalInterestCost} />
     </div>
