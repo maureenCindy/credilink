@@ -17,6 +17,7 @@ import {
 } from '@/lib/interest-calculator'
 import { Check, ChevronLeft, Info } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
+import { formatDate } from '@/lib/date'
 import { inputClassName } from '@/lib/styles'
 
 // ── Constants ──
@@ -61,15 +62,6 @@ const STEPS = [
 ]
 
 const inputClass = inputClassName
-
-function formatDate(dateStr: string) {
-  if (!dateStr) return '\u2014'
-  return new Date(dateStr).toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
-}
 
 // ── Component ──
 

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { paymentsApi } from '@/api/payments.api'
 import { queryKeys } from '@/lib/query-keys'
 import type { RecordPaymentRequest } from '@/types/payment.types'
+import { getErrorMessage } from '@/lib/api-error'
 
 interface PaymentListParams {
   page?: number
@@ -43,9 +44,8 @@ export function useRecordPayment() {
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       toast.success('Payment recorded successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to record payment'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to record payment'))
     },
   })
 }
@@ -62,9 +62,8 @@ export function useApprovePayment() {
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all })
       toast.success('Payment approved')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to approve payment'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to approve payment'))
     },
   })
 }
@@ -81,9 +80,8 @@ export function useRejectPayment() {
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all })
       toast.success('Payment rejected')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to reject payment'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to reject payment'))
     },
   })
 }

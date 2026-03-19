@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.stereotype.Component
+import org.springframework.web.client.RestTemplate
 import java.util.UUID
 
 @Component
@@ -18,6 +19,7 @@ class MessagingFactory(
     private val smsConfigRepository: TenantSmsConfigRepository,
     private val tenantRepository: TenantRepository,
     private val objectMapper: ObjectMapper,
+    private val restTemplate: RestTemplate,
     @Value("\${app.email.provider:smtp}") private val emailProvider: String,
     @Value("\${app.resend.api-key:}") private val resendApiKey: String,
     @Value("\${app.resend.from-address:noreply@repayintel.com}") private val resendFromAddress: String,
@@ -96,7 +98,8 @@ class MessagingFactory(
             httpMethod = config.httpMethod,
             headerJson = config.headers,
             bodyTemplate = config.bodyTemplate,
-            objectMapper = objectMapper
+            objectMapper = objectMapper,
+            restTemplate = restTemplate
         )
     }
 

@@ -15,6 +15,7 @@ import { RecordRepaymentModal } from '@/pages/loans/tabs/RecordRepaymentModal'
 import { cn } from '@/lib/utils'
 import { paymentsApi } from '@/api/payments.api'
 import { formatCurrency } from '@/lib/format'
+import { formatDate, formatDateTime } from '@/lib/date'
 import {
   ChevronLeft, Play, CheckCircle2, XCircle, Trash2, Hand, RotateCcw,
   User, Users, Calendar, Flag, ListTree, MessageSquare, Link as LinkIcon, Paperclip, Banknote, CreditCard,
@@ -22,18 +23,6 @@ import {
 } from 'lucide-react'
 import type { Task, ReassignTaskRequest, CreateTaskRequest } from '@/types/task.types'
 import { STATUS_STYLES, PRIORITY_STYLES } from '@/lib/task-constants'
-
-function fmtDate(dateStr: string | undefined | null) {
-  if (!dateStr) return '—'
-  return new Date(dateStr).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-}
-
-function fmtDateTime(dateStr: string | undefined | null) {
-  if (!dateStr) return '—'
-  const d = new Date(dateStr)
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
-    ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-}
 
 function isOverdue(task: Task): boolean {
   if (!task.dueDate) return false
@@ -303,7 +292,7 @@ export default function TaskDetailPage() {
               <span className="inline-flex items-center gap-1">
                 {isOverdue(task) && <AlertTriangle className="h-3.5 w-3.5 text-red-500" />}
                 {isDueSoon(task) && <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />}
-                {fmtDate(task.dueDate)}
+                {formatDate(task.dueDate)}
               </span>
             }
             valueClassName={isOverdue(task) ? 'font-medium text-red-600' : isDueSoon(task) ? 'font-medium text-amber-600' : undefined}
@@ -342,20 +331,20 @@ export default function TaskDetailPage() {
             <DetailItem
               icon={<Hand className="h-4 w-4" />}
               label="Claimed By"
-              value={`${task.claimedByName} (${fmtDateTime(task.claimedAt)})`}
+              value={`${task.claimedByName} (${formatDateTime(task.claimedAt)})`}
             />
           )}
           {task.completedAt && (
             <DetailItem
               icon={<CheckCircle2 className="h-4 w-4" />}
               label="Completed At"
-              value={fmtDateTime(task.completedAt)}
+              value={formatDateTime(task.completedAt)}
             />
           )}
           <DetailItem
             icon={<Calendar className="h-4 w-4" />}
             label="Created"
-            value={fmtDateTime(task.createdAt)}
+            value={formatDateTime(task.createdAt)}
           />
         </div>
       </div>
@@ -550,7 +539,7 @@ export default function TaskDetailPage() {
                   <tbody>
                     {taskPayments.map((payment) => (
                       <tr key={payment.id} className="border-b last:border-0 hover:bg-muted/30">
-                        <td className="px-3.5 py-2.5">{fmtDate(payment.paymentDate)}</td>
+                        <td className="px-3.5 py-2.5">{formatDate(payment.paymentDate)}</td>
                         <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
                           {formatCurrency(Number(payment.amount), loan.currency)}
                         </td>
@@ -605,7 +594,7 @@ export default function TaskDetailPage() {
                           </span>
                         </td>
                         <td className="px-3.5 py-2.5 text-muted-foreground">{payment.recordedByName ?? '—'}</td>
-                        <td className="px-3.5 py-2.5 text-muted-foreground">{fmtDateTime(payment.createdAt)}</td>
+                        <td className="px-3.5 py-2.5 text-muted-foreground">{formatDateTime(payment.createdAt)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -765,7 +754,7 @@ export default function TaskDetailPage() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm">{entry.description}</p>
                     <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {entry.action.replace(/_/g, ' ')} · {fmtDateTime(entry.createdAt)}
+                      {entry.action.replace(/_/g, ' ')} · {formatDateTime(entry.createdAt)}
                     </p>
                   </div>
                 </div>
@@ -939,7 +928,7 @@ function SubTaskRow({ task, updateStatus, hasLoan, onRecordPayment, canReassign,
               isDueSoon(task) && 'font-medium text-amber-600',
             )}>
               {(isOverdue(task) || isDueSoon(task)) && <AlertTriangle className="mr-0.5 inline h-3 w-3" />}
-              Due {fmtDate(task.dueDate)}
+              Due {formatDate(task.dueDate)}
             </span>
           )}
         </div>

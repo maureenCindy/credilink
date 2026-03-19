@@ -4,6 +4,7 @@ import { notificationsApi } from '@/api/notifications.api'
 import { queryKeys } from '@/lib/query-keys'
 import { useNotificationStore } from '@/stores/notification.store'
 import { useEffect } from 'react'
+import { getErrorMessage } from '@/lib/api-error'
 
 interface NotificationListParams {
   page?: number
@@ -57,8 +58,8 @@ export function useMarkAllAsRead() {
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.unreadCount })
       toast.success('All notifications marked as read')
     },
-    onError: () => {
-      toast.error('Failed to mark notifications as read')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to mark notifications as read'))
     },
   })
 }

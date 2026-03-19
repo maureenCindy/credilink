@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { authApi } from '@/api/auth.api'
+import { getErrorMessage } from '@/lib/api-error'
 import { useAuthStore } from '@/stores/auth.store'
 import { useTenantStore } from '@/stores/tenant.store'
 import { useNotificationStore } from '@/stores/notification.store'
@@ -27,9 +28,8 @@ export function useRequestOtp() {
       const message = response.data?.message || 'Verification code sent to your email'
       toast.success(message)
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to send verification code'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to send verification code'))
     },
   })
 }
@@ -62,9 +62,8 @@ export function useGoogleAuth() {
       toast.success('Welcome!')
       navigate(getPostLoginPath(user, tenant))
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Google sign-in failed'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Google sign-in failed'))
     },
   })
 }
@@ -81,9 +80,8 @@ export function useSignup() {
       // New signups always go to onboarding
       navigate(user.role === 'OWNER' ? '/onboarding' : '/dashboard')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Signup failed'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Signup failed'))
     },
   })
 }

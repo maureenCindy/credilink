@@ -9,6 +9,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Duration
 
 data class GoogleUserInfo(
     val sub: String,       // Google user ID
@@ -26,7 +27,9 @@ class GoogleAuthService(
     private val objectMapper: ObjectMapper
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val httpClient = HttpClient.newHttpClient()
+    private val httpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(5))
+        .build()
 
     fun verifyIdToken(idToken: String): GoogleUserInfo {
         if (googleClientId.isBlank()) {

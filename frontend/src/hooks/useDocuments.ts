@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { documentsApi } from '@/api/documents.api'
 import { queryKeys } from '@/lib/query-keys'
+import { getErrorMessage } from '@/lib/api-error'
 
 // ── KYC Documents ────────────────────────────────────────────────────
 
@@ -23,9 +24,8 @@ export function useUploadKycDocument(investorId: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.kyc(investorId) })
       toast.success('KYC document uploaded successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to upload KYC document'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to upload KYC document'))
     },
   })
 }
@@ -40,9 +40,8 @@ export function useDeleteKycDocument(investorId: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.kyc(investorId) })
       toast.success('KYC document deleted successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to delete KYC document'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete KYC document'))
     },
   })
 }
@@ -67,9 +66,8 @@ export function useUploadLoanDocument(loanId: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.loan(loanId) })
       toast.success('Loan document uploaded successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to upload loan document'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to upload loan document'))
     },
   })
 }
@@ -84,9 +82,8 @@ export function useDeleteLoanDocument(loanId: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.loan(loanId) })
       toast.success('Loan document deleted successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to delete loan document'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete loan document'))
     },
   })
 }

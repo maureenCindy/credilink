@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { reportsApi } from '@/api/reports.api'
 import type { GenerateReportRequest } from '@/types/report.types'
+import { getErrorMessage } from '@/lib/api-error'
 
 export function useReportTypes() {
   return useQuery({
@@ -24,8 +25,8 @@ export function useGenerateReport() {
       URL.revokeObjectURL(url)
       toast.success('Report downloaded')
     },
-    onError: () => {
-      toast.error('Failed to generate report')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to generate report'))
     },
   })
 }

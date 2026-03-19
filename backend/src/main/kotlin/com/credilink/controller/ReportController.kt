@@ -5,7 +5,6 @@ import com.credilink.dto.response.*
 import com.credilink.enums.AuditAction
 import com.credilink.enums.LoanStatus
 import com.credilink.security.CustomUserDetails
-import com.credilink.exception.ForbiddenException
 import com.credilink.service.ReportDataService
 import com.credilink.service.ReportService
 import com.credilink.service.StaffPermissionService
@@ -26,19 +25,13 @@ class ReportController(
     private val reportDataService: ReportDataService,
     private val staffPermissionService: StaffPermissionService
 ) {
-    private fun requireAccess(user: CustomUserDetails, entity: String, action: String) {
-        if (!staffPermissionService.hasAccess(user.id, user.tenantId, user.role, entity, action)) {
-            throw ForbiddenException("You do not have permission to perform this action")
-        }
-    }
-
 
     @GetMapping("/types")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getReportTypes(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<ReportTypesResponse>> {
-        requireAccess(user, "reports", "View")
+        staffPermissionService.requireAccess(user,"reports", "View")
         val types = reportService.getReportTypes(user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = types, message = "Success", status = 200))
     }
@@ -50,9 +43,9 @@ class ReportController(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ByteArray> {
         if (request.format.uppercase() == "PDF") {
-            requireAccess(user, "reports", "Export PDF")
+            staffPermissionService.requireAccess(user,"reports", "Export PDF")
         } else {
-            requireAccess(user, "reports", "Export CSV")
+            staffPermissionService.requireAccess(user,"reports", "Export CSV")
         }
         val (bytes, contentType) = reportService.generateReport(user.tenantId, request, user.id)
 
@@ -79,7 +72,7 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<List<InvestorStatementResponse>>> {
-        requireAccess(user, "reports", "View")
+        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getInvestorStatement(user.tenantId, investorId, from, to)
@@ -91,7 +84,7 @@ class ReportController(
     fun getPortfolioSummary(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<PortfolioSummaryResponse>> {
-        requireAccess(user, "reports", "View")
+        staffPermissionService.requireAccess(user,"reports", "View")
         val data = reportDataService.getPortfolioSummary(user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
@@ -103,7 +96,7 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<RepaymentScheduleReportResponse>> {
-        requireAccess(user, "reports", "View")
+        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now().plusMonths(3)
         val data = reportDataService.getRepaymentScheduleReport(user.tenantId, from, to)
@@ -117,7 +110,7 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<CollectionsReportResponse>> {
-        requireAccess(user, "reports", "View")
+        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().withDayOfMonth(1)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getCollectionsReport(user.tenantId, from, to)
@@ -129,7 +122,7 @@ class ReportController(
     fun getOverdueAgingReport(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<OverdueAgingReportResponse>> {
-        requireAccess(user, "reports", "View")
+        staffPermissionService.requireAccess(user,"reports", "View")
         val data = reportDataService.getOverdueAgingReport(user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
@@ -140,7 +133,7 @@ class ReportController(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) status: String?
     ): ResponseEntity<ApiResponse<LoanBookReportResponse>> {
-        requireAccess(user, "reports", "View")
+        staffPermissionService.requireAccess(user,"reports", "View")
         val loanStatus = status?.let { LoanStatus.valueOf(it) }
         val data = reportDataService.getLoanBookReport(user.tenantId, loanStatus)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
@@ -153,7 +146,7 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<PaymentHistoryReportResponse>> {
-        requireAccess(user, "reports", "View")
+        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(3)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getPaymentHistoryReport(user.tenantId, from, to)
@@ -167,7 +160,7 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<TaskPerformanceReportResponse>> {
-        requireAccess(user, "reports", "View")
+        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(3)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getTaskPerformanceReport(user.tenantId, from, to)
@@ -181,7 +174,7 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<DisbursementReportResponse>> {
-        requireAccess(user, "reports", "View")
+        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getDisbursementReport(user.tenantId, from, to)

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { loansApi } from '@/api/loans.api'
 import { queryKeys } from '@/lib/query-keys'
+import { getErrorMessage } from '@/lib/api-error'
 
 interface LoanListParams {
   page?: number
@@ -39,9 +40,8 @@ export function useCreateLoan() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tenant.usage })
       toast.success('Loan created successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to create loan'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to create loan'))
     },
   })
 }
@@ -58,9 +58,8 @@ export function useDeleteLoan() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tenant.usage })
       toast.success('Loan deleted successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to delete loan'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete loan'))
     },
   })
 }
@@ -78,9 +77,8 @@ export function useActivateLoan() {
       const isAwaiting = loan.status === 'AWAITING_AGREEMENT'
       toast.success(isAwaiting ? 'Loan awaiting signed agreement' : 'Loan activated successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to activate loan'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to activate loan'))
     },
   })
 }
@@ -98,9 +96,8 @@ export function useConfirmAgreement() {
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.loan(loan.id) })
       toast.success('Agreement confirmed — loan activated')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to confirm agreement'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to confirm agreement'))
     },
   })
 }
@@ -115,8 +112,8 @@ export function useUpdateNotes() {
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
       toast.success('Notes saved')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to save notes')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to save notes'))
     },
   })
 }
@@ -134,9 +131,8 @@ export function useCloseLoan() {
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       toast.success('Loan closed successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to close loan'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to close loan'))
     },
   })
 }

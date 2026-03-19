@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { staffGroupsApi } from '@/api/staff-groups.api'
 import { queryKeys } from '@/lib/query-keys'
+import { getErrorMessage } from '@/lib/api-error'
 import type { CreateStaffGroupRequest, UpdateStaffGroupRequest } from '@/types/staff-group.types'
 
 export function useStaffGroups() {
@@ -28,8 +29,8 @@ export function useCreateStaffGroup() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.staffGroups.all })
       toast.success('Staff group created')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to create staff group')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to create staff group'))
     },
   })
 }
@@ -44,8 +45,8 @@ export function useUpdateStaffGroup() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.staffGroups.all })
       toast.success('Staff group updated')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to update staff group')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update staff group'))
     },
   })
 }
@@ -59,8 +60,8 @@ export function useDeleteStaffGroup() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.staffGroups.all })
       toast.success('Staff group deleted')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to delete staff group')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete staff group'))
     },
   })
 }

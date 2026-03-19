@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { importExportApi } from '@/api/import-export.api'
 import { queryKeys } from '@/lib/query-keys'
 import type { ExportRequest, ExportFormat } from '@/types/import-export.types'
+import { getErrorMessage } from '@/lib/api-error'
 
 export function useAllowedSections() {
   return useQuery({
@@ -33,8 +34,8 @@ export function useExportInvestors() {
       downloadBlob(blob, `investors_export.${ext}`)
       toast.success('Export downloaded successfully')
     },
-    onError: () => {
-      toast.error('Failed to export investors')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to export investors'))
     },
   })
 }
@@ -50,8 +51,8 @@ export function useDownloadTemplate() {
       downloadBlob(blob, `investors_import_template.${ext}`)
       toast.success('Template downloaded')
     },
-    onError: () => {
-      toast.error('Failed to download template')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to download template'))
     },
   })
 }
@@ -72,9 +73,8 @@ export function useImportInvestors() {
         toast.success(`${result.successCount} investor(s) imported successfully`)
       }
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to import investors'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to import investors'))
     },
   })
 }

@@ -21,7 +21,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @EnableMethodSecurity
 class SecurityConfig(
     private val jwtAuthFilter: JwtAuthFilter,
-    private val tenantFilter: TenantFilter
+    private val tenantFilter: TenantFilter,
+    private val rateLimitFilter: RateLimitFilter
 ) {
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
@@ -39,6 +40,7 @@ class SecurityConfig(
                     .requestMatchers(HttpMethod.POST, "/api/v1/billing/webhook").permitAll()
                     .anyRequest().authenticated()
             }
+            .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter::class.java)
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)
             .addFilterAfter(tenantFilter, JwtAuthFilter::class.java)
 

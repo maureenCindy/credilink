@@ -526,7 +526,9 @@ class DashboardService(
 
         // 1. Collection Rate (35%) — amount collected vs amount due, for schedules due on or before today
         val loanIds = allLoans.mapNotNull { it.id }
-        val allSchedules = loanIds.flatMap { repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(it) }
+        val allSchedules = if (loanIds.isNotEmpty()) {
+            repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(loanIds)
+        } else emptyList()
         val dueSchedules = allSchedules.filter { it.dueDate != null && !it.dueDate!!.isAfter(today) }
         val totalDueAmount = dueSchedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
         val totalCollectedAmount = dueSchedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }

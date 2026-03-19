@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
 import type { RepaymentScheduleEntry } from '@/types/loan.types'
 import { StatusBadge } from '@/components/common/StatusBadge'
+import { formatCurrency } from '@/lib/format'
+import { formatDate } from '@/lib/date'
 
 interface ScheduleTabProps {
   repayments: RepaymentScheduleEntry[]
   repaymentsLoading: boolean
   currency: string
   loanStatus: string
-  fmtCurrency: (amount: number, currency: string) => string
-  fmtDate: (dateStr: string) => string
 }
 
 export function ScheduleTab({
@@ -16,8 +16,6 @@ export function ScheduleTab({
   repaymentsLoading,
   currency,
   loanStatus,
-  fmtCurrency,
-  fmtDate,
 }: ScheduleTabProps) {
   const stats = useMemo(() => {
     if (!repayments.length) return null
@@ -65,17 +63,17 @@ export function ScheduleTab({
                   {stats.nextDue.status === 'OVERDUE' ? 'Next payment overdue' : 'Next payment due'}
                 </p>
                 <p className="text-[11.5px] text-muted-foreground">
-                  Period {stats.nextDue.periodNumber} · Due {fmtDate(stats.nextDue.dueDate)}
+                  Period {stats.nextDue.periodNumber} · Due {formatDate(stats.nextDue.dueDate)}
                 </p>
               </div>
             </div>
             <div className="text-right">
               <p className="text-base font-semibold tabular-nums text-amber-800 dark:text-amber-300">
-                {fmtCurrency(remaining, currency)}
+                {formatCurrency(remaining, currency)}
               </p>
               {isPartial && (
                 <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                  {fmtCurrency(paid, currency)} of {fmtCurrency(expected, currency)} paid
+                  {formatCurrency(paid, currency)} of {formatCurrency(expected, currency)} paid
                 </p>
               )}
             </div>
@@ -123,22 +121,22 @@ export function ScheduleTab({
                   }`}
                 >
                   <td className="px-3.5 py-2.5 font-mono text-[11.5px] text-muted-foreground">{entry.periodNumber}</td>
-                  <td className="px-3.5 py-2.5">{fmtDate(entry.dueDate)}</td>
-                  <td className="px-3.5 py-2.5 text-right tabular-nums">{fmtCurrency(entry.expectedAmount, currency)}</td>
+                  <td className="px-3.5 py-2.5">{formatDate(entry.dueDate)}</td>
+                  <td className="px-3.5 py-2.5 text-right tabular-nums">{formatCurrency(entry.expectedAmount, currency)}</td>
                   <td className="px-3.5 py-2.5 text-right tabular-nums">
-                    {entry.actualAmountPaid != null ? fmtCurrency(entry.actualAmountPaid, currency) : <span className="text-muted-foreground">—</span>}
+                    {entry.actualAmountPaid != null ? formatCurrency(entry.actualAmountPaid, currency) : <span className="text-muted-foreground">—</span>}
                   </td>
                   <td className="px-3.5 py-2.5 text-right text-xs tabular-nums">
                     {variance != null ? (
                       <span className={variance >= 0 ? 'text-emerald-600' : 'text-destructive'}>
-                        {variance >= 0 ? '+' : ''}{fmtCurrency(variance, currency)}
+                        {variance >= 0 ? '+' : ''}{formatCurrency(variance, currency)}
                       </span>
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}
                   </td>
                   <td className="px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">
-                    {fmtCurrency(entry.outstandingBalance, currency)}
+                    {formatCurrency(entry.outstandingBalance, currency)}
                   </td>
                   <td className="px-3.5 py-2.5">
                     <StatusBadge status={entry.status} variant="repayment" />

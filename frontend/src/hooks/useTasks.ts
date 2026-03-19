@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { tasksApi } from '@/api/tasks.api'
 import type { TaskListParams } from '@/api/tasks.api'
 import { queryKeys } from '@/lib/query-keys'
+import { getErrorMessage } from '@/lib/api-error'
 import type { CreateTaskRequest, UpdateTaskRequest, ReassignTaskRequest, BulkReassignRequest } from '@/types/task.types'
 
 export function useTasks(params?: TaskListParams) {
@@ -62,8 +63,8 @@ export function useCreateTask() {
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all })
       toast.success('Task created')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to create task')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to create task'))
     },
   })
 }
@@ -78,8 +79,8 @@ export function useUpdateTask() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
       toast.success('Task updated')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to update task')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update task'))
     },
   })
 }
@@ -94,8 +95,8 @@ export function useUpdateTaskStatus() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
       toast.success('Task status updated')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to update status')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update status'))
     },
   })
 }
@@ -109,8 +110,8 @@ export function useDeleteTask() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
       toast.success('Task deleted')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to delete task')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete task'))
     },
   })
 }
@@ -126,8 +127,8 @@ export function useReassignTask() {
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all })
       toast.success('Task reassigned')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to reassign task')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to reassign task'))
     },
   })
 }
@@ -141,8 +142,8 @@ export function useClaimTask() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
       toast.success('Task claimed')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to claim task')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to claim task'))
     },
   })
 }
@@ -157,8 +158,8 @@ export function useAddComment() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.comments(variables.taskId) })
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to add comment')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to add comment'))
     },
   })
 }
@@ -172,8 +173,8 @@ export function useUpdateComment() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.comments(variables.taskId) })
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to update comment')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update comment'))
     },
   })
 }
@@ -188,8 +189,8 @@ export function useDeleteComment() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.comments(variables.taskId) })
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to delete comment')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete comment'))
     },
   })
 }
@@ -215,8 +216,8 @@ export function useUploadTaskAttachment() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
       toast.success('Attachment uploaded')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to upload attachment')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to upload attachment'))
     },
   })
 }
@@ -232,8 +233,8 @@ export function useDeleteTaskAttachment() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
       toast.success('Attachment deleted')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to delete attachment')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete attachment'))
     },
   })
 }
@@ -244,8 +245,8 @@ export function useSendReminder() {
     onSuccess: () => {
       toast.success('Reminder sent')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to send reminder')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to send reminder'))
     },
   })
 }
@@ -259,8 +260,8 @@ export function useBulkReassign() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
       toast.success(res.data.message || 'Tasks reassigned')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to reassign tasks')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to reassign tasks'))
     },
   })
 }
@@ -283,8 +284,8 @@ export function useAddReminder() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.reminders(variables.taskId) })
       toast.success('Reminder added')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to add reminder')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to add reminder'))
     },
   })
 }
@@ -299,8 +300,8 @@ export function useDeleteReminder() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.reminders(variables.taskId) })
       toast.success('Reminder deleted')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to delete reminder')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete reminder'))
     },
   })
 }

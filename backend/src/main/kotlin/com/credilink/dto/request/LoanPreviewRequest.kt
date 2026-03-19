@@ -5,6 +5,7 @@ import jakarta.validation.constraints.DecimalMin
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Size
 import java.math.BigDecimal
 
 data class LoanPreviewRequest(
@@ -20,14 +21,17 @@ data class LoanPreviewRequest(
     val annualNominalRate: BigDecimal,
 
     @field:NotBlank
+    @field:Size(max = 30, message = "Disbursement date must be at most 30 characters")
     val disbursementDate: String,
 
     @field:NotBlank
+    @field:Size(max = 30, message = "Maturity date must be at most 30 characters")
     val maturityDate: String,
 
     @field:NotNull
     @field:Min(1)
     val repaymentPeriods: Int,
 
+    @field:Size(max = 10, message = "Currency must be at most 10 characters")
     val currency: String = "USD"
 )

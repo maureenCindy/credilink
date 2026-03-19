@@ -16,13 +16,15 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.client.RestTemplate
 import java.util.UUID
 
 @Service
 class CommsConfigService(
     private val emailConfigRepository: TenantEmailConfigRepository,
     private val smsConfigRepository: TenantSmsConfigRepository,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val restTemplate: RestTemplate
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -145,7 +147,8 @@ class CommsConfigService(
                 httpMethod = config.httpMethod,
                 headerJson = config.headers,
                 bodyTemplate = config.bodyTemplate,
-                objectMapper = objectMapper
+                objectMapper = objectMapper,
+                restTemplate = restTemplate
             )
 
             sender.send(testPhone, "RepayIntel SMS test — your SMS configuration is working correctly.")

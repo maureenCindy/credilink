@@ -15,27 +15,11 @@ import { ActivityTab } from './tabs/ActivityTab'
 import { TasksTab } from './tabs/TasksTab'
 import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
+import { formatCurrency } from '@/lib/format'
+import { formatDate } from '@/lib/date'
 import { Download, ArrowRight, ChevronLeft, FileCheck, Pencil, Lock, CalendarClock, StickyNote, Send } from 'lucide-react'
 
 // ── Helpers ──
-
-function fmtCurrency(amount: number, currency: string) {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount)
-}
-
-function fmtDate(dateStr: string) {
-  if (!dateStr) return '—'
-  return new Date(dateStr).toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
-}
 
 function fmtInterestModel(model: string) {
   const labels: Record<string, string> = {
@@ -268,13 +252,13 @@ export default function LoanDetailPage() {
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
             <div className="absolute left-0 right-0 top-0 h-0.5 bg-primary" />
             <p className="text-[10px] text-muted-foreground">Disbursed</p>
-            <p className="text-[12px] font-medium">{isFieldVisible('loans', 'disbursementDate') ? fmtDate(loan.disbursementDate) : '—'}</p>
+            <p className="text-[12px] font-medium">{isFieldVisible('loans', 'disbursementDate') ? formatDate(loan.disbursementDate) : '—'}</p>
           </div>
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
             <div className={cn('absolute left-0 right-0 top-0 h-0.5', overdueDays ? 'bg-red-500' : 'bg-violet-500')} />
             <p className="text-[10px] text-muted-foreground">Maturity</p>
             <p className={cn('text-[12px] font-medium', overdueDays && 'text-destructive')}>
-              {isFieldVisible('loans', 'maturityDate') ? fmtDate(loan.maturityDate) : '—'}
+              {isFieldVisible('loans', 'maturityDate') ? formatDate(loan.maturityDate) : '—'}
             </p>
           </div>
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
@@ -309,18 +293,18 @@ export default function LoanDetailPage() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[15px] font-light tabular-nums leading-none">
-                  {fmtCurrency(remaining, currency)}
+                  {formatCurrency(remaining, currency)}
                 </p>
                 {isPartial && (
                   <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
-                    {fmtCurrency(paid, currency)} of {fmtCurrency(expected, currency)} paid
+                    {formatCurrency(paid, currency)} of {formatCurrency(expected, currency)} paid
                   </p>
                 )}
                 <p className={cn(
                   'mt-0.5 text-[11px]',
                   nextPayment.status === 'OVERDUE' ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground'
                 )}>
-                  {nextPayment.status === 'OVERDUE' ? 'Overdue' : 'Due'} {fmtDate(nextPayment.dueDate)} · Period {nextPayment.periodNumber}
+                  {nextPayment.status === 'OVERDUE' ? 'Overdue' : 'Due'} {formatDate(nextPayment.dueDate)} · Period {nextPayment.periodNumber}
                 </p>
               </div>
             </div>
@@ -352,8 +336,8 @@ export default function LoanDetailPage() {
                 />
               </div>
               <div className="flex justify-between text-[11px] text-muted-foreground">
-                <span>{fmtCurrency(scheduleStats.totalPaid, currency)} repaid</span>
-                <span>of {fmtCurrency(scheduleStats.totalExpected, currency)}</span>
+                <span>{formatCurrency(scheduleStats.totalPaid, currency)} repaid</span>
+                <span>of {formatCurrency(scheduleStats.totalExpected, currency)}</span>
               </div>
             </div>
           </div>
@@ -364,10 +348,10 @@ export default function LoanDetailPage() {
       <div className="border-b px-4 py-4">
         <SidebarLabel className="px-1">Financials</SidebarLabel>
         <div className="grid grid-cols-2 gap-2">
-          {isFieldVisible('loans', 'principalAmount') && <MetricCard label="Principal" value={fmtCurrency(loan.principalAmount, currency)} accent="primary" />}
-          {isFieldVisible('loans', 'maturityAmount') && <MetricCard label="Maturity amount" value={loan.maturityAmount ? fmtCurrency(loan.maturityAmount, currency) : '—'} accent="violet" />}
-          {isFieldVisible('loans', 'totalInterest') && <MetricCard label="Total interest" value={loan.totalInterest ? fmtCurrency(loan.totalInterest, currency) : '—'} accent="amber" />}
-          {isFieldVisible('loans', 'monthlyRepayment') && <MetricCard label="Monthly repayment" value={loan.monthlyRepayment ? fmtCurrency(loan.monthlyRepayment, currency) : '—'} accent="emerald" />}
+          {isFieldVisible('loans', 'principalAmount') && <MetricCard label="Principal" value={formatCurrency(loan.principalAmount, currency)} accent="primary" />}
+          {isFieldVisible('loans', 'maturityAmount') && <MetricCard label="Maturity amount" value={loan.maturityAmount ? formatCurrency(loan.maturityAmount, currency) : '—'} accent="violet" />}
+          {isFieldVisible('loans', 'totalInterest') && <MetricCard label="Total interest" value={loan.totalInterest ? formatCurrency(loan.totalInterest, currency) : '—'} accent="amber" />}
+          {isFieldVisible('loans', 'monthlyRepayment') && <MetricCard label="Monthly repayment" value={loan.monthlyRepayment ? formatCurrency(loan.monthlyRepayment, currency) : '—'} accent="emerald" />}
           {isFieldVisible('loans', 'interestRate') && <MetricCard label="Interest rate" value={`${loan.interestRate}%`} accent="primary" />}
           {isFieldVisible('loans', 'effectiveRate') && <MetricCard label="Effective rate" value={loan.effectiveRate ? `${loan.effectiveRate}%` : '—'} accent="primary" />}
         </div>
@@ -563,7 +547,7 @@ export default function LoanDetailPage() {
             <div className="flex-1 leading-relaxed">
               <strong>{overdueRepayments.length} repayment{overdueRepayments.length > 1 ? 's' : ''} overdue</strong>
               {' — '}
-              {fmtCurrency(overdueTotal, currency)} outstanding. Review the Payments tab to follow up.
+              {formatCurrency(overdueTotal, currency)} outstanding. Review the Payments tab to follow up.
             </div>
             <button
               onClick={() => setActiveTab('payment-history')}
@@ -652,8 +636,6 @@ export default function LoanDetailPage() {
                   repaymentsLoading={repaymentsLoading}
                   currency={currency}
                   loanStatus={loan.status}
-                  fmtCurrency={fmtCurrency}
-                  fmtDate={fmtDate}
                 />
               )}
 

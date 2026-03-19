@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { investorsApi, type CreatePaymentMethodRequest } from '@/api/investors.api'
 import { queryKeys } from '@/lib/query-keys'
+import { getErrorMessage } from '@/lib/api-error'
 
 interface UseInvestorsParams {
   page?: number
@@ -39,10 +40,8 @@ export function useCreateInvestor() {
       queryClient.invalidateQueries({ queryKey: queryKeys.tenant.usage })
       toast.success('Investor created successfully')
     },
-    onError: (error: any) => {
-      console.error('Create investor error:', error?.response?.status, error?.response?.data ?? error?.message)
-      const message = error?.response?.data?.message || error?.message || 'Failed to create investor'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to create investor'))
     },
   })
 }
@@ -58,9 +57,8 @@ export function useUpdateInvestor(id: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
       toast.success('Investor updated successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to update investor'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update investor'))
     },
   })
 }
@@ -85,9 +83,8 @@ export function useUpdateNextOfKin(investorId: string) {
       })
       toast.success('Next of kin updated successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to update next of kin'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update next of kin'))
     },
   })
 }
@@ -103,9 +100,8 @@ export function useDeleteInvestor() {
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
       toast.success('Investor deleted successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to delete investor'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete investor'))
     },
   })
 }
@@ -120,9 +116,8 @@ export function useBatchUpdateStatus() {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
       toast.success('Investor status updated successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to update status'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update status'))
     },
   })
 }
@@ -138,9 +133,8 @@ export function useBatchDeleteInvestors() {
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
       toast.success('Investors deleted successfully')
     },
-    onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Failed to delete investors'
-      toast.error(message)
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete investors'))
     },
   })
 }
@@ -165,8 +159,8 @@ export function useCreatePaymentMethod(investorId: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.paymentMethods(investorId) })
       toast.success('Payment method added')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to add payment method')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to add payment method'))
     },
   })
 }
@@ -181,8 +175,8 @@ export function useUpdatePaymentMethod(investorId: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.paymentMethods(investorId) })
       toast.success('Payment method updated')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to update payment method')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update payment method'))
     },
   })
 }
@@ -197,8 +191,8 @@ export function useDeletePaymentMethod(investorId: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.paymentMethods(investorId) })
       toast.success('Payment method deleted')
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to delete payment method')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete payment method'))
     },
   })
 }

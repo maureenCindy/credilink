@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { billingApi } from '@/api/billing.api'
 import { queryKeys } from '@/lib/query-keys'
 import { toast } from 'sonner'
+import { getErrorMessage } from '@/lib/api-error'
 
 export function useBillingPlans() {
   return useQuery({
@@ -24,8 +25,8 @@ export function useCreateCheckout() {
       const { redirectUrl } = res.data.data
       window.location.href = redirectUrl
     },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to create checkout')
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to create checkout'))
     },
   })
 }

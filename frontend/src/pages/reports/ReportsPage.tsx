@@ -4,6 +4,7 @@ import { reportsApi } from '@/api/reports.api'
 import { useReportTypes, useGenerateReport } from '@/hooks/useReports'
 import { usePermissions } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
+import { formatDate } from '@/lib/date'
 import {
   Download, Loader2, FileSpreadsheet, FileText,
   Users, Briefcase, CalendarDays, TrendingDown, AlertTriangle,
@@ -50,11 +51,6 @@ const FORMAT_LABELS: Record<string, { label: string; icon: typeof FileText }> = 
 }
 
 // ── Helpers ──
-
-function fmtDate(d: string | undefined | null) {
-  if (!d) return '—'
-  return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-}
 
 function today() { return new Date().toISOString().slice(0, 10) }
 function monthsAgo(n: number) {
@@ -273,7 +269,7 @@ function InvestorStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
                 <p className="text-[11px] text-muted-foreground">{stmt.investorCode}</p>
               </div>
               <div className="text-right text-[11px] text-muted-foreground">
-                {fmtDate(stmt.periodFrom)} — {fmtDate(stmt.periodTo)}
+                {formatDate(stmt.periodFrom)} — {formatDate(stmt.periodTo)}
               </div>
             </div>
           </div>
@@ -301,7 +297,7 @@ function InvestorStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
                       <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.principal).toLocaleString()}</td>
                       <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.totalRepaid).toLocaleString()}</td>
                       <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.outstanding).toLocaleString()}</td>
-                      <td className={TD}>{l.nextDueDate ? `${fmtDate(l.nextDueDate)} (${Number(l.nextDueAmount).toLocaleString()})` : '—'}</td>
+                      <td className={TD}>{l.nextDueDate ? `${formatDate(l.nextDueDate)} (${Number(l.nextDueAmount).toLocaleString()})` : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -391,7 +387,7 @@ function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
                 <td className={cn(TD, 'font-medium')}>{r.loanCode}</td>
                 <td className={TD}>{r.investorName}</td>
                 <td className={cn(TD, 'text-center')}>{r.periodNumber}</td>
-                <td className={TD}>{fmtDate(r.dueDate)}</td>
+                <td className={TD}>{formatDate(r.dueDate)}</td>
                 <td className={TD}>{r.currency}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.expectedAmount).toLocaleString()}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.actualPaid).toLocaleString()}</td>
@@ -439,7 +435,7 @@ function CollectionsView({ dateFrom, dateTo }: { dateFrom: string; dateTo: strin
                 <td className={TD}>{r.investorName}</td>
                 <td className={TD}>{r.currency}</td>
                 <td className={cn(TD, 'text-center')}>{r.periodNumber}</td>
-                <td className={TD}>{fmtDate(r.dueDate)}</td>
+                <td className={TD}>{formatDate(r.dueDate)}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.expected).toLocaleString()}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.collected).toLocaleString()}</td>
                 <td className={cn(TD, 'text-right tabular-nums', Number(r.shortfall) > 0 && 'text-red-600 font-medium')}>
@@ -494,7 +490,7 @@ function OverdueAgingView() {
                 <td className={cn(TD, 'font-medium')}>{r.loanCode}</td>
                 <td className={TD}>{r.investorName}</td>
                 <td className={TD}>{r.currency}</td>
-                <td className={TD}>{fmtDate(r.dueDate)}</td>
+                <td className={TD}>{formatDate(r.dueDate)}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.expectedAmount).toLocaleString()}</td>
                 <td className={cn(TD, 'text-right tabular-nums text-red-600 font-medium')}>{Number(r.outstanding).toLocaleString()}</td>
                 <td className={cn(TD, 'text-right tabular-nums font-medium')}>{r.daysOverdue}</td>
@@ -554,8 +550,8 @@ function LoanBookView() {
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.principal).toLocaleString()}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.interestRate)}%</td>
                 <td className={cn(TD, 'text-[11px] text-muted-foreground')}>{l.interestModel.replace(/_/g, ' ')}</td>
-                <td className={TD}>{fmtDate(l.disbursementDate)}</td>
-                <td className={TD}>{fmtDate(l.maturityDate)}</td>
+                <td className={TD}>{formatDate(l.disbursementDate)}</td>
+                <td className={TD}>{formatDate(l.maturityDate)}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.totalRepaid).toLocaleString()}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.outstanding).toLocaleString()}</td>
               </tr>
@@ -597,7 +593,7 @@ function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: st
           <tbody>
             {report.payments.map((p, i) => (
               <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={TD}>{fmtDate(p.paymentDate)}</td>
+                <td className={TD}>{formatDate(p.paymentDate)}</td>
                 <td className={cn(TD, 'font-medium')}>{p.loanCode}</td>
                 <td className={TD}>{p.investorName}</td>
                 <td className={cn(TD, 'text-right tabular-nums font-medium')}>{Number(p.amount).toLocaleString()}</td>
@@ -656,7 +652,7 @@ function TaskPerformanceView({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
                 <td className={TD}>{t.assignedTo || '—'}</td>
                 <td className={TD}><StatusBadge status={t.status} /></td>
                 <td className={TD}><PriorityBadge priority={t.priority} /></td>
-                <td className={cn(TD, t.isOverdue && 'text-red-600 font-medium')}>{fmtDate(t.dueDate)}</td>
+                <td className={cn(TD, t.isOverdue && 'text-red-600 font-medium')}>{formatDate(t.dueDate)}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{t.daysToComplete ?? '—'}</td>
               </tr>
             ))}
@@ -700,8 +696,8 @@ function DisbursementsView({ dateFrom, dateTo }: { dateFrom: string; dateTo: str
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(d.principal).toLocaleString()}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(d.interestRate)}%</td>
                 <td className={cn(TD, 'text-[11px] text-muted-foreground')}>{d.interestModel.replace(/_/g, ' ')}</td>
-                <td className={TD}>{fmtDate(d.disbursementDate)}</td>
-                <td className={TD}>{fmtDate(d.maturityDate)}</td>
+                <td className={TD}>{formatDate(d.disbursementDate)}</td>
+                <td className={TD}>{formatDate(d.maturityDate)}</td>
                 <td className={cn(TD, 'text-center')}>{d.repaymentPeriods}</td>
                 <td className={TD}><StatusBadge status={d.status} /></td>
               </tr>
@@ -735,7 +731,7 @@ function AuditTrailView() {
           <tbody>
             {report.entries.map((e, i) => (
               <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={cn(TD, 'text-muted-foreground whitespace-nowrap')}>{fmtDate(e.timestamp)}</td>
+                <td className={cn(TD, 'text-muted-foreground whitespace-nowrap')}>{formatDate(e.timestamp)}</td>
                 <td className={TD}>{e.userEmail || '—'}</td>
                 <td className={TD}><StatusBadge status={e.action} /></td>
                 <td className={TD}>{e.entityType}</td>

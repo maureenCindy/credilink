@@ -36,10 +36,10 @@ class BillingService(
     private val auditService: AuditService,
     private val yocoProperties: YocoProperties,
     private val objectMapper: ObjectMapper,
+    private val restTemplate: RestTemplate,
     @Value("\${app.frontend-url:http://localhost:5173}") private val frontendUrl: String
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val restTemplate = RestTemplate()
 
     @Transactional(readOnly = true)
     fun getPlans(): List<SubscriptionPlanResponse> {

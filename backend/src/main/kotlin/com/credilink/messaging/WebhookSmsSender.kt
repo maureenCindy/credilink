@@ -19,10 +19,10 @@ class WebhookSmsSender(
     private val httpMethod: String = "POST",
     private val headerJson: String? = null,
     private val bodyTemplate: String? = null,
-    private val objectMapper: ObjectMapper = ObjectMapper()
+    private val objectMapper: ObjectMapper = ObjectMapper(),
+    private val restTemplate: RestTemplate = RestTemplate()
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val restTemplate = RestTemplate()
 
     fun send(phone: String, message: String) {
         val headers = HttpHeaders().apply {

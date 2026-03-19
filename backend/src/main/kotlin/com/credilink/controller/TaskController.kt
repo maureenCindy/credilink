@@ -17,7 +17,6 @@ import com.credilink.enums.NotificationChannel
 import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
-import com.credilink.exception.ForbiddenException
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.repository.TaskReminderRepository
 import com.credilink.repository.UserRepository
@@ -51,12 +50,6 @@ class TaskController(
     private val taskExportService: TaskExportService,
     private val taskStatusHistoryService: TaskStatusHistoryService
 ) {
-    private fun requireAccess(user: CustomUserDetails, entity: String, action: String) {
-        if (!staffPermissionService.hasAccess(user.id, user.tenantId, user.role, entity, action)) {
-            throw ForbiddenException("You do not have permission to perform this action")
-        }
-    }
-
     private fun shaperFor(user: CustomUserDetails) =
         staffPermissionService.getResponseShaper(user.id, user.tenantId, user.role)
 
@@ -78,7 +71,7 @@ class TaskController(
         @RequestParam(required = false) category: TaskCategory?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
-        requireAccess(user, "tasks", "View Own")
+        staffPermissionService.requireAccess(user,"tasks", "View Own")
         val masker = shaperFor(user)
 
         // If user has "View All", show everything. Otherwise scope to own + group tasks.
@@ -102,7 +95,7 @@ class TaskController(
         @AuthenticationPrincipal user: CustomUserDetails,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
-        requireAccess(user, "tasks", "View Own")
+        staffPermissionService.requireAccess(user,"tasks", "View Own")
         val groupIds = userGroupIds(user)
         val (tasks, pagination) = taskService.getTasks(
             user.tenantId, null, null, null, user.id, null, pageable,
@@ -118,7 +111,7 @@ class TaskController(
     fun getTaskSummary(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TaskSummaryResponse>> {
-        requireAccess(user, "tasks", "View Own")
+        staffPermissionService.requireAccess(user,"tasks", "View Own")
         val summary = taskService.getTaskSummary(user.tenantId, user.id, userGroupIds(user))
         return ResponseEntity.ok(ApiResponse(data = summary, message = "Success", status = 200))
     }
@@ -129,7 +122,7 @@ class TaskController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TaskResponse>> {
-        requireAccess(user, "tasks", "View Own")
+        staffPermissionService.requireAccess(user,"tasks", "View Own")
         val task = taskService.getTask(id, user.tenantId, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = task, message = "Success", status = 200))
     }
@@ -140,7 +133,7 @@ class TaskController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
-        requireAccess(user, "tasks", "View Own")
+        staffPermissionService.requireAccess(user,"tasks", "View Own")
         val subTasks = taskService.getSubTasks(id, user.tenantId, shaperFor(user))
         return ResponseEntity.ok(ApiResponse(data = subTasks, message = "Success", status = 200))
     }
@@ -151,7 +144,7 @@ class TaskController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<List<TaskStatusHistoryResponse>>> {
-        requireAccess(user, "tasks", "View Own")
+        staffPermissionService.requireAccess(user,"tasks", "View Own")
         val history = taskStatusHistoryService.getHistory(id, user.tenantId)
         val userIds = history.mapNotNull { it.changedBy }.distinct()
         val userMap = if (userIds.isNotEmpty()) {
@@ -177,7 +170,7 @@ class TaskController(
         @Valid @RequestBody request: CreateTaskRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TaskResponse>> {
-        requireAccess(user, "tasks", "Create")
+        staffPermissionService.requireAccess(user,"tasks", "Create")
         val task = taskService.createTask(user.tenantId, request, user.id)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = task, message = "Task created", status = 201))
@@ -190,7 +183,7 @@ class TaskController(
         @Valid @RequestBody request: UpdateTaskRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TaskResponse>> {
-        requireAccess(user, "tasks", "Create")
+        staffPermissionService.requireAccess(user,"tasks", "Create")
         val task = taskService.updateTask(id, user.tenantId, request, user.id)
         return ResponseEntity.ok(ApiResponse(data = task, message = "Task updated", status = 200))
     }
@@ -202,7 +195,7 @@ class TaskController(
         @Valid @RequestBody request: UpdateTaskStatusRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TaskResponse>> {
-        requireAccess(user, "tasks", "Mark Complete")
+        staffPermissionService.requireAccess(user,"tasks", "Mark Complete")
         val task = taskService.updateStatus(id, user.tenantId, TaskStatus.valueOf(request.status), user.id)
         return ResponseEntity.ok(ApiResponse(data = task, message = "Task status updated", status = 200))
     }
@@ -214,7 +207,7 @@ class TaskController(
         @Valid @RequestBody request: ReassignTaskRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TaskResponse>> {
-        requireAccess(user, "tasks", "Create")
+        staffPermissionService.requireAccess(user,"tasks", "Create")
         val task = taskService.reassignTask(id, user.tenantId, request, user.id)
         return ResponseEntity.ok(ApiResponse(data = task, message = "Task reassigned", status = 200))
     }
@@ -225,7 +218,7 @@ class TaskController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TaskResponse>> {
-        requireAccess(user, "tasks", "View Own")
+        staffPermissionService.requireAccess(user,"tasks", "View Own")
         val task = taskService.claimTask(id, user.tenantId, user.id)
         return ResponseEntity.ok(ApiResponse(data = task, message = "Task claimed", status = 200))
     }
@@ -236,7 +229,7 @@ class TaskController(
         @Valid @RequestBody request: BulkReassignRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<Map<String, Int>>> {
-        requireAccess(user, "tasks", "Create")
+        staffPermissionService.requireAccess(user,"tasks", "Create")
         val count = taskService.bulkReassign(user.tenantId, request, user.id)
         return ResponseEntity.ok(ApiResponse(data = mapOf("reassigned" to count), message = "$count task(s) reassigned", status = 200))
     }
@@ -250,7 +243,7 @@ class TaskController(
         @RequestParam(required = false) category: TaskCategory?,
         @RequestParam(required = false) search: String?
     ): ResponseEntity<ByteArray> {
-        requireAccess(user, "tasks", "View All")
+        staffPermissionService.requireAccess(user,"tasks", "View All")
         val csv = taskExportService.exportCsv(user.tenantId, user.id, status, priority, category, search)
         val headers = HttpHeaders().apply {
             contentType = MediaType.parseMediaType("text/csv")
@@ -265,7 +258,7 @@ class TaskController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<List<TaskReminderResponse>>> {
-        requireAccess(user, "tasks", "View Own")
+        staffPermissionService.requireAccess(user,"tasks", "View Own")
         val reminders = taskReminderRepository.findByTaskIdAndTenantIdOrderByScheduledAtAsc(id, user.tenantId)
         val responses = reminders.map {
             TaskReminderResponse(
@@ -287,7 +280,7 @@ class TaskController(
         @Valid @RequestBody request: CreateTaskReminderRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<TaskReminderResponse>> {
-        requireAccess(user, "tasks", "Create")
+        staffPermissionService.requireAccess(user,"tasks", "Create")
         // Verify task exists
         taskService.getTask(id, user.tenantId)
         val reminder = TaskReminder().apply {
@@ -317,7 +310,7 @@ class TaskController(
         @PathVariable reminderId: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<Nothing>> {
-        requireAccess(user, "tasks", "Create")
+        staffPermissionService.requireAccess(user,"tasks", "Create")
         val reminder = taskReminderRepository.findByIdAndTenantId(reminderId, user.tenantId)
             ?: throw ResourceNotFoundException("Reminder not found")
         taskReminderRepository.delete(reminder)
@@ -331,7 +324,7 @@ class TaskController(
         @AuthenticationPrincipal user: CustomUserDetails,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<AuditLogResponse>>> {
-        requireAccess(user, "tasks", "View Own")
+        staffPermissionService.requireAccess(user,"tasks", "View Own")
         val page = auditService.getEntityAuditLogs(user.tenantId, "Task", id, pageable)
         // Resolve user names
         val userIds = page.content.mapNotNull { it.userId }.distinct()
