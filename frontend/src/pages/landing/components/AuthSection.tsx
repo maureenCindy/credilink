@@ -110,6 +110,8 @@ export default function AuthSection() {
     }
   }
 
+  const isAuthenticating = verifyOtp.isPending || googleAuth.isPending
+
   return (
     <section id="auth-section">
       <div className="hero-grid-bg" />
@@ -119,7 +121,13 @@ export default function AuthSection() {
           <div className="section-tag" style={{ marginBottom: 16, justifyContent: 'center' }}><span className="tag tag-dark">Get Started</span></div>
           <h2 className="auth-title">Start managing your loans today</h2>
           <p className="auth-sub">Join private lenders, investment clubs, and fund managers who've replaced their spreadsheets with RepayIntel.</p>
-          <div className="auth-card">
+          <div className="auth-card" style={{ position: 'relative' }}>
+            {isAuthenticating && (
+              <div className="auth-loading-overlay">
+                <div className="auth-loading-spinner" />
+                <p className="auth-loading-text">Signing you in...</p>
+              </div>
+            )}
             {authStep === 'email' ? (
               <>
                 <GoogleLogin

@@ -69,6 +69,11 @@ export default function InviteStaffStep({ active, onNext, onBack, onSkip, saving
           <span>Staff will only see data allowed by their permission group. You configured these in the previous step.</span>
         </div>
 
+        <div className="ob-info-box" style={{ background: 'var(--ob-amber-50, rgba(245,158,11,0.06))', borderColor: 'var(--ob-amber-200, rgba(245,158,11,0.2))' }}>
+          <span style={{ fontSize: 14, flexShrink: 0 }}>&#9432;</span>
+          <span>Invitations require email (SMTP) to be configured in <strong>Settings</strong>. You can skip this step and invite staff later from <strong>Settings &gt; Staff</strong>.</span>
+        </div>
+
         <div className="ob-invite-form-card">
           <div className="ob-section-title" style={{ marginBottom: 16 }}>Add a team member</div>
           <div className="ob-invite-row" onKeyDown={handleKeyDown}>

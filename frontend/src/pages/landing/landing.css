@@ -1002,6 +1002,28 @@
 :root.dark .landing-page .auth-terms a { color: var(--lp-inv-text-muted); }
 :root.dark .landing-page .auth-terms a:hover { color: var(--lp-inv-text); }
 
+/* Auth loading overlay */
+.landing-page .auth-loading-overlay {
+  position: absolute; inset: 0; z-index: 10;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  background: rgba(255,255,255,0.92); border-radius: 16px; backdrop-filter: blur(4px);
+}
+:root.dark .landing-page .auth-loading-overlay {
+  background: rgba(15,23,42,0.92);
+}
+.landing-page .auth-loading-spinner {
+  width: 32px; height: 32px; border-radius: 50%;
+  border: 3px solid rgba(0,0,0,0.1); border-top-color: var(--primary);
+  animation: auth-spin 0.7s linear infinite;
+}
+:root.dark .landing-page .auth-loading-spinner {
+  border-color: rgba(255,255,255,0.1); border-top-color: var(--primary);
+}
+.landing-page .auth-loading-text {
+  font-size: 13px; font-weight: 500; color: var(--muted-foreground);
+}
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+
 .landing-page .auth-otp-desc {
   font-size: 14px; color: oklch(0.50 0.02 195); margin-bottom: 24px;
 }

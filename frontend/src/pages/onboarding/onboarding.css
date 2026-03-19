@@ -306,6 +306,12 @@
 .ob-right-panel::-webkit-scrollbar { width: 4px; }
 .ob-right-panel::-webkit-scrollbar-thumb { background: var(--ob-divider); border-radius: 99px; }
 
+/* Save & Exit bar */
+.ob-save-exit-bar {
+  display: flex; justify-content: flex-end; padding: 8px 32px 0;
+  flex-shrink: 0;
+}
+
 /* Progress bar */
 .ob-progress-wrap { height: 3px; background: var(--ob-surface-2); flex-shrink: 0; }
 .ob-progress-fill {
