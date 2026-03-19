@@ -19,7 +19,7 @@ export default function ProblemSection() {
                 <div className="sheet-cell">Status</div>
               </div>
               <div className="sheet-row">
-                <div className="sheet-cell">Mutanda H.</div>
+                <div className="sheet-cell">Doe J.</div>
                 <div className="sheet-cell">LNMH090224</div>
                 <div className="sheet-cell">$34,000</div>
                 <div className="sheet-cell">28 Feb 25</div>

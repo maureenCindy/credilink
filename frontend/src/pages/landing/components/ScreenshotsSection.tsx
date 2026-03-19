@@ -103,7 +103,7 @@ export default function ScreenshotsSection() {
                   {[
                     ['LNMV150424', 'Tendai Ncube', '$45,000', '03 Jul 2025', '$42,200', 'Active'],
                     ['LNMT310124', 'Rutendo Moyo', '$5,000', '31 Jan 2026', '$4,800', 'Active'],
-                    ['LNNP310524', 'Blessing Choto', '$7,321', '28 Feb 2025', '$7,321', 'Overdue'],
+                    ['LNNP310524', 'Blessing Saidi', '$7,321', '28 Feb 2025', '$7,321', 'Overdue'],
                     ['LNQQ200226', 'Farai Dube', '$30,000', '20 Feb 2027', '$30,000', 'Awaiting Sig.'],
                   ].map(([code, inv, prin, mat, out, status], i) => (
                     <div key={i} style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr 1fr 0.8fr', padding: '12px 16px', borderBottom: '1px solid var(--lp-inv-border-faint)', alignItems: 'center' }}>
