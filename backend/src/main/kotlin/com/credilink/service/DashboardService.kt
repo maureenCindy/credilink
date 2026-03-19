@@ -624,7 +624,8 @@ class DashboardService(
         // Combined: [totalDueTasks, overdueTaskCount] in one query instead of two
         val overdueTaskStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS)
         val allDueStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED)
-        val taskResult = taskRepository.countDueAndOverdueByTenantId(tenantId, allDueStatuses, overdueTaskStatuses, today)
+        val taskResultRaw = taskRepository.countDueAndOverdueByTenantId(tenantId, allDueStatuses, overdueTaskStatuses, today)
+        val taskResult = unwrapRow(taskResultRaw)
         val totalDueTasks = (taskResult[0] as? Long) ?: 0L
         val overdueTaskCount = (taskResult[1] as? Long) ?: 0L
         val taskCompletionScore = if (totalDueTasks > 0) {
