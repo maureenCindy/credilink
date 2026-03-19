@@ -7,12 +7,10 @@ import com.credilink.dto.response.PaymentResponse
 import com.credilink.entity.Payment
 import com.credilink.enums.*
 import com.credilink.exception.ResourceNotFoundException
-import com.credilink.mapper.toResponse
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.PaymentRepository
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.repository.TaskRepository
-import com.credilink.repository.UserRepository
 import org.springframework.core.io.Resource
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
@@ -33,11 +31,11 @@ class PaymentService(
     private val loanRepository: LoanRepository,
     private val repaymentScheduleRepository: RepaymentScheduleRepository,
     private val taskRepository: TaskRepository,
-    private val userRepository: UserRepository,
     private val fileStorageService: FileStorageService,
     private val notificationService: NotificationService,
     private val auditService: AuditService,
-    private val taskStatusHistoryService: TaskStatusHistoryService
+    private val taskStatusHistoryService: TaskStatusHistoryService,
+    private val paymentEnrichmentService: PaymentEnrichmentService
 ) {
 
     @Transactional(readOnly = true)
@@ -52,7 +50,7 @@ class PaymentService(
             paymentRepository.findByTenantId(tenantId, pageable)
         }
 
-        val responses = enrichPaymentResponses(page.content)
+        val responses = paymentEnrichmentService.enrichPaymentResponses(page.content)
         val pagination = PaginationInfo(
             page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
         )
@@ -63,12 +61,12 @@ class PaymentService(
     fun getPayment(id: UUID, tenantId: UUID): PaymentResponse {
         val payment = paymentRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Payment not found")
-        return enrichPaymentResponse(payment)
+        return paymentEnrichmentService.enrichPaymentResponse(payment)
     }
 
     @Transactional(readOnly = true)
     fun getPaymentsByLoan(loanId: UUID): List<PaymentResponse> {
-        return enrichPaymentResponses(paymentRepository.findByLoanId(loanId))
+        return paymentEnrichmentService.enrichPaymentResponses(paymentRepository.findByLoanId(loanId))
     }
 
     @Transactional
@@ -108,7 +106,7 @@ class PaymentService(
             description = "Recorded payment of ${saved.amount} ${saved.currency} for loan ${loan.loanCode}"
         )
 
-        return enrichPaymentResponse(saved)
+        return paymentEnrichmentService.enrichPaymentResponse(saved)
     }
 
     @Transactional
@@ -151,7 +149,7 @@ class PaymentService(
             description = "Approved payment of ${saved.amount} ${saved.currency}"
         )
 
-        return enrichPaymentResponse(saved)
+        return paymentEnrichmentService.enrichPaymentResponse(saved)
     }
 
     @Transactional
@@ -192,7 +190,7 @@ class PaymentService(
             description = "Rejected payment of ${saved.amount} ${saved.currency}: $reason"
         )
 
-        return enrichPaymentResponse(saved)
+        return paymentEnrichmentService.enrichPaymentResponse(saved)
     }
 
     @Transactional(readOnly = true)
@@ -218,7 +216,7 @@ class PaymentService(
             BigDecimal(pending + overdue)
         }
 
-        val recentPayments = enrichPaymentResponses(
+        val recentPayments = paymentEnrichmentService.enrichPaymentResponses(
             paymentRepository.findByTenantIdOrderByCreatedAtDesc(
                 tenantId, PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt"))
             ).content
@@ -302,49 +300,4 @@ class PaymentService(
         }
     }
 
-    private fun enrichPaymentResponses(payments: List<Payment>): List<PaymentResponse> {
-        if (payments.isEmpty()) return emptyList()
-
-        // Batch-fetch loans
-        val loanIds = payments.mapNotNull { it.loanId }.distinct()
-        val loanMap = if (loanIds.isNotEmpty()) {
-            loanRepository.findAllById(loanIds).associateBy { it.id!! }
-        } else emptyMap()
-
-        // Batch-fetch users (recorders)
-        val userIds = payments.mapNotNull { it.recordedBy }.distinct()
-        val userMap = if (userIds.isNotEmpty()) {
-            userRepository.findAllById(userIds).associate { it.id!! to "${it.firstName} ${it.lastName}" }
-        } else emptyMap()
-
-        // Batch-fetch repayment schedules
-        val scheduleIds = payments.mapNotNull { it.repaymentScheduleId }.distinct()
-        val scheduleMap = if (scheduleIds.isNotEmpty()) {
-            repaymentScheduleRepository.findAllById(scheduleIds).associate { it.id!! to it.periodNumber }
-        } else emptyMap()
-
-        return payments.map { payment ->
-            val loan = payment.loanId?.let { loanMap[it] }
-            payment.toResponse(
-                loanCode = loan?.loanCode,
-                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" },
-                recordedByName = payment.recordedBy?.let { userMap[it] },
-                periodNumber = payment.repaymentScheduleId?.let { scheduleMap[it] }
-            )
-        }
-    }
-
-    private fun enrichPaymentResponse(payment: Payment): PaymentResponse {
-        val loan = payment.loanId?.let { loanRepository.findById(it).orElse(null) }
-        val investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" }
-        val recorder = payment.recordedBy?.let { userRepository.findById(it).orElse(null) }
-        val recorderName = recorder?.let { "${it.firstName} ${it.lastName}" }
-        val schedule = payment.repaymentScheduleId?.let { repaymentScheduleRepository.findById(it).orElse(null) }
-        return payment.toResponse(
-            loanCode = loan?.loanCode,
-            investorName = investorName,
-            recordedByName = recorderName,
-            periodNumber = schedule?.periodNumber
-        )
-    }
 }

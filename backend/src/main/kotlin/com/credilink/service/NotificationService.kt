@@ -81,27 +81,25 @@ class NotificationService(
             this.message = message
             this.referenceType = referenceType
             this.referenceId = referenceId
+            this.deliveryStatus = DeliveryStatus.PENDING
         }
-        val saved = notificationRepository.save(notification)
 
         when (channel) {
             NotificationChannel.EMAIL -> {
                 if (!recipientEmail.isNullOrBlank()) {
                     try {
                         emailService.sendNotificationEmail(tenantId, recipientEmail, title, message)
-                        saved.deliveryStatus = DeliveryStatus.SENT
-                        saved.sentAt = Instant.now()
+                        notification.deliveryStatus = DeliveryStatus.SENT
+                        notification.sentAt = Instant.now()
                     } catch (e: Exception) {
                         log.error("Failed to send email notification to {}: {}", recipientEmail, e.message)
-                        saved.deliveryStatus = DeliveryStatus.FAILED
+                        notification.deliveryStatus = DeliveryStatus.FAILED
                     }
-                    notificationRepository.save(saved)
                 }
             }
             NotificationChannel.IN_APP -> {
-                saved.deliveryStatus = DeliveryStatus.DELIVERED
-                saved.sentAt = Instant.now()
-                notificationRepository.save(saved)
+                notification.deliveryStatus = DeliveryStatus.DELIVERED
+                notification.sentAt = Instant.now()
             }
             NotificationChannel.SMS -> {
                 if (!recipientEmail.isNullOrBlank()) {
@@ -110,19 +108,20 @@ class NotificationService(
                         val smsSender = messagingFactory.tenantSmsSender(tenantId)
                         if (smsSender != null) {
                             smsSender.send(recipientEmail, message)
-                            saved.deliveryStatus = DeliveryStatus.SENT
-                            saved.sentAt = Instant.now()
+                            notification.deliveryStatus = DeliveryStatus.SENT
+                            notification.sentAt = Instant.now()
                         } else {
-                            log.warn("SMS not configured for tenant {}, notification {} stored as PENDING", tenantId, saved.id)
+                            log.warn("SMS not configured for tenant {}, notification will be stored as PENDING", tenantId)
                         }
                     } catch (e: Exception) {
                         log.error("Failed to send SMS to {}: {}", recipientEmail, e.message)
-                        saved.deliveryStatus = DeliveryStatus.FAILED
+                        notification.deliveryStatus = DeliveryStatus.FAILED
                     }
-                    notificationRepository.save(saved)
                 }
             }
         }
+
+        val saved = notificationRepository.save(notification)
 
         // Send real-time notification via WebSocket
         try {

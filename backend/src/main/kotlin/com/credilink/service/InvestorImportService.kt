@@ -23,6 +23,10 @@ class InvestorImportService(
     private val auditService: AuditService
 ) {
 
+    companion object {
+        private val EMAIL_REGEX = Regex("^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$")
+    }
+
     fun generateTemplate(role: Role, format: String): ByteArray {
         val allowed = fieldAccessConfig.getAllowedSections(role)
         // For import templates, exclude STATUS section (read-only)
@@ -134,7 +138,7 @@ class InvestorImportService(
             // Email validation
             val email = fieldValues["email"]
             if (!email.isNullOrBlank()) {
-                if (!email.contains("@")) {
+                if (!EMAIL_REGEX.matches(email)) {
                     rowErrors.add(ImportRowError(rowNum, "Email", "Invalid email format"))
                 } else if (email.lowercase() in existingEmails) {
                     rowErrors.add(ImportRowError(rowNum, "Email", "Email already exists"))
@@ -213,30 +217,30 @@ class InvestorImportService(
     }
 
     private fun parseXlsx(inputStream: InputStream): List<Map<String, String>> {
-        val workbook = XSSFWorkbook(inputStream)
-        val sheet = workbook.getSheetAt(0)
-        val rows = mutableListOf<Map<String, String>>()
+        XSSFWorkbook(inputStream).use { workbook ->
+            val sheet = workbook.getSheetAt(0)
+            val rows = mutableListOf<Map<String, String>>()
 
-        val headerRow = sheet.getRow(0) ?: return emptyList()
-        val headers = (0 until headerRow.lastCellNum).map {
-            headerRow.getCell(it)?.stringCellValue?.trim()?.replace(" *", "") ?: ""
-        }
+            val headerRow = sheet.getRow(0) ?: return emptyList()
+            val headers = (0 until headerRow.lastCellNum).map {
+                headerRow.getCell(it)?.stringCellValue?.trim()?.replace(" *", "") ?: ""
+            }
 
-        for (i in 1..sheet.lastRowNum) {
-            val row = sheet.getRow(i) ?: continue
-            val rowData = mutableMapOf<String, String>()
-            headers.forEachIndexed { index, header ->
-                if (header.isNotBlank()) {
-                    val cell = row.getCell(index)
-                    rowData[header] = cell?.toString()?.trim() ?: ""
+            for (i in 1..sheet.lastRowNum) {
+                val row = sheet.getRow(i) ?: continue
+                val rowData = mutableMapOf<String, String>()
+                headers.forEachIndexed { index, header ->
+                    if (header.isNotBlank()) {
+                        val cell = row.getCell(index)
+                        rowData[header] = cell?.toString()?.trim() ?: ""
+                    }
+                }
+                // Skip fully empty rows
+                if (rowData.values.any { it.isNotBlank() }) {
+                    rows.add(rowData)
                 }
             }
-            // Skip fully empty rows
-            if (rowData.values.any { it.isNotBlank() }) {
-                rows.add(rowData)
-            }
+            return rows
         }
-        workbook.close()
-        return rows
     }
 }

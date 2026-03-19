@@ -1,4 +1,4 @@
-import { useState, useDeferredValue } from 'react'
+import { useState, useDeferredValue, lazy, Suspense } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   useInvestors,
@@ -21,10 +21,10 @@ import { StatCard, STAT_COLORS } from '@/components/common/StatCard'
 import { IconButton } from '@/components/common/IconButton'
 import { EmptyState } from '@/components/common/EmptyState'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
-import { ViewInvestorModal } from '@/components/investors/ViewInvestorModal'
-import { EditInvestorModal } from '@/components/investors/EditInvestorModal'
-import { ExportInvestorsModal } from '@/components/investors/ExportInvestorsModal'
-import { ImportInvestorsModal } from '@/components/investors/ImportInvestorsModal'
+const ViewInvestorModal = lazy(() => import('@/components/investors/ViewInvestorModal').then(m => ({ default: m.ViewInvestorModal })))
+const EditInvestorModal = lazy(() => import('@/components/investors/EditInvestorModal').then(m => ({ default: m.EditInvestorModal })))
+const ExportInvestorsModal = lazy(() => import('@/components/investors/ExportInvestorsModal').then(m => ({ default: m.ExportInvestorsModal })))
+const ImportInvestorsModal = lazy(() => import('@/components/investors/ImportInvestorsModal').then(m => ({ default: m.ImportInvestorsModal })))
 import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { formatRelative } from '@/lib/date'
 import {
@@ -235,12 +235,26 @@ export default function InvestorListPage() {
       )}
 
       {/* Modals */}
-      {modal.type === 'view' && (
-        <ViewInvestorModal investor={modal.investor} onClose={() => setModal(CLOSED_MODAL)} />
-      )}
-      {modal.type === 'edit' && (
-        <EditInvestorModal investor={modal.investor} onClose={() => setModal(CLOSED_MODAL)} />
-      )}
+      <Suspense fallback={null}>
+        {modal.type === 'view' && (
+          <ViewInvestorModal investor={modal.investor} onClose={() => setModal(CLOSED_MODAL)} />
+        )}
+        {modal.type === 'edit' && (
+          <EditInvestorModal investor={modal.investor} onClose={() => setModal(CLOSED_MODAL)} />
+        )}
+        {modal.type === 'export' && (
+          <ExportInvestorsModal
+            onClose={() => setModal(CLOSED_MODAL)}
+            filters={{
+              status: status || undefined,
+              search: deferredSearch || undefined,
+            }}
+          />
+        )}
+        {modal.type === 'import' && (
+          <ImportInvestorsModal onClose={() => setModal(CLOSED_MODAL)} />
+        )}
+      </Suspense>
       {modal.type === 'status' && (
         <UpdateStatusModal
           title="Update Investor Status"
@@ -267,18 +281,6 @@ export default function InvestorListPage() {
           onConfirm={handleConfirmDelete}
           isPending={deleteMutation.isPending || batchDeleteMutation.isPending}
         />
-      )}
-      {modal.type === 'export' && (
-        <ExportInvestorsModal
-          onClose={() => setModal(CLOSED_MODAL)}
-          filters={{
-            status: status || undefined,
-            search: deferredSearch || undefined,
-          }}
-        />
-      )}
-      {modal.type === 'import' && (
-        <ImportInvestorsModal onClose={() => setModal(CLOSED_MODAL)} />
       )}
 
       {/* Page Header */}

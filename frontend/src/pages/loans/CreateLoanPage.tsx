@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useDeferredValue } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from 'react-router-dom'
@@ -101,10 +101,11 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   })
 
   const watchAll = watch()
+  const deferredWatch = useDeferredValue(watchAll)
 
   // ── Live calculator ──
   const preview = useMemo<LoanPreviewResult | null>(() => {
-    const { interestModel, principalAmount, interestRate, rateFrequency, disbursementDate, maturityDate, repaymentPeriods } = watchAll
+    const { interestModel, principalAmount, interestRate, rateFrequency, disbursementDate, maturityDate, repaymentPeriods } = deferredWatch
     if (!interestModel || !principalAmount || !interestRate || !disbursementDate || !maturityDate || !repaymentPeriods) return null
     try {
       return calculateLoanPreview({
@@ -119,7 +120,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
     } catch {
       return null
     }
-  }, [watchAll.interestModel, watchAll.principalAmount, watchAll.interestRate, watchAll.rateFrequency, watchAll.disbursementDate, watchAll.maturityDate, watchAll.repaymentPeriods])
+  }, [deferredWatch.interestModel, deferredWatch.principalAmount, deferredWatch.interestRate, deferredWatch.rateFrequency, deferredWatch.disbursementDate, deferredWatch.maturityDate, deferredWatch.repaymentPeriods])
 
   const tenorDays = useMemo(() => {
     if (!watchAll.disbursementDate || !watchAll.maturityDate) return null

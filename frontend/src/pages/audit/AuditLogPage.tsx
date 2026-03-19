@@ -103,9 +103,17 @@ export default function AuditLogPage() {
                   <tr
                     key={entry.id}
                     className="cursor-pointer hover:bg-muted/30"
+                    tabIndex={0}
+                    role="button"
                     onClick={() =>
                       setExpandedId(expandedId === entry.id ? null : entry.id)
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setExpandedId(expandedId === entry.id ? null : entry.id)
+                      }
+                    }}
                   >
                     <td className="whitespace-nowrap px-4 py-3">
                       {formatDateTime(entry.createdAt)}
