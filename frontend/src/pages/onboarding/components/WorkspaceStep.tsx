@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Mail, MessageSquare, BellRing, Palette } from 'lucide-react'
+import { Mail, MessageSquare, Palette } from 'lucide-react'
 import { useOnboardingStore } from '@/stores/onboarding.store'
 import StepPanel, { StepFooter } from './StepPanel'
 
@@ -22,10 +22,9 @@ const CURRENCIES = [
   { code: 'ZWG', label: 'ZW Gold' },
 ]
 
-const CHANNELS: { value: 'email' | 'sms' | 'both'; icon: ReactNode; label: string; sub: string }[] = [
+const CHANNELS: { value: string; icon: ReactNode; label: string; sub: string }[] = [
   { value: 'email', icon: <Mail size={18} />, label: 'Email', sub: 'All notifications' },
   { value: 'sms', icon: <MessageSquare size={18} />, label: 'SMS', sub: 'Text messages only' },
-  { value: 'both', icon: <BellRing size={18} />, label: 'Both', sub: 'Email and SMS' },
 ]
 
 interface Props {
@@ -109,19 +108,26 @@ export default function WorkspaceStep({ active, onNext, onBack, saving }: Props)
         <div className="ob-divider" />
         <div className="ob-section-title">Default Notification Channel</div>
         <div className="ob-channel-grid">
-          {CHANNELS.map((ch) => (
-            <div
-              key={ch.value}
-              className={`ob-channel-opt ${workspace.notificationChannel === ch.value ? 'selected' : ''}`}
-              onClick={() => setWorkspace({ notificationChannel: ch.value })}
-            >
-              <span className="ob-channel-opt-icon">{ch.icon}</span>
-              <div>
-                <div className="ob-channel-opt-label">{ch.label}</div>
-                <div className="ob-channel-opt-sub">{ch.sub}</div>
+          {CHANNELS.map((ch) => {
+            const selected = workspace.notificationChannel.split(',').map((s) => s.trim()).filter(Boolean)
+            const isActive = selected.includes(ch.value)
+            return (
+              <div
+                key={ch.value}
+                className={`ob-channel-opt ${isActive ? 'selected' : ''}`}
+                onClick={() => {
+                  const next = isActive ? selected.filter((v) => v !== ch.value) : [...selected, ch.value]
+                  setWorkspace({ notificationChannel: next.join(',') })
+                }}
+              >
+                <span className="ob-channel-opt-icon">{ch.icon}</span>
+                <div>
+                  <div className="ob-channel-opt-label">{ch.label}</div>
+                  <div className="ob-channel-opt-sub">{ch.sub}</div>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
 
         <div className="ob-divider" />

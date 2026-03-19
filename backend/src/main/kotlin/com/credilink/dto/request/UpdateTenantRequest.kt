@@ -18,7 +18,7 @@ data class UpdateTenantRequest(
     @field:Size(max = 3, message = "Currency code must not exceed 3 characters")
     val preferredCurrency: String? = null,
 
-    @field:Size(max = 10, message = "Notification channel must not exceed 10 characters")
+    @field:Size(max = 50, message = "Notification channel must not exceed 50 characters")
     val notificationChannel: String? = null,
 
     @field:Size(max = 50, message = "Date format must not exceed 50 characters")

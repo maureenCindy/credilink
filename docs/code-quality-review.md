@@ -34,9 +34,9 @@
 
 | Area | Critical | High | Medium | Low | Total |
 |------|----------|------|--------|-----|-------|
-| Backend | 8 | 8 | 13 | 0 | 29 |
-| Frontend | 0 | 10 | 18 | 8 | 36 |
-| **Total** | **8** | **18** | **31** | **8** | **65** |
+| Backend | 8 | 16 | 13 | 0 | 37 |
+| Frontend | 0 | 11 | 19 | 8 | 38 |
+| **Total** | **8** | **27** | **32** | **8** | **75** |
 
 ---
 
@@ -968,6 +968,266 @@ const InvestorListPage = lazy(() => import('@/pages/investors/InvestorListPage')
 
 ---
 
+### High: Business Logic
+
+#### B-26: Dashboard overdue metrics ignore PENDING entries past due date
+
+**File:** `service/DashboardService.kt`
+
+**Problem:** Overdue repayment queries only matched `status IN (OVERDUE, PARTIAL)`, but the `NotificationScheduler` cron job that flips PENDING → OVERDUE runs once daily. Between the due date passing and the cron executing, entries are missed.
+
+```kotlin
+// Before
+val overdueStatuses = listOf(RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
+```
+
+**Impact:** Dashboard shows 0 overdue repayments and $0 overdue amount for newly past-due entries until the cron job runs.
+
+**Resolution:** Include PENDING in overdue queries and rely on date-based filtering (`dueDate < today`) rather than solely on status.
+
+```kotlin
+// Fixed
+val overdueStatuses = listOf(RepaymentStatus.PENDING, RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
+```
+
+---
+
+#### B-27: Overdue amount sums `outstandingBalance` instead of per-period unpaid amount
+
+**File:** `service/DashboardService.kt`
+
+**Problem:** `outstandingBalance` is a running total of the remaining loan balance (decreasing over time), not the per-period amount due. Summing it across periods massively inflates the overdue figure.
+
+```kotlin
+// Before — inflated sum (e.g. 161,673 instead of ~26,945)
+sumOutstandingByTenantIdAndStatusInAndDueDateBefore(tenantId, statuses, today)
+```
+
+**Impact:** Overdue amount metric displayed 6x the actual value, misleading owners.
+
+**Resolution:** Sum `expectedAmount - actualAmountPaid` per period instead.
+
+```kotlin
+// Fixed
+sumUnpaidAmountByTenantIdAndStatusInAndDueDateBefore(tenantId, statuses, today)
+```
+
+New repository query:
+
+```kotlin
+@Query("SELECT COALESCE(SUM(r.expectedAmount - COALESCE(r.actualAmountPaid, 0)), 0) FROM RepaymentSchedule r WHERE r.tenantId = :tenantId AND r.status IN :statuses AND r.dueDate < :date")
+fun sumUnpaidAmountByTenantIdAndStatusInAndDueDateBefore(...)
+```
+
+---
+
+#### B-28: Collection rate metric requires payments before activating
+
+**File:** `service/DashboardService.kt`
+
+**Problem:** The `activated` flag for collection rate was gated on `totalCollected > BigDecimal.ZERO`, meaning the metric showed "not yet activated" even when overdue entries existed and the rate should be 0%.
+
+```kotlin
+// Before
+activated = totalCollected > BigDecimal.ZERO
+```
+
+**Impact:** Collection rate metric invisible to owners until first payment recorded, despite being useful at 0%.
+
+**Resolution:** Activate whenever due entries exist.
+
+```kotlin
+// Fixed
+activated = true
+```
+
+---
+
+#### B-29: Diversification score hardcoded to 100% for single investor
+
+**File:** `service/DashboardService.kt`
+
+**Problem:** A single investor means 100% concentration risk, but the code returned 100% (maximum diversification).
+
+```kotlin
+// Before
+val diversificationScore = if (investorCount <= 1) 100.0 else { ... }
+```
+
+**Impact:** Portfolio health score misleadingly high with undiversified portfolio.
+
+**Resolution:** Use linear scale based on max exposure percentage (100% exposure → 0% score, ≤25% → 100%).
+
+```kotlin
+// Fixed
+val diversificationScore = if (investorCount == 0) 0.0 else {
+    val maxExposure = investorShares.maxOrNull()!!
+    ((1.0 - maxExposure) / 0.75 * 100.0).coerceIn(0.0, 100.0)
+}
+```
+
+---
+
+#### B-30: `requireFullInvestorVisibility` blocks document endpoints unnecessarily
+
+**File:** `controller/DocumentController.kt`
+
+**Problem:** All 4 loan document endpoints (upload, list, download, delete) called `requireFullInvestorVisibility()`, which demanded "full" investor field visibility even though documents are loan-scoped, not investor-scoped.
+
+**Impact:** Staff with document permissions but restricted investor visibility got 403 on document operations.
+
+**Resolution:** Remove `requireFullInvestorVisibility()` from document endpoints. Document access is governed by the existing `documents` entity permission checks.
+
+---
+
+### High: Performance
+
+#### B-31: Dashboard service runs 15+ sequential database queries on login
+
+**File:** `service/DashboardService.kt`
+
+**Problem:** Admin and staff dashboard endpoints execute 15+ individual repository calls sequentially — status counts, overdue sums, collection amounts, health score components, etc.
+
+**Impact:** ~200-400ms per dashboard load, which is the primary bottleneck on login latency.
+
+**Resolution:** Batch related queries using a single custom `@Query` that returns multiple aggregates, or parallelize independent queries using coroutines/CompletableFuture.
+
+```kotlin
+// Option 1: Batch query
+@Query("""
+  SELECT
+    COUNT(*) FILTER (WHERE status = 'ACTIVE'),
+    COUNT(*) FILTER (WHERE status = 'OVERDUE'),
+    COALESCE(SUM(expected_amount) FILTER (WHERE status IN ('PENDING','OVERDUE') AND due_date < :today), 0)
+  FROM repayment_schedules WHERE tenant_id = :tenantId
+""")
+fun getDashboardAggregates(tenantId: UUID, today: LocalDate): Array<Any>
+```
+
+---
+
+#### B-32: Google tokeninfo call has no timeout
+
+**File:** `service/AuthService.kt`
+
+**Problem:** Google OAuth token verification uses `RestTemplate` with no connect/read timeout configured.
+
+**Impact:** If Google API is slow or unreachable, login hangs indefinitely.
+
+**Resolution:** Configure timeouts on the RestTemplate used for Google token verification.
+
+```kotlin
+private val googleRestTemplate = RestTemplateBuilder()
+    .setConnectTimeout(Duration.ofSeconds(5))
+    .setReadTimeout(Duration.ofSeconds(5))
+    .build()
+```
+
+---
+
+#### B-33: Synchronous audit log write blocks login response
+
+**File:** `service/AuditService.kt`
+
+**Problem:** Audit log insertion runs synchronously in the request thread during login.
+
+**Impact:** Adds ~10-20ms to every audited request, including auth endpoints.
+
+**Resolution:** Fire audit logging asynchronously.
+
+```kotlin
+@Async
+fun logAsync(tenantId: UUID, userId: UUID, action: AuditAction, ...) {
+    auditLogRepository.save(AuditLog(...))
+}
+```
+
+---
+
+## Frontend Issues (continued)
+
+### High: Environment & Auth
+
+#### F-28: Auth bootstrap missing `VITE_API_URL` prefix
+
+**File:** `stores/auth.store.ts`
+
+**Problem:** The refresh token call used a bare path without the API URL prefix, causing it to hit the frontend host (Vercel) instead of the backend (Render).
+
+```typescript
+// Before — hits Vercel (404), logs user out on refresh
+const response = await axios.post('/api/v1/auth/refresh', {}, { withCredentials: true })
+```
+
+**Impact:** Every page refresh logged the user out in production (Vercel deployment).
+
+**Resolution:** Prefix with `VITE_API_URL`.
+
+```typescript
+// Fixed
+const response = await axios.post(
+  `${import.meta.env.VITE_API_URL || ''}/api/v1/auth/refresh`,
+  {},
+  { withCredentials: true }
+)
+```
+
+---
+
+### Medium: React Patterns (continued)
+
+#### F-29: AppLayout lazy-loaded causing missing header on first navigation
+
+**File:** `routes/index.tsx`
+
+**Problem:** `AppLayout` was wrapped in `React.lazy()` and `<SuspenseWrapper>`, causing the Suspense fallback (spinner) to render instead of the layout shell on initial navigation after login — resulting in the mobile hamburger menu not appearing.
+
+```tsx
+// Before
+const AppLayout = lazy(() => import('@/components/layout/AppLayout'))
+```
+
+**Impact:** Mobile users saw no navigation menu after login until a manual page refresh.
+
+**Resolution:** Import AppLayout eagerly since it's needed on every authenticated route.
+
+```tsx
+// Fixed
+import AppLayout from '@/components/layout/AppLayout'
+```
+
+---
+
+#### F-30: Mobile download fails — anchor element not attached to DOM
+
+**File:** `pages/loans/tabs/DocumentsTab.tsx`
+
+**Problem:** Programmatic `a.click()` for file download was ignored by mobile browsers because the anchor was created in memory but never appended to the DOM.
+
+```typescript
+// Before — silent on mobile
+const a = document.createElement('a')
+a.href = url
+a.download = fileName
+a.click()
+```
+
+**Impact:** Download button did nothing on mobile devices.
+
+**Resolution:** Append to DOM before triggering click.
+
+```typescript
+// Fixed
+const a = document.createElement('a')
+a.href = url
+a.download = fileName
+document.body.appendChild(a)
+a.click()
+document.body.removeChild(a)
+```
+
+---
+
 ## Priority Roadmap
 
 ### Phase 1 - Critical (Week 1)
@@ -979,6 +1239,9 @@ const InvestorListPage = lazy(() => import('@/pages/investors/InvestorListPage')
 | B-04 | Make cookie secure flag configurable | Small |
 | B-05 | Make webhook signature verification mandatory | Small |
 | B-07 | Audit tenant isolation in all services | Medium |
+| B-26 | ✅ Dashboard overdue metrics ignore PENDING past-due entries | Small |
+| B-27 | ✅ Overdue amount sums wrong field (outstandingBalance) | Small |
+| F-28 | ✅ Auth bootstrap missing VITE_API_URL (logout on refresh) | Small |
 
 ### Phase 2 - High (Week 2-3)
 
@@ -992,6 +1255,14 @@ const InvestorListPage = lazy(() => import('@/pages/investors/InvestorListPage')
 | B-11 | Add @Size constraints to all DTOs | Small |
 | B-14 | Extract permission checking to AOP aspect | Medium |
 | B-23 | Add missing database indexes | Small |
+| B-28 | ✅ Collection rate metric requires payments before activating | Small |
+| B-29 | ✅ Diversification score hardcoded 100% for 1 investor | Small |
+| B-30 | ✅ requireFullInvestorVisibility blocks document endpoints | Small |
+| B-31 | Dashboard service 15+ sequential queries on login | Medium |
+| B-32 | Google tokeninfo call has no timeout | Small |
+| B-33 | Synchronous audit log write blocks login response | Small |
+| F-29 | ✅ AppLayout lazy-loaded causes missing mobile nav | Small |
+| F-30 | ✅ Mobile download fails — anchor not in DOM | Small |
 
 ### Phase 3 - Medium (Week 4-5)
 

@@ -41,7 +41,7 @@ class Tenant : BaseEntity() {
     @Column(name = "timezone", length = 50)
     var timezone: String = "Africa/Harare"
 
-    @Column(name = "notification_channel", length = 10)
+    @Column(name = "notification_channel", length = 50)
     var notificationChannel: String = "email"
 
     @Column(name = "date_format", length = 50)

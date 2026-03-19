@@ -249,7 +249,11 @@ function WorkspacePreferencesContent({ tenant }: { tenant: import('@/types/tenan
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     preferredCurrency: tenant.currency ?? '',
-    notificationChannel: tenant.notificationChannel ?? '',
+    notificationChannel: (() => {
+      const ch = tenant.notificationChannel ?? ''
+      if (ch === 'both' || ch === 'sms_email') return 'email,sms'
+      return ch
+    })(),
     dateFormat: tenant.dateFormat ?? '',
     numberFormat: tenant.numberFormat ?? '',
   })
@@ -275,9 +279,10 @@ function WorkspacePreferencesContent({ tenant }: { tenant: import('@/types/tenan
   }
 
   const handleCancel = () => {
+    const ch = tenant.notificationChannel ?? ''
     setForm({
       preferredCurrency: tenant.currency ?? '',
-      notificationChannel: tenant.notificationChannel ?? '',
+      notificationChannel: (ch === 'both' || ch === 'sms_email') ? 'email,sms' : ch,
       dateFormat: tenant.dateFormat ?? '',
       numberFormat: tenant.numberFormat ?? '',
     })
@@ -285,13 +290,13 @@ function WorkspacePreferencesContent({ tenant }: { tenant: import('@/types/tenan
   }
 
   const currencies = tenant.currency ? [tenant.currency] : []
+  const CHANNEL_LABELS: Record<string, string> = { email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp' }
   const channels: string[] = (() => {
     const ch = tenant.notificationChannel
     if (!ch) return []
-    if (ch === 'sms_email') return ['Email', 'SMS']
-    if (ch === 'email') return ['Email']
-    if (ch === 'sms') return ['SMS']
-    return [ch]
+    // Normalise legacy values
+    if (ch === 'both' || ch === 'sms_email') return ['Email', 'SMS']
+    return ch.split(',').map((c) => CHANNEL_LABELS[c.trim()] ?? c.trim()).filter(Boolean)
   })()
 
   return (
@@ -373,21 +378,26 @@ function WorkspacePreferencesContent({ tenant }: { tenant: import('@/types/tenan
           <hr className="mb-1 border-border" />
           <div className="space-y-2">
             {[
-              { value: 'email', label: 'Email only' },
-              { value: 'sms', label: 'SMS only' },
-              { value: 'sms_email', label: 'SMS + Email' },
-            ].map((opt) => (
-              <label key={opt.value} className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="radio"
-                  name="notificationChannel"
-                  checked={form.notificationChannel === opt.value}
-                  onChange={() => setForm((f) => ({ ...f, notificationChannel: opt.value }))}
-                  className="h-4 w-4 border-input"
-                />
-                <span className="text-sm">{opt.label}</span>
-              </label>
-            ))}
+              { value: 'email', label: 'Email' },
+              { value: 'sms', label: 'SMS' },
+            ].map((opt) => {
+              const selected = form.notificationChannel.split(',').map((s) => s.trim()).filter(Boolean)
+              const isChecked = selected.includes(opt.value)
+              return (
+                <label key={opt.value} className="flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => {
+                      const next = isChecked ? selected.filter((v) => v !== opt.value) : [...selected, opt.value]
+                      setForm((f) => ({ ...f, notificationChannel: next.join(',') }))
+                    }}
+                    className="h-4 w-4 border-input rounded"
+                  />
+                  <span className="text-sm">{opt.label}</span>
+                </label>
+              )
+            })}
           </div>
 
           <h3 className="mt-2 text-sm font-semibold">Formatting</h3>

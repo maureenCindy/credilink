@@ -8,7 +8,7 @@ export interface WorkspaceData {
   country: string
   timezone: string
   currency: string
-  notificationChannel: 'email' | 'sms' | 'both'
+  notificationChannel: string
   dateFormat: string
   numberFormat: string
   brandColor: string
