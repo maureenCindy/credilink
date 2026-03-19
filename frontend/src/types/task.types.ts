@@ -1,5 +1,5 @@
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
-export type TaskStatus = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+export type TaskStatus = 'PENDING' | 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
 export type TaskCategory = 'DOCUMENT' | 'REPAYMENT' | 'CUSTOM'
 
 export interface Task {
@@ -83,6 +83,7 @@ export interface ReassignTaskRequest {
 }
 
 export interface TaskSummary {
+  totalPending: number
   totalOpen: number
   totalInProgress: number
   totalCompleted: number

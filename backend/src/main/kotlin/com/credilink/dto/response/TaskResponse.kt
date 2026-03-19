@@ -30,6 +30,7 @@ data class TaskResponse(
 )
 
 data class TaskSummaryResponse(
+    val totalPending: Long = 0,
     val totalOpen: Long,
     val totalInProgress: Long,
     val totalCompleted: Long,

@@ -13,7 +13,7 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
 import {
   Plus, Pencil, Trash2, Play, CheckCircle, XCircle, RotateCcw,
-  CircleDot, Clock, AlertTriangle, ListChecks, Hand,
+  CircleDot, Clock, AlertTriangle, ListChecks, Hand, Hourglass,
   Filter, ArrowUpDown, Printer, Download, X,
   ListTree, MessageSquare, Eye, Paperclip, Search, UserRoundCog,
 } from 'lucide-react'
@@ -26,6 +26,7 @@ import { queryKeys } from '@/lib/query-keys'
 
 const STATUS_OPTIONS = [
   { label: 'All Statuses', value: '' },
+  { label: 'Pending', value: 'PENDING' },
   { label: 'Open', value: 'OPEN' },
   { label: 'In Progress', value: 'IN_PROGRESS' },
   { label: 'Completed', value: 'COMPLETED' },
@@ -69,6 +70,7 @@ const PRIORITY_COLORS: Record<string, string> = {
 }
 
 const STATUS_COLORS: Record<string, string> = {
+  PENDING: 'bg-slate-100 text-slate-600 dark:bg-slate-900/30 dark:text-slate-400',
   OPEN: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
   IN_PROGRESS: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
   COMPLETED: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
@@ -76,6 +78,7 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 const STATUS_CARD_CONFIG: { key: string; label: string; icon: typeof CircleDot; color: string; bg: string }[] = [
+  { key: 'totalPending', label: 'Pending', icon: Hourglass, ...STAT_COLORS.slate },
   { key: 'totalOpen', label: 'Open', icon: CircleDot, ...STAT_COLORS.blue },
   { key: 'totalInProgress', label: 'In Progress', icon: Clock, ...STAT_COLORS.yellow },
   { key: 'totalCompleted', label: 'Completed', icon: CheckCircle, ...STAT_COLORS.emerald },

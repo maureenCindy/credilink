@@ -3,13 +3,16 @@ package com.credilink.scheduler
 import com.credilink.enums.NotificationChannel
 import com.credilink.enums.NotificationType
 import com.credilink.enums.RepaymentStatus
+import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskStatus
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.repository.StaffGroupMemberRepository
 import com.credilink.repository.TaskRepository
 import com.credilink.repository.TaskReminderRepository
+import com.credilink.repository.TenantRepository
 import com.credilink.service.EmailService
 import com.credilink.service.NotificationService
+import com.credilink.service.TaskService
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -26,9 +29,50 @@ class NotificationScheduler(
     private val emailService: EmailService,
     private val taskRepository: TaskRepository,
     private val staffGroupMemberRepository: StaffGroupMemberRepository,
-    private val taskReminderRepository: TaskReminderRepository
+    private val taskReminderRepository: TaskReminderRepository,
+    private val tenantRepository: TenantRepository,
+    private val taskService: TaskService
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    /**
+     * Runs daily at 7:00 AM. Activates PENDING repayment tasks whose due date
+     * falls within the tenant's reminder window (today + taskReminderDaysBefore).
+     */
+    @Scheduled(cron = "0 0 7 * * *")
+    @Transactional
+    fun activatePendingTasks() {
+        val today = LocalDate.now()
+        val tenants = tenantRepository.findAll()
+
+        for (tenant in tenants) {
+            try {
+                val tenantId = tenant.id ?: continue
+                val reminderDays = tenant.taskReminderDaysBefore.toLong()
+                val cutoffDate = today.plusDays(reminderDays)
+
+                val pendingTasks = taskRepository.findByTenantIdAndStatusAndCategoryAndDueDateLessThanEqual(
+                    tenantId, TaskStatus.PENDING, TaskCategory.REPAYMENT, cutoffDate
+                )
+
+                for (task in pendingTasks) {
+                    task.status = TaskStatus.OPEN
+                    taskRepository.save(task)
+
+                    // Create reminder for newly activated task
+                    if (task.dueDate != null) {
+                        taskService.createTaskReminder(task, tenantId)
+                    }
+                }
+
+                if (pendingTasks.isNotEmpty()) {
+                    log.info("Activated {} pending tasks for tenant {}", pendingTasks.size, tenantId)
+                }
+            } catch (e: Exception) {
+                log.error("Failed to activate pending tasks for tenant {}: {}", tenant.id, e.message)
+            }
+        }
+    }
 
     /**
      * Runs daily at 8:00 AM. Finds PENDING repayments due within the next 3 days
@@ -193,8 +237,8 @@ class NotificationScheduler(
                 val tenantId = reminder.tenantId ?: continue
                 val userId = reminder.userId ?: continue
 
-                // Skip completed or cancelled tasks
-                if (task.status == TaskStatus.COMPLETED || task.status == TaskStatus.CANCELLED) {
+                // Skip PENDING, completed, or cancelled tasks
+                if (task.status == TaskStatus.PENDING || task.status == TaskStatus.COMPLETED || task.status == TaskStatus.CANCELLED) {
                     reminder.sentAt = now
                     taskReminderRepository.save(reminder)
                     continue

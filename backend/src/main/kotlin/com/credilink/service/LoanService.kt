@@ -375,6 +375,10 @@ class LoanService(
         val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
         if (schedules.isEmpty()) return
 
+        val tenant = tenantRepository.findById(loan.tenantId!!).orElse(null)
+        val reminderDays = tenant?.taskReminderDaysBefore?.toLong() ?: 3L
+        val today = LocalDate.now()
+
         // Create parent task
         val parentTask = Task().apply {
             tenantId = loan.tenantId
@@ -391,6 +395,7 @@ class LoanService(
 
         // Create sub-tasks for each repayment schedule
         for (schedule in schedules) {
+            val isDueSoon = schedule.dueDate != null && !schedule.dueDate!!.isAfter(today.plusDays(reminderDays))
             val task = Task().apply {
                 tenantId = loan.tenantId
                 title = "Process repayment for ${loan.loanCode} - Period ${schedule.periodNumber}"
@@ -400,15 +405,15 @@ class LoanService(
                 loanId = loan.id
                 dueDate = schedule.dueDate
                 priority = TaskPriority.MEDIUM
-                status = TaskStatus.OPEN
+                status = if (isDueSoon) TaskStatus.OPEN else TaskStatus.PENDING
                 assignedGroupId = loan.assignedGroupId
                 parentTaskId = savedParent.id
                 category = TaskCategory.REPAYMENT
             }
             val savedTask = taskRepository.save(task)
 
-            // Create reminder for each sub-task
-            if (savedTask.dueDate != null) {
+            // Only create reminder for OPEN tasks (not PENDING — scheduler will handle those)
+            if (savedTask.dueDate != null && savedTask.status == TaskStatus.OPEN) {
                 taskService.createTaskReminder(savedTask, loan.tenantId!!)
             }
         }

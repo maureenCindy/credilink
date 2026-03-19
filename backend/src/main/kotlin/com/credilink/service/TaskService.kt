@@ -314,6 +314,13 @@ class TaskService(
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
 
+        if (newStatus == TaskStatus.PENDING) {
+            throw BadRequestException("Cannot manually set task status to PENDING")
+        }
+        if (task.status == TaskStatus.PENDING && newStatus == TaskStatus.IN_PROGRESS) {
+            throw BadRequestException("PENDING tasks must be activated to OPEN before starting")
+        }
+
         val oldStatus = task.status
         task.status = newStatus
         if (newStatus == TaskStatus.COMPLETED) {
@@ -354,6 +361,7 @@ class TaskService(
 
     @Transactional(readOnly = true)
     fun getTaskSummary(tenantId: UUID, userId: UUID, userGroupIds: List<UUID> = emptyList()): TaskSummaryResponse {
+        val totalPending = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.PENDING)
         val totalOpen = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.OPEN)
         val totalInProgress = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.IN_PROGRESS)
         val totalCompleted = taskRepository.countByTenantIdAndStatus(tenantId, TaskStatus.COMPLETED)
@@ -370,6 +378,7 @@ class TaskService(
         }
 
         return TaskSummaryResponse(
+            totalPending = totalPending,
             totalOpen = totalOpen,
             totalInProgress = totalInProgress,
             totalCompleted = totalCompleted,
