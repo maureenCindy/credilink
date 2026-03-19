@@ -163,27 +163,31 @@ interface RepaymentScheduleRepository : JpaRepository<RepaymentSchedule, UUID> {
     /**
      * Forecast bands: returns rows of [bandIndex, expectedAmount, count] grouped by date band.
      * Band 0 = start..+30d, Band 1 = +31..+60d, Band 2 = +61..+90d.
+     * Uses native query with subquery to avoid PostgreSQL GROUP BY / CASE parameter mismatch.
      */
     @Query(
-        "SELECT " +
-        "  CASE " +
-        "    WHEN r.dueDate BETWEEN :b0Start AND :b0End THEN 0 " +
-        "    WHEN r.dueDate BETWEEN :b1Start AND :b1End THEN 1 " +
-        "    WHEN r.dueDate BETWEEN :b2Start AND :b2End THEN 2 " +
-        "  END, " +
-        "  COALESCE(SUM(r.expectedAmount), 0), COUNT(r) " +
-        "FROM RepaymentSchedule r " +
-        "WHERE r.tenantId = :tenantId AND r.status = :status " +
-        "  AND r.dueDate BETWEEN :b0Start AND :b2End " +
-        "GROUP BY CASE " +
-        "    WHEN r.dueDate BETWEEN :b0Start AND :b0End THEN 0 " +
-        "    WHEN r.dueDate BETWEEN :b1Start AND :b1End THEN 1 " +
-        "    WHEN r.dueDate BETWEEN :b2Start AND :b2End THEN 2 " +
-        "  END"
+        value = """
+            SELECT sub.band, COALESCE(SUM(sub.expected_amount), 0), COUNT(*)
+            FROM (
+                SELECT
+                    CASE
+                        WHEN due_date BETWEEN :b0Start AND :b0End THEN 0
+                        WHEN due_date BETWEEN :b1Start AND :b1End THEN 1
+                        WHEN due_date BETWEEN :b2Start AND :b2End THEN 2
+                    END AS band,
+                    expected_amount
+                FROM repayment_schedules
+                WHERE tenant_id = CAST(:tenantId AS uuid) AND status = :status
+                  AND due_date BETWEEN :b0Start AND :b2End
+            ) sub
+            WHERE sub.band IS NOT NULL
+            GROUP BY sub.band
+        """,
+        nativeQuery = true
     )
     fun sumExpectedAndCountByBands(
         @Param("tenantId") tenantId: UUID,
-        @Param("status") status: RepaymentStatus,
+        @Param("status") status: String,
         @Param("b0Start") b0Start: LocalDate,
         @Param("b0End") b0End: LocalDate,
         @Param("b1Start") b1Start: LocalDate,

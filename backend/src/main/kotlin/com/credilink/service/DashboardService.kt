@@ -288,7 +288,7 @@ class DashboardService(
 
         // Combined: 1 query with GROUP BY instead of 6 separate queries (2 per band)
         val bandResults = repaymentScheduleRepository.sumExpectedAndCountByBands(
-            tenantId, RepaymentStatus.PENDING,
+            tenantId, RepaymentStatus.PENDING.name,
             bands[0].start, bands[0].end,
             bands[1].start, bands[1].end,
             bands[2].start, bands[2].end
