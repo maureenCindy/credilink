@@ -152,8 +152,8 @@ export default function AuthSection() {
                   onChange={(e) => setAuthEmail(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleAuthSend()}
                 />
-                <button className="btn-auth-send" type="button" onClick={handleAuthSend}>
-                  Continue with email
+                <button className="btn-auth-send" type="button" onClick={handleAuthSend} disabled={requestOtp.isPending}>
+                  {requestOtp.isPending ? 'Sending...' : 'Continue with email'}
                 </button>
               </>
             ) : (

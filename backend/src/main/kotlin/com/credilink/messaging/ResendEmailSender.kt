@@ -6,6 +6,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Duration
 
 class ResendEmailSender(
     private val apiKey: String,
@@ -13,7 +14,9 @@ class ResendEmailSender(
     private val defaultFromName: String = "RepayIntel"
 ) : EmailSender {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val httpClient = HttpClient.newHttpClient()
+    private val httpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .build()
     private val objectMapper = ObjectMapper()
 
     override fun send(to: String, subject: String, htmlBody: String, fromAddress: String?, fromName: String?) {
@@ -30,17 +33,30 @@ class ResendEmailSender(
             .uri(URI.create("https://api.resend.com/emails"))
             .header("Authorization", "Bearer $apiKey")
             .header("Content-Type", "application/json")
+            .timeout(Duration.ofSeconds(15))
             .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
             .build()
 
-        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
-
-        if (response.statusCode() in 200..299) {
-            log.info("Resend email sent to {}: {}", to, subject)
-        } else {
-            log.error("Resend API error ({}): {}", response.statusCode(), response.body())
-            throw RuntimeException("Resend API error: ${response.statusCode()} - ${response.body()}")
+        var lastException: Exception? = null
+        for (attempt in 1..2) {
+            try {
+                val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+                if (response.statusCode() in 200..299) {
+                    log.info("Resend email sent to {}: {}", to, subject)
+                    return
+                } else {
+                    log.error("Resend API error ({}): {}", response.statusCode(), response.body())
+                    throw RuntimeException("Resend API error: ${response.statusCode()} - ${response.body()}")
+                }
+            } catch (e: java.net.http.HttpConnectTimeoutException) {
+                log.warn("Resend connect timeout (attempt {}/2): {}", attempt, e.message)
+                lastException = e
+            } catch (e: java.net.http.HttpTimeoutException) {
+                log.warn("Resend request timeout (attempt {}/2): {}", attempt, e.message)
+                lastException = e
+            }
         }
+        throw lastException ?: RuntimeException("Resend email send failed")
     }
 
     override fun testConnection(): Boolean {
@@ -48,6 +64,7 @@ class ResendEmailSender(
             val request = HttpRequest.newBuilder()
                 .uri(URI.create("https://api.resend.com/domains"))
                 .header("Authorization", "Bearer $apiKey")
+                .timeout(Duration.ofSeconds(10))
                 .GET()
                 .build()
 
