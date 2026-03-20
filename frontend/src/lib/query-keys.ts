@@ -57,6 +57,7 @@ export const queryKeys = {
     finance: ['dashboard', 'finance'] as const,
     investor: ['dashboard', 'investor'] as const,
     staff: ['dashboard', 'staff'] as const,
+    calendar: (start: string, end: string) => ['dashboard', 'calendar', start, end] as const,
   },
   auditLogs: {
     all: ['audit-logs'] as const,

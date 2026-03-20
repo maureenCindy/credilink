@@ -179,6 +179,19 @@ object PermissionRegistry {
             )
         ),
 
+        // ─── Analytics ──────────────────────────────────────────────
+        "analytics" to EntityDef(
+            key = "analytics",
+            label = "Analytics",
+            actions = listOf(
+                ActionDef("View", "View portfolio analytics")
+            ),
+            tiers = listOf("none", "full"),
+            fields = listOf(
+                FieldDef("data", "All analytics data", "full", maskable = false)
+            )
+        ),
+
         // ─── Audit Logs ─────────────────────────────────────────────
         "auditlogs" to EntityDef(
             key = "auditlogs",

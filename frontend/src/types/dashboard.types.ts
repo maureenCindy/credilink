@@ -143,6 +143,8 @@ export interface StaffTaskSection {
   myInProgress: number
   myOverdue: number
   dueSoon: number
+  completedThisWeek: number
+  claimableCount: number
   upcomingTasks: StaffTaskItem[]
 }
 
@@ -171,3 +173,28 @@ export interface StaffRepaymentSection {
 export interface StaffInvestorSection {
   totalInvestors: number
 }
+
+// ── Calendar ──
+
+export type CalendarEventType = 'TASK' | 'REPAYMENT' | 'MATURITY' | 'OVERDUE_ALERT'
+
+export interface CalendarEvent {
+  id: string
+  date: string
+  type: CalendarEventType
+  title: string
+  category?: 'DOCUMENT' | 'REPAYMENT' | 'CUSTOM'
+  priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
+  status: string
+  loanCode?: string
+  amount?: number
+  currency?: string
+  isOverdue: boolean
+  alertAge?: number
+}
+
+export interface CalendarResponseWrapper {
+  events: Record<string, CalendarEvent[]>
+}
+
+export type CalendarResponse = Record<string, CalendarEvent[]>

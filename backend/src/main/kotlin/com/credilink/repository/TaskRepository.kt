@@ -114,6 +114,58 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
         groupIds: List<UUID>, tenantId: UUID, statuses: List<TaskStatus>, today: LocalDate, weekEnd: LocalDate
     ): Array<Any>
 
+    // ── Calendar queries (leaf tasks with dueDate in range) ──
+
+    /** OWNER scope: all leaf tasks in tenant with dueDate in range and status in given statuses. */
+    @Query(
+        "SELECT t FROM Task t " +
+        "WHERE t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate BETWEEN :start AND :end " +
+        "AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)"
+    )
+    fun findLeafTasksByTenantIdAndDueDateBetweenAndStatusIn(
+        tenantId: UUID, statuses: List<TaskStatus>, start: LocalDate, end: LocalDate
+    ): List<Task>
+
+    /** STAFF scope: leaf tasks assigned to user with dueDate in range. */
+    @Query(
+        "SELECT t FROM Task t " +
+        "WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate BETWEEN :start AND :end " +
+        "AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)"
+    )
+    fun findLeafTasksByAssignedToAndTenantIdAndDueDateBetweenAndStatusIn(
+        assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, start: LocalDate, end: LocalDate
+    ): List<Task>
+
+    /** STAFF scope: leaf tasks assigned to groups with dueDate in range. */
+    @Query(
+        "SELECT t FROM Task t " +
+        "WHERE t.assignedGroupId IN :groupIds AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate BETWEEN :start AND :end " +
+        "AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)"
+    )
+    fun findLeafTasksByAssignedGroupIdInAndTenantIdAndDueDateBetweenAndStatusIn(
+        groupIds: List<UUID>, tenantId: UUID, statuses: List<TaskStatus>, start: LocalDate, end: LocalDate
+    ): List<Task>
+
+    /** Count leaf tasks completed by user within a date range (for "Completed This Week" metric). */
+    @Query(
+        "SELECT COUNT(t) FROM Task t " +
+        "WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status = com.credilink.enums.TaskStatus.COMPLETED " +
+        "AND t.completedAt BETWEEN :start AND :end " +
+        "AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)"
+    )
+    fun countLeafCompletedByAssignedToAndTenantIdAndCompletedAtBetween(
+        assignedTo: UUID, tenantId: UUID, start: java.time.Instant, end: java.time.Instant
+    ): Long
+
+    /** Count claimable tasks: OPEN, unassigned leaf tasks in user's groups. */
+    @Query(
+        "SELECT COUNT(t) FROM Task t " +
+        "WHERE t.assignedGroupId IN :groupIds AND t.tenantId = :tenantId " +
+        "AND t.status = com.credilink.enums.TaskStatus.OPEN AND t.assignedTo IS NULL " +
+        "AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)"
+    )
+    fun countClaimableByGroupIds(groupIds: List<UUID>, tenantId: UUID): Long
+
     /** Returns [totalDueTasks, overdueTasks] for health score in a single query. */
     @Query(
         "SELECT " +

@@ -62,6 +62,11 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
     fun countByTenantIdAndCreatedByAndStatusNot(tenantId: UUID, createdBy: UUID, status: LoanStatus): Long
     fun findByTenantIdAndCreatedByOrderByCreatedAtDesc(tenantId: UUID, createdBy: UUID, pageable: Pageable): Page<Loan>
 
+    /** Loans with maturityDate in range, excluding given status — for calendar maturity events. */
+    fun findByTenantIdAndMaturityDateBetweenAndStatusNot(
+        tenantId: UUID, start: LocalDate, end: LocalDate, status: LoanStatus
+    ): List<Loan>
+
     /** Returns [totalCount, activeCount (status != excludeStatus)] in a single query. */
     @Query(
         "SELECT COUNT(l), SUM(CASE WHEN l.status <> :excludeStatus THEN 1 ELSE 0 END) " +

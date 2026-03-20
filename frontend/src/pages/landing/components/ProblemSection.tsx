@@ -64,7 +64,7 @@ export default function ProblemSection() {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, padding: '7px 10px', background: 'color-mix(in oklch, var(--lp-inv-text) 4%, transparent)', borderRadius: 6, border: '1px solid var(--lp-inv-border-faint)' }}>
-                  <span style={{ color: 'var(--lp-inv-text-muted)' }}>LNMH090224 · Hopewell M.</span>
+                  <span style={{ color: 'var(--lp-inv-text-muted)' }}>LNMH090224 · Doe J.</span>
                   <span style={{ color: 'var(--lp-green)', fontWeight: 600 }}>Matured &#10003;</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, padding: '7px 10px', background: 'color-mix(in oklch, var(--lp-inv-text) 4%, transparent)', borderRadius: 6, border: '1px solid var(--lp-inv-border-faint)' }}>

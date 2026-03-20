@@ -31,3 +31,14 @@ export function useStaffDashboard() {
     },
   })
 }
+
+export function useCalendarEvents(start: string, end: string) {
+  return useQuery({
+    queryKey: queryKeys.dashboard.calendar(start, end),
+    queryFn: async () => {
+      const { data } = await dashboardApi.getCalendarEvents(start, end)
+      return data.data.events
+    },
+    enabled: !!start && !!end,
+  })
+}

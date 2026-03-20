@@ -30,6 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Investors', path: '/investors', icon: 'Users', roles: ['OWNER', 'STAFF'], entity: 'investors' },
   { label: 'Loans', path: '/loans', icon: 'Landmark', roles: ['OWNER', 'STAFF'], entity: 'loans' },
   { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', roles: ['OWNER', 'STAFF'], entity: 'tasks' },
+  { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', roles: ['OWNER', 'STAFF'], entity: 'analytics', group: 'Insights' },
   { label: 'Reports', path: '/reports', icon: 'BarChart3', roles: ['OWNER', 'STAFF'], entity: 'reports', group: 'Insights' },
   { label: 'Audit Log', path: '/audit-logs', icon: 'ScrollText', roles: ['OWNER', 'STAFF'], entity: 'auditlogs', group: 'Insights' },
   { label: 'Loan Preview', path: '/loan-preview', icon: 'Calculator', roles: ['OWNER'], ownerOnly: true, group: 'Insights' },

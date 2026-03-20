@@ -9,12 +9,12 @@ import { cn } from '@/lib/utils'
 import {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
   BarChart3, ScrollText, Settings, ChevronLeft, ChevronRight,
-  LogOut, UsersRound, Calculator, Zap,
+  LogOut, UsersRound, Calculator, Zap, TrendingUp,
 } from 'lucide-react'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
-  BarChart3, ScrollText, Settings, UsersRound, Calculator,
+  BarChart3, ScrollText, Settings, UsersRound, Calculator, TrendingUp,
 }
 
 export function Sidebar() {

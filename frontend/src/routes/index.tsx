@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
 import { ProtectedRoute } from './ProtectedRoute'
 import { OwnerRoute } from './OwnerRoute'
+import { PermissionRoute } from './PermissionRoute'
 
 // Lazy loaded pages
 const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
@@ -22,6 +23,7 @@ const TaskDetailPage = lazy(() => import('@/pages/tasks/TaskDetailPage'))
 const ProfilePage = lazy(() => import('@/pages/settings/ProfilePage'))
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'))
 const ExchangeRatesPage = lazy(() => import('@/pages/settings/ExchangeRatesPage'))
+const AnalyticsPage = lazy(() => import('@/pages/analytics/AnalyticsPage'))
 const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'))
 const AuditLogPage = lazy(() => import('@/pages/audit/AuditLogPage'))
 const LoanPreviewCalculatorPage = lazy(() => import('@/pages/loans/LoanPreviewCalculatorPage'))
@@ -152,6 +154,10 @@ export const router = createBrowserRouter([
             element: <Navigate to="/settings" replace />,
           },
           {
+            path: '/analytics',
+            element: <PermissionRoute entity="analytics"><SuspenseWrapper><AnalyticsPage /></SuspenseWrapper></PermissionRoute>,
+          },
+          {
             path: '/reports',
             element: <SuspenseWrapper><ReportsPage /></SuspenseWrapper>,
           },
@@ -161,7 +167,7 @@ export const router = createBrowserRouter([
           },
           {
             path: '/audit-logs',
-            element: <OwnerRoute><SuspenseWrapper><AuditLogPage /></SuspenseWrapper></OwnerRoute>,
+            element: <PermissionRoute entity="auditlogs"><SuspenseWrapper><AuditLogPage /></SuspenseWrapper></PermissionRoute>,
           },
           {
             path: '/loan-preview',

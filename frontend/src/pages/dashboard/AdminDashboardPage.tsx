@@ -1,35 +1,22 @@
-import { useNavigate } from 'react-router-dom'
+import { format, startOfWeek, endOfWeek } from 'date-fns'
 import { useAuthStore } from '@/stores/auth.store'
-import { useAdminDashboard } from '@/hooks/useDashboard'
+import { useAdminDashboard, useCalendarEvents } from '@/hooks/useDashboard'
 import { usePlanUsage } from '@/hooks/useTenant'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import GetStartedPage from './GetStartedPage'
-import type { AdminDashboard } from '@/types/dashboard.types'
-
-import { DashboardHeader } from './components/DashboardHeader'
-import { AlertBanner } from './components/AlertBanner'
-import { KpiCards } from './components/KpiCards'
-import { PortfolioTimingSection } from './components/PortfolioTimingSection'
-import { StatusBreakdown } from './components/StatusBreakdown'
-import { InterestModelMix } from './components/InterestModelMix'
-import { CashFlowForecast } from './components/CashFlowForecast'
-import { MaturingSoonSection } from './components/MaturingSoonSection'
-import { OverdueSeveritySection } from './components/OverdueSeveritySection'
-import { InvestorConcentration } from './components/InvestorConcentration'
-import { CollectionPerformance } from './components/CollectionPerformance'
-import { TotalInterestCost } from './components/TotalInterestCost'
-import { RenewalCandidates } from './components/RenewalCandidates'
-import { PortfolioHealth } from './components/PortfolioHealth'
-import { ActivatingMetrics } from './components/ActivatingMetrics'
-
-// ── Main Component ──
+import { DashboardCalendar } from './components/calendar'
+import { TodaysFocus } from './components/staff/TodaysFocus'
+import { RecentActivityFeed } from './components/staff/RecentActivityFeed'
 
 export default function AdminDashboardPage() {
-  const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
-  const tenant = useAuthStore((s) => s.tenant)
   const { data: usage, isLoading: usageLoading } = usePlanUsage()
-  const { data: dashboard, isLoading, isError } = useAdminDashboard()
+  const { isLoading, isError } = useAdminDashboard()
+
+  const today = new Date()
+  const calStart = format(startOfWeek(today, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+  const calEnd = format(endOfWeek(today, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+  const { data: calendarEvents } = useCalendarEvents(calStart, calEnd)
 
   if (isLoading || usageLoading) {
     return (
@@ -46,7 +33,7 @@ export default function AdminDashboardPage() {
     return <GetStartedPage hasInvestors={hasInvestors} hasLoans={hasLoans} hasActiveLoans={hasActiveLoans} />
   }
 
-  if (isError || !dashboard) {
+  if (isError) {
     return (
       <div className="space-y-6">
         <div>
@@ -60,79 +47,17 @@ export default function AdminDashboardPage() {
     )
   }
 
-  return <DashboardContent dashboard={dashboard} user={user} tenant={tenant} navigate={navigate} />
-}
-
-function DashboardContent({
-  dashboard,
-  user,
-  tenant,
-  navigate,
-}: {
-  dashboard: AdminDashboard
-  user: any
-  tenant: any
-  navigate: (path: string) => void
-}) {
-  const { kpis, cashFlowForecast, statusBreakdown, interestModelMix, overdueSeverity, investorConcentration, maturingSoon, renewalCandidates, totalInterestCost, healthScore, portfolioTiming } = dashboard
-  const currency = tenant?.preferredCurrency || 'USD'
-  const oldestOverdue = overdueSeverity[0]
-  const handleViewOverdue = () => navigate('/loans?status=MATURED')
-
   return (
-    <div className="space-y-6">
-      <DashboardHeader
-        userName={user?.firstName}
-        tenantName={tenant?.name}
-        currency={currency}
-        healthScore={healthScore}
-      />
-
-      <AlertBanner
-        kpis={kpis}
-        oldestOverdue={oldestOverdue}
-        currency={currency}
-        onViewOverdue={handleViewOverdue}
-      />
-
-      <KpiCards kpis={kpis} currency={currency} />
-
-      <PortfolioHealth healthScore={healthScore} />
-
-      <PortfolioTimingSection portfolioTiming={portfolioTiming} />
-
-      {/* Charts Row */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <StatusBreakdown
-          statusBreakdown={statusBreakdown}
-          currency={currency}
-          hasOverdue={overdueSeverity.length > 0}
-          onViewOverdue={handleViewOverdue}
-        />
-        <InterestModelMix interestModelMix={interestModelMix} currency={currency} />
+    <div>
+      <DashboardCalendar />
+      <div className="grid gap-0 border-t lg:grid-cols-12">
+        <div className="lg:col-span-8 lg:border-r border-b lg:border-b-0">
+          <RecentActivityFeed />
+        </div>
+        <div className="lg:col-span-4">
+          <TodaysFocus events={calendarEvents ?? {}} tenantWide flush />
+        </div>
       </div>
-
-      <CashFlowForecast cashFlowForecast={cashFlowForecast} currency={currency} />
-
-      {/* Maturing Soon + Overdue Severity */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <MaturingSoonSection maturingSoon={maturingSoon} currency={currency} />
-        <OverdueSeveritySection overdueSeverity={overdueSeverity} currency={currency} />
-      </div>
-
-      {/* Investor Concentration + Collection Rate */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <InvestorConcentration investorConcentration={investorConcentration} currency={currency} />
-        <CollectionPerformance collectionRate={dashboard.collectionRate} />
-      </div>
-
-      {/* Total Interest Cost + Renewal Candidates */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <TotalInterestCost totalInterestCost={totalInterestCost} currency={currency} />
-        <RenewalCandidates renewalCandidates={renewalCandidates} currency={currency} />
-      </div>
-
-      <ActivatingMetrics collectionRate={dashboard.collectionRate} totalInterestCost={totalInterestCost} />
     </div>
   )
 }

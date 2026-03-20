@@ -21,6 +21,7 @@ export type PermissionEntity =
   | 'repayments'
   | 'payments'
   | 'tasks'
+  | 'analytics'
   | 'reports'
   | 'auditlogs'
 

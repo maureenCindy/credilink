@@ -145,6 +145,8 @@ data class StaffTaskSection(
     val myInProgress: Long,
     val myOverdue: Long,
     val dueSoon: Long,
+    val completedThisWeek: Long = 0,
+    val claimableCount: Long = 0,
     val upcomingTasks: List<StaffTaskItem>
 )
 

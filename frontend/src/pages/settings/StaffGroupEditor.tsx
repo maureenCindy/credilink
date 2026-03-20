@@ -7,7 +7,7 @@ import { usersApi } from '@/api/users.api'
 import { toast } from 'sonner'
 import {
   ChevronDown, ChevronLeft, X,
-  Users, FileText, CreditCard, CheckCircle, ListTodo, BarChart3, Search,
+  Users, FileText, CreditCard, CheckCircle, ListTodo, TrendingUp, BarChart3, Search,
   Eye, Check, UserPlus,
 } from 'lucide-react'
 
@@ -99,6 +99,16 @@ const ENTITIES: EntityDef[] = [
       { key: 'full',  label: 'Full',  fields: ['Title', 'Due Date', 'Status', 'Description', 'Priority', 'Assigned By'] },
     ],
     allFields: ['Title', 'Due Date', 'Status', 'Description', 'Priority', 'Assigned By'],
+  },
+  {
+    key: 'analytics', icon: TrendingUp, name: 'Analytics',
+    actions: ['View'],
+    deps: {},
+    tiers: [
+      { key: 'none', label: 'None', fields: [] },
+      { key: 'full', label: 'Full', fields: ['All analytics data'] },
+    ],
+    allFields: ['All analytics data'],
   },
   {
     key: 'reports', icon: BarChart3, name: 'Reports',

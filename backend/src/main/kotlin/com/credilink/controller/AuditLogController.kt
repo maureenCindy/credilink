@@ -7,6 +7,7 @@ import com.credilink.enums.AuditAction
 import com.credilink.mapper.toResponse
 import com.credilink.security.CustomUserDetails
 import com.credilink.service.AuditService
+import com.credilink.service.StaffPermissionService
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.http.ResponseEntity
@@ -18,11 +19,12 @@ import java.util.UUID
 @RestController
 @RequestMapping("/api/v1/audit-logs")
 class AuditLogController(
-    private val auditService: AuditService
+    private val auditService: AuditService,
+    private val staffPermissionService: StaffPermissionService
 ) {
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getAuditLogs(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) entityType: String?,
@@ -31,6 +33,7 @@ class AuditLogController(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int
     ): ResponseEntity<ApiResponse<List<AuditLogResponse>>> {
+        staffPermissionService.requireAccess(user, "auditlogs", "View")
         val pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))
         val result = auditService.getAuditLogs(user.tenantId, entityType, action, userId, pageable)
 

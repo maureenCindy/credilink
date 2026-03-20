@@ -160,11 +160,26 @@ class DashboardService(
                 )
             }
 
+            // Completed this week
+            val weekStart = today.with(java.time.DayOfWeek.MONDAY)
+            val completedThisWeek = taskRepository.countLeafCompletedByAssignedToAndTenantIdAndCompletedAtBetween(
+                userId, tenantId,
+                weekStart.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant(),
+                today.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+            )
+
+            // Claimable tasks in group queue
+            val claimableCount = if (userGroupIds.isNotEmpty()) {
+                taskRepository.countClaimableByGroupIds(userGroupIds, tenantId)
+            } else 0L
+
             StaffTaskSection(
                 myOpen = myOpen,
                 myInProgress = myInProgress,
                 myOverdue = myOverdue,
                 dueSoon = dueSoon,
+                completedThisWeek = completedThisWeek,
+                claimableCount = claimableCount,
                 upcomingTasks = upcoming
             )
         } else null
@@ -228,6 +243,134 @@ class DashboardService(
             repayments = repayments,
             investors = investors
         )
+    }
+
+    // ── Calendar Events ──
+
+    @Transactional(readOnly = true)
+    fun getCalendarEvents(
+        tenantId: UUID,
+        role: String,
+        userId: UUID,
+        userGroupIds: List<UUID>,
+        start: LocalDate,
+        end: LocalDate
+    ): CalendarResponse {
+        val today = LocalDate.now()
+        val allEvents = mutableListOf<CalendarEvent>()
+        val taskStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS, TaskStatus.PENDING)
+
+        // 1. TASK events — scoped by role
+        val tasks = if (role == "OWNER") {
+            taskRepository.findLeafTasksByTenantIdAndDueDateBetweenAndStatusIn(tenantId, taskStatuses, start, end)
+        } else {
+            val userTasks = taskRepository.findLeafTasksByAssignedToAndTenantIdAndDueDateBetweenAndStatusIn(
+                userId, tenantId, taskStatuses, start, end
+            )
+            val groupTasks = if (userGroupIds.isNotEmpty()) {
+                taskRepository.findLeafTasksByAssignedGroupIdInAndTenantIdAndDueDateBetweenAndStatusIn(
+                    userGroupIds, tenantId, taskStatuses, start, end
+                )
+            } else emptyList()
+            // Deduplicate (a task assigned to user AND their group)
+            (userTasks + groupTasks).distinctBy { it.id }
+        }
+
+        tasks.forEach { task ->
+            val dueDate = task.dueDate ?: return@forEach
+            allEvents.add(CalendarEvent(
+                id = task.id.toString(),
+                date = dueDate.toString(),
+                type = "TASK",
+                title = task.title ?: "",
+                category = task.category?.name,
+                priority = task.priority.name,
+                status = task.status.name,
+                loanCode = null,
+                amount = null,
+                currency = null,
+                isOverdue = dueDate.isBefore(today),
+                alertAge = null
+            ))
+        }
+
+        // 2. REPAYMENT events — PENDING repayments due in range (tenant-wide)
+        val pendingRepayments = repaymentScheduleRepository.findByTenantIdAndDueDateBetween(tenantId, start, end)
+            .filter { it.status == RepaymentStatus.PENDING }
+
+        pendingRepayments.forEach { schedule ->
+            val dueDate = schedule.dueDate ?: return@forEach
+            val loan = schedule.loan
+            allEvents.add(CalendarEvent(
+                id = schedule.id.toString(),
+                date = dueDate.toString(),
+                type = "REPAYMENT",
+                title = "Payment due",
+                category = null,
+                priority = null,
+                status = schedule.status.name,
+                loanCode = loan?.loanCode,
+                amount = schedule.expectedAmount,
+                currency = loan?.currency,
+                isOverdue = false,
+                alertAge = null
+            ))
+        }
+
+        // 3. MATURITY events — non-CLOSED loans with maturityDate in range
+        val maturingLoans = loanRepository.findByTenantIdAndMaturityDateBetweenAndStatusNot(
+            tenantId, start, end, LoanStatus.CLOSED
+        )
+
+        maturingLoans.forEach { loan ->
+            val maturityDate = loan.maturityDate ?: return@forEach
+            allEvents.add(CalendarEvent(
+                id = loan.id.toString(),
+                date = maturityDate.toString(),
+                type = "MATURITY",
+                title = "Loan matures",
+                category = null,
+                priority = null,
+                status = loan.status.name,
+                loanCode = loan.loanCode,
+                amount = loan.maturityAmount ?: loan.principalAmount,
+                currency = loan.currency,
+                isOverdue = false,
+                alertAge = null
+            ))
+        }
+
+        // 4. OVERDUE_ALERT events — overdue repayments pinned to today
+        if (!today.isBefore(start) && !today.isAfter(end)) {
+            val overdueStatuses = listOf(RepaymentStatus.PENDING, RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
+            val overdueRepayments = repaymentScheduleRepository.findByTenantIdAndStatusInAndDueDateBeforeOrderByDueDateAsc(
+                tenantId, overdueStatuses, today
+            )
+
+            overdueRepayments.forEach { schedule ->
+                val dueDate = schedule.dueDate ?: return@forEach
+                val loan = schedule.loan
+                val daysOverdue = ChronoUnit.DAYS.between(dueDate, today).toInt()
+                allEvents.add(CalendarEvent(
+                    id = "overdue-${schedule.id}",
+                    date = today.toString(),
+                    type = "OVERDUE_ALERT",
+                    title = "${daysOverdue}d overdue",
+                    category = null,
+                    priority = null,
+                    status = schedule.status.name,
+                    loanCode = loan?.loanCode,
+                    amount = (schedule.expectedAmount ?: BigDecimal.ZERO).subtract(schedule.actualAmountPaid ?: BigDecimal.ZERO),
+                    currency = loan?.currency,
+                    isOverdue = true,
+                    alertAge = daysOverdue
+                ))
+            }
+        }
+
+        // Group by date
+        val grouped = allEvents.groupBy { it.date }
+        return CalendarResponse(events = grouped)
     }
 
     // ── KPIs (M-01, M-02, M-05, M-07) ──

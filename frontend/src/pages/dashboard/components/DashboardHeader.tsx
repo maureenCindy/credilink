@@ -5,15 +5,17 @@ interface DashboardHeaderProps {
   tenantName: string | undefined
   currency: string
   healthScore: HealthScoreMetric
+  title?: string
+  subtitle?: string
 }
 
-export function DashboardHeader({ userName, tenantName, currency, healthScore }: DashboardHeaderProps) {
+export function DashboardHeader({ userName, tenantName, currency, healthScore, title, subtitle }: DashboardHeaderProps) {
   return (
     <div className="flex items-center justify-between">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{title ?? 'Dashboard'}</h1>
         <p className="text-muted-foreground">
-          Welcome back, {userName}. Here's your {tenantName} overview.
+          {subtitle ?? `Welcome back, ${userName}. Here's your ${tenantName} overview.`}
         </p>
       </div>
       <div className="flex items-center gap-3">
