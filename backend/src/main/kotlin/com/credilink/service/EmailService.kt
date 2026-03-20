@@ -141,15 +141,18 @@ class EmailService(
         }
     }
 
+    companion object {
+        private const val R_MARK_BASE64 = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgdmlld0JveD0iNCAxIDIzIDMwIiBmaWxsPSJub25lIj48bGluZSB4MT0iNiIgeTE9IjMiIHgyPSI2IiB5Mj0iMjkiIHN0cm9rZT0iIzFBNEZCQiIgc3Ryb2tlLXdpZHRoPSIzLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0gNiAzIEMgNiAzIDI1IDMgMjUgMTMgQyAyNSAyMiA2IDIyIDYgMjIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFBNEZCQiIgc3Ryb2tlLXdpZHRoPSIzLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxsaW5lIHgxPSI2IiB5MT0iMjIiIHgyPSIyNCIgeTI9IjI5IiBzdHJva2U9IiMxQTRGQkIiIHN0cm9rZS13aWR0aD0iMy41IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cG9seWdvbiBmaWxsPSIjMUE0RkJCIiBwb2ludHM9IjI0LDI5IDE4LjUzLDI5LjI0IDIyLjEzLDI4LjI3IDIwLjEzLDI1LjE0Ii8+PC9zdmc+"
+    }
+
     private fun buildHtmlBody(content: String, branding: TenantBranding): String {
         val logoHtml = if (!branding.logoUrl.isNullOrBlank()) {
             """<img src="${branding.logoUrl}" alt="${branding.orgName}" style="max-height:40px;" />"""
         } else {
-            // Default R brand mark in square box
             """
             <table cellpadding="0" cellspacing="0" border="0" style="display:inline-block;vertical-align:middle;">
-                <tr><td style="background-color:#ffffff;border-radius:6px;width:32px;height:32px;text-align:center;vertical-align:middle;line-height:32px;">
-                    <span style="font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:18px;color:${branding.brandColor};">R</span>
+                <tr><td style="background-color:#ffffff;border-radius:6px;width:32px;height:32px;text-align:center;vertical-align:middle;">
+                    <img src="data:image/svg+xml;base64,$R_MARK_BASE64" alt="R" width="22" height="22" style="display:block;margin:5px auto;" />
                 </td></tr>
             </table>
             """.trimIndent()
