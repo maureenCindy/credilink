@@ -1,3 +1,7 @@
+import { ClipboardList, Clock, Users, Lock } from 'lucide-react'
+
+const PROBLEM_ICONS = [ClipboardList, Clock, Users, Lock]
+
 export default function ProblemSection() {
   return (
     <section id="problem">
@@ -9,7 +13,7 @@ export default function ProblemSection() {
                 <div className="sheet-header-dot" style={{ background: '#ef4444' }} />
                 <div className="sheet-header-dot" style={{ background: '#f59e0b' }} />
                 <div className="sheet-header-dot" style={{ background: '#22c55e' }} />
-                <span style={{ fontSize: 11, color: '#64748b', marginLeft: 4 }}>Investment_Tracker_FINAL_v3.xlsx</span>
+                <span style={{ fontSize: 11, color: '#64748b', marginLeft: 4 }}>loans_tracker_FINAL_v3.xlsx</span>
               </div>
               <div className="sheet-row head">
                 <div className="sheet-cell">Investor</div>
@@ -84,15 +88,18 @@ export default function ProblemSection() {
                 ['Missed repayment deadlines', 'No automated reminders means relying on memory. Late follow-ups damage investor relationships.'],
                 ['No structured staff workflow', "Chasing staff over WhatsApp to confirm payments isn't a process — it's chaos with extra steps."],
                 ['Sensitive investor data too exposed', "Everyone with file access can see bank details, IDs, and personal information that most staff shouldn't."],
-              ].map(([title, desc], i) => (
-                <li key={i} className="problem-item">
-                  <div className="problem-icon">{['📋', '⏰', '👥', '🔒'][i]}</div>
-                  <div className="problem-text">
-                    <h4>{title}</h4>
-                    <p>{desc}</p>
-                  </div>
-                </li>
-              ))}
+              ].map(([title, desc], i) => {
+                const Icon = PROBLEM_ICONS[i]
+                return (
+                  <li key={i} className="problem-item">
+                    <div className="problem-icon"><Icon className="h-5 w-5" /></div>
+                    <div className="problem-text">
+                      <h4>{title}</h4>
+                      <p>{desc}</p>
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
           </div>
         </div>

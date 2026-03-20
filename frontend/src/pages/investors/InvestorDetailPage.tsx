@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
-  Pencil, X, Plus, Trash2, ChevronLeft,
+  Pencil, X, Plus, Trash2, ChevronLeft, Check,
   Mail, Phone, MapPin, Building2, Smartphone, Banknote, Wallet,
   CreditCard, Bell, Shield, User, UserCircle, BadgeCheck, Hash,
 } from 'lucide-react'
@@ -138,7 +138,7 @@ function CheckboxGroup({
                     : 'border-input'
                 }`}
               >
-                {isChecked && '✓'}
+                {isChecked && <Check className="h-3 w-3" />}
               </span>
               {opt.label}
             </button>

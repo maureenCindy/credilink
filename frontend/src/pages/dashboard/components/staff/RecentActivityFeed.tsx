@@ -3,19 +3,24 @@ import { queryKeys } from '@/lib/query-keys'
 import { auditApi } from '@/api/audit.api'
 import { formatRelative } from '@/lib/date'
 import { cn } from '@/lib/utils'
+import {
+  Plus, Pencil, Trash2, CheckCircle, Target, Upload, Banknote, FileText,
+} from 'lucide-react'
 
-const ACTION_ICONS: Record<string, { emoji: string; bg: string }> = {
-  CREATE:  { emoji: '\u2795', bg: 'bg-green-100 dark:bg-green-900/40' },
-  UPDATE:  { emoji: '\u270f\ufe0f', bg: 'bg-blue-100 dark:bg-blue-900/40' },
-  DELETE:  { emoji: '\ud83d\uddd1\ufe0f', bg: 'bg-red-100 dark:bg-red-900/40' },
-  APPROVE: { emoji: '\u2705', bg: 'bg-green-100 dark:bg-green-900/40' },
-  CLAIM:   { emoji: '\ud83c\udfaf', bg: 'bg-purple-100 dark:bg-purple-900/40' },
-  UPLOAD:  { emoji: '\ud83d\udcc4', bg: 'bg-blue-100 dark:bg-blue-900/40' },
-  PAYMENT: { emoji: '\ud83d\udcb0', bg: 'bg-amber-100 dark:bg-amber-900/40' },
+const ACTION_ICONS: Record<string, { icon: typeof Plus; bg: string; fg: string }> = {
+  CREATE:  { icon: Plus,        bg: 'bg-green-100 dark:bg-green-900/40',  fg: 'text-green-600 dark:text-green-400' },
+  UPDATE:  { icon: Pencil,      bg: 'bg-blue-100 dark:bg-blue-900/40',   fg: 'text-blue-600 dark:text-blue-400' },
+  DELETE:  { icon: Trash2,      bg: 'bg-red-100 dark:bg-red-900/40',     fg: 'text-red-600 dark:text-red-400' },
+  APPROVE: { icon: CheckCircle, bg: 'bg-green-100 dark:bg-green-900/40', fg: 'text-green-600 dark:text-green-400' },
+  CLAIM:   { icon: Target,      bg: 'bg-purple-100 dark:bg-purple-900/40', fg: 'text-purple-600 dark:text-purple-400' },
+  UPLOAD:  { icon: Upload,      bg: 'bg-blue-100 dark:bg-blue-900/40',   fg: 'text-blue-600 dark:text-blue-400' },
+  PAYMENT: { icon: Banknote,    bg: 'bg-amber-100 dark:bg-amber-900/40', fg: 'text-amber-600 dark:text-amber-400' },
 }
 
+const DEFAULT_ICON = { icon: FileText, bg: 'bg-muted', fg: 'text-muted-foreground' }
+
 function getActionDisplay(action: string) {
-  return ACTION_ICONS[action.toUpperCase()] ?? { emoji: '\ud83d\udcdd', bg: 'bg-muted' }
+  return ACTION_ICONS[action.toUpperCase()] ?? DEFAULT_ICON
 }
 
 interface RecentActivityFeedProps {
@@ -69,13 +74,14 @@ export function RecentActivityFeed({ userId }: RecentActivityFeedProps) {
           <div className="divide-y">
             {entries.map((entry) => {
               const display = getActionDisplay(entry.action)
+              const Icon = display.icon
               return (
                 <div key={entry.id} className="flex items-start gap-2.5 px-4 py-2.5">
                   <div className={cn(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sm',
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
                     display.bg,
                   )}>
-                    {display.emoji}
+                    <Icon className={cn('h-3.5 w-3.5', display.fg)} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs text-muted-foreground leading-relaxed">

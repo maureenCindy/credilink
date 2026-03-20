@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { ChevronDown, X } from 'lucide-react'
+import { Check, ChevronDown, X } from 'lucide-react'
 import type { UseFormRegister, FieldErrors, UseFormWatch, UseFormSetValue } from 'react-hook-form'
 import type { CreateInvestorFormData } from '@/schemas/investor.schema'
 import { inputClassName } from '@/lib/styles'
@@ -114,7 +114,7 @@ function MultiSelect({
                       : 'border-input'
                   }`}
                 >
-                  {isSelected && '✓'}
+                  {isSelected && <Check className="h-3 w-3" />}
                 </span>
                 {opt.label}
               </button>
@@ -177,7 +177,7 @@ function CheckboxGroup({
                     : 'border-input'
                 }`}
               >
-                {isChecked && '✓'}
+                {isChecked && <Check className="h-3 w-3" />}
               </span>
               {opt.label}
             </button>

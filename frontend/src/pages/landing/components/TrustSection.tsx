@@ -1,3 +1,11 @@
+import { Lock, ShieldCheck, ClipboardList } from 'lucide-react'
+
+const TRUST_ITEMS = [
+  { Icon: Lock, title: 'Encrypted in transit & at rest', desc: 'All data transmitted over TLS 1.3. Sensitive fields — bank accounts, national IDs — encrypted at rest with AES-256.' },
+  { Icon: ShieldCheck, title: 'Tenant-isolated workspaces', desc: 'Your data is completely isolated from every other account on the platform. Cross-tenant access is architecturally impossible.' },
+  { Icon: ClipboardList, title: 'Immutable audit trail', desc: 'Every action is permanently logged — who did it, when, from where. Audit logs cannot be altered by anyone.' },
+]
+
 export default function TrustSection() {
   return (
     <section id="trust">
@@ -8,13 +16,9 @@ export default function TrustSection() {
           <p className="section-sub">Built with financial-grade security from day one. Your data is never shared, never sold, never compromised.</p>
         </div>
         <div className="trust-grid">
-          {[
-            ['🔒', 'Encrypted in transit & at rest', 'All data transmitted over TLS 1.3. Sensitive fields — bank accounts, national IDs — encrypted at rest with AES-256.'],
-            ['🛡️', 'Tenant-isolated workspaces', 'Your data is completely isolated from every other account on the platform. Cross-tenant access is architecturally impossible.'],
-            ['📋', 'Immutable audit trail', 'Every action is permanently logged — who did it, when, from where. Audit logs cannot be altered by anyone.'],
-          ].map(([icon, title, desc], i) => (
+          {TRUST_ITEMS.map(({ Icon, title, desc }, i) => (
             <div key={i} className={`trust-card reveal reveal-delay-${i + 1}`}>
-              <div className="trust-icon">{icon}</div>
+              <div className="trust-icon"><Icon className="h-5 w-5" /></div>
               <h4>{title}</h4>
               <p>{desc}</p>
             </div>
@@ -27,7 +31,7 @@ export default function TrustSection() {
             { text: '"The staff permissions are exceptional. My field officers process repayments without ever seeing sensitive investor data. That\'s exactly what I needed."', name: 'Rutendo K.', role: 'Fund Manager, United Kingdom', color: 'var(--lp-green)', initial: 'R' },
           ].map((t, i) => (
             <div key={i} className={`testimonial reveal reveal-delay-${i + 1}`}>
-              <div className="testimonial-stars">★★★★★</div>
+              <div className="testimonial-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
               <p className="testimonial-text">{t.text}</p>
               <div className="testimonial-author">
                 <div className="testimonial-avatar" style={{ background: t.color }}>{t.initial}</div>

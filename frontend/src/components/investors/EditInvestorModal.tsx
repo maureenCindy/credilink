@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
-  X, ChevronDown, Mail, Phone, MapPin, Bell, CreditCard, Shield,
+  X, Check, ChevronDown, Mail, Phone, MapPin, Bell, CreditCard, Shield,
   Building2, Smartphone, Banknote, Wallet, Plus, Trash2, User,
 } from 'lucide-react'
 import {
@@ -90,7 +90,7 @@ function MultiSelect({
                 className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors ${isSelected ? 'bg-primary/10 text-foreground' : 'text-foreground hover:bg-muted'}`}
               >
                 <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-xs ${isSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-input'}`}>
-                  {isSelected && '✓'}
+                  {isSelected && <Check className="h-3 w-3" />}
                 </span>
                 {opt.label}
               </button>
@@ -280,7 +280,7 @@ function PreferencesTab({ investor, onClose }: { investor: Investor; onClose: ()
                 }`}
               >
                 <span className={`flex h-4 w-4 items-center justify-center rounded border text-xs ${isChecked ? 'border-primary bg-primary text-primary-foreground' : 'border-input'}`}>
-                  {isChecked && '✓'}
+                  {isChecked && <Check className="h-3 w-3" />}
                 </span>
                 {ch.label}
               </button>
