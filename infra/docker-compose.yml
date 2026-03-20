@@ -18,7 +18,7 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: ../backend
       dockerfile: docker/Dockerfile
     container_name: credilink-backend
     ports:
@@ -38,7 +38,7 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: ../frontend
       dockerfile: docker/Dockerfile
     container_name: credilink-frontend
     ports:
