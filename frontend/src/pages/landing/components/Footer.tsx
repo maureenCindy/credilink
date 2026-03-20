@@ -2,11 +2,10 @@ import { Link } from 'react-router-dom'
 import { BrandMark } from './Icons'
 
 interface FooterProps {
-  isDark: boolean
   scrollTo: (id: string) => void
 }
 
-export default function Footer({ isDark, scrollTo }: FooterProps) {
+export default function Footer({ scrollTo }: FooterProps) {
   return (
     <footer>
       <div className="container">
@@ -14,9 +13,12 @@ export default function Footer({ isDark, scrollTo }: FooterProps) {
           <div className="footer-brand">
             <a href="#" className="nav-logo" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
               <div className="nav-logo-mark">
-                <BrandMark size={28} light={isDark} />
+                <BrandMark size={28} />
               </div>
-              <span className="nav-logo-text">Repay<span className="logo-accent">Intel</span></span>
+              <div className="nav-logo-content">
+                <span className="nav-logo-text">Repay<span className="logo-accent">Intel</span></span>
+                <span className="nav-logo-tagline">Intelligent Repayment</span>
+              </div>
             </a>
             <p>Intelligent repayment management for private investors, investment clubs, and fund managers worldwide.</p>
           </div>
@@ -32,8 +34,7 @@ export default function Footer({ isDark, scrollTo }: FooterProps) {
           <div className="footer-col">
             <h5>Support</h5>
             <ul>
-              <li><a href="#">Documentation</a></li>
-              <li><a href="#">Contact Us</a></li>
+              <li><a href="#contact" onClick={(e) => { e.preventDefault(); scrollTo('contact') }}>Contact Us</a></li>
               <li><a href="#faq" onClick={(e) => { e.preventDefault(); scrollTo('faq') }}>FAQ</a></li>
             </ul>
           </div>
@@ -42,7 +43,6 @@ export default function Footer({ isDark, scrollTo }: FooterProps) {
             <ul>
               <li><Link to="/terms">Terms of Service</Link></li>
               <li><Link to="/privacy-policy">Privacy Policy</Link></li>
-              <li><a href="#">Cookie Policy</a></li>
             </ul>
           </div>
         </div>
@@ -51,7 +51,7 @@ export default function Footer({ isDark, scrollTo }: FooterProps) {
           <div className="footer-bottom-links">
             <Link to="/terms">Terms</Link>
             <Link to="/privacy-policy">Privacy</Link>
-            <a href="#">Contact</a>
+            <a href="#contact" onClick={(e) => { e.preventDefault(); scrollTo('contact') }}>Contact</a>
           </div>
         </div>
       </div>

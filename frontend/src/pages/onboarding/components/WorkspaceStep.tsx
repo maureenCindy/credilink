@@ -5,7 +5,7 @@ import StepPanel, { StepFooter } from './StepPanel'
 
 const BRAND_COLORS = [
   { color: '#18181b', label: 'Default' },
-  { color: '#1d4ed8', label: 'Blue' },
+  { color: '#1A4FBB', label: 'Blue' },
   { color: '#059669', label: 'Green' },
   { color: '#7c3aed', label: 'Purple' },
   { color: '#dc2626', label: 'Red' },
@@ -182,9 +182,9 @@ export default function WorkspaceStep({ active, onNext, onBack, saving }: Props)
                   backgroundColor: bc.color,
                   cursor: 'pointer',
                   border: workspace.brandColor === bc.color
-                    ? '2.5px solid var(--ob-eyebrow, #1d4ed8)'
+                    ? '2.5px solid var(--ob-eyebrow, #1A4FBB)'
                     : '2px solid var(--ob-input-border, #e4e4e7)',
-                  outline: workspace.brandColor === bc.color ? '2px solid var(--ob-eyebrow, #1d4ed8)' : 'none',
+                  outline: workspace.brandColor === bc.color ? '2px solid var(--ob-eyebrow, #1A4FBB)' : 'none',
                   outlineOffset: 2,
                   transition: 'all 0.15s',
                 }}

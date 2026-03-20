@@ -8,7 +8,7 @@ import type { Tenant } from '@/types/tenant.types'
 
 const BRAND_COLORS = [
   { color: '#18181b', label: 'Default' },
-  { color: '#1d4ed8', label: 'Blue' },
+  { color: '#1A4FBB', label: 'Blue' },
   { color: '#059669', label: 'Green' },
   { color: '#7c3aed', label: 'Purple' },
   { color: '#dc2626', label: 'Red' },

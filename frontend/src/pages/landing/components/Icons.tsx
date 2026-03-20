@@ -1,30 +1,15 @@
-// Brand kit Section 03 — 64px icon mark variant
-export const BrandMark = ({ size = 28, light = false }: { size?: number; light?: boolean }) => (
-  <svg width={size} height={size} viewBox="0 0 64 68" fill="none">
-    <defs>
-      <linearGradient id="bm-shield" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#0f3460"/>
-        <stop offset="100%" stopColor="#1e3a8a"/>
-      </linearGradient>
-    </defs>
-    {/* Shield body */}
-    <path d="M 32 0 L 4 10 L 4 32 C 4 50 18 62 32 66 C 46 62 60 50 60 32 L 60 10 Z"
-      fill={light ? 'rgba(255,255,255,0.07)' : 'url(#bm-shield)'}/>
-    {/* Left edge — blue */}
-    <path d="M 32 0 L 4 10 L 4 32 C 4 50 18 62 32 66"
-      fill="none" stroke="#1d4ed8" strokeWidth="1.8" opacity="0.8"/>
-    {/* Right edge — emerald */}
-    <path d="M 32 0 L 60 10 L 60 32 C 60 50 46 62 32 66"
-      fill="none" stroke="#10b981" strokeWidth="1.8" opacity="0.9"/>
-    {/* Chevron */}
-    <path d="M 26 8 L 32 2 L 38 8"
-      fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-    {/* ECG pulse line */}
-    <polyline points="3,35 9,35 14,24 19,45 23,31 27,38 31,33 35,35 40,35 45,35 49,24 54,35 60,35 65,35"
-      fill="none" stroke="#10b981" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
-    {/* Centre emerald node */}
-    <circle cx="32" cy="35" r="4" fill="#10b981"/>
-    <circle cx="32" cy="35" r="1.8" fill="white"/>
+// RepayIntel Brand Identity v1.0 — R Monogram with arrowhead leg
+export const BrandMark = ({ size = 28 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="4 1 23 30" fill="none">
+    <line x1="6" y1="3" x2="6" y2="29"
+      stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>
+    <path d="M 6 3 C 6 3 25 3 25 13 C 25 22 6 22 6 22"
+      fill="none" stroke="currentColor" strokeWidth="3.5"
+      strokeLinecap="round" strokeLinejoin="round"/>
+    <line x1="6" y1="22" x2="24" y2="29"
+      stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>
+    <polygon fill="currentColor"
+      points="24,29 18.53,29.24 22.13,28.27 20.13,25.14"/>
   </svg>
 )
 

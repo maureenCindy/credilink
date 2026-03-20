@@ -57,9 +57,19 @@ export function MobileNav() {
         )}
       >
         <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
-          <div className="truncate">
-            <h2 className="text-sm font-bold text-sidebar-foreground">RepayIntel</h2>
-            <p className="truncate text-xs text-muted-foreground">{tenantName}</p>
+          <div className="flex items-center gap-2 truncate">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground dark:bg-[#EEEEF5] dark:text-primary">
+              <svg width="18" height="18" viewBox="4 1 23 30" fill="none">
+                <line x1="6" y1="3" x2="6" y2="29" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>
+                <path d="M 6 3 C 6 3 25 3 25 13 C 25 22 6 22 6 22" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
+                <line x1="6" y1="22" x2="24" y2="29" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>
+                <polygon fill="currentColor" points="24,29 18.53,29.24 22.13,28.27 20.13,25.14"/>
+              </svg>
+            </div>
+            <div className="truncate">
+              <h2 className="text-sm font-bold text-sidebar-foreground">Repay<span className="text-primary" style={{ fontStyle: 'italic' }}>Intel</span></h2>
+              <p className="truncate text-xs text-muted-foreground">{tenantName}</p>
+            </div>
           </div>
           <button
             type="button"

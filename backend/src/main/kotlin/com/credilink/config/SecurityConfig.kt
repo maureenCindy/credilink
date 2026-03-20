@@ -38,6 +38,7 @@ class SecurityConfig(
                     .requestMatchers("/actuator/health").permitAll()
                     .requestMatchers("/ws/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/billing/webhook").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/contact").permitAll()
                     .anyRequest().authenticated()
             }
             .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter::class.java)

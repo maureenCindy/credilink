@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth.store'
 import { ROLE_LABELS } from '@/lib/constants'
 import { MobileNav } from './MobileNav'
@@ -17,7 +18,7 @@ export function Header() {
       </div>
       <div className="flex items-center gap-4">
         <NotificationDropdown />
-        <div className="hidden items-center gap-3 md:flex">
+        <Link to="/profile" className="hidden items-center gap-3 md:flex rounded-md px-2 py-1.5 -mx-2 transition-colors hover:bg-muted">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
             {user?.firstName?.[0]}{user?.lastName?.[0]}
           </div>
@@ -25,7 +26,7 @@ export function Header() {
             <p className="text-sm font-medium">{user?.firstName} {user?.lastName}</p>
             <p className="text-xs text-muted-foreground">{user?.role ? ROLE_LABELS[user.role] : ''}</p>
           </div>
-        </div>
+        </Link>
       </div>
     </header>
   )

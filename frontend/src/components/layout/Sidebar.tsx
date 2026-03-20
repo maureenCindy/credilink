@@ -51,9 +51,19 @@ export function Sidebar() {
     >
       <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
         {!collapsed && (
-          <div className="truncate">
-            <h2 className="text-sm font-bold text-sidebar-foreground">RepayIntel</h2>
-            <p className="truncate text-xs text-muted-foreground">{tenantName}</p>
+          <div className="flex items-center gap-2 truncate">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground dark:bg-[#EEEEF5] dark:text-primary">
+              <svg width="18" height="18" viewBox="4 1 23 30" fill="none">
+                <line x1="6" y1="3" x2="6" y2="29" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>
+                <path d="M 6 3 C 6 3 25 3 25 13 C 25 22 6 22 6 22" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
+                <line x1="6" y1="22" x2="24" y2="29" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>
+                <polygon fill="currentColor" points="24,29 18.53,29.24 22.13,28.27 20.13,25.14"/>
+              </svg>
+            </div>
+            <div className="truncate">
+              <h2 className="text-sm font-bold text-sidebar-foreground">Repay<span className="text-primary" style={{ fontStyle: 'italic' }}>Intel</span></h2>
+              <p className="truncate text-xs text-muted-foreground">{tenantName}</p>
+            </div>
           </div>
         )}
         <button
@@ -155,15 +165,18 @@ export function Sidebar() {
             <div className="min-w-0 flex-1 text-left">
               <p className="truncate text-sm font-medium">{user?.firstName} {user?.lastName}</p>
               {planTier && userRole !== 'STAFF' && (
-                <p className="truncate text-xs text-muted-foreground">{planTier.charAt(0) + planTier.slice(1).toLowerCase()} Plan</p>
-              )}
-              {isOwner && planTier !== 'MAX' && (
-                <Link
-                  to="/settings?tab=Billing"
-                  className="mt-1 inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
-                >
-                  <Zap className="h-3 w-3" /> Upgrade
-                </Link>
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-xs text-muted-foreground">{planTier.charAt(0) + planTier.slice(1).toLowerCase()} Plan</span>
+                  {isOwner && planTier !== 'MAX' && (
+                    <Link
+                      to="/settings?tab=Billing"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary hover:bg-primary/20 transition-colors"
+                    >
+                      <Zap className="h-2.5 w-2.5" /> Upgrade
+                    </Link>
+                  )}
+                </div>
               )}
             </div>
           )}

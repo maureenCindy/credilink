@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 520" width="640" height="520">
+  <title>RepayIntel — Brand Colour Reference</title>
+
+  <!-- Background -->
+  <rect width="640" height="520" fill="#F7F6F3"/>
+
+  <!-- Title -->
+  <text x="32" y="38"
+    font-family="Georgia, serif" font-size="16" font-weight="bold"
+    fill="#0F0E0A">RepayIntel — Brand Colour System</text>
+  <text x="32" y="56"
+    font-family="Arial, sans-serif" font-size="10" fill="#9B9890"
+    letter-spacing="1.5">THEME COLOUR REFERENCE</text>
+
+  <!-- ── SECTION: Primary ─────────────────────────────────────── -->
+  <text x="32" y="90"
+    font-family="Arial, sans-serif" font-size="8.5" font-weight="bold"
+    fill="#9B9890" letter-spacing="2">PRIMARY</text>
+
+  <!-- Navy (accent) -->
+  <rect x="32" y="100" width="88" height="88" rx="10" fill="#1A4FBB"/>
+  <text x="76" y="126" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="8" fill="rgba(255,255,255,0.6)">BRAND ACCENT</text>
+  <text x="76" y="144" text-anchor="middle"
+    font-family="Georgia, serif" font-size="17" font-weight="bold" fill="#FFFFFF">#1A4FBB</text>
+  <text x="76" y="161" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="8" fill="rgba(255,255,255,0.55)">R 26 G 79 B 187</text>
+  <text x="32" y="202" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Navy Blue</text>
+  <text x="32" y="215" font-family="Arial, sans-serif" font-size="9" fill="#9B9890">Primary CTA, logo mark, links</text>
+
+  <!-- Navy hover -->
+  <rect x="140" y="100" width="88" height="88" rx="10" fill="#163FA0"/>
+  <text x="184" y="144" text-anchor="middle"
+    font-family="Georgia, serif" font-size="17" font-weight="bold" fill="#FFFFFF">#163FA0</text>
+  <text x="184" y="161" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="8" fill="rgba(255,255,255,0.55)">R 22 G 63 B 160</text>
+  <text x="140" y="202" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Navy Hover</text>
+  <text x="140" y="215" font-family="Arial, sans-serif" font-size="9" fill="#9B9890">Button hover, active states</text>
+
+  <!-- Accent dim -->
+  <rect x="248" y="100" width="88" height="88" rx="10" fill="#EEF3FC" stroke="#C5D3F5" stroke-width="1"/>
+  <text x="292" y="144" text-anchor="middle"
+    font-family="Georgia, serif" font-size="17" font-weight="bold" fill="#1A4FBB">#EEF3FC</text>
+  <text x="292" y="161" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="8" fill="#5B7FD8">R 238 G 243 B 252</text>
+  <text x="248" y="202" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Navy Tint</text>
+  <text x="248" y="215" font-family="Arial, sans-serif" font-size="9" fill="#9B9890">Chip backgrounds, highlights</text>
+
+  <!-- Sky blue (dark mode Intel tspan) -->
+  <rect x="356" y="100" width="88" height="88" rx="10" fill="#7BA7E8"/>
+  <text x="400" y="144" text-anchor="middle"
+    font-family="Georgia, serif" font-size="17" font-weight="bold" fill="#0A1628">#7BA7E8</text>
+  <text x="400" y="161" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="8" fill="rgba(10,22,40,0.6)">R 123 G 167 B 232</text>
+  <text x="356" y="202" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Sky Blue</text>
+  <text x="356" y="215" font-family="Arial, sans-serif" font-size="9" fill="#9B9890">"Intel" tspan on dark bg</text>
+
+  <!-- ── SECTION: Neutrals ───────────────────────────────────── -->
+  <text x="32" y="248"
+    font-family="Arial, sans-serif" font-size="8.5" font-weight="bold"
+    fill="#9B9890" letter-spacing="2">NEUTRALS</text>
+
+  <!-- Ink black -->
+  <rect x="32" y="258" width="72" height="72" rx="10" fill="#0F0E0A"/>
+  <text x="68" y="298" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="10" font-weight="bold" fill="#FFFFFF">#0F0E0A</text>
+  <text x="32" y="344" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Ink Black</text>
+  <text x="32" y="357" font-family="Arial, sans-serif" font-size="9" fill="#9B9890">Headings, body text (light)</text>
+
+  <!-- Dark navy bg -->
+  <rect x="120" y="258" width="72" height="72" rx="10" fill="#0A1628"/>
+  <text x="156" y="298" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="10" font-weight="bold" fill="#FFFFFF">#0A1628</text>
+  <text x="120" y="344" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Deep Navy</text>
+  <text x="120" y="357" font-family="Arial, sans-serif" font-size="9" fill="#9B9890">Dark mode background</text>
+
+  <!-- Text secondary -->
+  <rect x="208" y="258" width="72" height="72" rx="10" fill="#5C5A52"/>
+  <text x="244" y="298" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="10" font-weight="bold" fill="#FFFFFF">#5C5A52</text>
+  <text x="208" y="344" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Ink Secondary</text>
+  <text x="208" y="357" font-family="Arial, sans-serif" font-size="9" fill="#9B9890">Body text, subtitles</text>
+
+  <!-- Text tertiary / tagline -->
+  <rect x="296" y="258" width="72" height="72" rx="10" fill="#9B9890" stroke="#E0DED8" stroke-width="0.8"/>
+  <text x="332" y="298" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="10" font-weight="bold" fill="#FFFFFF">#9B9890</text>
+  <text x="296" y="344" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Warm Grey</text>
+  <text x="296" y="357" font-family="Arial, sans-serif" font-size="9" fill="#9B9890">Tagline, captions, hints</text>
+
+  <!-- Canvas -->
+  <rect x="384" y="258" width="72" height="72" rx="10" fill="#FAFAF8" stroke="#E0DED8" stroke-width="1"/>
+  <text x="420" y="298" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="10" font-weight="bold" fill="#5C5A52">#FAFAF8</text>
+  <text x="384" y="344" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Off White</text>
+  <text x="384" y="357" font-family="Arial, sans-serif" font-size="9" fill="#9B9890">Page background (light)</text>
+
+  <!-- Border -->
+  <rect x="472" y="258" width="72" height="72" rx="10" fill="#F7F6F3" stroke="#E0DED8" stroke-width="1"/>
+  <text x="508" y="298" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="10" font-weight="bold" fill="#9B9890">#E0DED8</text>
+  <text x="472" y="344" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Border</text>
+  <text x="472" y="357" font-family="Arial, sans-serif" font-size="9" fill="#9B9890">Dividers, card borders</text>
+
+  <!-- ── SECTION: Semantic ───────────────────────────────────── -->
+  <text x="32" y="390"
+    font-family="Arial, sans-serif" font-size="8.5" font-weight="bold"
+    fill="#9B9890" letter-spacing="2">SEMANTIC</text>
+
+  <!-- Success green -->
+  <rect x="32" y="400" width="88" height="56" rx="10" fill="#0F7A52"/>
+  <text x="76" y="433" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#FFFFFF">#0F7A52</text>
+  <text x="32" y="472" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Success Green — On track, paid, confirmed</text>
+
+  <!-- Success dim -->
+  <rect x="140" y="400" width="88" height="56" rx="10" fill="#E8F5EF" stroke="#9BD4B8" stroke-width="0.8"/>
+  <text x="184" y="433" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#0F7A52">#E8F5EF</text>
+  <text x="140" y="472" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Success Tint — Status badges, backgrounds</text>
+
+  <!-- Warning amber -->
+  <rect x="248" y="400" width="88" height="56" rx="10" fill="#A85C00"/>
+  <text x="292" y="433" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#FFFFFF">#A85C00</text>
+  <text x="248" y="472" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Warning Amber — Due soon, caution</text>
+
+  <!-- Error red -->
+  <rect x="356" y="400" width="88" height="56" rx="10" fill="#B91C1C"/>
+  <text x="400" y="433" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#FFFFFF">#B91C1C</text>
+  <text x="356" y="472" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Danger Red — Overdue, errors, urgent</text>
+
+  <!-- Dark mode blue muted (tagline dark) -->
+  <rect x="464" y="400" width="88" height="56" rx="10" fill="#4D6A99"/>
+  <text x="508" y="433" text-anchor="middle"
+    font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#FFFFFF">#4D6A99</text>
+  <text x="464" y="472" font-family="Arial, sans-serif" font-size="9" fill="#5C5A52">Muted Blue — Tagline on dark backgrounds</text>
+
+  <!-- Footer rule -->
+  <line x1="32" y1="496" x2="608" y2="496" stroke="#E0DED8" stroke-width="0.8"/>
+  <text x="32" y="512"
+    font-family="Arial, sans-serif" font-size="8" fill="#C8C6BE" letter-spacing="1">
+    REPAYINTEL BRAND SYSTEM — CONFIDENTIAL
+  </text>
+
+</svg>

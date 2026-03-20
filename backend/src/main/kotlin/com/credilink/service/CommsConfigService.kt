@@ -206,19 +206,31 @@ class CommsConfigService(
         return """
             <!DOCTYPE html>
             <html>
-            <head><meta charset="UTF-8"></head>
+            <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
             <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
                 <div style="max-width:600px;margin:0 auto;padding:24px;">
-                    <div style="background:#ffffff;border-radius:8px;padding:32px;border:1px solid #e4e4e7;">
-                        <h2 style="margin:0 0 16px;color:#18181b;font-size:18px;">Email Configuration Test</h2>
-                        <div style="color:#3f3f46;font-size:14px;line-height:1.6;">
+                    <div style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e4e7;">
+                        <div style="background:#1A4FBB;padding:20px 32px;">
+                            <table cellpadding="0" cellspacing="0" border="0" style="display:inline-block;vertical-align:middle;">
+                                <tr><td style="background-color:#ffffff;border-radius:6px;width:32px;height:32px;text-align:center;vertical-align:middle;line-height:32px;">
+                                    <span style="font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:18px;color:#1A4FBB;">R</span>
+                                </td></tr>
+                            </table>
+                            <span style="display:inline-block;vertical-align:middle;margin-left:10px;">
+                                <span style="font-size:16px;font-weight:600;color:#ffffff;">Repay</span><span style="font-size:16px;font-weight:600;color:rgba(255,255,255,0.8);font-style:italic;">Intel</span>
+                            </span>
+                        </div>
+                        <div style="padding:32px;color:#3f3f46;font-size:14px;line-height:1.6;">
+                            <h2 style="margin:0 0 16px;color:#18181b;font-size:18px;">Email Configuration Test</h2>
                             <p>Your email configuration is working correctly.</p>
                             <p>Emails from your platform will now be sent using these settings.</p>
                         </div>
+                        <div style="border-top:1px solid #e4e4e7;padding:16px 32px;text-align:center;">
+                            <p style="margin:0;color:#a1a1aa;font-size:12px;">
+                                RepayIntel &mdash; Intelligent Repayment Management
+                            </p>
+                        </div>
                     </div>
-                    <p style="text-align:center;color:#a1a1aa;font-size:12px;margin-top:16px;">
-                        RepayIntel — Investment & Loan Management
-                    </p>
                 </div>
             </body>
             </html>

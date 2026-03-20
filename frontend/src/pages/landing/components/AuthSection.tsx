@@ -118,9 +118,8 @@ export default function AuthSection() {
       <div className="auth-glow" />
       <div className="container">
         <div className="auth-inner reveal">
-          <div className="section-tag" style={{ marginBottom: 16, justifyContent: 'center' }}><span className="tag tag-dark">Get Started</span></div>
-          <h2 className="auth-title">Start managing your loans today</h2>
-          <p className="auth-sub">Join private lenders, investment clubs, and fund managers who've replaced their spreadsheets with RepayIntel.</p>
+          <h2 className="auth-title">Manage your financial obligations</h2>
+          <p className="auth-sub">Sign-In</p>
           <div className="auth-card" style={{ position: 'relative' }}>
             {isAuthenticating && (
               <div className="auth-loading-overlay">
@@ -144,7 +143,7 @@ export default function AuthSection() {
                   shape="rectangular"
                   theme="outline"
                 />
-                <div className="auth-divider"><span>or continue with email</span></div>
+                <p className="auth-or">OR</p>
                 <input
                   className="auth-input"
                   type="email"
@@ -154,7 +153,7 @@ export default function AuthSection() {
                   onKeyDown={(e) => e.key === 'Enter' && handleAuthSend()}
                 />
                 <button className="btn-auth-send" type="button" onClick={handleAuthSend}>
-                  Send OTP <ArrowRight />
+                  Continue with email
                 </button>
               </>
             ) : (
@@ -246,8 +245,7 @@ export default function AuthSection() {
               </>
             )}
             <p className="auth-terms">
-              By continuing you agree to our <Link to="/terms">Terms of Service</Link> and <Link to="/privacy-policy">Privacy Policy</Link>.<br/>
-              Your data is encrypted and never shared with third parties.
+              By continuing you acknowledge RepayIntel 's <Link to="/terms">Terms of Service</Link> and <Link to="/privacy-policy">Privacy Policy</Link>.<br/>
             </p>
           </div>
         </div>

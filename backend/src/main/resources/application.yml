@@ -54,6 +54,8 @@ app:
     bucket: ${R2_BUCKET:}
   email:
     provider: ${EMAIL_PROVIDER:smtp}
+  contact:
+    recipient: ${CONTACT_EMAIL:support@repayintel.com}
   resend:
     api-key: ${RESEND_API_KEY:}
     from-address: ${RESEND_FROM_ADDRESS:noreply@repayintel.com}

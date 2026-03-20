@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>RepayIntel Favicon — Dark</title>
+  <!--
+    Dark variant favicon: white R mark on deep navy rounded square.
+    Use this as favicon.svg — browsers that support SVG favicons
+    will automatically pick the right variant via media query.
+  -->
+
+  <!-- Navy background -->
+  <rect width="32" height="32" rx="7" fill="#0A1628"/>
+
+  <!-- Stem -->
+  <line x1="6" y1="3" x2="6" y2="29"
+    stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- Bowl -->
+  <path d="M 6 3 C 6 3 25 3 25 13 C 25 22 6 22 6 22"
+    fill="none" stroke="#FFFFFF" stroke-width="3.5"
+    stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Leg -->
+  <line x1="6" y1="22" x2="24" y2="29"
+    stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- Arrowhead -->
+  <polygon fill="#FFFFFF"
+    points="24,29 18.53,29.24 22.13,28.27 20.13,25.14"/>
+
+</svg>

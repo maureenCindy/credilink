@@ -31,7 +31,7 @@ export default function WelcomeStep({ active, onNext }: Props) {
     <StepPanel active={active}>
       <div className="ob-welcome-hero">
         <div className="ob-welcome-icon">
-          <BrandMark size={40} light />
+          <BrandMark size={40} />
         </div>
         <div className="ob-welcome-title">Welcome, {firstName}</div>
         <div className="ob-welcome-sub">

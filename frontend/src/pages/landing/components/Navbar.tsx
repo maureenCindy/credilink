@@ -1,16 +1,14 @@
-import { BrandMark, SunIcon, MoonIcon, CloseIcon, HamburgerIcon } from './Icons'
+import { BrandMark, CloseIcon, HamburgerIcon } from './Icons'
 
 interface NavbarProps {
   navScrolled: boolean
-  isDark: boolean
   mobileMenuOpen: boolean
-  toggleTheme: () => void
   scrollTo: (id: string) => void
   setMobileMenuOpen: (open: boolean) => void
 }
 
 export default function Navbar({
-  navScrolled, isDark, mobileMenuOpen, toggleTheme, scrollTo, setMobileMenuOpen,
+  navScrolled, mobileMenuOpen, scrollTo, setMobileMenuOpen,
 }: NavbarProps) {
   return (
     <nav id="navbar" className={navScrolled ? 'scrolled' : ''}>
@@ -19,21 +17,20 @@ export default function Navbar({
           <div className="nav-logo-mark">
             <BrandMark size={28} />
           </div>
-          <span className="nav-logo-text">Repay<span className="logo-accent">Intel</span></span>
+          <div className="nav-logo-content">
+            <span className="nav-logo-text">Repay<span className="logo-accent">Intel</span></span>
+            <span className="nav-logo-tagline">Intelligent Repayment</span>
+          </div>
         </a>
         <ul className="nav-links">
           <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollTo('features') }}>Features</a></li>
           <li><a href="#how-it-works" onClick={(e) => { e.preventDefault(); scrollTo('how-it-works') }}>How it Works</a></li>
+          <li><a href="#solution" onClick={(e) => { e.preventDefault(); scrollTo('solution') }}>Who Is It For</a></li>
+          <li><a href="#trust" onClick={(e) => { e.preventDefault(); scrollTo('trust') }}>Testimonials</a></li>
           <li><a href="#pricing" onClick={(e) => { e.preventDefault(); scrollTo('pricing') }}>Pricing</a></li>
+          <li><a href="#contact" onClick={(e) => { e.preventDefault(); scrollTo('contact') }}>Contact Us</a></li>
         </ul>
         <div className="nav-actions">
-          <button
-            className="btn-theme-toggle"
-            onClick={toggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            {isDark ? <SunIcon /> : <MoonIcon />}
-          </button>
           <a href="#auth-section" className="btn-nav-signin" onClick={(e) => { e.preventDefault(); scrollTo('auth-section') }}>Sign In</a>
           <a href="#auth-section" className="btn-nav-cta" onClick={(e) => { e.preventDefault(); scrollTo('auth-section') }}>Try Free</a>
         </div>

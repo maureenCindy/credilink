@@ -21,7 +21,7 @@
   --ob-footer-link: rgba(15,35,71,0.5);
   --ob-footer-border: rgba(15,35,71,0.09);
   --ob-badge-req-bg: rgba(29,78,216,0.1);
-  --ob-badge-req-color: #1d4ed8;
+  --ob-badge-req-color: #1A4FBB;
   --ob-badge-opt-bg: rgba(15,35,71,0.07);
   --ob-badge-opt-color: rgba(15,35,71,0.4);
 
@@ -61,14 +61,14 @@
   --ob-blue-100: color-mix(in oklch, var(--primary) 15%, var(--card));
   --ob-blue-50: color-mix(in oklch, var(--primary) 8%, var(--card));
   --ob-emerald-600: #059669;
-  --ob-emerald-500: #10b981;
+  --ob-emerald-500: #0F7A52;
   --ob-emerald-100: #d1fae5;
   --ob-emerald-50: #ecfdf5;
   --ob-amber-500: #f59e0b;
   --ob-amber-100: #fef3c7;
   --ob-red-500: #ef4444;
 
-  font-family: 'Sora', system-ui, -apple-system, sans-serif;
+  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }
@@ -565,6 +565,7 @@
   justify-content: center;
   margin-bottom: 28px;
   box-shadow: 0 8px 32px rgba(6,15,36,0.2);
+  color: #FFFFFF;
 }
 .ob-welcome-title {
   font-family: Georgia, 'Times New Roman', serif;
@@ -1995,7 +1996,7 @@ input[type=range] { flex: 1; accent-color: var(--primary); height: 4px; border-r
 :root.dark .s2-doc { box-shadow: 0 4px 28px rgba(0,0,0,0.45); }
 
 .s2d-header {
-  background: linear-gradient(135deg, #0c1a3a 0%, #0f3460 100%);
+  background: linear-gradient(135deg, #0c1a3a 0%, #1A4FBB 100%);
   padding: 13px 16px;
   display: flex;
   justify-content: space-between;
@@ -2016,8 +2017,8 @@ input[type=range] { flex: 1; accent-color: var(--primary); height: 4px; border-r
 .s2d-ref-label { font-size: 7px; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(255,255,255,0.5); font-family: sans-serif; }
 .s2d-ref-val { font-size: 8.5px; color: rgba(255,255,255,0.9); margin-top: 2px; }
 
-.s2d-title-block { padding: 12px 16px 9px; border-bottom: 2px solid #0f3460; }
-.s2d-doc-title { font-size: 12px; font-weight: 700; color: #0f3460; letter-spacing: 0.02em; }
+.s2d-title-block { padding: 12px 16px 9px; border-bottom: 2px solid #1A4FBB; }
+.s2d-doc-title { font-size: 12px; font-weight: 700; color: #1A4FBB; letter-spacing: 0.02em; }
 .s2d-doc-sub { font-size: 8px; color: #64748b; margin-top: 3px; font-family: sans-serif; }
 
 .s2d-token {
@@ -2036,7 +2037,7 @@ input[type=range] { flex: 1; accent-color: var(--primary); height: 4px; border-r
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #0f3460;
+  color: #1A4FBB;
   background: #f0f4ff;
   padding: 6px 16px;
   margin: 0;
@@ -2099,7 +2100,7 @@ input[type=range] { flex: 1; accent-color: var(--primary); height: 4px; border-r
 .s2d-terms-body { padding: 10px 16px; }
 .s2d-clauses { padding-left: 14px; }
 .s2d-clauses li { margin-bottom: 8px; font-size: 8.5px; line-height: 1.6; color: #334155; }
-.s2d-clauses li strong { color: #0f3460; }
+.s2d-clauses li strong { color: #1A4FBB; }
 .s2d-clause-placeholder { list-style: none; color: #94a3b8; font-style: italic; text-align: center; padding: 12px 0; }
 
 .s2d-page-break {
@@ -2116,8 +2117,8 @@ input[type=range] { flex: 1; accent-color: var(--primary); height: 4px; border-r
 
 /* Appendix */
 .s2d-appendix-head {
-  font-size: 9px; font-weight: 700; color: #0f3460;
-  padding: 9px 16px 6px; border-top: 2px solid #0f3460;
+  font-size: 9px; font-weight: 700; color: #1A4FBB;
+  padding: 9px 16px 6px; border-top: 2px solid #1A4FBB;
   background: #f0f4ff; letter-spacing: 0.02em;
 }
 

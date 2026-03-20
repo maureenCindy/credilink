@@ -1,31 +1,66 @@
-import { Landmark, FileText, Zap, BarChart3, ShieldCheck, Globe } from 'lucide-react'
+import { User, Building2 } from 'lucide-react'
 
-const SOLUTIONS = [
-  { Icon: Landmark, title: 'Investor management', desc: 'Full investor profiles with KYC documents, next-of-kin, bank details, and multi-currency support — all securely stored and access-controlled.' },
-  { Icon: FileText, title: 'Agreement workflow', desc: 'Upload your own templates, auto-generate populated agreements, send for signatures, and activate loans — all in one connected flow.' },
-  { Icon: Zap, title: 'Automated repayment tasks', desc: 'Every scheduled repayment becomes an assignable task. Staff process, upload proof, you verify. Nothing falls through the cracks.' },
-  { Icon: BarChart3, title: 'Real-time dashboard', desc: 'See your portfolio exposure, repayment pressure index, liquidity position, and upcoming obligations at a glance — every day.' },
-  { Icon: ShieldCheck, title: 'Field-level staff permissions', desc: 'Invite team members and control exactly which investor details and loan fields each group can see — down to individual fields.' },
-  { Icon: Globe, title: 'Multi-currency support', desc: 'Manage loans across USD, ZAR, GBP, EUR, ZWG and more. Exchange rates are captured at every transaction point.' },
+const INDIVIDUALS = [
+  'Manage private investor loans alongside personal debt — in one place',
+  'Get plain-language breakdowns of what you owe, what you\'ve paid, and what\'s coming',
+  'Reminders that arrive in time — not the morning a payment is already late',
+  'Protect your relationships with investors by demonstrating consistent, documented reliability',
+  'Understand when early settlement actually saves you money versus when it costs you more',
+]
+
+const CORPORATES = [
+  'Consolidate all borrowing — private investors, banks, corporate credit facilities — in one view',
+  'Cash flow forecasting that accounts for every upcoming repayment obligation',
+  'Assign repayment tasks to staff with role-based access and audit trails',
+  'Monitor exposure concentration, effective interest rates, and upcoming maturities in real time',
+  'Ensure compliance with structured workflows, encrypted storage, and field-level permissions',
 ]
 
 export default function SolutionSection() {
   return (
     <section id="solution">
       <div className="container">
-        <div className="solution-header reveal">
-          <div className="section-tag"><span className="tag tag-light">The Solution</span></div>
-          <h2 className="section-title">One platform. Every loan. Total control.</h2>
-          <p className="section-sub">RepayIntel replaces the spreadsheet chaos with a structured, automated, and auditable loan management workflow.</p>
+        <div className="audience-header reveal">
+          <div className="section-tag"><span className="tag tag-light">Who It&rsquo;s For</span></div>
+          <h2 className="section-title">Built for borrowers who take<br/>their obligations <em>seriously</em></h2>
         </div>
-        <div className="solution-grid">
-          {SOLUTIONS.map(({ Icon, title, desc }, i) => (
-            <div key={i} className={`solution-card reveal reveal-delay-${(i % 3) + 1}`}>
-              <div className="solution-card-icon"><Icon className="h-5 w-5" /></div>
-              <h3>{title}</h3>
-              <p>{desc}</p>
+
+        <div className="audience-stack">
+          <div className="audience-card reveal">
+            <div className="audience-card-label">For Individuals</div>
+            <div className="audience-card-heading">
+              <div className="audience-card-icon audience-icon-individual">
+                <User className="h-5 w-5" />
+              </div>
+              <h3>Personal borrowers &amp; diaspora investors</h3>
             </div>
-          ))}
+            <ul className="audience-list">
+              {INDIVIDUALS.map((item, i) => (
+                <li key={i}>
+                  <svg className="audience-check" viewBox="0 0 16 16" fill="none" width="16" height="16"><path d="M3 8.5l3.5 3.5L13 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="audience-card reveal">
+            <div className="audience-card-label">For Corporates &amp; SMEs</div>
+            <div className="audience-card-heading">
+              <div className="audience-card-icon audience-icon-corporate">
+                <Building2 className="h-5 w-5" />
+              </div>
+              <h3>Businesses with multiple loan obligations</h3>
+            </div>
+            <ul className="audience-list">
+              {CORPORATES.map((item, i) => (
+                <li key={i}>
+                  <svg className="audience-check" viewBox="0 0 16 16" fill="none" width="16" height="16"><path d="M3 8.5l3.5 3.5L13 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </div>
     </section>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 210" width="220" height="210">
+  <title>RepayIntel — Dark Mode Logo</title>
+  <!--
+    Dark/night mode: white R mark on deep navy background.
+    Wordmark: white "Repay" + sky-blue italic "Intel"
+    Tagline: soft grey-blue
+    Background: deep navy #0A1628 — the brand's dark surface colour.
+  -->
+
+  <!-- ── Dark background ───────────────────────────────────── -->
+  <rect width="220" height="210" rx="14" fill="#0A1628"/>
+
+  <!-- ── Stem ─────────────────────────────────────────────── -->
+  <line x1="74" y1="20" x2="74" y2="138"
+    stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/>
+
+  <!-- ── Bowl ─────────────────────────────────────────────── -->
+  <path d="M 74 20 C 74 20 150 20 150 52 C 150 84 74 84 74 84"
+    fill="none" stroke="#FFFFFF" stroke-width="11"
+    stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- ── Leg ───────────────────────────────────────────────── -->
+  <line x1="74" y1="84" x2="136" y2="128"
+    stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/>
+
+  <!-- ── Arrowhead ─────────────────────────────────────────── -->
+  <polygon fill="#FFFFFF"
+    points="136,128 122.26,123.16 131.92,125.1 126.9,116.64"/>
+
+  <!-- ── Wordmark ──────────────────────────────────────────── -->
+  <text x="110" y="164"
+    text-anchor="middle"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="28" font-weight="bold"
+    fill="#FFFFFF"
+  >Repay<tspan fill="#7BA7E8" font-style="italic">Intel</tspan></text>
+
+  <!-- ── Tagline ──────────────────────────────────────────── -->
+  <text x="110" y="188"
+    text-anchor="middle"
+    font-family="Arial, Helvetica, sans-serif"
+    font-size="9" fill="#4D6A99" letter-spacing="3"
+  >INTELLIGENT REPAYMENT</text>
+
+</svg>

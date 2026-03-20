@@ -10,6 +10,6 @@ data class TenantBranding(
     val logoUrl: String? = null
 ) {
     companion object {
-        val PLATFORM = TenantBranding(orgName = "RepayIntel")
+        val PLATFORM = TenantBranding(orgName = "RepayIntel", brandColor = "#1A4FBB")
     }
 }

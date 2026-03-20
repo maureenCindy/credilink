@@ -9,21 +9,37 @@ import ProblemSection from './components/ProblemSection'
 import SolutionSection from './components/SolutionSection'
 import HowItWorksSection from './components/HowItWorksSection'
 import FeaturesSection from './components/FeaturesSection'
-import ScreenshotsSection from './components/ScreenshotsSection'
 import PricingSection from './components/PricingSection'
 import TrustSection from './components/TrustSection'
 import FaqSection from './components/FaqSection'
+import ContactSection from './components/ContactSection'
 import AuthSection from './components/AuthSection'
 import Footer from './components/Footer'
-import CookieBanner from './components/CookieBanner'
 import './landing.css'
 
 export default function LandingPage() {
   const navigate = useNavigate()
   const { accessToken: token, isBootstrapping } = useAuthStore()
-  const { theme, setTheme } = useUiStore()
+  const { setTheme } = useUiStore()
   const [navScrolled, setNavScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  // Auto dark mode: follow system preference on landing page
+  useEffect(() => {
+    const savedTheme = useUiStore.getState().theme
+    setTheme('system')
+    return () => { setTheme(savedTheme) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Listen for system preference changes
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const handler = () => {
+      document.documentElement.classList.toggle('dark', mq.matches)
+    }
+    mq.addEventListener('change', handler)
+    return () => mq.removeEventListener('change', handler)
+  }, [])
 
   // Redirect if already authenticated (wait for bootstrap to finish first)
   useEffect(() => {
@@ -59,12 +75,6 @@ export default function LandingPage() {
     return () => observer.disconnect()
   }, [])
 
-  const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-
-  const toggleTheme = useCallback(() => {
-    setTheme(isDark ? 'light' : 'dark')
-  }, [isDark, setTheme])
-
   const scrollTo = useCallback((id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
   }, [])
@@ -73,16 +83,12 @@ export default function LandingPage() {
     <div className="landing-page">
       <Navbar
         navScrolled={navScrolled}
-        isDark={isDark}
         mobileMenuOpen={mobileMenuOpen}
-        toggleTheme={toggleTheme}
         scrollTo={scrollTo}
         setMobileMenuOpen={setMobileMenuOpen}
       />
       <MobileDrawer
         open={mobileMenuOpen}
-        isDark={isDark}
-        toggleTheme={toggleTheme}
         scrollTo={scrollTo}
         onClose={() => setMobileMenuOpen(false)}
       />
@@ -91,13 +97,12 @@ export default function LandingPage() {
       <SolutionSection />
       <HowItWorksSection />
       <FeaturesSection />
-      <ScreenshotsSection />
       <PricingSection scrollTo={scrollTo} />
       <TrustSection />
       <FaqSection scrollTo={scrollTo} />
+      <ContactSection />
       <AuthSection />
-      <Footer isDark={isDark} scrollTo={scrollTo} />
-      <CookieBanner />
+      <Footer scrollTo={scrollTo} />
     </div>
   )
 }

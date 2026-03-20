@@ -3,7 +3,7 @@ import { useOnboardingStore } from '@/stores/onboarding.store'
 import StepPanel, { StepFooter } from './StepPanel'
 import { ShieldCheck, X, UserPlus } from 'lucide-react'
 
-const AVATAR_COLORS = ['#1d4ed8', '#059669', '#f59e0b', '#0f2347', '#7c3aed']
+const AVATAR_COLORS = ['#1A4FBB', '#0F7A52', '#f59e0b', '#0f2347', '#7c3aed']
 
 function getInitials(name: string, email: string): string {
   const source = name || email

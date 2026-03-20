@@ -4,10 +4,14 @@ import { useBillingPlans, useBillingTransactions, useCreateCheckout } from '@/ho
 import { cn } from '@/lib/utils'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { Section } from '../settings-components'
-import {
-  X, DollarSign, Check, CreditCard, Crown, Zap,
-} from 'lucide-react'
+import { X, DollarSign } from 'lucide-react'
 import type { SubscriptionPlanDetail } from '@/types/billing.types'
+
+const PLAN_DISPLAY: Record<string, { name: string; meta: string; featured?: boolean; enterprise?: boolean }> = {
+  STARTER: { name: 'Starter', meta: 'Free forever · Up to 1 loan' },
+  PRO: { name: 'Pro', meta: 'per month · 3 active loans', featured: true },
+  MAX: { name: 'Enterprise', meta: 'per month · Unlimited', enterprise: true },
+}
 
 export function BillingTab() {
   const { data: usage } = usePlanUsage()
@@ -40,69 +44,103 @@ export function BillingTab() {
     <div className="space-y-8">
       {/* Pricing Cards */}
       <Section title="Choose Your Plan">
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3" style={{ alignItems: 'stretch' }}>
           {(plans ?? []).map((plan) => {
             const isCurrent = plan.tier === currentTier
             const isUpgrade = tierOrder(plan.tier) > tierOrder(currentTier)
+            const display = PLAN_DISPLAY[plan.tier] ?? { name: plan.tier, meta: '' }
+            const isFeatured = display.featured
+            const isEnterprise = display.enterprise
 
             return (
               <div
                 key={plan.tier}
                 className={cn(
-                  'relative rounded-lg border p-5 transition-shadow',
-                  isCurrent
-                    ? 'border-primary bg-primary/5 shadow-md'
-                    : 'border-border hover:shadow-sm'
+                  'relative flex flex-col rounded-xl p-7 transition-all duration-200',
+                  isFeatured
+                    ? 'bg-[#0A1628] text-white shadow-[0_8px_40px_rgba(0,0,0,0.18)]'
+                    : 'border border-border bg-card',
+                  !isFeatured && 'hover:shadow-lg hover:-translate-y-1'
                 )}
               >
+                {/* Current plan badge */}
                 {isCurrent && (
-                  <span className="absolute -top-2.5 left-4 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                  <span className={cn(
+                    'absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-4 py-1 text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap',
+                    isFeatured
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-primary text-primary-foreground'
+                  )}>
                     Current Plan
                   </span>
                 )}
 
-                <div className="mb-4">
-                  <div className="flex items-center gap-2">
-                    {plan.tier === 'MAX' ? (
-                      <Crown className="h-5 w-5 text-amber-500" />
-                    ) : plan.tier === 'PRO' ? (
-                      <Zap className="h-5 w-5 text-blue-500" />
-                    ) : (
-                      <CreditCard className="h-5 w-5 text-muted-foreground" />
-                    )}
-                    <h3 className="text-lg font-bold">{plan.tier}</h3>
-                  </div>
-                  <div className="mt-2">
-                    {plan.monthlyPrice === 0 ? (
-                      <p className="text-2xl font-bold">Free</p>
-                    ) : (
-                      <>
-                        <p className="text-2xl font-bold">${plan.monthlyPrice}<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
-                        <p className="text-sm text-muted-foreground">R{plan.monthlyPriceZar.toLocaleString()}/mo</p>
-                      </>
-                    )}
-                  </div>
+                {/* Most Popular badge (when not current) */}
+                {isFeatured && !isCurrent && (
+                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-4 py-1 text-[11px] font-semibold uppercase tracking-wider text-primary-foreground whitespace-nowrap">
+                    Most Popular
+                  </span>
+                )}
+
+                {/* Plan name */}
+                <div className={cn(
+                  'mb-5 text-xs font-semibold uppercase tracking-widest',
+                  isFeatured ? 'text-gray-400' : 'text-muted-foreground'
+                )}>
+                  {display.name}
                 </div>
 
-                <div className="mb-4 space-y-1.5 text-sm text-muted-foreground">
-                  <p>{plan.maxInvestors >= 999999 ? 'Unlimited' : plan.maxInvestors} investor{plan.maxInvestors !== 1 ? 's' : ''}</p>
-                  <p>{plan.maxLoans >= 999999 ? 'Unlimited' : plan.maxLoans} loan{plan.maxLoans !== 1 ? 's' : ''}</p>
-                  <p>{plan.maxUsers >= 999999 ? 'Unlimited' : plan.maxUsers} staff</p>
+                {/* Price row */}
+                <div className="mb-1 flex items-baseline gap-2 flex-wrap">
+                  {isEnterprise ? (
+                    <span className="font-serif text-[44px] font-medium leading-none">Custom</span>
+                  ) : plan.monthlyPrice === 0 ? (
+                    <span className="font-serif text-[44px] font-medium leading-none">$0</span>
+                  ) : (
+                    <span className="font-serif text-[44px] font-medium leading-none">
+                      <sup className="text-xl align-top">$</sup>{plan.monthlyPrice}
+                    </span>
+                  )}
+                  <span className={cn(
+                    'text-[13px]',
+                    isFeatured ? 'text-gray-400' : 'text-muted-foreground'
+                  )}>
+                    {display.meta}
+                  </span>
                 </div>
 
-                <ul className="mb-5 space-y-1.5">
+                {/* Description */}
+                <p className={cn(
+                  'mt-4 mb-6 text-[13.5px] leading-relaxed font-light',
+                  isFeatured ? 'text-gray-500' : 'text-muted-foreground'
+                )}>
+                  {plan.tier === 'STARTER' && 'Everything you need to get started managing your loan obligations.'}
+                  {plan.tier === 'PRO' && 'For growing portfolios that need automation, team collaboration, and reporting.'}
+                  {plan.tier === 'MAX' && 'For established operations that need unlimited scale, full auditability, and priority support.'}
+                </p>
+
+                {/* Features */}
+                <ul className="mb-7 flex flex-1 flex-col gap-3">
                   {plan.features.map((f) => (
-                    <li key={f} className="flex items-start gap-2 text-sm">
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                      <span>{f}</span>
+                    <li key={f} className="flex items-center gap-2.5 text-[13.5px]">
+                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="shrink-0">
+                        <path d="M2.5 7l3.5 3.5L11.5 3.5" stroke={isFeatured ? '#14919b' : '#1A4FBB'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                      <span className={isFeatured ? '' : ''}>{f}</span>
                     </li>
                   ))}
                 </ul>
 
+                {/* Action button */}
                 {isCurrent ? (
                   <button
                     disabled
-                    className="w-full rounded-md border border-primary/30 bg-primary/10 px-4 py-2 text-sm font-medium text-primary"
+                    className={cn(
+                      'mt-auto w-full rounded-full py-3 text-sm font-medium',
+                      isFeatured
+                        ? 'border border-white/20 bg-white/10 text-white/60'
+                        : 'border border-primary/30 bg-primary/10 text-primary'
+                    )}
                   >
                     Current Plan
                   </button>
@@ -110,14 +148,21 @@ export function BillingTab() {
                   <button
                     onClick={() => handleUpgrade(plan)}
                     disabled={createCheckout.isPending}
-                    className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                    className={cn(
+                      'mt-auto w-full rounded-full py-3 text-sm font-medium transition-all disabled:opacity-50',
+                      isFeatured
+                        ? 'bg-primary text-primary-foreground shadow-[0_4px_16px_rgba(26,79,187,0.3)] hover:opacity-90'
+                        : isEnterprise
+                          ? 'border-[1.5px] border-primary bg-transparent text-primary hover:bg-primary/5'
+                          : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                    )}
                   >
-                    {createCheckout.isPending ? 'Processing...' : 'Upgrade'}
+                    {createCheckout.isPending ? 'Processing...' : isEnterprise ? 'Talk to Sales' : 'Upgrade'}
                   </button>
                 ) : (
                   <button
                     disabled
-                    className="w-full rounded-md border border-input px-4 py-2 text-sm font-medium text-muted-foreground"
+                    className="mt-auto w-full rounded-full border border-border py-3 text-sm font-medium text-muted-foreground"
                     title="Downgrades are not supported"
                   >
                     Downgrade
@@ -177,21 +222,21 @@ export function BillingTab() {
       {/* Currency Picker Modal */}
       {currencyModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setCurrencyModal(null)}>
-          <div className="w-full max-w-sm rounded-lg bg-card border shadow-lg" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-lg border bg-card shadow-lg" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b p-4">
               <h3 className="text-base font-semibold">Choose Currency</h3>
               <button onClick={() => setCurrencyModal(null)} className="rounded-md p-1 text-muted-foreground hover:bg-accent">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="p-4 space-y-3">
+            <div className="space-y-3 p-4">
               <p className="text-sm text-muted-foreground">
-                Select your payment currency for the <span className="font-medium text-foreground">{currencyModal.tier}</span> plan.
+                Select your payment currency for the <span className="font-medium text-foreground">{PLAN_DISPLAY[currencyModal.tier]?.name ?? currencyModal.tier}</span> plan.
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={() => handleCheckout('USD')}
-                  className="flex flex-col items-center gap-1 rounded-lg border border-input p-4 hover:border-primary hover:bg-primary/5 transition-colors"
+                  className="flex flex-col items-center gap-1 rounded-lg border border-input p-4 transition-colors hover:border-primary hover:bg-primary/5"
                 >
                   <DollarSign className="h-6 w-6 text-emerald-600" />
                   <span className="text-lg font-bold">${currencyModal.monthlyPrice}</span>
@@ -199,7 +244,7 @@ export function BillingTab() {
                 </button>
                 <button
                   onClick={() => handleCheckout('ZAR')}
-                  className="flex flex-col items-center gap-1 rounded-lg border border-input p-4 hover:border-primary hover:bg-primary/5 transition-colors"
+                  className="flex flex-col items-center gap-1 rounded-lg border border-input p-4 transition-colors hover:border-primary hover:bg-primary/5"
                 >
                   <span className="text-lg font-bold text-emerald-600">R</span>
                   <span className="text-lg font-bold">R{currencyModal.monthlyPriceZar.toLocaleString()}</span>

@@ -17,7 +17,7 @@ import {
 
 const COLOURS = [
   { key: 'blue',    bg: '#dbeafe', dot: '#3b82f6' },
-  { key: 'emerald', bg: '#d1fae5', dot: '#10b981' },
+  { key: 'emerald', bg: '#d1fae5', dot: '#0F7A52' },
   { key: 'violet',  bg: '#ede9fe', dot: '#7c3aed' },
   { key: 'amber',   bg: '#fef3c7', dot: '#f59e0b' },
   { key: 'rose',    bg: '#ffe4e6', dot: '#f43f5e' },
