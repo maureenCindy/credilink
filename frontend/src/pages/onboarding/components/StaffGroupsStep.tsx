@@ -34,17 +34,17 @@ interface EntityDef {
 
 const ENTITIES: EntityDef[] = [
   {
-    key: 'investors', icon: Users, name: 'Investors',
+    key: 'investors', icon: Users, name: 'Lenders',
     actions: ['View List', 'View Profile', 'Create', 'Edit', 'Export', 'View Documents', 'Upload Documents'],
     deps: { Edit: 'View Profile', Create: 'View Profile', 'View Documents': 'View Profile', 'Upload Documents': 'View Documents' },
     tiers: [
       { key: 'none',      label: 'None',      fields: [] },
-      { key: 'reference', label: 'Reference', fields: ['Investor Code'] },
-      { key: 'basic',     label: 'Basic',     fields: ['Investor Code', 'Full Name', 'Email'] },
-      { key: 'standard',  label: 'Standard',  fields: ['Investor Code', 'Full Name', 'Email', 'Phone', 'Address', 'Currency'] },
-      { key: 'full',      label: 'Full',      fields: ['Investor Code', 'Full Name', 'Email', 'Phone', 'Address', 'Currency', 'National ID', 'Bank Details', 'Tax ID', 'KYC Docs', 'Next of Kin'] },
+      { key: 'reference', label: 'Reference', fields: ['Lender Code'] },
+      { key: 'basic',     label: 'Basic',     fields: ['Lender Code', 'Full Name', 'Email'] },
+      { key: 'standard',  label: 'Standard',  fields: ['Lender Code', 'Full Name', 'Email', 'Phone', 'Address', 'Currency'] },
+      { key: 'full',      label: 'Full',      fields: ['Lender Code', 'Full Name', 'Email', 'Phone', 'Address', 'Currency', 'National ID', 'Bank Details', 'Tax ID', 'KYC Docs', 'Next of Kin'] },
     ],
-    allFields: ['Investor Code', 'Full Name', 'Email', 'Phone', 'Address', 'Currency', 'National ID', 'Bank Details', 'Tax ID', 'KYC Docs', 'Next of Kin'],
+    allFields: ['Lender Code', 'Full Name', 'Email', 'Phone', 'Address', 'Currency', 'National ID', 'Bank Details', 'Tax ID', 'KYC Docs', 'Next of Kin'],
   },
   {
     key: 'loans', icon: FileText, name: 'Loans',
@@ -53,11 +53,11 @@ const ENTITIES: EntityDef[] = [
     tiers: [
       { key: 'none',      label: 'None',      fields: [] },
       { key: 'reference', label: 'Reference', fields: ['Loan Code', 'Status'] },
-      { key: 'basic',     label: 'Basic',     fields: ['Loan Code', 'Status', 'Investor', 'Disbursement Date', 'Maturity Date'] },
-      { key: 'standard',  label: 'Standard',  fields: ['Loan Code', 'Status', 'Investor', 'Disbursement Date', 'Maturity Date', 'Principal', 'Interest Rate', 'Monthly Repayment'] },
-      { key: 'full',      label: 'Full',      fields: ['Loan Code', 'Status', 'Investor', 'Disbursement Date', 'Maturity Date', 'Principal', 'Interest Rate', 'Monthly Repayment', 'Proceeds', 'Effective Rate', 'Total Interest', 'Notes'] },
+      { key: 'basic',     label: 'Basic',     fields: ['Loan Code', 'Status', 'Lender', 'Disbursement Date', 'Maturity Date'] },
+      { key: 'standard',  label: 'Standard',  fields: ['Loan Code', 'Status', 'Lender', 'Disbursement Date', 'Maturity Date', 'Principal', 'Interest Rate', 'Monthly Repayment'] },
+      { key: 'full',      label: 'Full',      fields: ['Loan Code', 'Status', 'Lender', 'Disbursement Date', 'Maturity Date', 'Principal', 'Interest Rate', 'Monthly Repayment', 'Proceeds', 'Effective Rate', 'Total Interest', 'Notes'] },
     ],
-    allFields: ['Loan Code', 'Status', 'Investor', 'Disbursement Date', 'Maturity Date', 'Principal', 'Interest Rate', 'Monthly Repayment', 'Proceeds', 'Effective Rate', 'Total Interest', 'Notes'],
+    allFields: ['Loan Code', 'Status', 'Lender', 'Disbursement Date', 'Maturity Date', 'Principal', 'Interest Rate', 'Monthly Repayment', 'Proceeds', 'Effective Rate', 'Total Interest', 'Notes'],
   },
   {
     key: 'repayments', icon: CreditCard, name: 'Repayments',
@@ -245,7 +245,7 @@ export default function StaffGroupsStep({ active, onNext, onBack, onSkip, saving
     const state = draft.featureAccess[entityKey]
     if (!state.enabled) return
 
-    // Loan document actions require full investor visibility
+    // Loan document actions require full lender visibility
     const LOAN_DOC_ACTIONS = ['View Documents', 'Upload Documents', 'Delete Documents']
     if (entityKey === 'loans' && LOAN_DOC_ACTIONS.includes(action) && !state.actions.includes(action)) {
       if (draft.fieldVisibility.investors !== 'full') {
@@ -286,7 +286,7 @@ export default function StaffGroupsStep({ active, onNext, onBack, onSkip, saving
     if (!draft) return
     const fv = { ...draft.fieldVisibility, [entityKey]: tierKey }
     const nextDraft = { ...draft, fieldVisibility: fv }
-    // When investor visibility drops below full, strip loan document actions
+    // When lender visibility drops below full, strip loan document actions
     if (entityKey === 'investors' && tierKey !== 'full') {
       const LOAN_DOC_ACTIONS = ['View Documents', 'Upload Documents', 'Delete Documents']
       const loanState = nextDraft.featureAccess.loans

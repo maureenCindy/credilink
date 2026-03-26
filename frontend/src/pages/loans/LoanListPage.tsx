@@ -351,7 +351,7 @@ export default function LoanListPage() {
             <SearchInput
               value={search}
               onChange={handleSearchChange}
-              placeholder="Search by loan code or investor..."
+              placeholder="Search by loan code or lender..."
               className="sm:max-w-sm"
             />
             <button
@@ -421,7 +421,7 @@ export default function LoanListPage() {
                         />
                       </th>
                       <th className="px-4 py-3 text-left font-medium">Loan</th>
-                      {(isFieldVisible('loans', 'investorName') || isFieldVisible('loans', 'investorInitials')) && <th className="px-4 py-3 text-left font-medium">Investor</th>}
+                      {(isFieldVisible('loans', 'investorName') || isFieldVisible('loans', 'investorInitials')) && <th className="px-4 py-3 text-left font-medium">Lender</th>}
                       {isFieldVisible('loans', 'principalAmount') && <th className="px-4 py-3 text-right font-medium">Principal</th>}
                       {isFieldVisible('loans', 'interestRate') && <th className="px-4 py-3 text-right font-medium">Rate</th>}
                       {isFieldVisible('loans', 'interestRate') && <th className="px-4 py-3 text-left font-medium">Model</th>}

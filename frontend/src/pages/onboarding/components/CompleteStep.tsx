@@ -5,10 +5,10 @@ import { Building2, FileText, UsersRound, Check, ChevronRight, Lock } from 'luci
 
 const CHECKLIST = [
   { label: 'Set up workspace & template', done: true, href: null },
-  { label: 'Onboard your first investor', done: false, href: '/investors/new' },
+  { label: 'Onboard your first lender', done: false, href: '/investors/new' },
   { label: 'Create your first loan agreement', done: false, href: null },
   { label: 'Record your first repayment', done: false, href: null },
-  { label: 'Invite an investor to the portal', done: false, href: null },
+  { label: 'Invite a lender to the portal', done: false, href: null },
 ]
 
 const CheckIcon = () => (
@@ -40,7 +40,7 @@ export default function CompleteStep({ active }: Props) {
         </div>
         <div className="ob-complete-title">You're all set!</div>
         <div className="ob-complete-sub">
-          Your workspace is ready. Head to your dashboard to onboard your first investor
+          Your workspace is ready. Head to your dashboard to onboard your first lender
           and create your first loan agreement.
         </div>
 

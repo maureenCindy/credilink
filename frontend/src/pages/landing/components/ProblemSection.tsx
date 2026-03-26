@@ -22,7 +22,7 @@ export default function ProblemSection() {
                 <span style={{ fontSize: 11, color: '#64748b', marginLeft: 4 }}>loans_tracker_FINAL_v3.xlsx</span>
               </div>
               <div className="sheet-row head">
-                <div className="sheet-cell">Investor</div>
+                <div className="sheet-cell">Lender</div>
                 <div className="sheet-cell">Loan</div>
                 <div className="sheet-cell">Principal</div>
                 <div className="sheet-cell">Due Date</div>
@@ -89,10 +89,10 @@ export default function ProblemSection() {
             <ul className="problem-list">
               {[
                 ['Loans tracked across multiple files', 'Different versions, different tabs, no single source of truth — and anyone can accidentally overwrite it.'],
-                ['Missed payments destroy credit and investor relationships', 'A single late repayment can trigger penalty clauses, damage hard-won investor trust, and create a cascade of financial stress that takes months to unwind.'],
-                ['No single view of your full borrowing exposure', "When obligations are spread across private investors, banks, and corporate facilities, there's no consolidated picture of what's due, when it's due, or what it's collectively costing you."],
+                ['Missed payments destroy credit and lender relationships', 'A single late repayment can trigger penalty clauses, damage hard-won lender trust, and create a cascade of financial stress that takes months to unwind.'],
+                ['No single view of your full borrowing exposure', "When obligations are spread across private lenders, banks, and corporate facilities, there's no consolidated picture of what's due, when it's due, or what it's collectively costing you."],
                 ['No structured staff workflow', "Chasing staff over WhatsApp to confirm payments isn't a process — it's chaos with extra steps."],
-                ['Sensitive investor data too exposed', "Everyone with file access can see bank details, IDs, and personal information that most staff shouldn't."],
+                ['Sensitive lender data too exposed', "Everyone with file access can see bank details, IDs, and personal information that most staff shouldn't."],
               ].map(([title, desc], i) => {
                 const Icon = PROBLEM_ICONS[i]
                 return (

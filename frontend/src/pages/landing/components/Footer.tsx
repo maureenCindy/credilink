@@ -20,7 +20,7 @@ export default function Footer({ scrollTo }: FooterProps) {
                 <span className="nav-logo-tagline">Intelligent Repayment</span>
               </div>
             </a>
-            <p>Intelligent repayment management for private investors, investment clubs, and fund managers worldwide.</p>
+            <p>Intelligent repayment management for private lenders, investment clubs, and fund managers worldwide.</p>
           </div>
           <div className="footer-col">
             <h5>Product</h5>

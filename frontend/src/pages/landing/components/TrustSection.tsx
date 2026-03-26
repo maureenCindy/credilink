@@ -26,9 +26,9 @@ export default function TrustSection() {
         </div>
         <div className="trust-testimonials">
           {[
-            { text: '"We used to manage 6 investors across 3 spreadsheets. Now everything is in one place and my staff actually know what to do each week."', name: 'Tendai M.', role: 'Investment Club Manager, Zimbabwe', color: 'var(--primary)', initial: 'T' },
+            { text: '"We used to manage 6 lenders across 3 spreadsheets. Now everything is in one place and my staff actually know what to do each week."', name: 'Tendai M.', role: 'Investment Club Manager, Zimbabwe', color: 'var(--primary)', initial: 'T' },
             { text: '"The agreement template feature alone saved me hours. I upload my template once, and RepayIntel handles the rest — merged, sent, tracked."', name: 'Blessing C.', role: 'Private Lender, South Africa', color: 'var(--lp-inv-bg-hover)', initial: 'B' },
-            { text: '"The staff permissions are exceptional. My field officers process repayments without ever seeing sensitive investor data. That\'s exactly what I needed."', name: 'Rutendo K.', role: 'Fund Manager, United Kingdom', color: 'var(--lp-green)', initial: 'R' },
+            { text: '"The staff permissions are exceptional. My field officers process repayments without ever seeing sensitive lender data. That\'s exactly what I needed."', name: 'Rutendo K.', role: 'Fund Manager, United Kingdom', color: 'var(--lp-green)', initial: 'R' },
           ].map((t, i) => (
             <div key={i} className={`testimonial reveal reveal-delay-${i + 1}`}>
               <div className="testimonial-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>

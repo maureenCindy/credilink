@@ -17,7 +17,7 @@ export default function FeaturesSection() {
             <h3 className="feature-access-title">See what every loan is truly costing you — and where you can save.</h3>
             <p className="feature-access-desc">
               RepayIntel turns raw loan data into actionable intelligence. Track collection performance, monitor
-              investor exposure, benchmark interest rates, and surface cost reduction opportunities — all from
+              lender exposure, benchmark interest rates, and surface cost reduction opportunities — all from
               one unified dashboard.
             </p>
           </div>
@@ -45,7 +45,7 @@ export default function FeaturesSection() {
               </div>
             </div>
             <div className="analytics-exposure">
-              <span className="analytics-exposure-label">Investor Exposure</span>
+              <span className="analytics-exposure-label">Lender Exposure</span>
               <div className="analytics-exposure-bar">
                 <div className="analytics-exp-seg analytics-exp-1" style={{ width: '38%' }} title="J. Moyo 38%"/>
                 <div className="analytics-exp-seg analytics-exp-2" style={{ width: '26%' }} title="T. Ndlovu 26%"/>
@@ -62,7 +62,7 @@ export default function FeaturesSection() {
             <ul className="access-checks">
               <li><CheckCircle2 className="h-4 w-4" /> Overpayment timing and early settlement savings surfaced automatically</li>
               <li><CheckCircle2 className="h-4 w-4" /> Rate comparison benchmarks across your entire portfolio</li>
-              <li><CheckCircle2 className="h-4 w-4" /> Exportable reports for investor updates and board meetings</li>
+              <li><CheckCircle2 className="h-4 w-4" /> Exportable reports for lender updates and board meetings</li>
             </ul>
           </div>
         </div>
@@ -134,7 +134,7 @@ export default function FeaturesSection() {
             <h3 className="feature-access-title">Your team sees exactly what they need — nothing more.</h3>
             <p className="feature-access-desc">
               Create named permission groups, assign staff to them, and define precisely which fields each group
-              can read. Sensitive investor data stays protected without slowing anyone down.
+              can read. Sensitive lender data stays protected without slowing anyone down.
             </p>
           </div>
           <div className="feature-access-visual">
@@ -167,10 +167,10 @@ export default function FeaturesSection() {
         <div className="feature-access-card reveal">
           <div className="feature-access-content">
             <div className="feature-card-icon icon-teal"><Landmark className="h-5 w-5" /></div>
-            <div className="feature-access-label">Investor Onboarding</div>
-            <h3 className="feature-access-title">Build investor trust from day one — with a profile that proves you're organised.</h3>
+            <div className="feature-access-label">Lender Onboarding</div>
+            <h3 className="feature-access-title">Build lender trust from day one — with a profile that proves you're organised.</h3>
             <p className="feature-access-desc">
-              Every investor you borrow from gets a complete, verified profile: identity documents, next-of-kin,
+              Every lender you borrow from gets a complete, verified profile: identity documents, next-of-kin,
               bank details, preferred currency, and how they want to be contacted. Everything in one place, ready when it matters.
             </p>
           </div>
@@ -198,9 +198,9 @@ export default function FeaturesSection() {
               </div>
             </div>
             <ul className="access-checks">
-              <li><CheckCircle2 className="h-4 w-4" /> Onboard diaspora investors in any currency — USD, ZAR, GBP, EUR and more</li>
+              <li><CheckCircle2 className="h-4 w-4" /> Onboard diaspora lenders in any currency — USD, ZAR, GBP, EUR and more</li>
               <li><CheckCircle2 className="h-4 w-4" /> Sensitive fields like bank accounts and national IDs are encrypted at rest</li>
-              <li><CheckCircle2 className="h-4 w-4" /> Investors can update their own profile and next-of-kin via the self-service portal</li>
+              <li><CheckCircle2 className="h-4 w-4" /> Lenders can update their own profile and next-of-kin via the self-service portal</li>
             </ul>
           </div>
         </div>
@@ -230,7 +230,7 @@ export default function FeaturesSection() {
                 <div className="doc-auto-step-icon doc-auto-icon-active"><Wand2 className="h-4 w-4" /></div>
                 <div className="doc-auto-step-body">
                   <span className="doc-auto-step-title">Auto-fill fields</span>
-                  <span className="doc-auto-step-desc">Investor, loan terms, dates, amounts</span>
+                  <span className="doc-auto-step-desc">Lender, loan terms, dates, amounts</span>
                 </div>
               </div>
               <div className="doc-auto-arrow">&#8594;</div>
@@ -298,7 +298,7 @@ export default function FeaturesSection() {
               </div>
             </div>
             <div className="audit-reports-row">
-              <div className="audit-report-chip"><FileBarChart className="h-3.5 w-3.5" /> Investor Statements</div>
+              <div className="audit-report-chip"><FileBarChart className="h-3.5 w-3.5" /> Lender Statements</div>
               <div className="audit-report-chip"><FileBarChart className="h-3.5 w-3.5" /> Repayment Summary</div>
               <div className="audit-report-chip"><FileBarChart className="h-3.5 w-3.5" /> Portfolio Overview</div>
               <div className="audit-report-chip"><FileBarChart className="h-3.5 w-3.5" /> Ageing Report</div>

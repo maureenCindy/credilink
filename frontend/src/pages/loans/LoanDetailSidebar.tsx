@@ -261,10 +261,10 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
         </div>
       )}
 
-      {/* Investor */}
+      {/* Lender */}
       {isFieldVisible('loans', 'investorName') && (
       <div className="px-5 py-4">
-        <SidebarLabel>Investor</SidebarLabel>
+        <SidebarLabel>Lender</SidebarLabel>
         <button
           onClick={() => navigate(`/investors/${loan.investorId}`)}
           className="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50"

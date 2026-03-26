@@ -44,13 +44,13 @@ export default function WorkspaceStep({ active, onNext, onBack, saving }: Props)
         <div className="ob-panel-title">Set up your workspace</div>
         <div className="ob-panel-desc">
           Tell us about your organisation. This information appears on loan agreements,
-          statements, and notifications sent to investors.
+          statements, and notifications sent to lenders.
         </div>
 
         <div className="ob-section-title">Organisation Details</div>
         <div className="ob-form-group">
           <label className="ob-form-label">Workspace / Organisation Name</label>
-          <div className="ob-form-sublabel">Displayed on all agreements and investor-facing documents</div>
+          <div className="ob-form-sublabel">Displayed on all agreements and lender-facing documents</div>
           <input
             className="ob-form-input"
             type="text"
@@ -164,7 +164,7 @@ export default function WorkspaceStep({ active, onNext, onBack, saving }: Props)
           <Palette size={16} /> Brand Appearance
         </div>
         <div className="ob-form-sublabel" style={{ marginBottom: 16 }}>
-          Customise the look of emails and documents sent to your investors.
+          Customise the look of emails and documents sent to your lenders.
         </div>
 
         <div className="ob-form-group">

@@ -51,10 +51,10 @@ export function useCreateInvestor() {
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
       queryClient.invalidateQueries({ queryKey: queryKeys.tenant.usage })
-      toast.success('Investor created successfully')
+      toast.success('Lender created successfully')
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to create investor'))
+      toast.error(getErrorMessage(error, 'Failed to create lender'))
     },
   })
 }
@@ -68,10 +68,10 @@ export function useUpdateInvestor(id: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.detail(id) })
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
-      toast.success('Investor updated successfully')
+      toast.success('Lender updated successfully')
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to update investor'))
+      toast.error(getErrorMessage(error, 'Failed to update lender'))
     },
   })
 }
@@ -111,10 +111,10 @@ export function useDeleteInvestor() {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
-      toast.success('Investor deleted successfully')
+      toast.success('Lender deleted successfully')
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to delete investor'))
+      toast.error(getErrorMessage(error, 'Failed to delete lender'))
     },
   })
 }
@@ -128,7 +128,7 @@ export function useBatchUpdateStatus() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.statusCounts })
-      toast.success('Investor status updated successfully')
+      toast.success('Lender status updated successfully')
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, 'Failed to update status'))
@@ -145,10 +145,10 @@ export function useBatchDeleteInvestors() {
       queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
-      toast.success('Investors deleted successfully')
+      toast.success('Lenders deleted successfully')
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to delete investors'))
+      toast.error(getErrorMessage(error, 'Failed to delete lenders'))
     },
   })
 }

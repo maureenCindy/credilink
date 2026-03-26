@@ -25,11 +25,11 @@ export default function GetStartedPage({ hasInvestors, hasLoans, hasActiveLoans 
     {
       key: 'investors',
       number: 1,
-      title: 'Add your first investor',
-      description: 'Create an investor profile with their details. You need at least one investor before you can create a loan.',
+      title: 'Add your first lender',
+      description: 'Create a lender profile with their details. You need at least one lender before you can create a loan.',
       done: hasInvestors,
       action: () => setShowInvestorModal(true),
-      actionLabel: 'Add Investor',
+      actionLabel: 'Add Lender',
       icon: Users,
     },
     {
@@ -202,7 +202,7 @@ export default function GetStartedPage({ hasInvestors, hasLoans, hasActiveLoans 
             <div className="p-6">
               <h2 className="mb-4 text-xl font-bold tracking-tight">Create Loan</h2>
               <p className="mb-6 text-sm text-muted-foreground">
-                Set up a new loan record with investor and repayment details.
+                Set up a new loan record with lender and repayment details.
               </p>
               <Suspense fallback={
                 <div className="flex items-center justify-center py-20">

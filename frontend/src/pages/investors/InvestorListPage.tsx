@@ -257,7 +257,7 @@ export default function InvestorListPage() {
       </Suspense>
       {modal.type === 'status' && (
         <UpdateStatusModal
-          title="Update Investor Status"
+          title="Update Lender Status"
           items={modal.investors.map((i) => ({
             id: i.id,
             label: `${i.firstName} ${i.surname}`,
@@ -272,7 +272,7 @@ export default function InvestorListPage() {
       )}
       {modal.type === 'delete' && (
         <ConfirmDeleteModal
-          title={modal.investors.length === 1 ? 'Delete Investor' : 'Delete Investors'}
+          title={modal.investors.length === 1 ? 'Delete Lender' : 'Delete Lenders'}
           items={modal.investors.map((i) => ({
             id: i.id,
             label: `${i.firstName} ${i.surname}`,
@@ -286,15 +286,15 @@ export default function InvestorListPage() {
       {/* Page Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Investors</h1>
-          <p className="text-muted-foreground">Manage your investor portfolio</p>
+          <h1 className="text-2xl font-bold tracking-tight">Lenders</h1>
+          <p className="text-muted-foreground">Manage your lender portfolio</p>
         </div>
         <div className="flex items-center gap-2">
           <Can entity="investors" action="Export">
-            <IconButton icon={Download} tooltip="Export Investors" onClick={() => setModal({ type: 'export' })} />
+            <IconButton icon={Download} tooltip="Export Lenders" onClick={() => setModal({ type: 'export' })} />
           </Can>
           <Can entity="investors" action="Create">
-            <IconButton icon={Upload} tooltip="Import Investors" onClick={() => setModal({ type: 'import' })} />
+            <IconButton icon={Upload} tooltip="Import Lenders" onClick={() => setModal({ type: 'import' })} />
           </Can>
           <Can entity="investors" action="Create">
             <Link
@@ -304,7 +304,7 @@ export default function InvestorListPage() {
               }`}
             >
               <Plus className="h-4 w-4" />
-              Add Investor
+              Add Lender
             </Link>
           </Can>
         </div>
@@ -313,14 +313,14 @@ export default function InvestorListPage() {
       {/* Plan Limit Banner */}
       {usage && usage.currentInvestors >= usage.maxInvestors && (
         <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
-          You have reached your plan limit of {usage.maxInvestors} investors. Upgrade your
-          plan to add more investors.
+          You have reached your plan limit of {usage.maxInvestors} lenders. Upgrade your
+          plan to add more lenders.
         </div>
       )}
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Total Investors" value={totalInvestors} icon={Users} />
+        <StatCard label="Total Lenders" value={totalInvestors} icon={Users} />
         <StatCard label="Active" value={activeCount} icon={UserCheck} {...STAT_COLORS.emerald} />
         <StatCard label="Suspended" value={suspendedCount} icon={UserMinus} {...STAT_COLORS.amber} />
         <StatCard label="Disabled" value={disabledCount} icon={UserX} {...STAT_COLORS.red} />
@@ -370,7 +370,7 @@ export default function InvestorListPage() {
                 <thead>
                   <tr className="border-b bg-muted/50">
                     <th className="w-10 px-4 py-3"><div className="h-4 w-4" /></th>
-                    <th className="px-4 py-3 text-left font-medium">Investor</th>
+                    <th className="px-4 py-3 text-left font-medium">Lender</th>
                     {isFieldVisible('investors', 'email') && <th className="px-4 py-3 text-left font-medium">Email</th>}
                     {isFieldVisible('investors', 'phone') && <th className="px-4 py-3 text-left font-medium">Phone</th>}
                     {isFieldVisible('investors', 'preferredCurrencies') && <th className="px-4 py-3 text-left font-medium">Currencies</th>}
@@ -387,10 +387,10 @@ export default function InvestorListPage() {
           ) : investors.length === 0 ? (
             <EmptyState
               icon={search || status ? Search : Users}
-              title={search || status ? 'No investors match your filters' : 'No investors yet'}
+              title={search || status ? 'No lenders match your filters' : 'No lenders yet'}
               description={search || status
                 ? 'Try adjusting your search or filter criteria'
-                : 'Get started by adding your first investor to the platform'}
+                : 'Get started by adding your first lender to the platform'}
               action={!search && !status ? (
                 <Can entity="investors" action="Create">
                   <Link
@@ -400,7 +400,7 @@ export default function InvestorListPage() {
                     }`}
                   >
                     <Plus className="h-4 w-4" />
-                    Add Investor
+                    Add Lender
                   </Link>
                 </Can>
               ) : undefined}
@@ -419,7 +419,7 @@ export default function InvestorListPage() {
                           className="h-4 w-4 rounded border-input"
                         />
                       </th>
-                      <th className="px-4 py-3 text-left font-medium">Investor</th>
+                      <th className="px-4 py-3 text-left font-medium">Lender</th>
                       {isFieldVisible('investors', 'email') && <th className="px-4 py-3 text-left font-medium">Email</th>}
                       {isFieldVisible('investors', 'phone') && <th className="px-4 py-3 text-left font-medium">Phone</th>}
                       {isFieldVisible('investors', 'preferredCurrencies') && <th className="px-4 py-3 text-left font-medium">Currencies</th>}

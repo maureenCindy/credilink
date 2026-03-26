@@ -40,7 +40,7 @@ function ReviewTagList({ label, items }: { label: string; items?: string[] }) {
   )
 }
 
-const STEPS = ['Investor Profile', 'Payment Methods', 'Next of Kin', 'Review & Submit'] as const
+const STEPS = ['Lender Profile', 'Payment Methods', 'Next of Kin', 'Review & Submit'] as const
 type Step = 0 | 1 | 2 | 3
 
 interface InvestorOnboardingProps {
@@ -122,9 +122,9 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
     <div className="mx-auto w-full space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Onboard New Investor</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Onboard New Lender</h1>
         <p className="text-muted-foreground">
-          Complete the following steps to register a new investor
+          Complete the following steps to register a new lender
         </p>
       </div>
 
@@ -178,7 +178,7 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
             <div>
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                  Investor Details
+                  Lender Details
                 </h3>
                 <button
                   type="button"
@@ -282,7 +282,7 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
           <p className="mt-4 text-sm text-destructive">
             {(createInvestor.error as any)?.response?.data?.message ||
               (createInvestor.error as any)?.message ||
-              'Failed to create investor. Please try again.'}
+              'Failed to create lender. Please try again.'}
           </p>
         )}
 
@@ -312,7 +312,7 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
               disabled={createInvestor.isPending}
               className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              {createInvestor.isPending ? 'Creating...' : 'Create Investor'}
+              {createInvestor.isPending ? 'Creating...' : 'Create Lender'}
             </button>
           )}
         </div>

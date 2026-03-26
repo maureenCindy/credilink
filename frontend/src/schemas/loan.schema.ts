@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export const createLoanSchema = z.object({
-  investorId: z.string().min(1, 'Investor is required'),
+  investorId: z.string().min(1, 'Lender is required'),
   principalAmount: z.number().positive('Principal amount must be positive'),
   currency: z.string().min(1, 'Currency is required'),
   interestRate: z

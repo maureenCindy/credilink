@@ -17,9 +17,9 @@ export default function PricingSection({ scrollTo }: PricingSectionProps) {
               <span className="pricing-amount">$0</span>
               <span className="pricing-meta">Free forever · Up to 1 loan</span>
             </div>
-            <p className="pricing-desc">For individuals just getting started managing a small number of private investors.</p>
+            <p className="pricing-desc">For individuals just getting started managing a small number of private lenders.</p>
             <ul className="pricing-features">
-              <li className="pricing-feat">1 investor</li>
+              <li className="pricing-feat">1 lender</li>
               <li className="pricing-feat">1 active loan</li>
               <li className="pricing-feat">1 staff account</li>
               <li className="pricing-feat">Repayments tracking</li>
@@ -40,7 +40,7 @@ export default function PricingSection({ scrollTo }: PricingSectionProps) {
             </div>
             <p className="pricing-desc">For growing portfolios that need automation, team collaboration, and reporting.</p>
             <ul className="pricing-features">
-              <li className="pricing-feat">3 investors</li>
+              <li className="pricing-feat">3 lenders</li>
               <li className="pricing-feat">3 active loans</li>
               <li className="pricing-feat">2 staff accounts</li>
               <li className="pricing-feat">Everything in Starter</li>
@@ -59,7 +59,7 @@ export default function PricingSection({ scrollTo }: PricingSectionProps) {
             </div>
             <p className="pricing-desc">For established operations that need unlimited scale, full auditability, and priority support.</p>
             <ul className="pricing-features">
-              <li className="pricing-feat">Unlimited investors</li>
+              <li className="pricing-feat">Unlimited lenders</li>
               <li className="pricing-feat">Unlimited loans</li>
               <li className="pricing-feat">Unlimited staff</li>
               <li className="pricing-feat">Everything in Pro</li>

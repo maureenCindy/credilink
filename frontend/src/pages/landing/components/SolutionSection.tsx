@@ -1,15 +1,15 @@
 import { User, Building2 } from 'lucide-react'
 
 const INDIVIDUALS = [
-  'Manage private investor loans alongside personal debt — in one place',
+  'Manage private lender loans alongside personal debt — in one place',
   'Get plain-language breakdowns of what you owe, what you\'ve paid, and what\'s coming',
   'Reminders that arrive in time — not the morning a payment is already late',
-  'Protect your relationships with investors by demonstrating consistent, documented reliability',
+  'Protect your relationships with lenders by demonstrating consistent, documented reliability',
   'Understand when early settlement actually saves you money versus when it costs you more',
 ]
 
 const CORPORATES = [
-  'Consolidate all borrowing — private investors, banks, corporate credit facilities — in one view',
+  'Consolidate all borrowing — private lenders, banks, corporate credit facilities — in one view',
   'Cash flow forecasting that accounts for every upcoming repayment obligation',
   'Assign repayment tasks to staff with role-based access and audit trails',
   'Monitor exposure concentration, effective interest rates, and upcoming maturities in real time',
@@ -32,7 +32,7 @@ export default function SolutionSection() {
               <div className="audience-card-icon audience-icon-individual">
                 <User className="h-5 w-5" />
               </div>
-              <h3>Personal borrowers &amp; diaspora investors</h3>
+              <h3>Personal borrowers &amp; diaspora lenders</h3>
             </div>
             <ul className="audience-list">
               {INDIVIDUALS.map((item, i) => (

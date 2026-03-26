@@ -4,7 +4,7 @@ import type { PermissionEntity } from '@/types/permissions.types'
 export const ROLE_LABELS: Record<Role, string> = {
   OWNER: 'Owner',
   STAFF: 'Staff',
-  INVESTOR: 'Investor',
+  INVESTOR: 'Lender',
 }
 
 export const ROLE_HIERARCHY: Role[] = [
@@ -27,7 +27,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', path: '/dashboard', icon: 'LayoutDashboard', roles: ['OWNER', 'STAFF', 'INVESTOR'] },
-  { label: 'Investors', path: '/investors', icon: 'Users', roles: ['OWNER', 'STAFF'], entity: 'investors' },
+  { label: 'Lenders', path: '/investors', icon: 'Users', roles: ['OWNER', 'STAFF'], entity: 'investors' },
   { label: 'Loans', path: '/loans', icon: 'Landmark', roles: ['OWNER', 'STAFF'], entity: 'loans' },
   { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', roles: ['OWNER', 'STAFF'], entity: 'tasks' },
   { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', roles: ['OWNER', 'STAFF'], entity: 'analytics', group: 'Insights' },
@@ -38,7 +38,7 @@ export const NAV_ITEMS: NavItem[] = [
 
 export const EXCHANGE_CURRENCIES = ['USD', 'ZAR', 'GBP', 'EUR', 'ZWG'] as const
 
-/* ─── Investor / Payment constants ─── */
+/* ─── Lender / Payment constants ─── */
 
 export const INVESTOR_CURRENCIES = [
   { value: 'KES', label: 'KES - Kenyan Shilling' },
