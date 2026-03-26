@@ -1,8 +1,8 @@
 export type NotificationChannel = 'EMAIL' | 'SMS' | 'WHATSAPP'
 
-export interface Investor {
+export interface Lender {
   id: string
-  investorCode: string
+  lenderCode: string
   surname: string
   firstName: string
   nationalId?: string
@@ -21,7 +21,7 @@ export interface Investor {
 
 export interface NextOfKin {
   id: string
-  investorId: string
+  lenderId: string
   fullName: string
   relationship: string
   phone: string
@@ -31,7 +31,7 @@ export interface NextOfKin {
 
 export interface KycDocument {
   id: string
-  investorId: string
+  lenderId: string
   documentType: KycDocumentType
   fileName: string
   filePath: string

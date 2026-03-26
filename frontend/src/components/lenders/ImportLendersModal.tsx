@@ -1,15 +1,15 @@
 import { useState, useRef } from 'react'
 import { X, Upload, Download, FileText, FileSpreadsheet, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
-import { useDownloadTemplate, useImportInvestors } from '@/hooks/useImportExport'
+import { useDownloadTemplate, useImportLenders } from '@/hooks/useImportExport'
 import type { ExportFormat, ImportResult } from '@/types/import-export.types'
 
-interface ImportInvestorsModalProps {
+interface ImportLendersModalProps {
   onClose: () => void
 }
 
-export function ImportInvestorsModal({ onClose }: ImportInvestorsModalProps) {
+export function ImportLendersModal({ onClose }: ImportLendersModalProps) {
   const templateMutation = useDownloadTemplate()
-  const importMutation = useImportInvestors()
+  const importMutation = useImportLenders()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [result, setResult] = useState<ImportResult | null>(null)
@@ -43,7 +43,7 @@ export function ImportInvestorsModal({ onClose }: ImportInvestorsModalProps) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
       <div className="w-full max-w-lg rounded-lg border bg-card shadow-lg">
         <div className="flex items-center justify-between border-b px-6 py-4">
-          <h2 className="text-lg font-semibold">Import Investors</h2>
+          <h2 className="text-lg font-semibold">Import Lenders</h2>
           <button onClick={onClose} disabled={importMutation.isPending} className="rounded-md p-1 text-muted-foreground hover:bg-muted disabled:opacity-50">
             <X className="h-5 w-5" />
           </button>

@@ -1,13 +1,13 @@
 import { useState, useDeferredValue, lazy, Suspense } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  useInvestors,
-  useInvestorStatusCounts,
-  useDeleteInvestor,
+  useLenders,
+  useLenderStatusCounts,
+  useDeleteLender,
   useBatchUpdateStatus,
-  useBatchDeleteInvestors,
-} from '@/hooks/useInvestors'
-import { INVESTOR_CURRENCIES, NOTIFICATION_CHANNELS } from '@/lib/constants'
+  useBatchDeleteLenders,
+} from '@/hooks/useLenders'
+import { LENDER_CURRENCIES, NOTIFICATION_CHANNELS } from '@/lib/constants'
 import { useTenantStore } from '@/stores/tenant.store'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { SearchInput } from '@/components/common/SearchInput'
@@ -21,10 +21,10 @@ import { StatCard, STAT_COLORS } from '@/components/common/StatCard'
 import { IconButton } from '@/components/common/IconButton'
 import { EmptyState } from '@/components/common/EmptyState'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
-const ViewInvestorModal = lazy(() => import('@/components/investors/ViewInvestorModal').then(m => ({ default: m.ViewInvestorModal })))
-const EditInvestorModal = lazy(() => import('@/components/investors/EditInvestorModal').then(m => ({ default: m.EditInvestorModal })))
-const ExportInvestorsModal = lazy(() => import('@/components/investors/ExportInvestorsModal').then(m => ({ default: m.ExportInvestorsModal })))
-const ImportInvestorsModal = lazy(() => import('@/components/investors/ImportInvestorsModal').then(m => ({ default: m.ImportInvestorsModal })))
+const ViewLenderModal = lazy(() => import('@/components/lenders/ViewLenderModal').then(m => ({ default: m.ViewLenderModal })))
+const EditLenderModal = lazy(() => import('@/components/lenders/EditLenderModal').then(m => ({ default: m.EditLenderModal })))
+const ExportLendersModal = lazy(() => import('@/components/lenders/ExportLendersModal').then(m => ({ default: m.ExportLendersModal })))
+const ImportLendersModal = lazy(() => import('@/components/lenders/ImportLendersModal').then(m => ({ default: m.ImportLendersModal })))
 import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { formatRelative } from '@/lib/date'
 import {
@@ -43,14 +43,14 @@ import {
   UserMinus,
   Search,
 } from 'lucide-react'
-import type { Investor } from '@/types/investor.types'
+import type { Lender } from '@/types/lender.types'
 
 type ModalState =
   | { type: 'closed' }
-  | { type: 'view'; investor: Investor }
-  | { type: 'edit'; investor: Investor }
-  | { type: 'status'; investors: Investor[] }
-  | { type: 'delete'; investors: Investor[] }
+  | { type: 'view'; lender: Lender }
+  | { type: 'edit'; lender: Lender }
+  | { type: 'status'; lenders: Lender[] }
+  | { type: 'delete'; lenders: Lender[] }
   | { type: 'export' }
   | { type: 'import' }
 
@@ -90,7 +90,7 @@ const FILTER_SECTIONS = [
     key: 'currencies',
     label: 'Currencies',
     type: 'multi-select' as const,
-    options: INVESTOR_CURRENCIES.map((c) => ({ value: c.value, label: c.label })),
+    options: LENDER_CURRENCIES.map((c) => ({ value: c.value, label: c.label })),
   },
   {
     key: 'channels',
@@ -106,7 +106,7 @@ const DEFAULT_FILTERS: FilterValues = {
   channels: [],
 }
 
-export default function InvestorListPage() {
+export default function LenderListPage() {
   const navigate = useNavigate()
   const [page, setPage] = useState(0)
   const [search, setSearch] = useState('')
@@ -117,16 +117,16 @@ export default function InvestorListPage() {
   const [advancedFilters, setAdvancedFilters] = useState<FilterValues>(DEFAULT_FILTERS)
   const deferredSearch = useDeferredValue(search)
 
-  const deleteMutation = useDeleteInvestor()
+  const deleteMutation = useDeleteLender()
   const batchUpdateStatusMutation = useBatchUpdateStatus()
-  const batchDeleteMutation = useBatchDeleteInvestors()
+  const batchDeleteMutation = useBatchDeleteLenders()
 
   const advancedFilterCount =
     (advancedFilters.sort ? 1 : 0) +
     ((advancedFilters.currencies as string[])?.length || 0) +
     ((advancedFilters.channels as string[])?.length || 0)
 
-  const { data, isLoading } = useInvestors({
+  const { data, isLoading } = useLenders({
     page,
     size: 20,
     search: deferredSearch || undefined,
@@ -135,27 +135,27 @@ export default function InvestorListPage() {
   })
 
   // Status counts for KPI cards
-  const { data: statusCounts } = useInvestorStatusCounts()
+  const { data: statusCounts } = useLenderStatusCounts()
 
   const usage = useTenantStore((s) => s.usage)
-  const canCreate = useTenantStore((s) => s.canCreateInvestor)
+  const canCreate = useTenantStore((s) => s.canCreateLender)
   const { can, isFieldVisible } = usePermissions()
 
-  const investors = data?.data ?? []
+  const lenders = data?.data ?? []
   const pagination = data?.pagination
   const counts = statusCounts?.data ?? {}
   const activeCount = counts.ACTIVE ?? 0
   const suspendedCount = counts.SUSPENDED ?? 0
   const disabledCount = counts.DISABLED ?? 0
-  const totalInvestors = activeCount + suspendedCount + disabledCount
+  const totalLenders = activeCount + suspendedCount + disabledCount
 
-  const allSelected = investors.length > 0 && investors.every((i) => selectedIds.has(i.id))
+  const allSelected = lenders.length > 0 && lenders.every((i) => selectedIds.has(i.id))
 
   function toggleAll() {
     if (allSelected) {
       setSelectedIds(new Set())
     } else {
-      setSelectedIds(new Set(investors.map((i) => i.id)))
+      setSelectedIds(new Set(lenders.map((i) => i.id)))
     }
   }
 
@@ -168,13 +168,13 @@ export default function InvestorListPage() {
     })
   }
 
-  function getSelectedInvestors() {
-    return investors.filter((i) => selectedIds.has(i.id))
+  function getSelectedLenders() {
+    return lenders.filter((i) => selectedIds.has(i.id))
   }
 
   function handleConfirmDelete() {
     if (modal.type !== 'delete') return
-    const ids = modal.investors.map((i) => i.id)
+    const ids = modal.lenders.map((i) => i.id)
     if (ids.length === 1) {
       deleteMutation.mutate(ids[0], {
         onSuccess: () => {
@@ -194,7 +194,7 @@ export default function InvestorListPage() {
 
   function handleUpdateStatus(newStatus: string, remarks: string) {
     if (modal.type !== 'status') return
-    const ids = modal.investors.map((i) => i.id)
+    const ids = modal.lenders.map((i) => i.id)
     batchUpdateStatusMutation.mutate(
       { ids, status: newStatus, remarks: remarks || undefined },
       {
@@ -207,18 +207,18 @@ export default function InvestorListPage() {
   }
 
   const bulkActions = [
-    ...(can('investors', 'Edit') ? [{ icon: Pencil, label: 'Update Status', onClick: () => setModal({ type: 'status', investors: getSelectedInvestors() }) }] : []),
+    ...(can('investors', 'Edit') ? [{ icon: Pencil, label: 'Update Status', onClick: () => setModal({ type: 'status', lenders: getSelectedLenders() }) }] : []),
     { icon: Printer, label: 'Print', onClick: () => window.print() },
     ...(can('investors', 'Export') ? [{ icon: Download, label: 'Export', onClick: () => setModal({ type: 'export' }) }] : []),
-    ...(can('investors', 'Edit') ? [{ icon: Trash2, label: 'Delete', onClick: () => setModal({ type: 'delete', investors: getSelectedInvestors() }), destructive: true }] : []),
+    ...(can('investors', 'Edit') ? [{ icon: Trash2, label: 'Delete', onClick: () => setModal({ type: 'delete', lenders: getSelectedLenders() }), destructive: true }] : []),
   ]
 
-  function getRowActions(investor: Investor) {
+  function getRowActions(lender: Lender) {
     return [
-      { label: 'View', icon: Eye, onClick: () => setModal({ type: 'view', investor }) },
-      ...(can('investors', 'Edit') ? [{ label: 'Edit', icon: Pencil, onClick: () => setModal({ type: 'edit', investor }) }] : []),
-      ...(can('investors', 'Edit') ? [{ label: 'Update Status', icon: Pencil, onClick: () => setModal({ type: 'status', investors: [investor] }) }] : []),
-      ...(can('investors', 'Edit') ? [{ label: 'Delete', icon: Trash2, onClick: () => setModal({ type: 'delete', investors: [investor] }), destructive: true }] : []),
+      { label: 'View', icon: Eye, onClick: () => setModal({ type: 'view', lender }) },
+      ...(can('investors', 'Edit') ? [{ label: 'Edit', icon: Pencil, onClick: () => setModal({ type: 'edit', lender }) }] : []),
+      ...(can('investors', 'Edit') ? [{ label: 'Update Status', icon: Pencil, onClick: () => setModal({ type: 'status', lenders: [lender] }) }] : []),
+      ...(can('investors', 'Edit') ? [{ label: 'Delete', icon: Trash2, onClick: () => setModal({ type: 'delete', lenders: [lender] }), destructive: true }] : []),
     ]
   }
 
@@ -237,13 +237,13 @@ export default function InvestorListPage() {
       {/* Modals */}
       <Suspense fallback={null}>
         {modal.type === 'view' && (
-          <ViewInvestorModal investor={modal.investor} onClose={() => setModal(CLOSED_MODAL)} />
+          <ViewLenderModal lender={modal.lender} onClose={() => setModal(CLOSED_MODAL)} />
         )}
         {modal.type === 'edit' && (
-          <EditInvestorModal investor={modal.investor} onClose={() => setModal(CLOSED_MODAL)} />
+          <EditLenderModal lender={modal.lender} onClose={() => setModal(CLOSED_MODAL)} />
         )}
         {modal.type === 'export' && (
-          <ExportInvestorsModal
+          <ExportLendersModal
             onClose={() => setModal(CLOSED_MODAL)}
             filters={{
               status: status || undefined,
@@ -252,13 +252,13 @@ export default function InvestorListPage() {
           />
         )}
         {modal.type === 'import' && (
-          <ImportInvestorsModal onClose={() => setModal(CLOSED_MODAL)} />
+          <ImportLendersModal onClose={() => setModal(CLOSED_MODAL)} />
         )}
       </Suspense>
       {modal.type === 'status' && (
         <UpdateStatusModal
           title="Update Lender Status"
-          items={modal.investors.map((i) => ({
+          items={modal.lenders.map((i) => ({
             id: i.id,
             label: `${i.firstName} ${i.surname}`,
             currentStatus: i.status,
@@ -272,8 +272,8 @@ export default function InvestorListPage() {
       )}
       {modal.type === 'delete' && (
         <ConfirmDeleteModal
-          title={modal.investors.length === 1 ? 'Delete Lender' : 'Delete Lenders'}
-          items={modal.investors.map((i) => ({
+          title={modal.lenders.length === 1 ? 'Delete Lender' : 'Delete Lenders'}
+          items={modal.lenders.map((i) => ({
             id: i.id,
             label: `${i.firstName} ${i.surname}`,
           }))}
@@ -298,7 +298,7 @@ export default function InvestorListPage() {
           </Can>
           <Can entity="investors" action="Create">
             <Link
-              to="/investors/new"
+              to="/lenders/new"
               className={`inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 ${
                 !canCreate() ? 'pointer-events-none opacity-50' : ''
               }`}
@@ -320,7 +320,7 @@ export default function InvestorListPage() {
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Total Lenders" value={totalInvestors} icon={Users} />
+        <StatCard label="Total Lenders" value={totalLenders} icon={Users} />
         <StatCard label="Active" value={activeCount} icon={UserCheck} {...STAT_COLORS.emerald} />
         <StatCard label="Suspended" value={suspendedCount} icon={UserMinus} {...STAT_COLORS.amber} />
         <StatCard label="Disabled" value={disabledCount} icon={UserX} {...STAT_COLORS.red} />
@@ -384,7 +384,7 @@ export default function InvestorListPage() {
                 </tbody>
               </table>
             </div>
-          ) : investors.length === 0 ? (
+          ) : lenders.length === 0 ? (
             <EmptyState
               icon={search || status ? Search : Users}
               title={search || status ? 'No lenders match your filters' : 'No lenders yet'}
@@ -394,7 +394,7 @@ export default function InvestorListPage() {
               action={!search && !status ? (
                 <Can entity="investors" action="Create">
                   <Link
-                    to="/investors/new"
+                    to="/lenders/new"
                     className={`inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 ${
                       !canCreate() ? 'pointer-events-none opacity-50' : ''
                     }`}
@@ -429,19 +429,19 @@ export default function InvestorListPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {investors.map((investor: Investor) => (
+                    {lenders.map((lender: Lender) => (
                       <tr
-                        key={investor.id}
-                        onClick={() => navigate(`/investors/${investor.id}`)}
+                        key={lender.id}
+                        onClick={() => navigate(`/lenders/${lender.id}`)}
                         className={`cursor-pointer border-b last:border-0 transition-colors hover:bg-muted/30 ${
-                          selectedIds.has(investor.id) ? 'bg-muted/20' : ''
+                          selectedIds.has(lender.id) ? 'bg-muted/20' : ''
                         }`}
                       >
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
-                            checked={selectedIds.has(investor.id)}
-                            onChange={() => toggleOne(investor.id)}
+                            checked={selectedIds.has(lender.id)}
+                            onChange={() => toggleOne(lender.id)}
                             className="h-4 w-4 rounded border-input"
                           />
                         </td>
@@ -449,32 +449,32 @@ export default function InvestorListPage() {
                           <div className="flex items-center gap-3">
                             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
                               {isFieldVisible('investors', 'firstName')
-                                ? `${investor.firstName?.charAt(0) ?? ''}${investor.surname?.charAt(0) ?? ''}`
-                                : investor.investorCode?.slice(0, 2) ?? '??'}
+                                ? `${lender.firstName?.charAt(0) ?? ''}${lender.surname?.charAt(0) ?? ''}`
+                                : lender.lenderCode?.slice(0, 2) ?? '??'}
                             </div>
                             <div className="min-w-0">
                               {isFieldVisible('investors', 'firstName') ? (
                                 <p className="truncate font-medium">
-                                  {investor.firstName} {investor.surname}
+                                  {lender.firstName} {lender.surname}
                                 </p>
                               ) : null}
                               <p className="truncate font-mono text-xs text-muted-foreground">
-                                {investor.investorCode}
+                                {lender.lenderCode}
                               </p>
                             </div>
                           </div>
                         </td>
                         {isFieldVisible('investors', 'email') && (
-                          <td className="px-4 py-3 text-muted-foreground">{investor.email}</td>
+                          <td className="px-4 py-3 text-muted-foreground">{lender.email}</td>
                         )}
                         {isFieldVisible('investors', 'phone') && (
-                          <td className="px-4 py-3 text-muted-foreground">{investor.phone}</td>
+                          <td className="px-4 py-3 text-muted-foreground">{lender.phone}</td>
                         )}
                         {isFieldVisible('investors', 'preferredCurrencies') && (
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap gap-1">
-                              {investor.preferredCurrencies?.length > 0 ? (
-                                investor.preferredCurrencies.map((c) => (
+                              {lender.preferredCurrencies?.length > 0 ? (
+                                lender.preferredCurrencies.map((c) => (
                                   <span
                                     key={c}
                                     className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary"
@@ -489,13 +489,13 @@ export default function InvestorListPage() {
                           </td>
                         )}
                         <td className="px-4 py-3">
-                          <StatusBadge status={investor.status} variant="investor" />
+                          <StatusBadge status={lender.status} variant="investor" />
                         </td>
                         <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
-                          {formatRelative(investor.createdAt)}
+                          {formatRelative(lender.createdAt)}
                         </td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                          <RowActionMenu actions={getRowActions(investor)} />
+                          <RowActionMenu actions={getRowActions(lender)} />
                         </td>
                       </tr>
                     ))}

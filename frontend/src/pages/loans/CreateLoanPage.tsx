@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { createLoanSchema, type CreateLoanFormData } from '@/schemas/loan.schema'
 import { useCreateLoan } from '@/hooks/useLoans'
-import { useInvestors } from '@/hooks/useInvestors'
+import { useLenders } from '@/hooks/useLenders'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
 import {
@@ -73,13 +73,13 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const createLoan = useCreateLoan()
-  const { data: investorsData, isLoading: investorsLoading } = useInvestors({ size: 100 })
+  const { data: lendersData, isLoading: lendersLoading } = useLenders({ size: 100 })
   const { data: usersData } = useQuery({
     queryKey: [...queryKeys.users.all, 'staff-list'],
     queryFn: () => usersApi.getAll({ page: 0, size: 100 }).then((res) => res.data),
   })
 
-  const investors = investorsData?.data ?? []
+  const lenders = lendersData?.data ?? []
   const staffUsers = useMemo(
     () => (usersData?.data ?? []).filter((u) => u.role === 'OWNER' || u.role === 'STAFF'),
     [usersData],
@@ -178,7 +178,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   }
 
   // ── Lookup helpers ──
-  const selectedInvestor = investors.find((i) => i.id === watchAll.investorId)
+  const selectedLender = lenders.find((i) => i.id === watchAll.investorId)
   const selectedOfficer = staffUsers.find((u) => u.id === watchAll.assignedOfficerId)
   const selectedModelConfig = INTEREST_MODELS.find((m) => m.value === watchAll.interestModel)
   const currency = watchAll.currency || 'USD'
@@ -252,13 +252,13 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   <label className="text-[13px] font-medium text-muted-foreground">
                     Investor <span className="text-destructive">*</span>
                   </label>
-                  <select {...register('investorId')} className={inputClass} disabled={investorsLoading}>
+                  <select {...register('investorId')} className={inputClass} disabled={lendersLoading}>
                     <option value="">
-                      {investorsLoading ? 'Loading investors...' : 'Search or select investor...'}
+                      {lendersLoading ? 'Loading lenders...' : 'Search or select lender...'}
                     </option>
-                    {investors.map((inv) => (
+                    {lenders.map((inv) => (
                       <option key={inv.id} value={inv.id}>
-                        {inv.firstName} {inv.surname} {inv.investorCode ? `\u2014 ${inv.investorCode}` : ''}
+                        {inv.firstName} {inv.surname} {inv.lenderCode ? `\u2014 ${inv.lenderCode}` : ''}
                       </option>
                     ))}
                   </select>
@@ -482,7 +482,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
 
                 {/* Review grid */}
                 <div className="grid grid-cols-2 gap-3">
-                  <ReviewField label="Investor" value={selectedInvestor ? `${selectedInvestor.firstName} ${selectedInvestor.surname}` : '\u2014'} />
+                  <ReviewField label="Lender" value={selectedLender ? `${selectedLender.firstName} ${selectedLender.surname}` : '\u2014'} />
                   <ReviewField label="Interest model" value={selectedModelConfig?.label ?? '\u2014'} />
                   <ReviewField
                     label="Principal amount"

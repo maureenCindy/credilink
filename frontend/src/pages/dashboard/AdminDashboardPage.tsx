@@ -26,11 +26,11 @@ export default function AdminDashboardPage() {
     )
   }
 
-  const hasInvestors = (usage?.currentInvestors ?? 0) > 0
+  const hasLenders = (usage?.currentInvestors ?? 0) > 0
   const hasLoans = (usage?.currentLoans ?? 0) > 0
   const hasActiveLoans = (usage?.activeLoans ?? 0) > 0
-  if (!hasInvestors || !hasLoans || !hasActiveLoans) {
-    return <GetStartedPage hasInvestors={hasInvestors} hasLoans={hasLoans} hasActiveLoans={hasActiveLoans} />
+  if (!hasLenders || !hasLoans || !hasActiveLoans) {
+    return <GetStartedPage hasLenders={hasLenders} hasLoans={hasLoans} hasActiveLoans={hasActiveLoans} />
   }
 
   if (isError) {

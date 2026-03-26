@@ -3,11 +3,11 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from 'react-router-dom'
 import { Pencil } from 'lucide-react'
-import { createInvestorSchema, type CreateInvestorFormData } from '@/schemas/investor.schema'
-import { useCreateInvestor } from '@/hooks/useInvestors'
-import { InvestorForm } from '@/components/investors/InvestorForm'
-import { PaymentMethodsForm } from '@/components/investors/PaymentMethodsForm'
-import { NextOfKinForm } from '@/components/investors/NextOfKinForm'
+import { createLenderSchema, type CreateLenderFormData } from '@/schemas/lender.schema'
+import { useCreateLender } from '@/hooks/useLenders'
+import { LenderForm } from '@/components/lenders/LenderForm'
+import { PaymentMethodsForm } from '@/components/lenders/PaymentMethodsForm'
+import { NextOfKinForm } from '@/components/lenders/NextOfKinForm'
 
 function ReviewField({ label, value }: { label: string; value?: string | null }) {
   return (
@@ -43,14 +43,14 @@ function ReviewTagList({ label, items }: { label: string; items?: string[] }) {
 const STEPS = ['Lender Profile', 'Payment Methods', 'Next of Kin', 'Review & Submit'] as const
 type Step = 0 | 1 | 2 | 3
 
-interface InvestorOnboardingProps {
+interface LenderOnboardingProps {
   onComplete?: () => void
 }
 
-export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardingProps = {}) {
+export default function LenderOnboardingPage({ onComplete }: LenderOnboardingProps = {}) {
   const [step, setStep] = useState<Step>(0)
   const navigate = useNavigate()
-  const createInvestor = useCreateInvestor()
+  const createLender = useCreateLender()
 
   const {
     register,
@@ -60,8 +60,8 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
     watch,
     setValue,
     formState: { errors },
-  } = useForm<CreateInvestorFormData>({
-    resolver: zodResolver(createInvestorSchema),
+  } = useForm<CreateLenderFormData>({
+    resolver: zodResolver(createLenderSchema),
     defaultValues: {
       preferredCurrencies: ['KES'],
       preferredChannels: ['EMAIL'],
@@ -104,13 +104,13 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
     setStep(target)
   }
 
-  const onSubmit = (data: CreateInvestorFormData) => {
-    createInvestor.mutate(data, {
+  const onSubmit = (data: CreateLenderFormData) => {
+    createLender.mutate(data, {
       onSuccess: (response) => {
         if (onComplete) {
           onComplete()
         } else {
-          navigate(`/investors/${response.data.id}`)
+          navigate(`/lenders/${response.data.id}`)
         }
       },
     })
@@ -162,7 +162,7 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
       {/* Form */}
       <form onSubmit={(e) => e.preventDefault()} className="rounded-lg border bg-card p-6">
         {step === 0 && (
-          <InvestorForm register={register} errors={errors} watch={watch} setValue={setValue} />
+          <LenderForm register={register} errors={errors} watch={watch} setValue={setValue} />
         )}
 
         {step === 1 && <PaymentMethodsForm watch={watch} setValue={setValue} />}
@@ -278,10 +278,10 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
         )}
 
         {/* Error message */}
-        {createInvestor.isError && (
+        {createLender.isError && (
           <p className="mt-4 text-sm text-destructive">
-            {(createInvestor.error as any)?.response?.data?.message ||
-              (createInvestor.error as any)?.message ||
+            {(createLender.error as any)?.response?.data?.message ||
+              (createLender.error as any)?.message ||
               'Failed to create lender. Please try again.'}
           </p>
         )}
@@ -309,10 +309,10 @@ export default function InvestorOnboardingPage({ onComplete }: InvestorOnboardin
             <button
               type="button"
               onClick={handleSubmit(onSubmit)}
-              disabled={createInvestor.isPending}
+              disabled={createLender.isPending}
               className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              {createInvestor.isPending ? 'Creating...' : 'Create Lender'}
+              {createLender.isPending ? 'Creating...' : 'Create Lender'}
             </button>
           )}
         </div>

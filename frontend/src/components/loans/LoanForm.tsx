@@ -1,6 +1,6 @@
 import type { UseFormRegister, FieldErrors } from 'react-hook-form'
 import type { CreateLoanFormData } from '@/schemas/loan.schema'
-import type { Investor } from '@/types/investor.types'
+import type { Lender } from '@/types/lender.types'
 
 const inputClass =
   'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -26,11 +26,11 @@ const INTEREST_MODELS = [
 interface LoanFormProps {
   register: UseFormRegister<CreateLoanFormData>
   errors: FieldErrors<CreateLoanFormData>
-  investors?: Investor[]
-  investorsLoading?: boolean
+  lenders?: Lender[]
+  lendersLoading?: boolean
 }
 
-export function LoanForm({ register, errors, investors = [], investorsLoading }: LoanFormProps) {
+export function LoanForm({ register, errors, lenders = [], lendersLoading }: LoanFormProps) {
   return (
     <div className="space-y-6">
       {/* Investor */}
@@ -42,14 +42,14 @@ export function LoanForm({ register, errors, investors = [], investorsLoading }:
           id="investorId"
           {...register('investorId')}
           className={inputClass}
-          disabled={investorsLoading}
+          disabled={lendersLoading}
         >
           <option value="">
-            {investorsLoading ? 'Loading investors...' : 'Select an investor'}
+            {lendersLoading ? 'Loading lenders...' : 'Select a lender'}
           </option>
-          {investors.map((investor) => (
-            <option key={investor.id} value={investor.id}>
-              {investor.firstName} {investor.surname} — {investor.investorCode}
+          {lenders.map((lender) => (
+            <option key={lender.id} value={lender.id}>
+              {lender.firstName} {lender.surname} — {lender.lenderCode}
             </option>
           ))}
         </select>

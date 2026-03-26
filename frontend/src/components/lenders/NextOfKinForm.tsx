@@ -1,10 +1,10 @@
 import type { UseFormRegister, FieldErrors } from 'react-hook-form'
-import type { CreateInvestorFormData } from '@/schemas/investor.schema'
+import type { CreateLenderFormData } from '@/schemas/lender.schema'
 import { inputClassName } from '@/lib/styles'
 
 interface NextOfKinFormProps {
-  register: UseFormRegister<CreateInvestorFormData>
-  errors: FieldErrors<CreateInvestorFormData>
+  register: UseFormRegister<CreateLenderFormData>
+  errors: FieldErrors<CreateLenderFormData>
 }
 
 export function NextOfKinForm({ register, errors }: NextOfKinFormProps) {

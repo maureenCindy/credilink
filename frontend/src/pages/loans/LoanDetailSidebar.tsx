@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { investorsApi } from '@/api/investors.api'
+import { lendersApi } from '@/api/lenders.api'
 import { usePermissions } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
 import { formatCurrency } from '@/lib/format'
@@ -107,13 +107,13 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
   const currency = loan.currency
   const isActive = loan.status === 'ACTIVE'
 
-  // Fetch investor details
-  const { data: investorData } = useQuery({
-    queryKey: ['investors', 'detail', loan.investorId],
-    queryFn: () => investorsApi.getById(loan.investorId).then((r) => r.data),
+  // Fetch lender details
+  const { data: lenderData } = useQuery({
+    queryKey: ['lenders', 'detail', loan.investorId],
+    queryFn: () => lendersApi.getById(loan.investorId).then((r) => r.data),
     enabled: !!loan.investorId,
   })
-  const investor = investorData?.data
+  const lender = lenderData?.data
 
   return (
     <>
@@ -266,7 +266,7 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
       <div className="px-5 py-4">
         <SidebarLabel>Lender</SidebarLabel>
         <button
-          onClick={() => navigate(`/investors/${loan.investorId}`)}
+          onClick={() => navigate(`/lenders/${loan.investorId}`)}
           className="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50"
         >
           <div className="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[13px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
@@ -275,7 +275,7 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
           <div className="min-w-0 flex-1">
             <p className="text-[13.5px] font-medium">{loan.investorName}</p>
             <p className="truncate text-[11.5px] text-muted-foreground">
-              {investor ? `${investor.investorCode}` : loan.investorId}
+              {lender ? `${lender.lenderCode}` : loan.investorId}
             </p>
           </div>
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

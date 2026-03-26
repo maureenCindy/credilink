@@ -29,9 +29,9 @@ export function Breadcrumbs() {
       const cached = queryClient.getQueryData<{ data?: { loanCode?: string } }>(queryKeys.loans.detail(id))
       return cached?.data?.loanCode ?? null
     }
-    if (parentSegment === 'investors') {
-      const cached = queryClient.getQueryData<{ data?: { investorCode?: string } }>(queryKeys.investors.detail(id))
-      return cached?.data?.investorCode ?? null
+    if (parentSegment === 'lenders') {
+      const cached = queryClient.getQueryData<{ data?: { lenderCode?: string } }>(queryKeys.lenders.detail(id))
+      return cached?.data?.lenderCode ?? null
     }
     return null
   }

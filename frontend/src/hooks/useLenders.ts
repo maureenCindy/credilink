@@ -1,16 +1,16 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
-  investorsApi,
-  type CreateInvestorRequest,
-  type UpdateInvestorRequest,
+  lendersApi,
+  type CreateLenderRequest,
+  type UpdateLenderRequest,
   type UpdateNextOfKinRequest,
   type CreatePaymentMethodRequest,
-} from '@/api/investors.api'
+} from '@/api/lenders.api'
 import { queryKeys } from '@/lib/query-keys'
 import { getErrorMessage } from '@/lib/api-error'
 
-interface UseInvestorsParams {
+interface UseLendersParams {
   page?: number
   size?: number
   search?: string
@@ -18,36 +18,36 @@ interface UseInvestorsParams {
   sort?: string
 }
 
-export function useInvestors(params?: UseInvestorsParams) {
+export function useLenders(params?: UseLendersParams) {
   return useQuery({
-    queryKey: queryKeys.investors.list(params as Record<string, unknown>),
-    queryFn: () => investorsApi.getAll(params).then((res) => res.data),
+    queryKey: queryKeys.lenders.list(params as Record<string, unknown>),
+    queryFn: () => lendersApi.getAll(params).then((res) => res.data),
   })
 }
 
-export function useInvestorStatusCounts() {
+export function useLenderStatusCounts() {
   return useQuery({
-    queryKey: queryKeys.investors.statusCounts,
-    queryFn: () => investorsApi.getStatusCounts().then((res) => res.data),
+    queryKey: queryKeys.lenders.statusCounts,
+    queryFn: () => lendersApi.getStatusCounts().then((res) => res.data),
   })
 }
 
-export function useInvestor(id: string) {
+export function useLender(id: string) {
   return useQuery({
-    queryKey: queryKeys.investors.detail(id),
-    queryFn: () => investorsApi.getById(id).then((res) => res.data),
+    queryKey: queryKeys.lenders.detail(id),
+    queryFn: () => lendersApi.getById(id).then((res) => res.data),
     enabled: !!id,
   })
 }
 
-export function useCreateInvestor() {
+export function useCreateLender() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (data: CreateInvestorRequest) =>
-      investorsApi.create(data).then((res) => res.data),
+    mutationFn: (data: CreateLenderRequest) =>
+      lendersApi.create(data).then((res) => res.data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
       queryClient.invalidateQueries({ queryKey: queryKeys.tenant.usage })
@@ -59,15 +59,15 @@ export function useCreateInvestor() {
   })
 }
 
-export function useUpdateInvestor(id: string) {
+export function useUpdateLender(id: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (data: UpdateInvestorRequest) =>
-      investorsApi.update(id, data).then((res) => res.data),
+    mutationFn: (data: UpdateLenderRequest) =>
+      lendersApi.update(id, data).then((res) => res.data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.detail(id) })
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.detail(id) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       toast.success('Lender updated successfully')
     },
     onError: (error) => {
@@ -76,23 +76,23 @@ export function useUpdateInvestor(id: string) {
   })
 }
 
-export function useNextOfKin(investorId: string) {
+export function useNextOfKin(lenderId: string) {
   return useQuery({
-    queryKey: [...queryKeys.investors.detail(investorId), 'next-of-kin'],
-    queryFn: () => investorsApi.getNextOfKin(investorId).then((res) => res.data),
-    enabled: !!investorId,
+    queryKey: [...queryKeys.lenders.detail(lenderId), 'next-of-kin'],
+    queryFn: () => lendersApi.getNextOfKin(lenderId).then((res) => res.data),
+    enabled: !!lenderId,
   })
 }
 
-export function useUpdateNextOfKin(investorId: string) {
+export function useUpdateNextOfKin(lenderId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (data: UpdateNextOfKinRequest) =>
-      investorsApi.updateNextOfKin(investorId, data).then((res) => res.data),
+      lendersApi.updateNextOfKin(lenderId, data).then((res) => res.data),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: [...queryKeys.investors.detail(investorId), 'next-of-kin'],
+        queryKey: [...queryKeys.lenders.detail(lenderId), 'next-of-kin'],
       })
       toast.success('Next of kin updated successfully')
     },
@@ -102,13 +102,13 @@ export function useUpdateNextOfKin(investorId: string) {
   })
 }
 
-export function useDeleteInvestor() {
+export function useDeleteLender() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (id: string) => investorsApi.delete(id).then((res) => res.data),
+    mutationFn: (id: string) => lendersApi.delete(id).then((res) => res.data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
       toast.success('Lender deleted successfully')
@@ -124,10 +124,10 @@ export function useBatchUpdateStatus() {
 
   return useMutation({
     mutationFn: (data: { ids: string[]; status: string; remarks?: string }) =>
-      investorsApi.batchUpdateStatus(data).then((res) => res.data),
+      lendersApi.batchUpdateStatus(data).then((res) => res.data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.statusCounts })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.statusCounts })
       toast.success('Lender status updated successfully')
     },
     onError: (error) => {
@@ -136,13 +136,13 @@ export function useBatchUpdateStatus() {
   })
 }
 
-export function useBatchDeleteInvestors() {
+export function useBatchDeleteLenders() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (ids: string[]) => investorsApi.batchDelete(ids).then((res) => res.data),
+    mutationFn: (ids: string[]) => lendersApi.batchDelete(ids).then((res) => res.data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
       toast.success('Lenders deleted successfully')
@@ -155,22 +155,22 @@ export function useBatchDeleteInvestors() {
 
 // ── Payment Methods ─────────────────────────────────────────────────
 
-export function usePaymentMethods(investorId: string) {
+export function usePaymentMethods(lenderId: string) {
   return useQuery({
-    queryKey: queryKeys.investors.paymentMethods(investorId),
-    queryFn: () => investorsApi.getPaymentMethods(investorId).then((res) => res.data),
-    enabled: !!investorId,
+    queryKey: queryKeys.lenders.paymentMethods(lenderId),
+    queryFn: () => lendersApi.getPaymentMethods(lenderId).then((res) => res.data),
+    enabled: !!lenderId,
   })
 }
 
-export function useCreatePaymentMethod(investorId: string) {
+export function useCreatePaymentMethod(lenderId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (data: CreatePaymentMethodRequest) =>
-      investorsApi.createPaymentMethod(investorId, data).then((res) => res.data),
+      lendersApi.createPaymentMethod(lenderId, data).then((res) => res.data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.paymentMethods(investorId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.paymentMethods(lenderId) })
       toast.success('Payment method added')
     },
     onError: (error) => {
@@ -179,14 +179,14 @@ export function useCreatePaymentMethod(investorId: string) {
   })
 }
 
-export function useUpdatePaymentMethod(investorId: string) {
+export function useUpdatePaymentMethod(lenderId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: CreatePaymentMethodRequest }) =>
-      investorsApi.updatePaymentMethod(investorId, id, data).then((res) => res.data),
+      lendersApi.updatePaymentMethod(lenderId, id, data).then((res) => res.data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.paymentMethods(investorId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.paymentMethods(lenderId) })
       toast.success('Payment method updated')
     },
     onError: (error) => {
@@ -195,14 +195,14 @@ export function useUpdatePaymentMethod(investorId: string) {
   })
 }
 
-export function useDeletePaymentMethod(investorId: string) {
+export function useDeletePaymentMethod(lenderId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (id: string) =>
-      investorsApi.deletePaymentMethod(investorId, id).then((res) => res.data),
+      lendersApi.deletePaymentMethod(lenderId, id).then((res) => res.data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.paymentMethods(investorId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.paymentMethods(lenderId) })
       toast.success('Payment method deleted')
     },
     onError: (error) => {

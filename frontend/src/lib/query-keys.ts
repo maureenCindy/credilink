@@ -13,12 +13,12 @@ export const queryKeys = {
     permissions: ['users', 'permissions'] as const,
     permissionMetadata: ['users', 'permission-metadata'] as const,
   },
-  investors: {
-    all: ['investors'] as const,
-    list: (filters?: Record<string, unknown>) => [...queryKeys.investors.all, 'list', filters] as const,
-    detail: (id: string) => [...queryKeys.investors.all, 'detail', id] as const,
-    paymentMethods: (investorId: string) => [...queryKeys.investors.all, 'payment-methods', investorId] as const,
-    statusCounts: ['investors', 'status-counts'] as const,
+  lenders: {
+    all: ['lenders'] as const,
+    list: (filters?: Record<string, unknown>) => [...queryKeys.lenders.all, 'list', filters] as const,
+    detail: (id: string) => [...queryKeys.lenders.all, 'detail', id] as const,
+    paymentMethods: (lenderId: string) => [...queryKeys.lenders.all, 'payment-methods', lenderId] as const,
+    statusCounts: ['lenders', 'status-counts'] as const,
   },
   loans: {
     all: ['loans'] as const,
@@ -64,7 +64,7 @@ export const queryKeys = {
     list: (filters?: Record<string, unknown>) => [...queryKeys.auditLogs.all, 'list', filters] as const,
   },
   documents: {
-    kyc: (investorId: string) => ['documents', 'kyc', investorId] as const,
+    kyc: (lenderId: string) => ['documents', 'kyc', lenderId] as const,
     loan: (loanId: string) => ['documents', 'loan', loanId] as const,
   },
   importExport: {

@@ -35,7 +35,7 @@ export function useCreateLoan() {
     mutationFn: loansApi.create,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
       queryClient.invalidateQueries({ queryKey: queryKeys.tenant.usage })
@@ -55,7 +55,7 @@ export function useDeleteLoan() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.tenant.usage })
       toast.success('Loan deleted successfully')
@@ -76,7 +76,7 @@ export function useActivateLoan() {
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       const isAwaiting = loan.status === 'AWAITING_AGREEMENT'
       toast.success(isAwaiting ? 'Loan awaiting signed agreement' : 'Loan activated successfully')
     },
@@ -96,7 +96,7 @@ export function useConfirmAgreement() {
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.loan(loan.id) })
       toast.success('Agreement confirmed — loan activated')
     },
@@ -132,7 +132,7 @@ export function useCloseLoan() {
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       toast.success('Loan closed successfully')
     },

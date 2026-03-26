@@ -1,9 +1,9 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
-import type { Investor, NextOfKin } from '@/types/investor.types'
+import type { Lender, NextOfKin } from '@/types/lender.types'
 import type { InvestorPaymentMethod } from '@/types/task.types'
 
-interface GetInvestorsParams {
+interface GetLendersParams {
   page?: number
   size?: number
   search?: string
@@ -11,7 +11,7 @@ interface GetInvestorsParams {
   sort?: string
 }
 
-export interface CreateInvestorRequest {
+export interface CreateLenderRequest {
   firstName: string
   surname: string
   email: string
@@ -27,7 +27,7 @@ export interface CreateInvestorRequest {
   nextOfKin: UpdateNextOfKinRequest
 }
 
-export interface UpdateInvestorRequest {
+export interface UpdateLenderRequest {
   email: string
   phone: string
   physicalAddress?: string
@@ -47,24 +47,24 @@ export interface UpdateNextOfKinRequest {
   physicalAddress?: string
 }
 
-export const investorsApi = {
-  getAll: (params?: GetInvestorsParams) =>
-    apiClient.get<PaginatedResponse<Investor>>('/investors', { params }),
+export const lendersApi = {
+  getAll: (params?: GetLendersParams) =>
+    apiClient.get<PaginatedResponse<Lender>>('/investors', { params }),
 
   getById: (id: string) =>
-    apiClient.get<ApiResponse<Investor>>(`/investors/${id}`),
+    apiClient.get<ApiResponse<Lender>>(`/investors/${id}`),
 
-  create: (data: CreateInvestorRequest) =>
-    apiClient.post<ApiResponse<Investor>>('/investors', data),
+  create: (data: CreateLenderRequest) =>
+    apiClient.post<ApiResponse<Lender>>('/investors', data),
 
-  update: (id: string, data: UpdateInvestorRequest) =>
-    apiClient.put<ApiResponse<Investor>>(`/investors/${id}`, data),
+  update: (id: string, data: UpdateLenderRequest) =>
+    apiClient.put<ApiResponse<Lender>>(`/investors/${id}`, data),
 
-  getNextOfKin: (investorId: string) =>
-    apiClient.get<ApiResponse<NextOfKin>>(`/investors/${investorId}/next-of-kin`),
+  getNextOfKin: (lenderId: string) =>
+    apiClient.get<ApiResponse<NextOfKin>>(`/investors/${lenderId}/next-of-kin`),
 
-  updateNextOfKin: (investorId: string, data: UpdateNextOfKinRequest) =>
-    apiClient.put<ApiResponse<NextOfKin>>(`/investors/${investorId}/next-of-kin`, data),
+  updateNextOfKin: (lenderId: string, data: UpdateNextOfKinRequest) =>
+    apiClient.put<ApiResponse<NextOfKin>>(`/investors/${lenderId}/next-of-kin`, data),
 
   delete: (id: string) =>
     apiClient.delete<ApiResponse<void>>(`/investors/${id}`),
@@ -79,17 +79,17 @@ export const investorsApi = {
     apiClient.get<ApiResponse<Record<string, number>>>('/investors/status-counts'),
 
   // Payment methods
-  getPaymentMethods: (investorId: string) =>
-    apiClient.get<ApiResponse<InvestorPaymentMethod[]>>(`/investors/${investorId}/payment-methods`),
+  getPaymentMethods: (lenderId: string) =>
+    apiClient.get<ApiResponse<InvestorPaymentMethod[]>>(`/investors/${lenderId}/payment-methods`),
 
-  createPaymentMethod: (investorId: string, data: CreatePaymentMethodRequest) =>
-    apiClient.post<ApiResponse<InvestorPaymentMethod>>(`/investors/${investorId}/payment-methods`, data),
+  createPaymentMethod: (lenderId: string, data: CreatePaymentMethodRequest) =>
+    apiClient.post<ApiResponse<InvestorPaymentMethod>>(`/investors/${lenderId}/payment-methods`, data),
 
-  updatePaymentMethod: (investorId: string, id: string, data: CreatePaymentMethodRequest) =>
-    apiClient.put<ApiResponse<InvestorPaymentMethod>>(`/investors/${investorId}/payment-methods/${id}`, data),
+  updatePaymentMethod: (lenderId: string, id: string, data: CreatePaymentMethodRequest) =>
+    apiClient.put<ApiResponse<InvestorPaymentMethod>>(`/investors/${lenderId}/payment-methods/${id}`, data),
 
-  deletePaymentMethod: (investorId: string, id: string) =>
-    apiClient.delete<ApiResponse<void>>(`/investors/${investorId}/payment-methods/${id}`),
+  deletePaymentMethod: (lenderId: string, id: string) =>
+    apiClient.delete<ApiResponse<void>>(`/investors/${lenderId}/payment-methods/${id}`),
 }
 
 export interface CreatePaymentMethodRequest {

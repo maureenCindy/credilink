@@ -11,9 +11,9 @@ const InviteAcceptPage = lazy(() => import('@/pages/auth/InviteAcceptPage'))
 import AppLayout from '@/components/layout/AppLayout'
 const AdminDashboardPage = lazy(() => import('@/pages/dashboard/AdminDashboardPage'))
 const DashboardRedirect = lazy(() => import('@/pages/dashboard/DashboardRedirect'))
-const InvestorListPage = lazy(() => import('@/pages/investors/InvestorListPage'))
-const InvestorOnboardingPage = lazy(() => import('@/pages/investors/InvestorOnboardingPage'))
-const InvestorDetailPage = lazy(() => import('@/pages/investors/InvestorDetailPage'))
+const LenderListPage = lazy(() => import('@/pages/lenders/LenderListPage'))
+const LenderOnboardingPage = lazy(() => import('@/pages/lenders/LenderOnboardingPage'))
+const LenderDetailPage = lazy(() => import('@/pages/lenders/LenderDetailPage'))
 const LoanListPage = lazy(() => import('@/pages/loans/LoanListPage'))
 const CreateLoanPage = lazy(() => import('@/pages/loans/CreateLoanPage'))
 const LoanDetailPage = lazy(() => import('@/pages/loans/LoanDetailPage'))
@@ -102,16 +102,16 @@ export const router = createBrowserRouter([
             element: <OwnerRoute><SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper></OwnerRoute>,
           },
           {
-            path: '/investors',
-            element: <SuspenseWrapper><InvestorListPage /></SuspenseWrapper>,
+            path: '/lenders',
+            element: <SuspenseWrapper><LenderListPage /></SuspenseWrapper>,
           },
           {
-            path: '/investors/new',
-            element: <SuspenseWrapper><InvestorOnboardingPage /></SuspenseWrapper>,
+            path: '/lenders/new',
+            element: <SuspenseWrapper><LenderOnboardingPage /></SuspenseWrapper>,
           },
           {
-            path: '/investors/:id',
-            element: <SuspenseWrapper><InvestorDetailPage /></SuspenseWrapper>,
+            path: '/lenders/:id',
+            element: <SuspenseWrapper><LenderDetailPage /></SuspenseWrapper>,
           },
           {
             path: '/loans',

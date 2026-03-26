@@ -23,7 +23,7 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url)
 }
 
-export function useExportInvestors() {
+export function useExportLenders() {
   return useMutation({
     mutationFn: async (request: ExportRequest) => {
       const res = await importExportApi.exportInvestors(request)
@@ -31,14 +31,17 @@ export function useExportInvestors() {
     },
     onSuccess: (blob, request) => {
       const ext = request.format === 'XLSX' ? 'xlsx' : 'csv'
-      downloadBlob(blob, `investors_export.${ext}`)
+      downloadBlob(blob, `lenders_export.${ext}`)
       toast.success('Export downloaded successfully')
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to export investors'))
+      toast.error(getErrorMessage(error, 'Failed to export lenders'))
     },
   })
 }
+
+/** @deprecated Use useExportLenders instead */
+export const useExportInvestors = useExportLenders
 
 export function useDownloadTemplate() {
   return useMutation({
@@ -48,7 +51,7 @@ export function useDownloadTemplate() {
     },
     onSuccess: ({ blob, format }) => {
       const ext = format === 'XLSX' ? 'xlsx' : 'csv'
-      downloadBlob(blob, `investors_import_template.${ext}`)
+      downloadBlob(blob, `lenders_import_template.${ext}`)
       toast.success('Template downloaded')
     },
     onError: (error) => {
@@ -57,24 +60,27 @@ export function useDownloadTemplate() {
   })
 }
 
-export function useImportInvestors() {
+export function useImportLenders() {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (file: File) =>
       importExportApi.importInvestors(file).then((res) => res.data.data),
     onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.investors.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.loanOfficer })
       if (result.errorCount > 0) {
         toast.warning(`${result.successCount} imported, ${result.errorCount} row(s) had errors`)
       } else {
-        toast.success(`${result.successCount} investor(s) imported successfully`)
+        toast.success(`${result.successCount} lender(s) imported successfully`)
       }
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to import investors'))
+      toast.error(getErrorMessage(error, 'Failed to import lenders'))
     },
   })
 }
+
+/** @deprecated Use useImportLenders instead */
+export const useImportInvestors = useImportLenders

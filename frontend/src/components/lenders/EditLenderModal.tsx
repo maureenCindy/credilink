@@ -7,21 +7,21 @@ import {
   Building2, Smartphone, Banknote, Wallet, Plus, Trash2, User,
 } from 'lucide-react'
 import {
-  useUpdateInvestor,
+  useUpdateLender,
   useNextOfKin,
   useUpdateNextOfKin,
   usePaymentMethods,
   useCreatePaymentMethod,
   useDeletePaymentMethod,
-} from '@/hooks/useInvestors'
+} from '@/hooks/useLenders'
 import {
-  INVESTOR_CURRENCIES as CURRENCIES,
+  LENDER_CURRENCIES as CURRENCIES,
   NOTIFICATION_CHANNELS as CHANNELS,
   PAYMENT_METHODS,
   MOBILE_PROVIDERS,
 } from '@/lib/constants'
 import { inputClassName } from '@/lib/styles'
-import type { Investor } from '@/types/investor.types'
+import type { Lender } from '@/types/lender.types'
 
 /* ─── Shared components ─── */
 
@@ -157,23 +157,23 @@ const methodIcons: Record<string, typeof Building2> = {
 
 /* ─── Contact Tab ─── */
 
-function ContactTab({ investor, onClose }: { investor: Investor; onClose: () => void }) {
-  const update = useUpdateInvestor(investor.id)
+function ContactTab({ lender, onClose }: { lender: Lender; onClose: () => void }) {
+  const update = useUpdateLender(lender.id)
   const { register, handleSubmit, formState: { errors } } = useForm({
     resolver: zodResolver(contactSchema),
     defaultValues: {
-      email: investor.email,
-      phone: investor.phone,
-      physicalAddress: investor.physicalAddress ?? '',
-      taxId: investor.taxId ?? '',
+      email: lender.email,
+      phone: lender.phone,
+      physicalAddress: lender.physicalAddress ?? '',
+      taxId: lender.taxId ?? '',
     },
   })
 
   const onSubmit = (data: z.infer<typeof contactSchema>) => {
     update.mutate({
       ...data,
-      preferredCurrencies: investor.preferredCurrencies,
-      preferredChannels: investor.preferredChannels,
+      preferredCurrencies: lender.preferredCurrencies,
+      preferredChannels: lender.preferredChannels,
     }, { onSuccess: () => onClose() })
   }
 
@@ -225,13 +225,13 @@ function ContactTab({ investor, onClose }: { investor: Investor; onClose: () => 
 
 /* ─── Preferences Tab ─── */
 
-function PreferencesTab({ investor, onClose }: { investor: Investor; onClose: () => void }) {
-  const update = useUpdateInvestor(investor.id)
+function PreferencesTab({ lender, onClose }: { lender: Lender; onClose: () => void }) {
+  const update = useUpdateLender(lender.id)
   const { watch, setValue, handleSubmit, formState: { errors } } = useForm({
     resolver: zodResolver(preferencesSchema),
     defaultValues: {
-      preferredCurrencies: investor.preferredCurrencies,
-      preferredChannels: investor.preferredChannels,
+      preferredCurrencies: lender.preferredCurrencies,
+      preferredChannels: lender.preferredChannels,
     },
   })
 
@@ -240,10 +240,10 @@ function PreferencesTab({ investor, onClose }: { investor: Investor; onClose: ()
 
   const onSubmit = (data: z.infer<typeof preferencesSchema>) => {
     update.mutate({
-      email: investor.email,
-      phone: investor.phone,
-      physicalAddress: investor.physicalAddress,
-      taxId: investor.taxId,
+      email: lender.email,
+      phone: lender.phone,
+      physicalAddress: lender.physicalAddress,
+      taxId: lender.taxId,
       ...data,
     }, { onSuccess: () => onClose() })
   }
@@ -252,7 +252,7 @@ function PreferencesTab({ investor, onClose }: { investor: Investor; onClose: ()
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
       <div className="space-y-2">
         <label className="text-sm font-medium">Currencies <span className="text-destructive">*</span></label>
-        <p className="text-xs text-muted-foreground">Currencies this investor can transact in.</p>
+        <p className="text-xs text-muted-foreground">Currencies this lender can transact in.</p>
         <MultiSelect
           options={CURRENCIES}
           selected={currencies}
@@ -263,7 +263,7 @@ function PreferencesTab({ investor, onClose }: { investor: Investor; onClose: ()
       </div>
       <div className="space-y-2">
         <label className="text-sm font-medium">Notification Channels <span className="text-destructive">*</span></label>
-        <p className="text-xs text-muted-foreground">How this investor prefers to receive communications.</p>
+        <p className="text-xs text-muted-foreground">How this lender prefers to receive communications.</p>
         <div className="flex flex-wrap gap-2">
           {CHANNELS.map((ch) => {
             const isChecked = channels.includes(ch.value)
@@ -306,11 +306,11 @@ function PreferencesTab({ investor, onClose }: { investor: Investor; onClose: ()
 
 /* ─── Payment Methods Tab ─── */
 
-function PaymentMethodsTab({ investor }: { investor: Investor }) {
+function PaymentMethodsTab({ lender }: { lender: Lender }) {
   const [adding, setAdding] = useState(false)
-  const { data: methodsData, isLoading } = usePaymentMethods(investor.id)
-  const createMethod = useCreatePaymentMethod(investor.id)
-  const deleteMethod = useDeletePaymentMethod(investor.id)
+  const { data: methodsData, isLoading } = usePaymentMethods(lender.id)
+  const createMethod = useCreatePaymentMethod(lender.id)
+  const deleteMethod = useDeletePaymentMethod(lender.id)
   const methods = methodsData?.data ?? []
 
   const { register, handleSubmit, watch, reset, formState: { errors } } = useForm({
@@ -478,9 +478,9 @@ function PaymentMethodsTab({ investor }: { investor: Investor }) {
 
 /* ─── Next of Kin Tab ─── */
 
-function NextOfKinTab({ investor, onClose }: { investor: Investor; onClose: () => void }) {
-  const { data: nokData, isLoading } = useNextOfKin(investor.id)
-  const updateNok = useUpdateNextOfKin(investor.id)
+function NextOfKinTab({ lender, onClose }: { lender: Lender; onClose: () => void }) {
+  const { data: nokData, isLoading } = useNextOfKin(lender.id)
+  const updateNok = useUpdateNextOfKin(lender.id)
   const nextOfKin = nokData?.data ?? null
 
   const { register, handleSubmit, formState: { errors } } = useForm({
@@ -570,12 +570,12 @@ function NextOfKinTab({ investor, onClose }: { investor: Investor; onClose: () =
 
 /* ─── Main Modal ─── */
 
-interface EditInvestorModalProps {
-  investor: Investor
+interface EditLenderModalProps {
+  lender: Lender
   onClose: () => void
 }
 
-export function EditInvestorModal({ investor, onClose }: EditInvestorModalProps) {
+export function EditLenderModal({ lender, onClose }: EditLenderModalProps) {
   const [activeTab, setActiveTab] = useState<TabKey>('contact')
 
   return (
@@ -592,13 +592,13 @@ export function EditInvestorModal({ investor, onClose }: EditInvestorModalProps)
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary font-bold">
-                {investor.firstName?.charAt(0)}{investor.surname?.charAt(0)}
+                {lender.firstName?.charAt(0)}{lender.surname?.charAt(0)}
               </div>
               <div>
                 <h2 className="text-lg font-bold tracking-tight">
-                  Edit — {investor.firstName} {investor.surname}
+                  Edit — {lender.firstName} {lender.surname}
                 </h2>
-                <p className="text-sm text-muted-foreground font-mono">{investor.investorCode}</p>
+                <p className="text-sm text-muted-foreground font-mono">{lender.lenderCode}</p>
               </div>
             </div>
             <button onClick={onClose} className="rounded-lg p-1.5 text-muted-foreground hover:bg-background/80 hover:text-foreground transition-colors">
@@ -628,10 +628,10 @@ export function EditInvestorModal({ investor, onClose }: EditInvestorModalProps)
 
         {/* Tab content */}
         <div className="px-6 py-5">
-          {activeTab === 'contact' && <ContactTab investor={investor} onClose={onClose} />}
-          {activeTab === 'preferences' && <PreferencesTab investor={investor} onClose={onClose} />}
-          {activeTab === 'payments' && <PaymentMethodsTab investor={investor} />}
-          {activeTab === 'nextOfKin' && <NextOfKinTab investor={investor} onClose={onClose} />}
+          {activeTab === 'contact' && <ContactTab lender={lender} onClose={onClose} />}
+          {activeTab === 'preferences' && <PreferencesTab lender={lender} onClose={onClose} />}
+          {activeTab === 'payments' && <PaymentMethodsTab lender={lender} />}
+          {activeTab === 'nextOfKin' && <NextOfKinTab lender={lender} onClose={onClose} />}
         </div>
       </div>
     </div>

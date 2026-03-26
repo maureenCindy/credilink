@@ -20,7 +20,7 @@ export const paymentMethodSchema = z.object({
   isDefault: z.boolean(),
 })
 
-export const createInvestorSchema = z.object({
+export const createLenderSchema = z.object({
   firstName: z.string().min(1, 'First name is required'),
   surname: z.string().min(1, 'Last name is required'),
   email: z.string().email('Invalid email address'),
@@ -37,7 +37,7 @@ export const createInvestorSchema = z.object({
   paymentMethods: z.array(paymentMethodSchema).optional(),
 })
 
-export const updateInvestorSchema = z.object({
+export const updateLenderSchema = z.object({
   email: z.string().email('Invalid email address'),
   phone: z.string().min(1, 'Phone number is required'),
   physicalAddress: z.string().optional(),
@@ -51,6 +51,6 @@ export const updateInvestorSchema = z.object({
 
 export const updateNextOfKinSchema = nextOfKinSchema
 
-export type CreateInvestorFormData = z.infer<typeof createInvestorSchema>
-export type UpdateInvestorFormData = z.infer<typeof updateInvestorSchema>
+export type CreateLenderFormData = z.infer<typeof createLenderSchema>
+export type UpdateLenderFormData = z.infer<typeof updateLenderSchema>
 export type UpdateNextOfKinFormData = z.infer<typeof updateNextOfKinSchema>

@@ -5,20 +5,20 @@ import { Users, Landmark, CheckCircle2, ArrowRight, Rocket, X, PlayCircle } from
 import { cn } from '@/lib/utils'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 
-const InvestorOnboardingPage = lazy(() => import('@/pages/investors/InvestorOnboardingPage'))
+const LenderOnboardingPage = lazy(() => import('@/pages/lenders/LenderOnboardingPage'))
 const CreateLoanPage = lazy(() => import('@/pages/loans/CreateLoanPage'))
 
 interface Props {
-  hasInvestors: boolean
+  hasLenders: boolean
   hasLoans: boolean
   hasActiveLoans: boolean
 }
 
-export default function GetStartedPage({ hasInvestors, hasLoans, hasActiveLoans }: Props) {
+export default function GetStartedPage({ hasLenders, hasLoans, hasActiveLoans }: Props) {
   const user = useAuthStore((s) => s.user)
   const tenant = useAuthStore((s) => s.tenant)
   const navigate = useNavigate()
-  const [showInvestorModal, setShowInvestorModal] = useState(false)
+  const [showLenderModal, setShowLenderModal] = useState(false)
   const [showLoanModal, setShowLoanModal] = useState(false)
 
   const steps = [
@@ -27,8 +27,8 @@ export default function GetStartedPage({ hasInvestors, hasLoans, hasActiveLoans 
       number: 1,
       title: 'Add your first lender',
       description: 'Create a lender profile with their details. You need at least one lender before you can create a loan.',
-      done: hasInvestors,
-      action: () => setShowInvestorModal(true),
+      done: hasLenders,
+      action: () => setShowLenderModal(true),
       actionLabel: 'Add Lender',
       icon: Users,
     },
@@ -38,7 +38,7 @@ export default function GetStartedPage({ hasInvestors, hasLoans, hasActiveLoans 
       title: 'Create your first loan',
       description: 'Set up a loan agreement with terms, interest rate, and repayment schedule.',
       done: hasLoans,
-      disabled: !hasInvestors,
+      disabled: !hasLenders,
       action: () => setShowLoanModal(true),
       actionLabel: 'Create Loan',
       icon: Landmark,
@@ -164,12 +164,12 @@ export default function GetStartedPage({ hasInvestors, hasLoans, hasActiveLoans 
         </div>
       </div>
 
-      {/* Investor Onboarding Modal */}
-      {showInvestorModal && (
+      {/* Lender Onboarding Modal */}
+      {showLenderModal && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-12 backdrop-blur-sm">
           <div className="relative w-full max-w-5xl rounded-xl border bg-background shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <button
-              onClick={() => setShowInvestorModal(false)}
+              onClick={() => setShowLenderModal(false)}
               className="absolute right-4 top-4 z-10 rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
               title="Close"
             >
@@ -181,7 +181,7 @@ export default function GetStartedPage({ hasInvestors, hasLoans, hasActiveLoans 
                   <LoadingSpinner size="lg" />
                 </div>
               }>
-                <InvestorOnboardingPage onComplete={() => setShowInvestorModal(false)} />
+                <LenderOnboardingPage onComplete={() => setShowLenderModal(false)} />
               </Suspense>
             </div>
           </div>

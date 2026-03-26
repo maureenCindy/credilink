@@ -27,7 +27,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', path: '/dashboard', icon: 'LayoutDashboard', roles: ['OWNER', 'STAFF', 'INVESTOR'] },
-  { label: 'Lenders', path: '/investors', icon: 'Users', roles: ['OWNER', 'STAFF'], entity: 'investors' },
+  { label: 'Lenders', path: '/lenders', icon: 'Users', roles: ['OWNER', 'STAFF'], entity: 'investors' },
   { label: 'Loans', path: '/loans', icon: 'Landmark', roles: ['OWNER', 'STAFF'], entity: 'loans' },
   { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', roles: ['OWNER', 'STAFF'], entity: 'tasks' },
   { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', roles: ['OWNER', 'STAFF'], entity: 'analytics', group: 'Insights' },
@@ -40,7 +40,7 @@ export const EXCHANGE_CURRENCIES = ['USD', 'ZAR', 'GBP', 'EUR', 'ZWG'] as const
 
 /* ─── Lender / Payment constants ─── */
 
-export const INVESTOR_CURRENCIES = [
+export const LENDER_CURRENCIES = [
   { value: 'KES', label: 'KES - Kenyan Shilling' },
   { value: 'UGX', label: 'UGX - Ugandan Shilling' },
   { value: 'TZS', label: 'TZS - Tanzanian Shilling' },

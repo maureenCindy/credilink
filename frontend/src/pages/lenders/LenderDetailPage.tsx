@@ -9,10 +9,10 @@ import {
   Mail, Phone, MapPin, Building2, Smartphone, Banknote, Wallet,
   CreditCard, Bell, Shield, User, UserCircle, BadgeCheck, Hash,
 } from 'lucide-react'
-import { useInvestor, useNextOfKin, useUpdateInvestor, usePaymentMethods, useCreatePaymentMethod, useDeletePaymentMethod } from '@/hooks/useInvestors'
-import { EditNextOfKinModal } from '@/components/investors/EditNextOfKinModal'
+import { useLender, useNextOfKin, useUpdateLender, usePaymentMethods, useCreatePaymentMethod, useDeletePaymentMethod } from '@/hooks/useLenders'
+import { EditNextOfKinModal } from '@/components/lenders/EditNextOfKinModal'
 import {
-  INVESTOR_CURRENCIES as CURRENCIES,
+  LENDER_CURRENCIES as CURRENCIES,
   NOTIFICATION_CHANNELS as CHANNELS,
   PAYMENT_METHODS,
   MOBILE_PROVIDERS,
@@ -21,7 +21,7 @@ import { inputClassName } from '@/lib/styles'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { formatDate } from '@/lib/date'
 import { cn } from '@/lib/utils'
-import type { Investor, NextOfKin } from '@/types/investor.types'
+import type { Lender, NextOfKin } from '@/types/lender.types'
 
 const TABS = ['Overview', 'Payment Methods', 'Next of Kin'] as const
 type Tab = (typeof TABS)[number]
@@ -150,14 +150,14 @@ function CheckboxGroup({
   )
 }
 
-function buildUpdatePayload(investor: Investor, overrides: Record<string, unknown>) {
+function buildUpdatePayload(lender: Lender, overrides: Record<string, unknown>) {
   return {
-    email: (overrides.email as string) ?? investor.email,
-    phone: (overrides.phone as string) ?? investor.phone,
-    physicalAddress: (overrides.physicalAddress as string) ?? investor.physicalAddress ?? '',
-    preferredCurrencies: (overrides.preferredCurrencies as string[]) ?? investor.preferredCurrencies ?? [],
-    preferredChannels: (overrides.preferredChannels as string[]) ?? investor.preferredChannels ?? [],
-    taxId: (overrides.taxId as string) ?? investor.taxId ?? '',
+    email: (overrides.email as string) ?? lender.email,
+    phone: (overrides.phone as string) ?? lender.phone,
+    physicalAddress: (overrides.physicalAddress as string) ?? lender.physicalAddress ?? '',
+    preferredCurrencies: (overrides.preferredCurrencies as string[]) ?? lender.preferredCurrencies ?? [],
+    preferredChannels: (overrides.preferredChannels as string[]) ?? lender.preferredChannels ?? [],
+    taxId: (overrides.taxId as string) ?? lender.taxId ?? '',
   }
 }
 
@@ -166,7 +166,6 @@ function buildUpdatePayload(investor: Investor, overrides: Record<string, unknow
 function DetailSkeleton() {
   return (
     <div className="space-y-6">
-      {/* Header skeleton */}
       <div className="rounded-xl border bg-card overflow-hidden">
         <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-6 py-8">
           <div className="flex items-start gap-5">
@@ -182,7 +181,6 @@ function DetailSkeleton() {
           </div>
         </div>
       </div>
-      {/* Content skeleton */}
       <div className="rounded-lg border bg-card p-6">
         <div className="space-y-4">
           <div className="h-5 w-32 rounded bg-muted animate-pulse" />
@@ -213,23 +211,23 @@ const preferencesSchema = z.object({
   preferredChannels: z.array(z.string()).min(1, 'Select at least one channel'),
 })
 
-function OverviewTab({ investor }: { investor: Investor }) {
+function OverviewTab({ lender }: { lender: Lender }) {
   const { isFieldVisible, canSeeField } = usePermissions()
   const [editingContact, setEditingContact] = useState(false)
   const [editingPrefs, setEditingPrefs] = useState(false)
-  const updateContact = useUpdateInvestor(investor.id)
-  const updatePrefs = useUpdateInvestor(investor.id)
+  const updateContact = useUpdateLender(lender.id)
+  const updatePrefs = useUpdateLender(lender.id)
 
   const contactForm = useForm({
     resolver: zodResolver(contactSchema),
-    values: { email: investor.email, phone: investor.phone, physicalAddress: investor.physicalAddress ?? '' },
+    values: { email: lender.email, phone: lender.phone, physicalAddress: lender.physicalAddress ?? '' },
   })
 
   const prefsForm = useForm({
     resolver: zodResolver(preferencesSchema),
     values: {
-      preferredCurrencies: investor.preferredCurrencies ?? [],
-      preferredChannels: investor.preferredChannels ?? [],
+      preferredCurrencies: lender.preferredCurrencies ?? [],
+      preferredChannels: lender.preferredChannels ?? [],
     },
   })
 
@@ -237,11 +235,11 @@ function OverviewTab({ investor }: { investor: Investor }) {
   const selectedChannels = prefsForm.watch('preferredChannels') ?? []
 
   const onContactSubmit = (data: z.infer<typeof contactSchema>) => {
-    updateContact.mutate(buildUpdatePayload(investor, data), { onSuccess: () => setEditingContact(false) })
+    updateContact.mutate(buildUpdatePayload(lender, data), { onSuccess: () => setEditingContact(false) })
   }
 
   const onPrefsSubmit = (data: z.infer<typeof preferencesSchema>) => {
-    updatePrefs.mutate(buildUpdatePayload(investor, data), { onSuccess: () => setEditingPrefs(false) })
+    updatePrefs.mutate(buildUpdatePayload(lender, data), { onSuccess: () => setEditingPrefs(false) })
   }
 
   return (
@@ -253,10 +251,10 @@ function OverviewTab({ investor }: { investor: Investor }) {
           <h3 className="text-sm font-semibold">Identity</h3>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Investor Code" value={investor.investorCode} icon={Hash} />
-          <Field label="First Name" value={investor.firstName} icon={User} />
-          <Field label="Surname" value={investor.surname} icon={User} />
-          <Field label="National ID" value={investor.nationalId} icon={BadgeCheck} />
+          <Field label="Lender Code" value={lender.lenderCode} icon={Hash} />
+          <Field label="First Name" value={lender.firstName} icon={User} />
+          <Field label="Surname" value={lender.surname} icon={User} />
+          <Field label="National ID" value={lender.nationalId} icon={BadgeCheck} />
         </div>
       </div>
 
@@ -295,9 +293,9 @@ function OverviewTab({ investor }: { investor: Investor }) {
           </form>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {isFieldVisible('investors', 'email') && <Field label="Email" value={investor.email} icon={Mail} />}
-            <Field label="Phone" value={investor.phone} icon={Phone} />
-            <Field label="Physical Address" value={investor.physicalAddress} icon={MapPin} />
+            {isFieldVisible('investors', 'email') && <Field label="Email" value={lender.email} icon={Mail} />}
+            <Field label="Phone" value={lender.phone} icon={Phone} />
+            <Field label="Physical Address" value={lender.physicalAddress} icon={MapPin} />
           </div>
         )}
       </div>
@@ -316,7 +314,7 @@ function OverviewTab({ investor }: { investor: Investor }) {
           <div className="space-y-5">
             <div className="space-y-2">
               <label className="text-sm font-medium">Loan Currencies <span className="text-destructive">*</span></label>
-              <p className="text-xs text-muted-foreground">Currencies this investor can provide loans in.</p>
+              <p className="text-xs text-muted-foreground">Currencies this lender can provide loans in.</p>
               <CheckboxGroup
                 options={CURRENCIES}
                 selected={selectedCurrencies}
@@ -326,7 +324,7 @@ function OverviewTab({ investor }: { investor: Investor }) {
             </div>
             <div className="space-y-2 border-t pt-4">
               <label className="text-sm font-medium">Notification Channels <span className="text-destructive">*</span></label>
-              <p className="text-xs text-muted-foreground">How this investor prefers to receive communications.</p>
+              <p className="text-xs text-muted-foreground">How this lender prefers to receive communications.</p>
               <CheckboxGroup
                 options={CHANNELS}
                 selected={selectedChannels}
@@ -345,8 +343,8 @@ function OverviewTab({ investor }: { investor: Investor }) {
               <h4 className="mb-2 text-xs text-muted-foreground">Loan Currencies</h4>
               <div className="flex flex-wrap gap-1.5">
                 {isFieldVisible('investors', 'preferredCurrencies') && (
-                  investor.preferredCurrencies?.length > 0 ? (
-                    investor.preferredCurrencies.map((c) => (
+                  lender.preferredCurrencies?.length > 0 ? (
+                    lender.preferredCurrencies.map((c) => (
                       <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{c}</span>
                     ))
                   ) : (
@@ -359,8 +357,8 @@ function OverviewTab({ investor }: { investor: Investor }) {
               <h4 className="mb-2 text-xs text-muted-foreground">Notification Channels</h4>
               <div className="flex flex-wrap gap-1.5">
                 {isFieldVisible('investors', 'preferredChannels') && (
-                  investor.preferredChannels?.length > 0 ? (
-                    investor.preferredChannels.map((ch) => (
+                  lender.preferredChannels?.length > 0 ? (
+                    lender.preferredChannels.map((ch) => (
                       <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-white">{ch}</span>
                     ))
                   ) : (
@@ -374,13 +372,13 @@ function OverviewTab({ investor }: { investor: Investor }) {
       </div>
 
       {/* Tax ID */}
-      {investor.taxId && (
+      {lender.taxId && (
         <div className="rounded-lg border p-5">
           <div className="mb-4 flex items-center gap-2">
             <Hash className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">Tax Information</h3>
           </div>
-          <Field label="Tax ID / KRA PIN" value={investor.taxId} icon={Hash} />
+          <Field label="Tax ID / KRA PIN" value={lender.taxId} icon={Hash} />
         </div>
       )}
     </div>
@@ -401,11 +399,11 @@ const addMethodSchema = z.object({
   isDefault: z.boolean().default(false),
 })
 
-function PaymentMethodsTab({ investor }: { investor: Investor }) {
+function PaymentMethodsTab({ lender }: { lender: Lender }) {
   const [adding, setAdding] = useState(false)
-  const { data: methodsData, isLoading } = usePaymentMethods(investor.id)
-  const createMethod = useCreatePaymentMethod(investor.id)
-  const deleteMethod = useDeletePaymentMethod(investor.id)
+  const { data: methodsData, isLoading } = usePaymentMethods(lender.id)
+  const createMethod = useCreatePaymentMethod(lender.id)
+  const deleteMethod = useDeletePaymentMethod(lender.id)
   const methods = methodsData?.data ?? []
 
   const { register, handleSubmit, watch, reset, formState: { errors } } = useForm({
@@ -428,7 +426,7 @@ function PaymentMethodsTab({ investor }: { investor: Investor }) {
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-base font-semibold">Payment Methods</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">Manage how this investor receives payments</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Manage how this lender receives payments</p>
         </div>
         {adding ? (
           <button
@@ -630,7 +628,7 @@ function PaymentMethodsTab({ investor }: { investor: Investor }) {
 
 /* ─── Tab: Next of Kin ─── */
 
-function NextOfKinTab({ investorId, nextOfKin, loading }: { investorId: string; nextOfKin: NextOfKin | null; loading: boolean }) {
+function NextOfKinTab({ lenderId, nextOfKin, loading }: { lenderId: string; nextOfKin: NextOfKin | null; loading: boolean }) {
   const [editOpen, setEditOpen] = useState(false)
 
   if (loading) {
@@ -715,7 +713,7 @@ function NextOfKinTab({ investorId, nextOfKin, loading }: { investorId: string; 
       )}
 
       <EditNextOfKinModal
-        investorId={investorId}
+        lenderId={lenderId}
         nextOfKin={nextOfKin}
         open={editOpen}
         onClose={() => setEditOpen(false)}
@@ -726,44 +724,44 @@ function NextOfKinTab({ investorId, nextOfKin, loading }: { investorId: string; 
 
 /* ─── Page ─── */
 
-export default function InvestorDetailPage() {
+export default function LenderDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const { data: investorData, isLoading: investorLoading } = useInvestor(id!)
+  const { data: lenderData, isLoading: lenderLoading } = useLender(id!)
   const { data: nokData, isLoading: nokLoading } = useNextOfKin(id!)
   const { data: methodsData } = usePaymentMethods(id!)
   const [activeTab, setActiveTab] = useState<Tab>('Overview')
   const { isFieldVisible, canSeeField } = usePermissions()
 
-  const investor = investorData?.data
+  const lender = lenderData?.data
   const nextOfKin = nokData?.data ?? null
   const methodsCount = methodsData?.data?.length ?? 0
 
-  if (investorLoading) {
+  if (lenderLoading) {
     return (
       <div className="space-y-6">
-        <Link to="/investors" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+        <Link to="/lenders" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
           <ChevronLeft className="h-4 w-4" />
-          Back to investors
+          Back to lenders
         </Link>
         <DetailSkeleton />
       </div>
     )
   }
 
-  if (!investor) {
+  if (!lender) {
     return (
       <div className="flex flex-col items-center justify-center py-20">
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
           <User className="h-7 w-7 text-muted-foreground/60" />
         </div>
-        <p className="mt-4 text-lg font-medium">Investor not found</p>
-        <p className="mt-1 text-sm text-muted-foreground">This investor may have been removed or doesn't exist</p>
+        <p className="mt-4 text-lg font-medium">Lender not found</p>
+        <p className="mt-1 text-sm text-muted-foreground">This lender may have been removed or doesn't exist</p>
         <Link
-          to="/investors"
+          to="/lenders"
           className="mt-5 inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
         >
           <ChevronLeft className="h-4 w-4" />
-          Back to investors
+          Back to lenders
         </Link>
       </div>
     )
@@ -773,11 +771,11 @@ export default function InvestorDetailPage() {
     <div className="space-y-6">
       {/* Back link */}
       <Link
-        to="/investors"
+        to="/lenders"
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
       >
         <ChevronLeft className="h-4 w-4" />
-        Back to investors
+        Back to lenders
       </Link>
 
       {/* Profile Header Card */}
@@ -786,21 +784,21 @@ export default function InvestorDetailPage() {
           <div className="flex items-start justify-between">
             <div className="flex items-start gap-5">
               <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-xl font-bold">
-{investor.firstName?.charAt(0)}{investor.surname?.charAt(0)}
+{lender.firstName?.charAt(0)}{lender.surname?.charAt(0)}
               </div>
               <div>
                 <div className="flex items-center gap-3">
                   <h1 className="text-2xl font-bold tracking-tight">
-{investor.firstName} {investor.surname}
+{lender.firstName} {lender.surname}
                   </h1>
-                  <StatusBadge status={investor.status} variant="investor" />
+                  <StatusBadge status={lender.status} variant="investor" />
                 </div>
                 <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
-                  <span className="font-mono">{investor.investorCode}</span>
-                  {investor.nationalId && (
+                  <span className="font-mono">{lender.lenderCode}</span>
+                  {lender.nationalId && (
                     <>
                       <span className="text-border">|</span>
-                      <span>ID: {investor.nationalId}</span>
+                      <span>ID: {lender.nationalId}</span>
                     </>
                   )}
                 </div>
@@ -808,11 +806,11 @@ export default function InvestorDetailPage() {
                 <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                   <div className="flex items-center gap-1.5">
                     <Mail className="h-3.5 w-3.5" />
-                    {isFieldVisible('investors', 'email') && <a href={`mailto:${investor.email}`} className="text-primary hover:underline">{investor.email}</a>}
+                    {isFieldVisible('investors', 'email') && <a href={`mailto:${lender.email}`} className="text-primary hover:underline">{lender.email}</a>}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <Phone className="h-3.5 w-3.5" />
-                    {isFieldVisible('investors', 'phone') && <a href={`tel:${investor.phone}`} className="text-primary hover:underline">{investor.phone}</a>}
+                    {isFieldVisible('investors', 'phone') && <a href={`tel:${lender.phone}`} className="text-primary hover:underline">{lender.phone}</a>}
                   </div>
                 </div>
               </div>
@@ -826,8 +824,8 @@ export default function InvestorDetailPage() {
             <p className="text-xs text-muted-foreground">Currencies</p>
             <div className="mt-1 flex flex-wrap gap-1">
               {isFieldVisible('investors', 'preferredCurrencies') ? (
-                investor.preferredCurrencies?.length > 0 ? (
-                  investor.preferredCurrencies.map((c) => (
+                lender.preferredCurrencies?.length > 0 ? (
+                  lender.preferredCurrencies.map((c) => (
                     <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{c}</span>
                   ))
                 ) : (
@@ -844,8 +842,8 @@ export default function InvestorDetailPage() {
             <p className="text-xs text-muted-foreground">Notifications</p>
             <div className="mt-1 flex flex-wrap gap-1">
               {isFieldVisible('investors', 'preferredChannels') ? (
-                investor.preferredChannels?.length > 0 ? (
-                  investor.preferredChannels.map((ch) => (
+                lender.preferredChannels?.length > 0 ? (
+                  lender.preferredChannels.map((ch) => (
                     <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-white">{ch}</span>
                   ))
                 ) : (
@@ -856,7 +854,7 @@ export default function InvestorDetailPage() {
           </div>
           <div className="px-6 py-3">
             <p className="text-xs text-muted-foreground">Joined</p>
-            <p className="mt-1 text-sm font-medium">{formatDate(investor.createdAt)}</p>
+            <p className="mt-1 text-sm font-medium">{formatDate(lender.createdAt)}</p>
           </div>
         </div>
       </div>
@@ -885,15 +883,15 @@ export default function InvestorDetailPage() {
 
       {/* Tab content */}
       <div className="rounded-lg border bg-card p-6 shadow-sm">
-        {activeTab === 'Overview' && <OverviewTab investor={investor} />}
+        {activeTab === 'Overview' && <OverviewTab lender={lender} />}
         {activeTab === 'Payment Methods' && (
           canSeeField('investors', 'full')
-            ? <PaymentMethodsTab investor={investor} />
+            ? <PaymentMethodsTab lender={lender} />
             : <div className="text-center py-10 text-muted-foreground">You do not have permission to view payment method details</div>
         )}
         {activeTab === 'Next of Kin' && (
           canSeeField('investors', 'full')
-            ? <NextOfKinTab investorId={investor.id} nextOfKin={nextOfKin} loading={nokLoading} />
+            ? <NextOfKinTab lenderId={lender.id} nextOfKin={nextOfKin} loading={nokLoading} />
             : <div className="text-center py-10 text-muted-foreground">You do not have permission to view next of kin details</div>
         )}
       </div>

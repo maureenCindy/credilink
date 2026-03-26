@@ -1,17 +1,17 @@
 import { useState, useRef, useEffect } from 'react'
 import { Check, ChevronDown, X } from 'lucide-react'
 import type { UseFormRegister, FieldErrors, UseFormWatch, UseFormSetValue } from 'react-hook-form'
-import type { CreateInvestorFormData } from '@/schemas/investor.schema'
+import type { CreateLenderFormData } from '@/schemas/lender.schema'
 import { inputClassName } from '@/lib/styles'
 import {
-  INVESTOR_CURRENCIES,
+  LENDER_CURRENCIES,
   NOTIFICATION_CHANNELS,
   PAYMENT_METHODS,
   MOBILE_PROVIDERS,
 } from '@/lib/constants'
 
 // Re-export for backward compatibility
-export const CURRENCIES = INVESTOR_CURRENCIES
+export const CURRENCIES = LENDER_CURRENCIES
 export const CHANNELS = NOTIFICATION_CHANNELS
 export { PAYMENT_METHODS, MOBILE_PROVIDERS }
 
@@ -128,11 +128,11 @@ function MultiSelect({
   )
 }
 
-interface InvestorFormProps {
-  register: UseFormRegister<CreateInvestorFormData>
-  errors: FieldErrors<CreateInvestorFormData>
-  watch: UseFormWatch<CreateInvestorFormData>
-  setValue: UseFormSetValue<CreateInvestorFormData>
+interface LenderFormProps {
+  register: UseFormRegister<CreateLenderFormData>
+  errors: FieldErrors<CreateLenderFormData>
+  watch: UseFormWatch<CreateLenderFormData>
+  setValue: UseFormSetValue<CreateLenderFormData>
 }
 
 function CheckboxGroup({
@@ -189,7 +189,7 @@ function CheckboxGroup({
   )
 }
 
-export function InvestorForm({ register, errors, watch, setValue }: InvestorFormProps) {
+export function LenderForm({ register, errors, watch, setValue }: LenderFormProps) {
   const selectedCurrencies = watch('preferredCurrencies') ?? []
   const selectedChannels = watch('preferredChannels') ?? []
 
@@ -297,7 +297,7 @@ export function InvestorForm({ register, errors, watch, setValue }: InvestorForm
           Currencies <span className="text-destructive">*</span>
         </label>
         <p className="text-xs text-muted-foreground">
-          Select the currencies this investor can transact in.
+          Select the currencies this lender can transact in.
         </p>
         <MultiSelect
           options={CURRENCIES}
@@ -313,7 +313,7 @@ export function InvestorForm({ register, errors, watch, setValue }: InvestorForm
           Notification Channels <span className="text-destructive">*</span>
         </label>
         <p className="text-xs text-muted-foreground">
-          Select how this investor prefers to receive communications.
+          Select how this lender prefers to receive communications.
         </p>
         <CheckboxGroup
           options={CHANNELS}

@@ -1,8 +1,8 @@
 import { X, Building2, Smartphone, Banknote, Wallet, Mail, Phone, MapPin, User, CreditCard, Bell, Shield } from 'lucide-react'
 import { StatusBadge } from '@/components/common/StatusBadge'
-import { useNextOfKin, usePaymentMethods } from '@/hooks/useInvestors'
+import { useNextOfKin, usePaymentMethods } from '@/hooks/useLenders'
 import { PAYMENT_METHODS } from '@/lib/constants'
-import type { Investor } from '@/types/investor.types'
+import type { Lender } from '@/types/lender.types'
 
 const methodIcons: Record<string, typeof Building2> = {
   BANK_TRANSFER: Building2,
@@ -11,14 +11,14 @@ const methodIcons: Record<string, typeof Building2> = {
   OTHER: Wallet,
 }
 
-interface ViewInvestorModalProps {
-  investor: Investor
+interface ViewLenderModalProps {
+  lender: Lender
   onClose: () => void
 }
 
-export function ViewInvestorModal({ investor, onClose }: ViewInvestorModalProps) {
-  const { data: nokData, isLoading: nokLoading } = useNextOfKin(investor.id)
-  const { data: methodsData, isLoading: methodsLoading } = usePaymentMethods(investor.id)
+export function ViewLenderModal({ lender, onClose }: ViewLenderModalProps) {
+  const { data: nokData, isLoading: nokLoading } = useNextOfKin(lender.id)
+  const { data: methodsData, isLoading: methodsLoading } = usePaymentMethods(lender.id)
 
   const nextOfKin = nokData?.data ?? null
   const methods = methodsData?.data ?? []
@@ -39,21 +39,21 @@ export function ViewInvestorModal({ investor, onClose }: ViewInvestorModalProps)
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-4">
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/15 text-primary text-lg font-bold">
-                {investor.firstName?.charAt(0)}{investor.surname?.charAt(0)}
+                {lender.firstName?.charAt(0)}{lender.surname?.charAt(0)}
               </div>
               <div>
                 <div className="flex items-center gap-3">
                   <h2 className="text-xl font-bold tracking-tight">
-                    {investor.firstName} {investor.surname}
+                    {lender.firstName} {lender.surname}
                   </h2>
-                  <StatusBadge status={investor.status} variant="investor" />
+                  <StatusBadge status={lender.status} variant="investor" />
                 </div>
                 <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
-                  <span className="font-mono">{investor.investorCode}</span>
-                  {investor.nationalId && (
+                  <span className="font-mono">{lender.lenderCode}</span>
+                  {lender.nationalId && (
                     <>
                       <span className="text-border">|</span>
-                      <span>ID: {investor.nationalId}</span>
+                      <span>ID: {lender.nationalId}</span>
                     </>
                   )}
                 </div>
@@ -80,20 +80,20 @@ export function ViewInvestorModal({ investor, onClose }: ViewInvestorModalProps)
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2.5 text-sm">
                   <Mail className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                  <a href={`mailto:${investor.email}`} className="text-primary hover:underline truncate">
-                    {investor.email}
+                  <a href={`mailto:${lender.email}`} className="text-primary hover:underline truncate">
+                    {lender.email}
                   </a>
                 </div>
                 <div className="flex items-center gap-2.5 text-sm">
                   <Phone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                  <a href={`tel:${investor.phone}`} className="text-primary hover:underline">
-                    {investor.phone}
+                  <a href={`tel:${lender.phone}`} className="text-primary hover:underline">
+                    {lender.phone}
                   </a>
                 </div>
-                {investor.physicalAddress && (
+                {lender.physicalAddress && (
                   <div className="flex items-start gap-2.5 text-sm">
                     <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
-                    <span className="text-foreground">{investor.physicalAddress}</span>
+                    <span className="text-foreground">{lender.physicalAddress}</span>
                   </div>
                 )}
               </div>
@@ -109,8 +109,8 @@ export function ViewInvestorModal({ investor, onClose }: ViewInvestorModalProps)
                 <div>
                   <p className="mb-1.5 text-xs text-muted-foreground">Currencies</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {investor.preferredCurrencies?.length > 0 ? (
-                      investor.preferredCurrencies.map((c) => (
+                    {lender.preferredCurrencies?.length > 0 ? (
+                      lender.preferredCurrencies.map((c) => (
                         <span
                           key={c}
                           className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
@@ -126,8 +126,8 @@ export function ViewInvestorModal({ investor, onClose }: ViewInvestorModalProps)
                 <div>
                   <p className="mb-1.5 text-xs text-muted-foreground">Notifications</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {investor.preferredChannels?.length > 0 ? (
-                      investor.preferredChannels.map((ch) => (
+                    {lender.preferredChannels?.length > 0 ? (
+                      lender.preferredChannels.map((ch) => (
                         <span
                           key={ch}
                           className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-white"
@@ -140,10 +140,10 @@ export function ViewInvestorModal({ investor, onClose }: ViewInvestorModalProps)
                     )}
                   </div>
                 </div>
-                {investor.taxId && (
+                {lender.taxId && (
                   <div>
                     <p className="mb-1 text-xs text-muted-foreground">Tax ID</p>
-                    <p className="text-sm font-medium font-mono">{investor.taxId}</p>
+                    <p className="text-sm font-medium font-mono">{lender.taxId}</p>
                   </div>
                 )}
               </div>
@@ -283,7 +283,7 @@ export function ViewInvestorModal({ investor, onClose }: ViewInvestorModalProps)
         {/* Footer */}
         <div className="flex items-center justify-between border-t px-6 py-3">
           <p className="text-xs text-muted-foreground">
-            Created {new Date(investor.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+            Created {new Date(lender.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
           </p>
           <button
             onClick={onClose}

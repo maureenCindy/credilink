@@ -2,20 +2,20 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { X } from 'lucide-react'
-import { updateNextOfKinSchema, type UpdateNextOfKinFormData } from '@/schemas/investor.schema'
-import { useUpdateNextOfKin } from '@/hooks/useInvestors'
-import type { NextOfKin } from '@/types/investor.types'
+import { updateNextOfKinSchema, type UpdateNextOfKinFormData } from '@/schemas/lender.schema'
+import { useUpdateNextOfKin } from '@/hooks/useLenders'
+import type { NextOfKin } from '@/types/lender.types'
 import { inputClassName } from '@/lib/styles'
 
 interface EditNextOfKinModalProps {
-  investorId: string
+  lenderId: string
   nextOfKin: NextOfKin | null
   open: boolean
   onClose: () => void
 }
 
-export function EditNextOfKinModal({ investorId, nextOfKin, open, onClose }: EditNextOfKinModalProps) {
-  const updateNok = useUpdateNextOfKin(investorId)
+export function EditNextOfKinModal({ lenderId, nextOfKin, open, onClose }: EditNextOfKinModalProps) {
+  const updateNok = useUpdateNextOfKin(lenderId)
 
   const {
     register,

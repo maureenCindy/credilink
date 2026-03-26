@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { X, FileSpreadsheet, FileText } from 'lucide-react'
-import { useAllowedSections, useExportInvestors } from '@/hooks/useImportExport'
+import { useAllowedSections, useExportLenders } from '@/hooks/useImportExport'
 import type { DataSection, ExportFormat } from '@/types/import-export.types'
 
-interface ExportInvestorsModalProps {
+interface ExportLendersModalProps {
   onClose: () => void
   filters?: {
     status?: string
@@ -11,9 +11,9 @@ interface ExportInvestorsModalProps {
   }
 }
 
-export function ExportInvestorsModal({ onClose, filters }: ExportInvestorsModalProps) {
+export function ExportLendersModal({ onClose, filters }: ExportLendersModalProps) {
   const { data: sections, isLoading } = useAllowedSections()
-  const exportMutation = useExportInvestors()
+  const exportMutation = useExportLenders()
   const [selectedSections, setSelectedSections] = useState<Set<DataSection>>(new Set())
   const [format, setFormat] = useState<ExportFormat>('CSV')
   const [initialized, setInitialized] = useState(false)
@@ -54,7 +54,7 @@ export function ExportInvestorsModal({ onClose, filters }: ExportInvestorsModalP
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
       <div className="w-full max-w-lg rounded-lg border bg-card shadow-lg">
         <div className="flex items-center justify-between border-b px-6 py-4">
-          <h2 className="text-lg font-semibold">Export Investors</h2>
+          <h2 className="text-lg font-semibold">Export Lenders</h2>
           <button onClick={onClose} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
             <X className="h-5 w-5" />
           </button>

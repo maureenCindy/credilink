@@ -1,17 +1,17 @@
 import { Plus, Trash2 } from 'lucide-react'
 import type { UseFormWatch, UseFormSetValue } from 'react-hook-form'
-import type { CreateInvestorFormData } from '@/schemas/investor.schema'
+import type { CreateLenderFormData } from '@/schemas/lender.schema'
 import {
   PAYMENT_METHODS,
   MOBILE_PROVIDERS,
-  INVESTOR_CURRENCIES as CURRENCIES,
+  LENDER_CURRENCIES as CURRENCIES,
 } from '@/lib/constants'
 import { inputClassName } from '@/lib/styles'
 import { useState } from 'react'
 
 interface PaymentMethodsFormProps {
-  watch: UseFormWatch<CreateInvestorFormData>
-  setValue: UseFormSetValue<CreateInvestorFormData>
+  watch: UseFormWatch<CreateLenderFormData>
+  setValue: UseFormSetValue<CreateLenderFormData>
 }
 
 interface DraftPaymentMethod {
@@ -95,7 +95,7 @@ export function PaymentMethodsForm({ watch, setValue }: PaymentMethodsFormProps)
         <div>
           <h3 className="text-sm font-medium">Payment Methods</h3>
           <p className="text-xs text-muted-foreground">
-            Add the investor's preferred payment methods for receiving funds.
+            Add the lender's preferred payment methods for receiving funds.
           </p>
         </div>
         {!adding && (
@@ -271,7 +271,7 @@ export function PaymentMethodsForm({ watch, setValue }: PaymentMethodsFormProps)
       {methods.length === 0 && !adding ? (
         <div className="rounded-lg border border-dashed p-6 text-center">
           <p className="text-sm text-muted-foreground">
-            No payment methods added yet. You can add them now or later from the investor's profile.
+            No payment methods added yet. You can add them now or later from the lender's profile.
           </p>
           <button
             type="button"
