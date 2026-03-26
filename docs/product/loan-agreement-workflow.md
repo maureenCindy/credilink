@@ -1,5 +1,5 @@
 # Agreement Document Workflow
-## CrediLink — Feature Design Document
+## RepayIntel — Feature Design Document
 
 | | |
 |---|---|
@@ -31,7 +31,7 @@
 
 ## 1. Overview
 
-CrediLink supports a configurable, workspace-level document workflow for loan agreements. The workflow mode is set once during organisation onboarding and can be updated at any time via the Settings page. The selected mode applies to all new loans created in the workspace.
+RepayIntel supports a configurable, workspace-level document workflow for loan agreements. The workflow mode is set once during organisation onboarding and can be updated at any time via the Settings page. The selected mode applies to all new loans created in the workspace.
 
 The feature has three modes:
 

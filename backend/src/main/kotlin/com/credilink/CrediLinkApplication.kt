@@ -8,8 +8,8 @@ import org.springframework.scheduling.annotation.EnableScheduling
 @SpringBootApplication
 @EnableScheduling
 @ConfigurationPropertiesScan
-class CrediLinkApplication
+class RepayIntelApplication
 
 fun main(args: Array<String>) {
-    runApplication<CrediLinkApplication>(*args)
+    runApplication<RepayIntelApplication>(*args)
 }

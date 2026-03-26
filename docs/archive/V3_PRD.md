@@ -1,4 +1,4 @@
-# CrediLink SaaS
+# RepayIntel SaaS
 ## Loan Management Platform — Product Requirements Document
 
 | | |
@@ -79,11 +79,11 @@
 
 ## 1. Executive Summary
 
-CrediLink is a multi-tenant SaaS platform designed to centralize and automate the full lifecycle of investor-funded loan management. It is built for any individual, business, or organization that raises capital from private investors and needs a structured, auditable, and efficient way to manage loan agreements, repayment schedules, staff task workflows, and liquidity visibility.
+RepayIntel is an intelligent repayment management platform designed to help individuals and businesses track, manage, and optimize their loan obligations in one unified system. It is built for any individual, business, or organization that raises capital from private investors and needs a structured, auditable, and efficient way to manage loan agreements, repayment schedules, staff task workflows, and liquidity visibility.
 
 The platform replaces ad hoc spreadsheet tracking with a role-based, subscription-gated web application that automates repayment scheduling, assigns and tracks staff tasks, captures proof of payment, and provides owners with real-time insight into portfolio health and cash flow pressure.
 
-CrediLink is technology-agnostic in its user base — it serves sole traders, SMEs, investment clubs, cooperatives, and corporate treasuries alike — and is designed to scale from a single investor to an unlimited portfolio under the Max subscription tier.
+RepayIntel is technology-agnostic in its user base — it serves sole traders, SMEs, investment clubs, cooperatives, and corporate treasuries alike — and is designed to scale from a single investor to an unlimited portfolio under the Max subscription tier.
 
 ---
 
@@ -99,13 +99,13 @@ Individuals and organizations that raise capital from private investors typicall
 - Privacy risks when sensitive investor data is shared too broadly with staff
 - No liquidity insight — owners cannot see in real time whether they have capacity to repay or borrow further
 
-CrediLink solves each of these problems through automation, role-based access, and a dashboard designed to create daily operational habits around repayment management.
+RepayIntel solves each of these problems through automation, role-based access, and a dashboard designed to create daily operational habits around repayment management.
 
 ---
 
 ## 3. Product Vision & SaaS Model
 
-CrediLink is delivered as a cloud-hosted, subscription-based SaaS product. Each subscribing customer (an **Owner**) operates within an isolated workspace (tenant). The Owner manages their own investors, loans, staff, and configurations independently of all other tenants on the platform.
+RepayIntel is delivered as a cloud-hosted, subscription-based SaaS product. Each subscribing customer (an **Owner**) operates within an isolated workspace (tenant). The Owner manages their own investors, loans, staff, and configurations independently of all other tenants on the platform.
 
 **Core value proposition per user type:**
 
@@ -153,7 +153,7 @@ Each Owner account represents a **tenant**. The following isolation rules apply 
 
 ## 6. User Roles & Permissions
 
-CrediLink defines two primary roles within a tenant workspace: **Owner** and **Staff**. Staff permissions are further controlled by **Staff Groups**, which are configured by the Owner.
+RepayIntel defines two primary roles within a tenant workspace: **Owner** and **Staff**. Staff permissions are further controlled by **Staff Groups**, which are configured by the Owner.
 
 ### 6.1 Role Overview
 
@@ -551,7 +551,7 @@ Staff members do not go through the Owner onboarding wizard. Their entry into th
 
 1. The Owner creates or confirms a Staff Group with the required permissions (during Owner onboarding Step 4 or from Settings → Staff & Permissions at any time)
 2. The Owner enters the staff member's email, name, and assigns a Permission Group — either during Owner onboarding Step 5 or from Settings → Staff
-3. CrediLink generates a **unique, time-limited invitation link** (valid for 72 hours) and sends it to the staff member's email address
+3. RepayIntel generates a **unique, time-limited invitation link** (valid for 72 hours) and sends it to the staff member's email address
 4. The invitation email contains: the Owner's workspace name, the staff member's assigned group, and the secure invitation link
 
 #### First Login
@@ -657,7 +657,7 @@ Investor profiles are the foundational data entity upon which all loan agreement
 
 ### 8.2 Loan Agreement Management
 
-CrediLink must support the full lifecycle of loan agreements with the following capabilities:
+RepayIntel must support the full lifecycle of loan agreements with the following capabilities:
 
 - Unique auto-generated loan codes following the existing convention (e.g. `LNMH090224`)
 - Support for three interest calculation models:
@@ -703,7 +703,7 @@ maturityAmount = principal + totalInterest
 
 #### Overview
 
-CrediLink supports a configurable, workspace-level document workflow for loan agreements. The workflow mode is set once during organisation onboarding (Step 3) and can be updated at any time via the Settings page. The selected mode applies to all new loans created in the workspace.
+RepayIntel supports a configurable, workspace-level document workflow for loan agreements. The workflow mode is set once during organisation onboarding (Step 3) and can be updated at any time via the Settings page. The selected mode applies to all new loans created in the workspace.
 
 ---
 
@@ -941,7 +941,7 @@ Files are served via authenticated endpoints. Direct storage paths are never exp
 
 ### 8.4 Repayment Schedule & Task Workflow
 
-The repayment and task workflow is the operational core of CrediLink. It connects the financial schedule (truth) to the staff execution layer (action).
+The repayment and task workflow is the operational core of RepayIntel. It connects the financial schedule (truth) to the staff execution layer (action).
 
 **Repayment Schedule:**
 - Auto-generated upon loan activation based on interest model and loan terms
@@ -1070,7 +1070,7 @@ Users can mute non-critical notification types. Critical alerts (overdue escalat
 
 ### 8.10 Audit Trail
 
-Every significant action in CrediLink must be recorded in an immutable, append-only audit log (available on Max plan; limited on Pro).
+Every significant action in RepayIntel must be recorded in an immutable, append-only audit log (available on Max plan; limited on Pro).
 
 **Logged events include:**
 - User login and logout
@@ -1091,7 +1091,7 @@ Audit logs are immutable — no UPDATE or DELETE operations are permitted on thi
 
 ## 9. Data Model
 
-The following tables define CrediLink's core data schema. All tenant-scoped tables carry a `tenant_id` column. All tables include `created_at` and `updated_at` audit timestamps.
+The following tables define RepayIntel's core data schema. All tenant-scoped tables carry a `tenant_id` column. All tables include `created_at` and `updated_at` audit timestamps.
 
 ### 9.1 tenants
 
@@ -1530,7 +1530,7 @@ Stores per-tenant state of the Owner onboarding wizard and Getting Started check
 
 ## 12. Landing Page Specification
 
-The CrediLink landing page is a high-conversion SaaS marketing page. Its single goal is to move a visitor from awareness to account creation. All primary CTAs across the page scroll to the `#auth-section` at the bottom.
+The RepayIntel landing page is a high-conversion SaaS marketing page. Its single goal is to move a visitor from awareness to account creation. All primary CTAs across the page scroll to the `#auth-section` at the bottom.
 
 ### Page Structure
 
@@ -1555,7 +1555,7 @@ Footer
 
 A clean, minimal navigation bar that keeps visitors focused.
 
-**Left:** CrediLink logo
+**Left:** RepayIntel logo
 
 **Centre links:** Features · How it Works · Pricing
 
@@ -1583,7 +1583,7 @@ The most important section. Must communicate the core value proposition immediat
 
 ### 12.3 Problem Section
 
-Show visitors that CrediLink understands their pain before presenting the solution.
+Show visitors that RepayIntel understands their pain before presenting the solution.
 
 **Section title:** Sound familiar?
 
@@ -1595,13 +1595,13 @@ Show visitors that CrediLink understands their pain before presenting the soluti
 - Sensitive investor data shared too broadly with team members
 - No audit trail when disputes arise
 
-**Visual suggestion:** Side-by-side contrast — messy spreadsheet on the left, clean CrediLink dashboard on the right.
+**Visual suggestion:** Side-by-side contrast — messy spreadsheet on the left, clean RepayIntel dashboard on the right.
 
 ---
 
 ### 12.4 Solution Section
 
-**Section title:** CrediLink replaces the spreadsheet chaos with a structured loan management workflow.
+**Section title:** RepayIntel replaces the spreadsheet chaos with a structured loan management workflow.
 
 **Solution pillars:**
 - Investor profiles with full KYC and document management
@@ -1703,9 +1703,9 @@ All three CTAs scroll to `#auth-section`.
 
 | Question | Answer |
 |---|---|
-| Do I need accounting knowledge? | No. CrediLink is designed for operational loan tracking, not accounting. If you can manage a spreadsheet, you can use CrediLink. |
+| Do I need accounting knowledge? | No. RepayIntel is designed for operational loan tracking, not accounting. If you can manage a spreadsheet, you can use RepayIntel. |
 | Can I use my own loan agreement wording? | Yes. RepayIntel's template editor lets you write and configure all clause content directly within the app, with a live document preview as you type. Your workspace branding and contact details are applied automatically to every agreement generated. |
-| How does the signing process work? | CrediLink generates a populated agreement and emails it to your investor and witness. Once signed, you or your staff upload the scanned copy and activate the loan. |
+| How does the signing process work? | RepayIntel generates a populated agreement and emails it to your investor and witness. Once signed, you or your staff upload the scanned copy and activate the loan. |
 | Can I invite staff members? | Yes. You can create staff groups, assign permissions, and control exactly which investor and loan fields each group can see. |
 | How are repayments tracked? | Each scheduled repayment becomes a task assigned to a staff member. They process the payment, upload proof, and you verify — all within the platform. |
 | Is my investors' data private from my staff? | Yes. Field-level permissions let you control exactly which investor and loan fields each staff group can see — down to individual fields on the Max plan. |
@@ -1746,7 +1746,7 @@ New users proceed to the Owner onboarding wizard (Section 7.3) after verificatio
 - **Support:** Documentation · Contact · FAQ
 - **Legal:** Terms of Service · Privacy Policy · Cookie Policy
 
-**Bottom bar:** © 2026 CrediLink. All rights reserved. | Cookie consent notice.
+**Bottom bar:** © 2026 RepayIntel. All rights reserved. | Cookie consent notice.
 
 ---
 
@@ -1803,7 +1803,7 @@ New users proceed to the Owner onboarding wizard (Section 7.3) after verificatio
 | Product Tour | A guided, overlay-based walkthrough of the Owner Dashboard, available from the Setup Complete screen and the Getting Started Checklist widget. |
 | Onboarding Wizard | The structured multi-step setup flow presented to new Owners after authentication. Consists of 6 steps: Welcome, Workspace Setup, Loan Agreement Documents, Staff Groups, Invite Staff, and Setup Complete. |
 | ui_theme | A per-user preference stored in the users table controlling the application's colour scheme. Values: LIGHT, DARK, SYSTEM. |
-| Tenant | An isolated workspace belonging to one Owner. All data in CrediLink is scoped to a tenant. |
+| Tenant | An isolated workspace belonging to one Owner. All data in RepayIntel is scoped to a tenant. |
 | Owner | The subscribing user who created the tenant workspace. Has full administrative control. |
 | Staff Group | A named collection of permissions assigned to one or more staff members by the Owner. |
 | Repayment Pressure Index (RPI) | A ratio of available cash to total repayments due in the next 30 days. Used to gauge liquidity risk. |
@@ -1817,4 +1817,4 @@ New users proceed to the Owner onboarding wizard (Section 7.3) after verificatio
 | Next-of-Kin | The investor's designated emergency contact or beneficiary, captured at onboarding. Defaults as the witness CC on agreement emails. |
 | Tenor | The total duration of a loan agreement, expressed in months and/or days. |
 | Disbursement | The transfer of loan proceeds from the investor to the borrowing organization. |
-| MVP | Minimum Viable Product — the first functional release of CrediLink with core features only. |
+| MVP | Minimum Viable Product — the first functional release of RepayIntel with core features only. |

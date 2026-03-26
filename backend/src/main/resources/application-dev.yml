@@ -1,8 +1,8 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/credilink
-    username: credilink
-    password: credilink
+    url: jdbc:postgresql://localhost:5432/repayintel
+    username: repayintel
+    password: repayintel
 
   jpa:
     hibernate:
@@ -20,10 +20,10 @@ app:
   cors:
     allowed-origins: http://localhost:5173
   jwt:
-    secret: credilink-dev-secret-key-minimum-256-bits-long-for-hmac
+    secret: repayintel-dev-secret-key-minimum-256-bits-long-for-hmac
     expiry-ms: 900000
   encryption:
-    key: credilink-dev-encryption-key-32b
+    key: repayintel-dev-encryption-key-32
   frontend-url: http://localhost:5173
   google:
     client-id: ${GOOGLE_CLIENT_ID:}

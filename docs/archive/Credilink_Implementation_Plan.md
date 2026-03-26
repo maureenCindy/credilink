@@ -1,4 +1,4 @@
-# CrediLink Implementation Plan
+# RepayIntel Implementation Plan
 
 > **Version:** 2.0 | **Date:** March 2026 | **Status:** Draft
 >
@@ -27,7 +27,7 @@
 
 ## 1. Project Overview
 
-CrediLink is a **multi-tenant SaaS platform** that digitizes the full lifecycle of investor-funded loans. It replaces spreadsheet-based tracking with a centralized system covering loan agreements, disbursement documentation, repayment scheduling, task management, and payment reconciliation.
+RepayIntel is a **multi-tenant SaaS platform** that digitizes the full lifecycle of investor-funded loans. It replaces spreadsheet-based tracking with a centralized system covering loan agreements, disbursement documentation, repayment scheduling, task management, and payment reconciliation.
 
 Each organization (tenant) gets its own isolated data space within a shared infrastructure, with subscription tiers controlling feature access and usage limits.
 
@@ -52,7 +52,7 @@ Each organization (tenant) gets its own isolated data space within a shared infr
 
 ### 2.1 Tenancy Model
 
-CrediLink uses a **shared database with `tenant_id` discriminator** strategy (Hibernate `MultiTenancyStrategy.DISCRIMINATOR`). All tenant data lives in the same PostgreSQL database and tables, isolated by a `tenant_id` UUID column on every tenant-scoped entity.
+RepayIntel uses a **shared database with `tenant_id` discriminator** strategy (Hibernate `MultiTenancyStrategy.DISCRIMINATOR`). All tenant data lives in the same PostgreSQL database and tables, isolated by a `tenant_id` UUID column on every tenant-scoped entity.
 
 ```
 ┌─────────────────────────────────────────────────────┐

@@ -1,6 +1,6 @@
-# Tenora (CrediLink) - Multi-Tenant Investment & Loan Management Platform
+# RepayIntel - Intelligent Repayment Management Platform
 
-Tenora is a SaaS platform for managing investor-funded loans. It supports multiple tenants (lending organizations), each with their own isolated data, users, investors, and loan portfolios.
+RepayIntel is an intelligent repayment management platform designed to help individuals and businesses track, manage, and optimize their loan obligations in one unified system. It supports multiple tenants (lending organizations), each with their own isolated data, users, investors, and loan portfolios.
 
 ## Architecture Overview
 
@@ -249,7 +249,7 @@ All endpoints are prefixed with `/api/v1/`.
 docker compose up db -d
 ```
 
-This starts PostgreSQL 16 on `localhost:5432` with database `credilink`, user `credilink`, password `credilink`.
+This starts PostgreSQL 16 on `localhost:5432` with database `repayintel`, user `repayintel`, password `repayintel`.
 
 #### 2. Start the Backend
 
@@ -606,7 +606,7 @@ All tenant-scoped tables include a `tenant_id` column with a foreign key to the 
 
 | Variable | Default (dev) | Description |
 |---|---|---|
-| `DB_PASSWORD` | `credilink` | PostgreSQL password |
+| `DB_PASSWORD` | `repayintel` | PostgreSQL password |
 | `JWT_SECRET` | dev key provided | HMAC-SHA256 signing key (min 256 bits) |
 | `JWT_EXPIRY_MS` | `86400000` (24h) | JWT token expiration |
 | `ENCRYPTION_KEY` | dev key provided | AES-256 key for sensitive field encryption (exactly 32 chars) |

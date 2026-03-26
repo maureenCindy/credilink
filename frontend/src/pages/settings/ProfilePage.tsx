@@ -132,7 +132,7 @@ export default function ProfilePage() {
       {/* Appearance */}
       <Section title="Appearance">
         <p className="mb-4 text-sm text-muted-foreground">
-          Choose how RepayItel app looks to you.
+          Choose how RepayIntel app looks to you.
         </p>
         <div className="flex gap-3">
           {([
@@ -163,7 +163,7 @@ export default function ProfilePage() {
       {/* Privacy */}
       <Section title="Privacy">
         <p className="mb-4 text-sm text-muted-foreground">
-          Learn how your information is protected when using CrediLink.
+          Learn how your information is protected when using RepayIntel.
         </p>
         <div className="space-y-3">
           <a

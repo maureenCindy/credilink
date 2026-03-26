@@ -2,7 +2,7 @@
 
 **Document:** `permission-system-redesign.md`  
 **Reviewed:** March 2026  
-**Context:** CrediLink — Owner + dynamic staff groups + fixed Investor portal  
+**Context:** RepayIntel — Owner + dynamic staff groups + fixed Investor portal  
 
 ---
 
@@ -293,7 +293,7 @@ scoped metadata responses.
 ### D-2: Investor role is completely absent from the model
 
 **Concern**  
-The CrediLink PRD defines Investor as a fixed role with their own self-service
+The RepayIntel PRD defines Investor as a fixed role with their own self-service
 portal. This document makes no mention of how Investor users are handled. If an
 Investor somehow presents a valid JWT to a staff endpoint, the current design has
 no explicit rejection — they would be treated as a staff user with no group,

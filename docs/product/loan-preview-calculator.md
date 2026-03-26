@@ -1,4 +1,4 @@
-# CrediLink — Loan Preview Calculator
+# RepayIntel — Loan Preview Calculator
 ## Technical Specification v1.0 — March 2026
 
 | | |
@@ -6,18 +6,18 @@
 | **Status** | Draft — pending stakeholder sign-off |
 | **Audience** | Development team, Technical lead |
 | **Classification** | Confidential |
-| **Relates to** | CrediLink PRD § Phase 2 — Loan Agreement Management |
+| **Relates to** | RepayIntel PRD § Phase 2 — Loan Agreement Management |
 | **Decided** | Phase 1: frontend JS — Phase 2: backend primary + JS fallback — Admin only |
 
 ---
 
 ## 1. Purpose & Scope
 
-The Loan Preview Calculator is a pre-creation tool that allows the owner and management (Admin role only) to model proposed loan terms before formally creating a loan agreement in CrediLink. It produces a complete cost breakdown, repayment schedule, and portfolio impact estimate from any combination of inputs.
+The Loan Preview Calculator is a pre-creation tool that allows the owner and management (Admin role only) to model proposed loan terms before formally creating a loan agreement in RepayIntel. It produces a complete cost breakdown, repayment schedule, and portfolio impact estimate from any combination of inputs.
 
 This specification covers:
 
-- The calculation logic for all three CrediLink interest models
+- The calculation logic for all three RepayIntel interest models
 - The input/output contract between the UI and the calculation layer
 - The two-phase architecture decision: Phase 1 (frontend JS) and Phase 2 (backend Kotlin + JS fallback)
 - The API endpoint design for Phase 2
@@ -96,7 +96,7 @@ monthlyRate = annualNominalRate ÷ 12
 
 ## 4. Calculation Logic
 
-Three interest models are supported, matching the models used in the CrediLink loan agreement system exactly. The same formulas must be implemented in both the Phase 1 JavaScript and Phase 2 Kotlin service — the Kotlin implementation takes precedence as the reference.
+Three interest models are supported, matching the models used in the RepayIntel loan agreement system exactly. The same formulas must be implemented in both the Phase 1 JavaScript and Phase 2 Kotlin service — the Kotlin implementation takes precedence as the reference.
 
 ### 4.1 Compounded Bullet
 
@@ -422,8 +422,8 @@ class LoanPreviewService(private val loanRepository: LoanRepository) {
 1. Build and deploy `POST /api/v1/loans/preview` in Kotlin, restricted to Admin role only
 2. Write integration tests confirming Phase 2 API output matches Phase 1 JS output within $0.01 for all 6 migrated loans across all three interest models
 3. Implement fallback detection in the frontend: wrap the API call in a `try/catch`; on any network error or non-200 response, silently switch to the local JS calculation
-4. Implement the fallback warning banner: when JS fallback is active, display an amber banner reading *"Offline mode — calculations are indicative. Connect to CrediLink to get authoritative figures."*
-5. Integrate the calculator into the CrediLink SPA (React) as a modal or dedicated Admin page
+4. Implement the fallback warning banner: when JS fallback is active, display an amber banner reading *"Offline mode — calculations are indicative. Connect to RepayIntel to get authoritative figures."*
+5. Integrate the calculator into the RepayIntel SPA (React) as a modal or dedicated Admin page
 6. Remove the standalone HTML file from any shared or public locations — it is not secured and must not be accessible to non-Admin users
 7. Verify that the endpoint returns HTTP 403 for Finance, Loan Officer, and Investor roles
 
@@ -473,4 +473,4 @@ Phase 2 is considered complete when all of the following pass:
 
 ---
 
-*CrediLink Loan Preview Calculator — Technical Specification v1.0 — March 2026 — Confidential*
+*RepayIntel Loan Preview Calculator — Technical Specification v1.0 — March 2026 — Confidential*

@@ -1,6 +1,6 @@
 # METRICS_DESIGN_SPEC.md
 
-## CrediLink — Owner Portfolio Metrics Specification
+## RepayIntel — Owner Portfolio Metrics Specification
 
 ---
 
@@ -34,7 +34,7 @@
 
 ## 1. Purpose
 
-This document defines all owner-facing portfolio metrics for CrediLink. It specifies what each metric measures, how it is calculated, where the data comes from, when it becomes available, and how it should be displayed.
+This document defines all owner-facing portfolio metrics for RepayIntel. It specifies what each metric measures, how it is calculated, where the data comes from, when it becomes available, and how it should be displayed.
 
 The metrics are designed to answer three questions the portfolio owner asks daily:
 
@@ -89,7 +89,7 @@ Each metric is documented with the following fields:
 
 - **Purpose** — the decision it supports
 - **Formula** — the calculation in plain terms
-- **Data source** — tables and columns from the CrediLink database schema
+- **Data source** — tables and columns from the RepayIntel database schema
 - **Display format** — how to render the value
 - **Availability** — live at launch, or activates with payment data
 - **Severity rule** — when to apply danger / warning / neutral colouring
@@ -334,7 +334,7 @@ effective_rate = nominal_rate
 
 **Notes:**
 - Never use nominal rate for this calculation — the compounded bullet loans (LNMH090224 at 8.62% effective vs 6.0% nominal) would materially distort the result if nominal rates were used.
-- This metric does not currently exist in the source spreadsheet. It must be computed by CrediLink at runtime.
+- This metric does not currently exist in the source spreadsheet. It must be computed by RepayIntel at runtime.
 
 ---
 

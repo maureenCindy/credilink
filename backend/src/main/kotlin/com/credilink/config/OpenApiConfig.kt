@@ -15,10 +15,10 @@ class OpenApiConfig {
     fun openApi(): OpenAPI = OpenAPI()
         .info(
             Info()
-                .title("CrediLink API")
-                .description("Investment & Loan Management Platform - Multi-Tenant SaaS")
+                .title("RepayIntel API")
+                .description("RepayIntel - Intelligent Repayment Management Platform API")
                 .version("1.0.0")
-                .contact(Contact().name("CrediLink Team"))
+                .contact(Contact().name("RepayIntel Team"))
         )
         .addSecurityItem(SecurityRequirement().addList("Bearer Authentication"))
         .components(

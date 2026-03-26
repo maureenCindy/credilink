@@ -1,1 +1,1 @@
-rootProject.name = "credilink"
+rootProject.name = "repayintel"

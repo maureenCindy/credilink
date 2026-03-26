@@ -1,6 +1,6 @@
-# Tenora Frontend
+# RepayIntel Frontend
 
-React SPA for the Tenora (CrediLink) investment & loan management platform.
+React SPA for the RepayIntel intelligent repayment management platform.
 
 ## Quick Start
 

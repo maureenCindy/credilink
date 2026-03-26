@@ -483,7 +483,7 @@ function CalculatorContent() {
             <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-amber-50 p-3.5 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
-                <strong>Offline mode</strong> — calculations are indicative. Connect to CrediLink to get authoritative figures.
+                <strong>Offline mode</strong> — calculations are indicative. Connect to RepayIntel to get authoritative figures.
               </div>
             </div>
           )}
