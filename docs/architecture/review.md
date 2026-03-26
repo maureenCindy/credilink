@@ -35,7 +35,7 @@ This is a well-structured, production-ready multi-tenant SaaS. The architecture 
 
 3. **Security posture is strong** — BCrypt(12), AES-256-GCM at rest, JWT with short-lived access + refresh rotation, rate limiting on auth endpoints, TOTP 2FA, permission-based field masking (5-tier visibility).
 
-4. **Plan enforcement server-side** — `PlanEnforcementService` enforces limits (investors, loans, users, currencies) per subscription tier. This is the right place for it.
+4. **Plan enforcement server-side** — `PlanEnforcementService` enforces limits (lenders, loans, users, currencies) per subscription tier. This is the right place for it.
 
 5. **Frontend architecture is scalable** — Route-level code splitting, Zustand for client state, TanStack Query for server state with 5-min stale time, hierarchical query key factory for surgical cache invalidation. Permission-aware components and routes.
 

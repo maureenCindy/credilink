@@ -25,7 +25,7 @@ PostgreSQL 16, managed via Docker in local and staging environments.
 | Category       | Tables                                                              |
 |----------------|---------------------------------------------------------------------|
 | Platform       | `tenants`, `users`, `shedlock`                                      |
-| Investors      | `investors`, `kyc_documents`, `next_of_kin`, `payment_methods`      |
+| Lenders        | `investors`, `kyc_documents`, `next_of_kin`, `payment_methods`      |
 | Loans          | `loans`, `repayment_schedules`, `payments`, `loan_documents`        |
 | Tasks          | `tasks`, `task_comments`, `task_attachments`, `task_reminders`      |
 | Operations     | `notifications`, `audit_logs`, `staff_groups`, `staff_group_members`|

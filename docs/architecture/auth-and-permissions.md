@@ -44,7 +44,7 @@ Role-based access is enforced at the controller layer using `@PreAuthorize` anno
 |------------|-------------------------------------------------------------|
 | OWNER      | Full access to all tenant resources and settings.           |
 | STAFF      | Access limited to assigned staff groups and their entities.  |
-| INVESTOR   | Read-only access to their own portfolio.                    |
+| LENDER     | Read-only access to their own portfolio.                    |
 
 Example: `@PreAuthorize("hasAnyRole('OWNER', 'STAFF')")`
 

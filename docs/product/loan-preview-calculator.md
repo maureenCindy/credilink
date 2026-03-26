@@ -41,7 +41,7 @@ Both implementations must be kept in sync. The Kotlin service is the reference �
 
 ### 2.3 Access Control
 
-> ⚠️ **The calculator is for owner / management use only. Access is restricted to the Admin role. Loan Officers, Finance users, and Investors must not have access to this tool.**
+> ⚠️ **The calculator is for owner / management use only. Access is restricted to the Admin role. Loan Officers, Finance users, and Lenders must not have access to this tool.**
 
 This applies to both the standalone HTML file (Phase 1) and the SPA-integrated version (Phase 2). In Phase 2, the `POST /api/v1/loans/preview` endpoint must return HTTP 403 for all roles other than Admin.
 
@@ -85,7 +85,7 @@ annualNominalRate = monthlyRate × 12
 // Convert PA → PM (for display only when toggle is switched)
 monthlyRate = annualNominalRate ÷ 12
 
-// Example: investor quotes 0.5% p.m.
+// Example: lender quotes 0.5% p.m.
 // annualNominalRate = 0.5 × 12 = 6.0% p.a.
 // All formulas use 6.0% p.a. internally
 ```
@@ -425,7 +425,7 @@ class LoanPreviewService(private val loanRepository: LoanRepository) {
 4. Implement the fallback warning banner: when JS fallback is active, display an amber banner reading *"Offline mode — calculations are indicative. Connect to RepayIntel to get authoritative figures."*
 5. Integrate the calculator into the RepayIntel SPA (React) as a modal or dedicated Admin page
 6. Remove the standalone HTML file from any shared or public locations — it is not secured and must not be accessible to non-Admin users
-7. Verify that the endpoint returns HTTP 403 for Finance, Loan Officer, and Investor roles
+7. Verify that the endpoint returns HTTP 403 for Finance, Loan Officer, and Lender roles
 
 ### 9.2 Fallback Behaviour Specification
 
@@ -450,7 +450,7 @@ Phase 2 is considered complete when all of the following pass:
 - [ ] Creating a loan from the calculator (clicking "Create this loan") pre-fills the loan creation form with the previewed values
 - [ ] The preview result and the resulting saved loan record show identical monetary values when in API mode
 - [ ] The fallback warning banner appears correctly when the API is unreachable and disappears when it recovers
-- [ ] The endpoint returns 403 for Finance, Loan Officer, and Investor roles
+- [ ] The endpoint returns 403 for Finance, Loan Officer, and Lender roles
 - [ ] The standalone HTML calculator file is not accessible to non-Admin users
 - [ ] Response time is under 300ms for 95% of requests under normal load
 

@@ -158,7 +158,7 @@ repayment_count = COUNT(id)
 **Notes:**
 - `month_start` and `month_end` are calculated dynamically on each page load.
 - If a repayment is PARTIAL (some amount paid, not full), the outstanding portion should be included.
-- Detail view should break this down by loan code and investor name.
+- Detail view should break this down by loan code and lender name.
 
 ---
 
@@ -187,7 +187,7 @@ For each loan in each band, show: `loan_code`, `maturity_amount`, `days_until_ma
 - Table: `loans`
 - Columns: `loan_code`, `maturity_date`, `maturity_amount`, `status`
 
-**Display format:** List of loans grouped by band. Each row shows loan code, investor name, maturity amount, and days remaining. Highlight bullet loans (COMPOUNDED_BULLET, NON_COMPOUND_BULLET) with an additional label since their maturity amount is a single large payment.
+**Display format:** List of loans grouped by band. Each row shows loan code, lender name, maturity amount, and days remaining. Highlight bullet loans (COMPOUNDED_BULLET, NON_COMPOUND_BULLET) with an additional label since their maturity amount is a single large payment.
 
 **Availability:** Live at launch.
 
@@ -263,7 +263,7 @@ loan_count = COUNT(id)
 
 **Notes:**
 - CLOSED and MATURED loans are excluded — they no longer represent an active obligation.
-- As the portfolio grows beyond a single investor, this metric should be breakable by investor in the detail view.
+- As the portfolio grows beyond a single lender, this metric should be breakable by lender in the detail view.
 
 ---
 
@@ -439,9 +439,9 @@ status_breakdown = GROUP loans BY status
 
 ---
 
-#### M-11 — Investor concentration risk
+#### M-11 — Lender concentration risk
 
-**Purpose:** If one investor holds a disproportionate share of the portfolio and that relationship becomes strained, the owner's exposure is severe. This metric tracks how concentrated the capital base is.
+**Purpose:** If one lender holds a disproportionate share of the portfolio and that relationship becomes strained, the owner's exposure is severe. This metric tracks how concentrated the capital base is.
 
 **Formula:**
 ```
@@ -454,19 +454,19 @@ concentration_per_investor = SUM(principal_amount) / total_portfolio_principal *
 - Table: `loans`, `investors`
 - Columns: `loans.principal_amount`, `loans.investor_id`, `loans.status`, `investors.surname`, `investors.first_name`
 
-**Display format:** Bar per investor showing their percentage of total portfolio principal. Flag investors above threshold.
+**Display format:** Bar per lender showing their percentage of total portfolio principal. Flag lenders above threshold.
 
 **Availability:** Live at launch.
 
 **Severity rule:**
-- Single investor at 100%: warning (amber) — current state at MVP launch
-- Any investor above 50%: warning (amber)
-- Any investor above 70%: danger (red)
-- No investor above 33%: good (green)
+- Single lender at 100%: warning (amber) — current state at MVP launch
+- Any lender above 50%: warning (amber)
+- Any lender above 70%: danger (red)
+- No lender above 33%: good (green)
 
 **Notes:**
-- At MVP launch this metric will always show 100% for Mutanda, Hopewell since there is only one investor. The metric has limited decision value at this stage but must be present so the owner sees the risk and is reminded to diversify the investor base.
-- As new investors are onboarded, the threshold colours will activate automatically.
+- At MVP launch this metric will always show 100% for Mutanda, Hopewell since there is only one lender. The metric has limited decision value at this stage but must be present so the owner sees the risk and is reminded to diversify the lender base.
+- As new lenders are onboarded, the threshold colours will activate automatically.
 
 ---
 
@@ -509,7 +509,7 @@ model_mix = GROUP loans BY interest_model
 
 #### M-13 — Renewal candidates
 
-**Purpose:** Proactively surfaces which investor relationships are healthy enough to offer renewal terms — before a loan simply lapses at maturity. Pairs maturity proximity with repayment track record.
+**Purpose:** Proactively surfaces which lender relationships are healthy enough to offer renewal terms — before a loan simply lapses at maturity. Pairs maturity proximity with repayment track record.
 
 **Formula:**
 ```
@@ -595,7 +595,7 @@ All 14 metrics are to be built in Phase 1 (Weeks 1–8). The table below summari
 | M-08 | Total interest cost | Partial (total only) | Payment dates recorded |
 | M-09 | Overdue severity | Live | — |
 | M-10 | Status breakdown | Live | — |
-| M-11 | Investor concentration | Live | — |
+| M-11 | Lender concentration | Live | — |
 | M-12 | Interest model mix | Live | — |
 | M-13 | Renewal candidates | Partial (no track record) | First payment approved |
 | M-14 | Portfolio health score | Partial (33%) | Collection rate available |
@@ -705,7 +705,7 @@ The following table maps each metric to its primary database entities, as define
 | M-08 Total interest cost | `loans`, `repayment_schedules` | `total_interest`, `disbursement_date`, `tenor_days`, `actual_amount_paid` |
 | M-09 Overdue severity | `loans` | `status`, `maturity_date`, `loan_code`, `maturity_amount` |
 | M-10 Status breakdown | `loans` | `status`, `principal_amount` |
-| M-11 Investor concentration | `loans`, `investors` | `principal_amount`, `investor_id`, `status` |
+| M-11 Lender concentration | `loans`, `investors` | `principal_amount`, `investor_id`, `status` |
 | M-12 Interest model mix | `loans` | `interest_model`, `principal_amount`, `status` |
 | M-13 Renewal candidates | `loans`, `repayment_schedules` | `maturity_date`, `status`, `actual_amount_paid`, `expected_amount` |
 | M-14 Health score | `loans`, `repayment_schedules`, `payments` | Composite of M-04, M-09, M-10 |

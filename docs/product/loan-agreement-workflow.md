@@ -57,7 +57,7 @@ Loan Created → DRAFT → Activated (ACTIVE)
 Loan Created → DRAFT
 → System fills placeholders in template
 → Draft document generated & stored
-→ Investor notified (if contact info available)
+→ Lender notified (if contact info available)
 → AWAITING_SIGNED_DOC
 → Loan Officer uploads signed document
 → SIGNED_DOC_UPLOADED
@@ -68,7 +68,7 @@ Loan Created → DRAFT
 ### Mode: UPLOAD
 ```
 Loan Created → DRAFT
-→ Investor notified (if contact info available)
+→ Lender notified (if contact info available)
 → AWAITING_SIGNED_DOC
 → Loan Officer uploads signed document
 → SIGNED_DOC_UPLOADED
@@ -130,7 +130,7 @@ These are document-specific sub-states that exist alongside the main loan status
 
 The system maintains a **fixed, versioned list** of supported placeholder tags. When a template is uploaded, only these exact tags will be replaced. Any unrecognised tags in the template will remain as-is in the generated draft.
 
-### 4.1 Investor Placeholders
+### 4.1 Lender Placeholders
 
 | Tag | Source Field | Example Output |
 |---|---|---|
@@ -409,7 +409,7 @@ interface LoanDocumentService {
 
 ### 8.3 Template Placeholder Filling
 
-The placeholder engine runs after loan creation when mode is `TEMPLATE`. It resolves all supported tags from the loan and investor entities, then performs a find-and-replace on the template file.
+The placeholder engine runs after loan creation when mode is `TEMPLATE`. It resolves all supported tags from the loan and lender entities, then performs a find-and-replace on the template file.
 
 ```kotlin
 class PlaceholderEngine {
@@ -456,7 +456,7 @@ fun activateLoan(loanId: UUID, activatedBy: UUID) {
 
 ### 8.5 Notification Trigger
 
-When a loan enters `AWAITING_SIGNED_DOC`, the notification service checks whether the linked investor has a valid email or phone number and sends the appropriate notification.
+When a loan enters `AWAITING_SIGNED_DOC`, the notification service checks whether the linked lender has a valid email or phone number and sends the appropriate notification.
 
 ```kotlin
 fun notifyInvestorAgreementReady(loan: Loan) {
@@ -526,10 +526,10 @@ Add `AGREEMENT_AWAITING_SIGNATURE` to the `notifications.type` ENUM.
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `GET` | `/api/v1/loans/{id}/agreement` | Admin, LO, Finance, Investor(own) | Get loan document state and file info |
+| `GET` | `/api/v1/loans/{id}/agreement` | Admin, LO, Finance, Lender(own) | Get loan document state and file info |
 | `GET` | `/api/v1/loans/{id}/agreement/draft` | Admin, LO | Download generated draft document |
 | `POST` | `/api/v1/loans/{id}/agreement/signed` | Admin, LO | Upload signed agreement document |
-| `GET` | `/api/v1/loans/{id}/agreement/signed` | Admin, LO, Finance, Investor(own) | Download signed agreement document |
+| `GET` | `/api/v1/loans/{id}/agreement/signed` | Admin, LO, Finance, Lender(own) | Download signed agreement document |
 
 ### 10.3 Request / Response Shapes
 
@@ -560,10 +560,10 @@ Add `AGREEMENT_AWAITING_SIGNATURE` to the `notifications.type` ENUM.
 
 | Event | Trigger | Recipient | Channels | Template Key |
 |---|---|---|---|---|
-| Agreement ready for signature | Loan enters `AWAITING_SIGNED_DOC` | Investor | Email, SMS, In-App | `AGREEMENT_AWAITING_SIGNATURE` |
+| Agreement ready for signature | Loan enters `AWAITING_SIGNED_DOC` | Lender | Email, SMS, In-App | `AGREEMENT_AWAITING_SIGNATURE` |
 | Signed document uploaded | Loan Officer uploads signed doc | Admin, assigned Loan Officer | In-App | `SIGNED_DOC_RECEIVED` |
 
-**Fallback rule:** If investor has no email and no phone number at the time of notification, the notification is silently skipped. A warning entry is written to the audit log: *"Investor notification skipped — no contact details on file."*
+**Fallback rule:** If lender has no email and no phone number at the time of notification, the notification is silently skipped. A warning entry is written to the audit log: *"Lender notification skipped — no contact details on file."*
 
 ---
 
@@ -590,7 +590,7 @@ Add `AGREEMENT_AWAITING_SIGNATURE` to the `notifications.type` ENUM.
 | 1 | Confirm final template format decision: `.docx` only, `.pdf` only, or both | Product Owner | High |
 | 2 | Agree on notification copy/templates for `AGREEMENT_AWAITING_SIGNATURE` | Product Owner | Medium |
 | 3 | Confirm file storage destination: S3 bucket vs local storage vs other | Tech Lead | High |
-| 4 | Determine if investors can download the draft agreement from their portal | Product Owner | Medium |
+| 4 | Determine if lenders can download the draft agreement from their portal | Product Owner | Medium |
 | 5 | Confirm whether a Loan Officer can replace an already-uploaded signed document | Product Owner | Low |
 
 ---

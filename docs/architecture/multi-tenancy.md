@@ -28,7 +28,7 @@ Shared database with a `tenant_id` discriminator column on all tenant-scoped tab
 
 | Resource     | STARTER | PRO  | MAX       |
 |--------------|---------|------|-----------|
-| Investors    | Limited | Higher | Unlimited |
+| Lenders      | Limited | Higher | Unlimited |
 | Loans        | Limited | Higher | Unlimited |
 | Users        | Limited | Higher | Unlimited |
 | Currencies   | Limited | Higher | Unlimited |
