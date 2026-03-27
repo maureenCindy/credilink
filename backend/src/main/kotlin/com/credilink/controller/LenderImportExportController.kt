@@ -4,7 +4,7 @@ import com.credilink.config.LenderFieldAccessConfig
 import com.credilink.dto.request.ExportRequest
 import com.credilink.dto.response.*
 import com.credilink.enums.Role
-import com.credilink.security.CustomUserDetails
+import com.credilink.iam.AuthContext
 import com.credilink.service.LenderExportService
 import com.credilink.service.LenderImportService
 import jakarta.validation.Valid
@@ -12,7 +12,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
-import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
 
@@ -26,10 +25,9 @@ class LenderImportExportController(
 
     @GetMapping("/sections")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
-    fun getAllowedSections(
-        @AuthenticationPrincipal user: CustomUserDetails
-    ): ResponseEntity<ApiResponse<AllowedSectionsResponse>> {
-        val role = Role.valueOf(user.role)
+    fun getAllowedSections(): ResponseEntity<ApiResponse<AllowedSectionsResponse>> {
+        val auth = AuthContext.current()
+        val role = Role.valueOf(auth.role)
         val allowedSections = fieldAccessConfig.getAllowedSections(role)
 
         val sections = allowedSections.map { section ->
@@ -53,16 +51,16 @@ class LenderImportExportController(
     @PostMapping("/export")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun exportLenders(
-        @Valid @RequestBody request: ExportRequest,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @Valid @RequestBody request: ExportRequest
     ): ResponseEntity<ByteArray> {
-        val role = Role.valueOf(user.role)
+        val auth = AuthContext.current()
+        val role = Role.valueOf(auth.role)
 
         val (bytes, contentType, extension) = when (request.format.uppercase()) {
             "XLSX" -> {
                 val data = exportService.exportXlsx(
-                    tenantId = user.tenantId,
-                    userId = user.id,
+                    tenantId = auth.tenantId,
+                    userId = auth.userId,
                     role = role,
                     sections = request.sections,
                     status = request.filters?.status,
@@ -76,8 +74,8 @@ class LenderImportExportController(
             }
             else -> {
                 val data = exportService.exportCsv(
-                    tenantId = user.tenantId,
-                    userId = user.id,
+                    tenantId = auth.tenantId,
+                    userId = auth.userId,
                     role = role,
                     sections = request.sections,
                     status = request.filters?.status,
@@ -96,10 +94,10 @@ class LenderImportExportController(
     @GetMapping("/import/template")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun downloadTemplate(
-        @RequestParam(defaultValue = "CSV") format: String,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @RequestParam(defaultValue = "CSV") format: String
     ): ResponseEntity<ByteArray> {
-        val role = Role.valueOf(user.role)
+        val auth = AuthContext.current()
+        val role = Role.valueOf(auth.role)
         val bytes = importService.generateTemplate(role, format)
 
         val (contentType, extension) = when (format.uppercase()) {
@@ -116,10 +114,10 @@ class LenderImportExportController(
     @PostMapping("/import")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun importLenders(
-        @RequestParam("file") file: MultipartFile,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @RequestParam("file") file: MultipartFile
     ): ResponseEntity<ApiResponse<ImportResultResponse>> {
-        val role = Role.valueOf(user.role)
+        val auth = AuthContext.current()
+        val role = Role.valueOf(auth.role)
 
         val format = when {
             file.originalFilename?.endsWith(".xlsx") == true -> "XLSX"
@@ -127,8 +125,8 @@ class LenderImportExportController(
         }
 
         val result = importService.importFromFile(
-            tenantId = user.tenantId,
-            userId = user.id,
+            tenantId = auth.tenantId,
+            userId = auth.userId,
             role = role,
             inputStream = file.inputStream,
             format = format

@@ -100,6 +100,12 @@ class StaffPermissionService(
         }
     }
 
+    fun requireAccess(auth: com.credilink.iam.AuthContext, entity: String, action: String) {
+        if (!hasAccess(auth.userId, auth.tenantId, auth.role, entity, action)) {
+            throw ForbiddenException("You do not have permission to perform this action")
+        }
+    }
+
     /**
      * Build a ResponseShaper for the current user.
      * OWNER gets bypass; STAFF gets their group's visibility map; unassigned gets NO_ACCESS.

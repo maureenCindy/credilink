@@ -3,7 +3,7 @@ package com.credilink.controller
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.KycDocumentResponse
 import com.credilink.dto.response.LoanDocumentResponse
-import com.credilink.security.CustomUserDetails
+import com.credilink.iam.AuthContext
 import com.credilink.service.DocumentService
 import com.credilink.service.StaffPermissionService
 import org.springframework.core.io.Resource
@@ -12,7 +12,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
-import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
 import java.util.UUID
@@ -30,14 +29,14 @@ class DocumentController(
     fun uploadKycDocument(
         @PathVariable lenderId: UUID,
         @RequestParam file: MultipartFile,
-        @RequestParam documentType: String,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @RequestParam documentType: String
     ): ResponseEntity<ApiResponse<KycDocumentResponse>> {
-        staffPermissionService.requireAccess(user,"lenders", "Upload Documents")
+        val auth = AuthContext.current()
+        staffPermissionService.requireAccess(auth,"lenders", "Upload Documents")
         val result = documentService.uploadKycDocument(
             lenderId = lenderId,
-            tenantId = user.tenantId,
-            userId = user.id,
+            tenantId = auth.tenantId,
+            userId = auth.userId,
             file = file,
             documentType = documentType
         )
@@ -48,11 +47,11 @@ class DocumentController(
 
     @GetMapping("/kyc/{lenderId}")
     fun getKycDocuments(
-        @PathVariable lenderId: UUID,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @PathVariable lenderId: UUID
     ): ResponseEntity<ApiResponse<List<KycDocumentResponse>>> {
-        staffPermissionService.requireAccess(user,"lenders", "View Documents")
-        val documents = documentService.getKycDocuments(lenderId, user.tenantId)
+        val auth = AuthContext.current()
+        staffPermissionService.requireAccess(auth,"lenders", "View Documents")
+        val documents = documentService.getKycDocuments(lenderId, auth.tenantId)
         return ResponseEntity.ok(
             ApiResponse(data = documents, message = "Success", status = 200)
         )
@@ -61,11 +60,11 @@ class DocumentController(
     @GetMapping("/kyc/{lenderId}/{documentId}/download")
     fun downloadKycDocument(
         @PathVariable lenderId: UUID,
-        @PathVariable documentId: UUID,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @PathVariable documentId: UUID
     ): ResponseEntity<Resource> {
-        staffPermissionService.requireAccess(user,"lenders", "View Documents")
-        val (resource, document) = documentService.downloadKycDocument(lenderId, documentId, user.tenantId)
+        val auth = AuthContext.current()
+        staffPermissionService.requireAccess(auth,"lenders", "View Documents")
+        val (resource, document) = documentService.downloadKycDocument(lenderId, documentId, auth.tenantId)
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType(document.mimeType ?: "application/octet-stream"))
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"${document.fileName}\"")
@@ -74,11 +73,11 @@ class DocumentController(
 
     @DeleteMapping("/kyc/{documentId}")
     fun deleteKycDocument(
-        @PathVariable documentId: UUID,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @PathVariable documentId: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {
-        staffPermissionService.requireAccess(user,"lenders", "Upload Documents")
-        documentService.deleteKycDocument(documentId, user.tenantId)
+        val auth = AuthContext.current()
+        staffPermissionService.requireAccess(auth,"lenders", "Upload Documents")
+        documentService.deleteKycDocument(documentId, auth.tenantId)
         return ResponseEntity.ok(
             ApiResponse(data = null, message = "KYC document deleted successfully", status = 200)
         )
@@ -90,14 +89,14 @@ class DocumentController(
     fun uploadLoanDocument(
         @PathVariable loanId: UUID,
         @RequestParam file: MultipartFile,
-        @RequestParam documentType: String,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @RequestParam documentType: String
     ): ResponseEntity<ApiResponse<LoanDocumentResponse>> {
-        staffPermissionService.requireAccess(user,"loans", "Upload Documents")
+        val auth = AuthContext.current()
+        staffPermissionService.requireAccess(auth,"loans", "Upload Documents")
         val result = documentService.uploadLoanDocument(
             loanId = loanId,
-            tenantId = user.tenantId,
-            userId = user.id,
+            tenantId = auth.tenantId,
+            userId = auth.userId,
             file = file,
             documentType = documentType
         )
@@ -108,11 +107,11 @@ class DocumentController(
 
     @GetMapping("/loan/{loanId}")
     fun getLoanDocuments(
-        @PathVariable loanId: UUID,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @PathVariable loanId: UUID
     ): ResponseEntity<ApiResponse<List<LoanDocumentResponse>>> {
-        staffPermissionService.requireAccess(user,"loans", "View Documents")
-        val documents = documentService.getLoanDocuments(loanId, user.tenantId)
+        val auth = AuthContext.current()
+        staffPermissionService.requireAccess(auth,"loans", "View Documents")
+        val documents = documentService.getLoanDocuments(loanId, auth.tenantId)
         return ResponseEntity.ok(
             ApiResponse(data = documents, message = "Success", status = 200)
         )
@@ -121,11 +120,11 @@ class DocumentController(
     @GetMapping("/loan/{loanId}/{documentId}/download")
     fun downloadLoanDocument(
         @PathVariable loanId: UUID,
-        @PathVariable documentId: UUID,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @PathVariable documentId: UUID
     ): ResponseEntity<Resource> {
-        staffPermissionService.requireAccess(user,"loans", "View Documents")
-        val (resource, document) = documentService.downloadLoanDocument(loanId, documentId, user.tenantId)
+        val auth = AuthContext.current()
+        staffPermissionService.requireAccess(auth,"loans", "View Documents")
+        val (resource, document) = documentService.downloadLoanDocument(loanId, documentId, auth.tenantId)
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType("application/octet-stream"))
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"${document.fileName}\"")
@@ -134,11 +133,11 @@ class DocumentController(
 
     @DeleteMapping("/loan/{documentId}")
     fun deleteLoanDocument(
-        @PathVariable documentId: UUID,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @PathVariable documentId: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {
-        staffPermissionService.requireAccess(user,"loans", "Delete Documents")
-        documentService.deleteLoanDocument(documentId, user.tenantId)
+        val auth = AuthContext.current()
+        staffPermissionService.requireAccess(auth,"loans", "Delete Documents")
+        documentService.deleteLoanDocument(documentId, auth.tenantId)
         return ResponseEntity.ok(
             ApiResponse(data = null, message = "Loan document deleted successfully", status = 200)
         )

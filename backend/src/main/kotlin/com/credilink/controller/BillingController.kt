@@ -6,14 +6,13 @@ import com.credilink.dto.response.BillingTransactionResponse
 import com.credilink.dto.response.CheckoutResponse
 import com.credilink.dto.response.PaginationInfo
 import com.credilink.dto.response.SubscriptionPlanResponse
-import com.credilink.security.CustomUserDetails
+import com.credilink.iam.AuthContext
 import com.credilink.service.BillingService
 import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
-import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -34,10 +33,10 @@ class BillingController(
     @PostMapping("/checkout")
     @PreAuthorize("hasRole('OWNER')")
     fun createCheckout(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @Valid @RequestBody request: CreateCheckoutRequest
     ): ResponseEntity<ApiResponse<CheckoutResponse>> {
-        val checkout = billingService.createCheckout(user.tenantId, user.id, request)
+        val auth = AuthContext.current()
+        val checkout = billingService.createCheckout(auth.tenantId, auth.userId, request)
         return ResponseEntity.ok(
             ApiResponse(data = checkout, message = "Checkout created successfully", status = 200)
         )
@@ -55,10 +54,10 @@ class BillingController(
     @GetMapping("/transactions")
     @PreAuthorize("hasRole('OWNER')")
     fun getTransactions(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<BillingTransactionResponse>>> {
-        val page = billingService.getTransactions(user.tenantId, pageable)
+        val auth = AuthContext.current()
+        val page = billingService.getTransactions(auth.tenantId, pageable)
         return ResponseEntity.ok(
             ApiResponse(
                 data = page.content,
