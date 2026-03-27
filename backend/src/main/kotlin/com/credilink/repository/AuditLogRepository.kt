@@ -5,8 +5,10 @@ import com.credilink.enums.AuditAction
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.stereotype.Repository
 import java.util.UUID
 
+@Repository("appAuditLogRepository")
 interface AuditLogRepository : JpaRepository<AuditLog, UUID> {
     fun findByTenantId(tenantId: UUID, pageable: Pageable): Page<AuditLog>
     fun findByTenantIdOrderByCreatedAtDesc(tenantId: UUID, pageable: Pageable): Page<AuditLog>

@@ -1,4 +1,6 @@
 spring:
+  main:
+    allow-bean-definition-overriding: true
   datasource:
     url: jdbc:postgresql://localhost:5432/credilink
     username: credilink
@@ -33,6 +35,25 @@ app:
   google:
     client-id: ${GOOGLE_CLIENT_ID:}
 
-# IAM Plugin — disabled until Flyway coexistence resolved (task 1.4)
+# IAM Plugin
 iam:
-  enabled: false
+  enabled: false  # BLOCKED: IAM plugin has bean naming conflicts. See docs/roadmap/iam-plugin-fix-request.md
+  jwt:
+    secret: repayintel-dev-secret-key-minimum-256-bits-long-for-hmac
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+    refresh-token-delivery: cookie
+  default-tenant:
+    name: Default
+    admin-email: admin@localhost
+    admin-password: admin-dev-password-123
+  multi-tenancy:
+    enabled: false
+  security:
+    cors-allowed-origins:
+      - http://localhost:5173
+  cache:
+    permissions-ttl: 5m
+  audit:
+    enabled: true
+    retention-days: 90

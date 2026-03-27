@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.util.UUID
 
-@Service
+@Service("appUserService")
 class UserService(
     private val userRepository: UserRepository,
     private val tenantRepository: TenantRepository,

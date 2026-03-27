@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import java.util.concurrent.ConcurrentHashMap
@@ -15,6 +16,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Simple in-memory rate limiter for unauthenticated endpoints (auth, signup).
  * Limits requests per IP using a sliding window.
  */
+@ConditionalOnProperty(prefix = "iam", name = ["enabled"], havingValue = "false", matchIfMissing = true)
 @Component
 class RateLimitFilter(
     @Value("\${app.rate-limit.max-requests:10}") private val maxRequests: Int,

@@ -28,7 +28,7 @@ data class OtpResult(
     val tenants: List<TenantAccountResponse>? = null
 )
 
-@Service
+@Service("appAuthService")
 class AuthService(
     private val userRepository: UserRepository,
     private val tenantRepository: TenantRepository,

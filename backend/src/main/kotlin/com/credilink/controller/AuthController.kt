@@ -10,10 +10,12 @@ import com.credilink.service.AuthService
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.web.bind.annotation.*
 import jakarta.servlet.http.Cookie
 import jakarta.servlet.http.HttpServletRequest
 
+@ConditionalOnProperty(prefix = "iam", name = ["enabled"], havingValue = "false", matchIfMissing = true)
 @RestController
 @RequestMapping("/api/v1/auth")
 class AuthController(
