@@ -16,6 +16,7 @@ java {
 }
 
 repositories {
+    mavenLocal()
     mavenCentral()
 }
 
@@ -27,6 +28,12 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-mail")
     implementation("org.springframework.boot:spring-boot-starter-websocket")
+
+    // IAM Plugin
+    implementation("dev.mpofusindie:iam-spring-boot-starter:1.1.8")
+
+    // Redis (required by IAM for permission caching)
+    implementation("org.springframework.boot:spring-boot-starter-data-redis")
 
     // OpenAPI / Swagger
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.4")
