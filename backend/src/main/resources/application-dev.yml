@@ -12,6 +12,11 @@ spring:
   flyway:
     enabled: true
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
 server:
   port: 8081
 
@@ -27,3 +32,7 @@ app:
   frontend-url: http://localhost:5173
   google:
     client-id: ${GOOGLE_CLIENT_ID:}
+
+# IAM Plugin — disabled until Flyway coexistence resolved (task 1.4)
+iam:
+  enabled: false
