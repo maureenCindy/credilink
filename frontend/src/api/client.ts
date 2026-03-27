@@ -31,11 +31,12 @@ apiClient.interceptors.response.use(
 
       try {
         // Refresh token is in httpOnly cookie — no body needed
-        const response = await axios.post(`${import.meta.env.VITE_API_URL || ''}/api/v1/auth/refresh`, {}, {
+        // Refresh via IAM endpoint
+        const response = await axios.post(`${import.meta.env.VITE_API_URL || ''}/api/iam/v1/auth/refresh`, {}, {
           withCredentials: true,
         })
-        const { accessToken, user, tenant } = response.data.data
-        useAuthStore.getState().setAuth(accessToken, user, tenant)
+        const { accessToken } = response.data
+        useAuthStore.getState().setAccessToken(accessToken)
         originalRequest.headers.Authorization = `Bearer ${accessToken}`
         return apiClient(originalRequest)
       } catch (refreshError) {

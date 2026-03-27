@@ -40,7 +40,7 @@ class OtpAuthenticationProviderTest {
         val request = AuthenticationRequest(
             email = "test@test.com",
             provider = "otp",
-            credentials = mapOf("code" to "123456")
+            password = "123456"
         )
         assertThat(provider.supports(request)).isTrue()
     }
@@ -56,11 +56,10 @@ class OtpAuthenticationProviderTest {
     }
 
     @Test
-    fun `does not support OTP requests without code`() {
+    fun `does not support OTP requests without password`() {
         val request = AuthenticationRequest(
             email = "test@test.com",
-            provider = "otp",
-            credentials = emptyMap()
+            provider = "otp"
         )
         assertThat(provider.supports(request)).isFalse()
     }
@@ -79,7 +78,7 @@ class OtpAuthenticationProviderTest {
         val request = AuthenticationRequest(
             email = "test@test.com",
             provider = "otp",
-            credentials = mapOf("code" to "123456")
+            password = "123456"
         )
 
         val result = provider.authenticate(request, tenant)
@@ -95,7 +94,7 @@ class OtpAuthenticationProviderTest {
         val request = AuthenticationRequest(
             email = "test@test.com",
             provider = "otp",
-            credentials = mapOf("code" to "123456")
+            password = "123456"
         )
 
         assertThatThrownBy { provider.authenticate(request, tenant) }
@@ -112,7 +111,7 @@ class OtpAuthenticationProviderTest {
         val request = AuthenticationRequest(
             email = "test@test.com",
             provider = "otp",
-            credentials = mapOf("code" to "123456")
+            password = "123456"
         )
 
         assertThatThrownBy { provider.authenticate(request, tenant) }
@@ -130,7 +129,7 @@ class OtpAuthenticationProviderTest {
         val request = AuthenticationRequest(
             email = "test@test.com",
             provider = "otp",
-            credentials = mapOf("code" to "000000")
+            password = "000000"
         )
 
         assertThatThrownBy { provider.authenticate(request, tenant) }

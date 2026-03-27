@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -10,6 +11,8 @@ import { queryClient } from '@/lib/query-client'
 import type { SignupFormData } from '@/schemas/auth.schema'
 import type { User, TenantInfo } from '@/types/auth.types'
 
+const API_URL = import.meta.env.VITE_API_URL || ''
+
 /**
  * Determines where to navigate after successful authentication.
  * OWNER users who haven't completed onboarding go to /onboarding.
@@ -19,6 +22,19 @@ function getPostLoginPath(user: User, tenant: TenantInfo): string {
   if (user.role !== 'OWNER') return '/dashboard'
   if (tenant.onboardingCompleted) return '/dashboard'
   return '/onboarding'
+}
+
+/**
+ * After IAM issues a token, fetch user + tenant from RepayIntel API.
+ * IAM's TokenPair only contains accessToken — no user/tenant objects.
+ */
+async function fetchUserAndTenant(accessToken: string): Promise<{ user: User; tenant: TenantInfo }> {
+  const headers = { Authorization: `Bearer ${accessToken}` }
+  const [userRes, tenantRes] = await Promise.all([
+    axios.get(`${API_URL}/api/v1/users/me`, { headers }),
+    axios.get(`${API_URL}/api/v1/tenants/me`, { headers }),
+  ])
+  return { user: userRes.data.data, tenant: tenantRes.data.data }
 }
 
 export function useRequestOtp() {
@@ -39,10 +55,13 @@ export function useVerifyOtp() {
   const setAuth = useAuthStore((s) => s.setAuth)
 
   return useMutation({
-    mutationFn: ({ email, code, tenantId }: { email: string; code: string; tenantId?: string }) =>
-      authApi.verifyOtp(email, code, tenantId),
-    onSuccess: (response) => {
-      const { accessToken, user, tenant } = response.data.data
+    mutationFn: async ({ email, code, tenantId }: { email: string; code: string; tenantId?: string }) => {
+      const tokenResponse = await authApi.verifyOtp(email, code, tenantId)
+      const { accessToken } = tokenResponse.data
+      const { user, tenant } = await fetchUserAndTenant(accessToken)
+      return { accessToken, user, tenant }
+    },
+    onSuccess: ({ accessToken, user, tenant }) => {
       setAuth(accessToken, user, tenant)
       toast.success('Welcome back!')
       navigate(getPostLoginPath(user, tenant))

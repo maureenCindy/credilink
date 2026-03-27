@@ -207,18 +207,18 @@ export default function LenderListPage() {
   }
 
   const bulkActions = [
-    ...(can('investors', 'Edit') ? [{ icon: Pencil, label: 'Update Status', onClick: () => setModal({ type: 'status', lenders: getSelectedLenders() }) }] : []),
+    ...(can('lenders', 'Edit') ? [{ icon: Pencil, label: 'Update Status', onClick: () => setModal({ type: 'status', lenders: getSelectedLenders() }) }] : []),
     { icon: Printer, label: 'Print', onClick: () => window.print() },
-    ...(can('investors', 'Export') ? [{ icon: Download, label: 'Export', onClick: () => setModal({ type: 'export' }) }] : []),
-    ...(can('investors', 'Edit') ? [{ icon: Trash2, label: 'Delete', onClick: () => setModal({ type: 'delete', lenders: getSelectedLenders() }), destructive: true }] : []),
+    ...(can('lenders', 'Export') ? [{ icon: Download, label: 'Export', onClick: () => setModal({ type: 'export' }) }] : []),
+    ...(can('lenders', 'Edit') ? [{ icon: Trash2, label: 'Delete', onClick: () => setModal({ type: 'delete', lenders: getSelectedLenders() }), destructive: true }] : []),
   ]
 
   function getRowActions(lender: Lender) {
     return [
       { label: 'View', icon: Eye, onClick: () => setModal({ type: 'view', lender }) },
-      ...(can('investors', 'Edit') ? [{ label: 'Edit', icon: Pencil, onClick: () => setModal({ type: 'edit', lender }) }] : []),
-      ...(can('investors', 'Edit') ? [{ label: 'Update Status', icon: Pencil, onClick: () => setModal({ type: 'status', lenders: [lender] }) }] : []),
-      ...(can('investors', 'Edit') ? [{ label: 'Delete', icon: Trash2, onClick: () => setModal({ type: 'delete', lenders: [lender] }), destructive: true }] : []),
+      ...(can('lenders', 'Edit') ? [{ label: 'Edit', icon: Pencil, onClick: () => setModal({ type: 'edit', lender }) }] : []),
+      ...(can('lenders', 'Edit') ? [{ label: 'Update Status', icon: Pencil, onClick: () => setModal({ type: 'status', lenders: [lender] }) }] : []),
+      ...(can('lenders', 'Edit') ? [{ label: 'Delete', icon: Trash2, onClick: () => setModal({ type: 'delete', lenders: [lender] }), destructive: true }] : []),
     ]
   }
 
@@ -290,13 +290,13 @@ export default function LenderListPage() {
           <p className="text-muted-foreground">Manage your lender portfolio</p>
         </div>
         <div className="flex items-center gap-2">
-          <Can entity="investors" action="Export">
+          <Can entity="lenders" action="Export">
             <IconButton icon={Download} tooltip="Export Lenders" onClick={() => setModal({ type: 'export' })} />
           </Can>
-          <Can entity="investors" action="Create">
+          <Can entity="lenders" action="Create">
             <IconButton icon={Upload} tooltip="Import Lenders" onClick={() => setModal({ type: 'import' })} />
           </Can>
-          <Can entity="investors" action="Create">
+          <Can entity="lenders" action="Create">
             <Link
               to="/lenders/new"
               className={`inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 ${
@@ -371,16 +371,16 @@ export default function LenderListPage() {
                   <tr className="border-b bg-muted/50">
                     <th className="w-10 px-4 py-3"><div className="h-4 w-4" /></th>
                     <th className="px-4 py-3 text-left font-medium">Lender</th>
-                    {isFieldVisible('investors', 'email') && <th className="px-4 py-3 text-left font-medium">Email</th>}
-                    {isFieldVisible('investors', 'phone') && <th className="px-4 py-3 text-left font-medium">Phone</th>}
-                    {isFieldVisible('investors', 'preferredCurrencies') && <th className="px-4 py-3 text-left font-medium">Currencies</th>}
+                    {isFieldVisible('lenders', 'email') && <th className="px-4 py-3 text-left font-medium">Email</th>}
+                    {isFieldVisible('lenders', 'phone') && <th className="px-4 py-3 text-left font-medium">Phone</th>}
+                    {isFieldVisible('lenders', 'preferredCurrencies') && <th className="px-4 py-3 text-left font-medium">Currencies</th>}
                     <th className="px-4 py-3 text-left font-medium">Status</th>
                     <th className="px-4 py-3 text-left font-medium">Joined</th>
                     <th className="w-12 px-4 py-3" />
                   </tr>
                 </thead>
                 <tbody>
-                  <TableSkeleton columns={4 + (isFieldVisible('investors', 'email') ? 1 : 0) + (isFieldVisible('investors', 'phone') ? 1 : 0) + (isFieldVisible('investors', 'preferredCurrencies') ? 1 : 0) + 1} />
+                  <TableSkeleton columns={4 + (isFieldVisible('lenders', 'email') ? 1 : 0) + (isFieldVisible('lenders', 'phone') ? 1 : 0) + (isFieldVisible('lenders', 'preferredCurrencies') ? 1 : 0) + 1} />
                 </tbody>
               </table>
             </div>
@@ -392,7 +392,7 @@ export default function LenderListPage() {
                 ? 'Try adjusting your search or filter criteria'
                 : 'Get started by adding your first lender to the platform'}
               action={!search && !status ? (
-                <Can entity="investors" action="Create">
+                <Can entity="lenders" action="Create">
                   <Link
                     to="/lenders/new"
                     className={`inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 ${
@@ -420,9 +420,9 @@ export default function LenderListPage() {
                         />
                       </th>
                       <th className="px-4 py-3 text-left font-medium">Lender</th>
-                      {isFieldVisible('investors', 'email') && <th className="px-4 py-3 text-left font-medium">Email</th>}
-                      {isFieldVisible('investors', 'phone') && <th className="px-4 py-3 text-left font-medium">Phone</th>}
-                      {isFieldVisible('investors', 'preferredCurrencies') && <th className="px-4 py-3 text-left font-medium">Currencies</th>}
+                      {isFieldVisible('lenders', 'email') && <th className="px-4 py-3 text-left font-medium">Email</th>}
+                      {isFieldVisible('lenders', 'phone') && <th className="px-4 py-3 text-left font-medium">Phone</th>}
+                      {isFieldVisible('lenders', 'preferredCurrencies') && <th className="px-4 py-3 text-left font-medium">Currencies</th>}
                       <th className="px-4 py-3 text-left font-medium">Status</th>
                       <th className="px-4 py-3 text-left font-medium">Joined</th>
                       <th className="w-12 px-4 py-3" />
@@ -448,12 +448,12 @@ export default function LenderListPage() {
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
                             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                              {isFieldVisible('investors', 'firstName')
+                              {isFieldVisible('lenders', 'firstName')
                                 ? `${lender.firstName?.charAt(0) ?? ''}${lender.surname?.charAt(0) ?? ''}`
                                 : lender.lenderCode?.slice(0, 2) ?? '??'}
                             </div>
                             <div className="min-w-0">
-                              {isFieldVisible('investors', 'firstName') ? (
+                              {isFieldVisible('lenders', 'firstName') ? (
                                 <p className="truncate font-medium">
                                   {lender.firstName} {lender.surname}
                                 </p>
@@ -464,13 +464,13 @@ export default function LenderListPage() {
                             </div>
                           </div>
                         </td>
-                        {isFieldVisible('investors', 'email') && (
+                        {isFieldVisible('lenders', 'email') && (
                           <td className="px-4 py-3 text-muted-foreground">{lender.email}</td>
                         )}
-                        {isFieldVisible('investors', 'phone') && (
+                        {isFieldVisible('lenders', 'phone') && (
                           <td className="px-4 py-3 text-muted-foreground">{lender.phone}</td>
                         )}
-                        {isFieldVisible('investors', 'preferredCurrencies') && (
+                        {isFieldVisible('lenders', 'preferredCurrencies') && (
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap gap-1">
                               {lender.preferredCurrencies?.length > 0 ? (

@@ -23,7 +23,7 @@ export default function GetStartedPage({ hasLenders, hasLoans, hasActiveLoans }:
 
   const steps = [
     {
-      key: 'investors',
+      key: 'lenders',
       number: 1,
       title: 'Add your first lender',
       description: 'Create a lender profile with their details. You need at least one lender before you can create a loan.',

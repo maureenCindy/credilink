@@ -16,7 +16,7 @@ export interface UserPermissions {
 
 /** Entity keys that map to nav items and route access */
 export type PermissionEntity =
-  | 'investors'
+  | 'lenders'
   | 'loans'
   | 'repayments'
   | 'payments'

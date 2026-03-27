@@ -48,8 +48,27 @@ export const useAuthStore = create<AuthStore>()(
         return
       }
       try {
-        const response = await axios.post(`${import.meta.env.VITE_API_URL || ''}/api/v1/auth/refresh`, {}, { withCredentials: true })
-        const { accessToken, user, tenant } = response.data.data
+        // Step 1: Refresh token via IAM endpoint (cookie-based)
+        const refreshResponse = await axios.post(
+          `${import.meta.env.VITE_API_URL || ''}/api/iam/v1/auth/refresh`, {},
+          { withCredentials: true }
+        )
+        const { accessToken } = refreshResponse.data
+
+        // Step 2: Fetch user profile from RepayIntel API (needs the new token)
+        const profileResponse = await axios.get(
+          `${import.meta.env.VITE_API_URL || ''}/api/v1/users/me`,
+          { headers: { Authorization: `Bearer ${accessToken}` } }
+        )
+        const user = profileResponse.data.data
+
+        // Step 3: Fetch tenant info
+        const tenantResponse = await axios.get(
+          `${import.meta.env.VITE_API_URL || ''}/api/v1/tenants/me`,
+          { headers: { Authorization: `Bearer ${accessToken}` } }
+        )
+        const tenant = tenantResponse.data.data
+
         set({ accessToken, user, tenant, isAuthenticated: true, isBootstrapping: false })
       } catch {
         set({ isBootstrapping: false })

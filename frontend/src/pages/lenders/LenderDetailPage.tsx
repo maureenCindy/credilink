@@ -265,7 +265,7 @@ function OverviewTab({ lender }: { lender: Lender }) {
             <Mail className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">Contact Information</h3>
           </div>
-          {editingContact ? <CancelButton onClick={() => setEditingContact(false)} /> : canSeeField('investors', 'standard') && <Can entity="investors" action="Edit"><EditButton onClick={() => setEditingContact(true)} /></Can>}
+          {editingContact ? <CancelButton onClick={() => setEditingContact(false)} /> : canSeeField('lenders', 'standard') && <Can entity="lenders" action="Edit"><EditButton onClick={() => setEditingContact(true)} /></Can>}
         </div>
 
         {editingContact ? (
@@ -293,7 +293,7 @@ function OverviewTab({ lender }: { lender: Lender }) {
           </form>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {isFieldVisible('investors', 'email') && <Field label="Email" value={lender.email} icon={Mail} />}
+            {isFieldVisible('lenders', 'email') && <Field label="Email" value={lender.email} icon={Mail} />}
             <Field label="Phone" value={lender.phone} icon={Phone} />
             <Field label="Physical Address" value={lender.physicalAddress} icon={MapPin} />
           </div>
@@ -307,7 +307,7 @@ function OverviewTab({ lender }: { lender: Lender }) {
             <Bell className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">Preferences</h3>
           </div>
-          {editingPrefs ? <CancelButton onClick={() => setEditingPrefs(false)} /> : <Can entity="investors" action="Edit"><EditButton onClick={() => setEditingPrefs(true)} /></Can>}
+          {editingPrefs ? <CancelButton onClick={() => setEditingPrefs(false)} /> : <Can entity="lenders" action="Edit"><EditButton onClick={() => setEditingPrefs(true)} /></Can>}
         </div>
 
         {editingPrefs ? (
@@ -342,7 +342,7 @@ function OverviewTab({ lender }: { lender: Lender }) {
             <div>
               <h4 className="mb-2 text-xs text-muted-foreground">Loan Currencies</h4>
               <div className="flex flex-wrap gap-1.5">
-                {isFieldVisible('investors', 'preferredCurrencies') && (
+                {isFieldVisible('lenders', 'preferredCurrencies') && (
                   lender.preferredCurrencies?.length > 0 ? (
                     lender.preferredCurrencies.map((c) => (
                       <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{c}</span>
@@ -356,7 +356,7 @@ function OverviewTab({ lender }: { lender: Lender }) {
             <div>
               <h4 className="mb-2 text-xs text-muted-foreground">Notification Channels</h4>
               <div className="flex flex-wrap gap-1.5">
-                {isFieldVisible('investors', 'preferredChannels') && (
+                {isFieldVisible('lenders', 'preferredChannels') && (
                   lender.preferredChannels?.length > 0 ? (
                     lender.preferredChannels.map((ch) => (
                       <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-white">{ch}</span>
@@ -437,7 +437,7 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
             <X className="h-3 w-3" /> Cancel
           </button>
         ) : (
-          <Can entity="investors" action="Edit">
+          <Can entity="lenders" action="Edit">
             <button
               type="button"
               onClick={() => setAdding(true)}
@@ -548,7 +548,7 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
           <p className="mt-3 text-sm font-medium">No payment methods</p>
           <p className="mt-1 text-xs text-muted-foreground">Add a payment method to get started</p>
           {!adding && (
-            <Can entity="investors" action="Edit">
+            <Can entity="lenders" action="Edit">
               <button
                 onClick={() => setAdding(true)}
                 className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
@@ -606,7 +606,7 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
                       )}
                     </div>
                   </div>
-                  <Can entity="investors" action="Edit">
+                  <Can entity="lenders" action="Edit">
                     <button
                       onClick={() => deleteMethod.mutate(pm.id)}
                       disabled={deleteMethod.isPending}
@@ -654,7 +654,7 @@ function NextOfKinTab({ lenderId, nextOfKin, loading }: { lenderId: string; next
           <h3 className="text-base font-semibold">Next of Kin</h3>
           <p className="text-xs text-muted-foreground mt-0.5">Emergency contact and beneficiary information</p>
         </div>
-        {nextOfKin && <Can entity="investors" action="Edit"><EditButton onClick={() => setEditOpen(true)} /></Can>}
+        {nextOfKin && <Can entity="lenders" action="Edit"><EditButton onClick={() => setEditOpen(true)} /></Can>}
       </div>
 
       {nextOfKin ? (
@@ -700,7 +700,7 @@ function NextOfKinTab({ lenderId, nextOfKin, loading }: { lenderId: string; next
           </div>
           <p className="mt-3 text-sm font-medium">No next of kin on file</p>
           <p className="mt-1 text-xs text-muted-foreground">Add emergency contact and beneficiary information</p>
-          <Can entity="investors" action="Edit">
+          <Can entity="lenders" action="Edit">
             <button
               onClick={() => setEditOpen(true)}
               className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
@@ -806,11 +806,11 @@ export default function LenderDetailPage() {
                 <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                   <div className="flex items-center gap-1.5">
                     <Mail className="h-3.5 w-3.5" />
-                    {isFieldVisible('investors', 'email') && <a href={`mailto:${lender.email}`} className="text-primary hover:underline">{lender.email}</a>}
+                    {isFieldVisible('lenders', 'email') && <a href={`mailto:${lender.email}`} className="text-primary hover:underline">{lender.email}</a>}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <Phone className="h-3.5 w-3.5" />
-                    {isFieldVisible('investors', 'phone') && <a href={`tel:${lender.phone}`} className="text-primary hover:underline">{lender.phone}</a>}
+                    {isFieldVisible('lenders', 'phone') && <a href={`tel:${lender.phone}`} className="text-primary hover:underline">{lender.phone}</a>}
                   </div>
                 </div>
               </div>
@@ -823,7 +823,7 @@ export default function LenderDetailPage() {
           <div className="px-6 py-3">
             <p className="text-xs text-muted-foreground">Currencies</p>
             <div className="mt-1 flex flex-wrap gap-1">
-              {isFieldVisible('investors', 'preferredCurrencies') ? (
+              {isFieldVisible('lenders', 'preferredCurrencies') ? (
                 lender.preferredCurrencies?.length > 0 ? (
                   lender.preferredCurrencies.map((c) => (
                     <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{c}</span>
@@ -841,7 +841,7 @@ export default function LenderDetailPage() {
           <div className="px-6 py-3">
             <p className="text-xs text-muted-foreground">Notifications</p>
             <div className="mt-1 flex flex-wrap gap-1">
-              {isFieldVisible('investors', 'preferredChannels') ? (
+              {isFieldVisible('lenders', 'preferredChannels') ? (
                 lender.preferredChannels?.length > 0 ? (
                   lender.preferredChannels.map((ch) => (
                     <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-white">{ch}</span>
@@ -885,12 +885,12 @@ export default function LenderDetailPage() {
       <div className="rounded-lg border bg-card p-6 shadow-sm">
         {activeTab === 'Overview' && <OverviewTab lender={lender} />}
         {activeTab === 'Payment Methods' && (
-          canSeeField('investors', 'full')
+          canSeeField('lenders', 'full')
             ? <PaymentMethodsTab lender={lender} />
             : <div className="text-center py-10 text-muted-foreground">You do not have permission to view payment method details</div>
         )}
         {activeTab === 'Next of Kin' && (
-          canSeeField('investors', 'full')
+          canSeeField('lenders', 'full')
             ? <NextOfKinTab lenderId={lender.id} nextOfKin={nextOfKin} loading={nokLoading} />
             : <div className="text-center py-10 text-muted-foreground">You do not have permission to view next of kin details</div>
         )}

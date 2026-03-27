@@ -1,4 +1,4 @@
-export type Role = 'OWNER' | 'STAFF' | 'INVESTOR'
+export type Role = 'OWNER' | 'STAFF' | 'LENDER'
 
 export type UserStatus = 'Active' | 'Pending' | 'Suspended'
 

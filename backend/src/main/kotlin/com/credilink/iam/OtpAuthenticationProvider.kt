@@ -36,11 +36,12 @@ class OtpAuthenticationProvider(
     override val key: String = "otp"
 
     override fun supports(request: AuthenticationRequest): Boolean {
-        return request.provider == "otp" && request.credentials.containsKey("code")
+        return request.provider == "otp" && !request.password.isNullOrBlank()
     }
 
     override fun authenticate(request: AuthenticationRequest, tenant: Tenant): User {
-        val code = request.credentials["code"]
+        // OTP code comes via the password field in LoginRequest
+        val code = request.password
             ?: throw InvalidCredentialsException()
 
         // Look up RepayIntel user to verify OTP against stored hash

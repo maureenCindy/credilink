@@ -34,7 +34,7 @@ interface EntityDef {
 
 const ENTITIES: EntityDef[] = [
   {
-    key: 'investors', icon: Users, name: 'Lenders',
+    key: 'lenders', icon: Users, name: 'Lenders',
     actions: ['View List', 'View Profile', 'Create', 'Edit', 'Export', 'View Documents', 'Upload Documents'],
     deps: { Edit: 'View Profile', Create: 'View Profile', 'View Documents': 'View Profile', 'Upload Documents': 'View Documents' },
     tiers: [
@@ -287,7 +287,7 @@ export default function StaffGroupsStep({ active, onNext, onBack, onSkip, saving
     const fv = { ...draft.fieldVisibility, [entityKey]: tierKey }
     const nextDraft = { ...draft, fieldVisibility: fv }
     // When lender visibility drops below full, strip loan document actions
-    if (entityKey === 'investors' && tierKey !== 'full') {
+    if (entityKey === 'lenders' && tierKey !== 'full') {
       const LOAN_DOC_ACTIONS = ['View Documents', 'Upload Documents', 'Delete Documents']
       const loanState = nextDraft.featureAccess.loans
       if (loanState) {

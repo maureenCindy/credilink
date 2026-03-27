@@ -1,3 +1,4 @@
+import axios from 'axios'
 import apiClient from './client'
 import type { ApiResponse } from '@/types/api.types'
 
@@ -32,12 +33,24 @@ interface SignupPayload {
 
 export type { TenantAccount, OtpRequestResponse }
 
+/**
+ * IAM base URL for auth endpoints.
+ * OTP request stays on RepayIntel's API; verify/refresh/logout go through IAM.
+ */
+const IAM_BASE = `${import.meta.env.VITE_API_URL || ''}/api/iam/v1`
+
 export const authApi = {
+  /** OTP request stays on RepayIntel endpoint (generates and sends OTP) */
   requestOtp: (email: string) =>
     apiClient.post<ApiResponse<OtpRequestResponse>>('/auth/otp/request', { email }),
 
-  verifyOtp: (email: string, code: string, tenantId?: string) =>
-    apiClient.post<ApiResponse<AuthResponse>>('/auth/otp/verify', { email, code, tenantId }),
+  /** OTP verify goes through IAM auth login with provider=otp */
+  verifyOtp: (email: string, code: string, _tenantId?: string) =>
+    axios.post<AuthResponse>(`${IAM_BASE}/auth/login`, {
+      email,
+      password: code,
+      provider: 'otp',
+    }, { withCredentials: true }),
 
   googleAuth: (idToken: string) =>
     apiClient.post<ApiResponse<AuthResponse>>('/auth/google', { idToken }),
@@ -46,8 +59,8 @@ export const authApi = {
     apiClient.post<ApiResponse<AuthResponse>>('/tenants/signup', data),
 
   refresh: () =>
-    apiClient.post<ApiResponse<AuthResponse>>('/auth/refresh'),
+    axios.post<AuthResponse>(`${IAM_BASE}/auth/refresh`, {}, { withCredentials: true }),
 
   logout: () =>
-    apiClient.post('/auth/logout'),
+    axios.post(`${IAM_BASE}/auth/logout`, {}, { withCredentials: true }),
 }
