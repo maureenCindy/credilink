@@ -38,6 +38,10 @@ app:
 # IAM Plugin
 iam:
   enabled: true
+  auth:
+    enabled-providers:
+      - password
+      - otp
   jwt:
     secret: repayintel-dev-secret-key-minimum-256-bits-long-for-hmac
     access-token-ttl: 15m
