@@ -1,17 +1,14 @@
 package com.credilink.iam
 
-import com.credilink.security.CustomUserDetails
 import dev.mpofusindie.iam.security.IamUserDetails
 import org.springframework.security.core.context.SecurityContextHolder
 import java.util.UUID
 
 /**
- * Unified auth context that works with both RepayIntel's CustomUserDetails
- * and IAM's IamUserDetails during the migration period.
+ * Unified auth context that extracts user info from IAM's IamUserDetails.
  *
- * Controllers call AuthContext.current() to get user info regardless of
- * which auth system is active. After migration is complete and old auth
- * is removed, this can be simplified to IAM-only.
+ * Controllers call AuthContext.current() to get user info without
+ * depending on @AuthenticationPrincipal parameter injection.
  *
  * Since IAM and RepayIntel share the `users` table, the userId and
  * tenantId from IAM's IamUserDetails map directly to RepayIntel's User.
@@ -25,19 +22,13 @@ data class AuthContext(
     companion object {
         /**
          * Extract auth context from the current SecurityContext.
-         * Works with both CustomUserDetails (old auth) and IamUserDetails (IAM auth).
+         * Expects IAM's IamUserDetails as the principal.
          */
         fun current(): AuthContext {
             val auth = SecurityContextHolder.getContext().authentication
                 ?: throw IllegalStateException("No authentication in SecurityContext")
 
             return when (val principal = auth.principal) {
-                is CustomUserDetails -> AuthContext(
-                    userId = principal.id,
-                    tenantId = principal.tenantId,
-                    email = principal.username,
-                    role = principal.role
-                )
                 is IamUserDetails -> AuthContext(
                     userId = principal.userId,
                     tenantId = principal.tenantId,

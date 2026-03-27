@@ -14,12 +14,11 @@ import com.credilink.mapper.toResponse
 import com.credilink.repository.LenderPaymentMethodRepository
 import com.credilink.repository.LenderRepository
 import com.credilink.repository.NextOfKinRepository
-import com.credilink.security.CustomUserDetails
+import com.credilink.iam.AuthContext
 import com.credilink.specification.LenderSearchSpecification
 import com.credilink.tenant.PlanEnforcementService
 import com.credilink.permission.ResponseShaper
 import org.springframework.data.domain.Pageable
-import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -151,17 +150,17 @@ class LenderService(
 
         val saved = lenderRepository.save(lender)
 
-        val currentUser = SecurityContextHolder.getContext().authentication?.principal as? CustomUserDetails
-        if (currentUser != null) {
+        try {
+            val auth = AuthContext.current()
             auditService.log(
                 tenantId = tenantId,
-                userId = currentUser.id,
+                userId = auth.userId,
                 action = AuditAction.UPDATE,
                 entityType = "Lender",
                 entityId = saved.id,
                 description = "Updated lender: ${saved.firstName} ${saved.surname} (${saved.lenderCode})"
             )
-        }
+        } catch (_: IllegalStateException) { /* no auth context available */ }
 
         return saved.toResponse()
     }
@@ -235,17 +234,17 @@ class LenderService(
         nok.physicalAddress = request.physicalAddress
         val savedNok = nextOfKinRepository.save(nok)
 
-        val currentUser = SecurityContextHolder.getContext().authentication?.principal as? CustomUserDetails
-        if (currentUser != null) {
+        try {
+            val auth = AuthContext.current()
             auditService.log(
-                tenantId = currentUser.tenantId,
-                userId = currentUser.id,
+                tenantId = auth.tenantId,
+                userId = auth.userId,
                 action = AuditAction.UPDATE,
                 entityType = "NextOfKin",
                 entityId = savedNok.id,
                 description = "Updated next of kin for lender ${lenderId}: ${savedNok.fullName}"
             )
-        }
+        } catch (_: IllegalStateException) { /* no auth context available */ }
 
         return savedNok.toResponse()
     }

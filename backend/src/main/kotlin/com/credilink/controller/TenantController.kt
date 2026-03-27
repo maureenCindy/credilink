@@ -6,7 +6,7 @@ import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.AuthResponse
 import com.credilink.dto.response.PlanUsageResponse
 import com.credilink.dto.response.TenantResponse
-import com.credilink.security.CustomUserDetails
+import com.credilink.iam.AuthContext
 import com.credilink.service.AgreementTemplateService
 import com.credilink.service.TagAnalysisResult
 import com.credilink.service.TenantService
@@ -19,7 +19,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
-import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
 
@@ -44,20 +43,19 @@ class TenantController(
 
     @GetMapping("/me")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
-    fun getCurrentTenant(
-        @AuthenticationPrincipal user: CustomUserDetails
-    ): ResponseEntity<ApiResponse<TenantResponse>> {
-        val tenant = tenantService.getTenant(user.tenantId)
+    fun getCurrentTenant(): ResponseEntity<ApiResponse<TenantResponse>> {
+        val auth = AuthContext.current()
+        val tenant = tenantService.getTenant(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = tenant, message = "Success", status = 200))
     }
 
     @PatchMapping("/me")
     @PreAuthorize("hasRole('OWNER')")
     fun updateTenant(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @Valid @RequestBody request: UpdateTenantRequest
     ): ResponseEntity<ApiResponse<TenantResponse>> {
-        val tenant = tenantService.updateTenant(user.tenantId, user.id, request)
+        val auth = AuthContext.current()
+        val tenant = tenantService.updateTenant(auth.tenantId, auth.userId, request)
         return ResponseEntity.ok(ApiResponse(data = tenant, message = "Workspace updated", status = 200))
     }
 
@@ -65,18 +63,17 @@ class TenantController(
     @PreAuthorize("hasRole('OWNER')")
     fun uploadAgreementTemplate(
         @RequestParam("file") file: MultipartFile,
-        @AuthenticationPrincipal user: CustomUserDetails,
     ): ResponseEntity<ApiResponse<TagAnalysisResult>> {
-        val result = agreementTemplateService.uploadTemplate(user.tenantId, user.id, file)
+        val auth = AuthContext.current()
+        val result = agreementTemplateService.uploadTemplate(auth.tenantId, auth.userId, file)
         return ResponseEntity.ok(ApiResponse(data = result, message = "Template uploaded", status = 200))
     }
 
     @GetMapping("/me/agreement-template")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
-    fun downloadAgreementTemplate(
-        @AuthenticationPrincipal user: CustomUserDetails,
-    ): ResponseEntity<Resource> {
-        val (resource, fileName) = agreementTemplateService.getTemplateFile(user.tenantId)
+    fun downloadAgreementTemplate(): ResponseEntity<Resource> {
+        val auth = AuthContext.current()
+        val (resource, fileName) = agreementTemplateService.getTemplateFile(auth.tenantId)
         val contentType = if (fileName.endsWith(".pdf")) "application/pdf"
             else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         return ResponseEntity.ok()
@@ -87,10 +84,9 @@ class TenantController(
 
     @GetMapping("/me/usage")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
-    fun getUsage(
-        @AuthenticationPrincipal user: CustomUserDetails
-    ): ResponseEntity<ApiResponse<PlanUsageResponse>> {
-        val usage = tenantService.getUsage(user.tenantId)
+    fun getUsage(): ResponseEntity<ApiResponse<PlanUsageResponse>> {
+        val auth = AuthContext.current()
+        val usage = tenantService.getUsage(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = usage, message = "Success", status = 200))
     }
 

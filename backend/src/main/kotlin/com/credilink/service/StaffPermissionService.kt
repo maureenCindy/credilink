@@ -8,7 +8,6 @@ import com.credilink.repository.StaffGroupMemberRepository
 import com.credilink.repository.StaffGroupRepository
 import com.credilink.repository.UserRepository
 import com.credilink.permission.ResponseShaper
-import com.credilink.security.CustomUserDetails
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -92,12 +91,6 @@ class StaffPermissionService(
         @Suppress("UNCHECKED_CAST")
         val actions = (config["actions"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
         return action in actions
-    }
-
-    fun requireAccess(user: CustomUserDetails, entity: String, action: String) {
-        if (!hasAccess(user.id, user.tenantId, user.role, entity, action)) {
-            throw ForbiddenException("You do not have permission to perform this action")
-        }
     }
 
     fun requireAccess(auth: com.credilink.iam.AuthContext, entity: String, action: String) {

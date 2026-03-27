@@ -4,7 +4,7 @@ import com.credilink.dto.request.GenerateReportRequest
 import com.credilink.dto.response.*
 import com.credilink.enums.AuditAction
 import com.credilink.enums.LoanStatus
-import com.credilink.security.CustomUserDetails
+import com.credilink.iam.AuthContext
 import com.credilink.service.ReportDataService
 import com.credilink.service.ReportService
 import jakarta.validation.Valid
@@ -12,7 +12,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
-import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import java.time.LocalDate
 import java.util.UUID
@@ -26,20 +25,19 @@ class ReportController(
 
     @GetMapping("/types")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
-    fun getReportTypes(
-        @AuthenticationPrincipal user: CustomUserDetails
-    ): ResponseEntity<ApiResponse<ReportTypesResponse>> {
-        val types = reportService.getReportTypes(user.tenantId)
+    fun getReportTypes(): ResponseEntity<ApiResponse<ReportTypesResponse>> {
+        val auth = AuthContext.current()
+        val types = reportService.getReportTypes(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = types, message = "Success", status = 200))
     }
 
     @PostMapping("/generate")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun generateReport(
-        @Valid @RequestBody request: GenerateReportRequest,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @Valid @RequestBody request: GenerateReportRequest
     ): ResponseEntity<ByteArray> {
-        val (bytes, contentType) = reportService.generateReport(user.tenantId, request, user.id)
+        val auth = AuthContext.current()
+        val (bytes, contentType) = reportService.generateReport(auth.tenantId, request, auth.userId)
 
         val extension = when (request.format.uppercase()) {
             "XLSX" -> "xlsx"
@@ -59,120 +57,118 @@ class ReportController(
     @GetMapping("/lender-statement")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLenderStatement(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) lenderId: UUID?,
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<List<LenderStatementResponse>>> {
+        val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        val data = reportDataService.getLenderStatement(user.tenantId, lenderId, from, to)
+        val data = reportDataService.getLenderStatement(auth.tenantId, lenderId, from, to)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/portfolio-summary")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
-    fun getPortfolioSummary(
-        @AuthenticationPrincipal user: CustomUserDetails
-    ): ResponseEntity<ApiResponse<PortfolioSummaryResponse>> {
-        val data = reportDataService.getPortfolioSummary(user.tenantId)
+    fun getPortfolioSummary(): ResponseEntity<ApiResponse<PortfolioSummaryResponse>> {
+        val auth = AuthContext.current()
+        val data = reportDataService.getPortfolioSummary(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/repayment-schedule")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getRepaymentScheduleReport(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<RepaymentScheduleReportResponse>> {
+        val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now().plusMonths(3)
-        val data = reportDataService.getRepaymentScheduleReport(user.tenantId, from, to)
+        val data = reportDataService.getRepaymentScheduleReport(auth.tenantId, from, to)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/collections")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getCollectionsReport(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<CollectionsReportResponse>> {
+        val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().withDayOfMonth(1)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        val data = reportDataService.getCollectionsReport(user.tenantId, from, to)
+        val data = reportDataService.getCollectionsReport(auth.tenantId, from, to)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/overdue-aging")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
-    fun getOverdueAgingReport(
-        @AuthenticationPrincipal user: CustomUserDetails
-    ): ResponseEntity<ApiResponse<OverdueAgingReportResponse>> {
-        val data = reportDataService.getOverdueAgingReport(user.tenantId)
+    fun getOverdueAgingReport(): ResponseEntity<ApiResponse<OverdueAgingReportResponse>> {
+        val auth = AuthContext.current()
+        val data = reportDataService.getOverdueAgingReport(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/loan-book")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLoanBookReport(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) status: String?
     ): ResponseEntity<ApiResponse<LoanBookReportResponse>> {
+        val auth = AuthContext.current()
         val loanStatus = status?.let { LoanStatus.valueOf(it) }
-        val data = reportDataService.getLoanBookReport(user.tenantId, loanStatus)
+        val data = reportDataService.getLoanBookReport(auth.tenantId, loanStatus)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/payment-history")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPaymentHistoryReport(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<PaymentHistoryReportResponse>> {
+        val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(3)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        val data = reportDataService.getPaymentHistoryReport(user.tenantId, from, to)
+        val data = reportDataService.getPaymentHistoryReport(auth.tenantId, from, to)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/task-performance")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getTaskPerformanceReport(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<TaskPerformanceReportResponse>> {
+        val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(3)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        val data = reportDataService.getTaskPerformanceReport(user.tenantId, from, to)
+        val data = reportDataService.getTaskPerformanceReport(auth.tenantId, from, to)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/disbursements")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getDisbursementReport(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<DisbursementReportResponse>> {
+        val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        val data = reportDataService.getDisbursementReport(user.tenantId, from, to)
+        val data = reportDataService.getDisbursementReport(auth.tenantId, from, to)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/audit-trail")
     @PreAuthorize("hasRole('OWNER')")
     fun getAuditTrailReport(
-        @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) entityType: String?,
         @RequestParam(required = false) action: String?
     ): ResponseEntity<ApiResponse<AuditTrailReportResponse>> {
+        val auth = AuthContext.current()
         val auditAction = action?.let { AuditAction.valueOf(it) }
-        val data = reportDataService.getAuditTrailReport(user.tenantId, entityType, auditAction)
+        val data = reportDataService.getAuditTrailReport(auth.tenantId, entityType, auditAction)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 }

@@ -21,7 +21,17 @@
       "Bash(jar xf:*)",
       "Bash(./gradlew bootRun --debug)",
       "Bash(pkill -f \"CrediLinkApplication\\\\|bootRun\")",
-      "Bash(grep -r \"actuator\\\\|management\" /Users/maureen/workspace/maureen-dev/projects/credilink/backend/src/main/resources/application*.yml)"
+      "Bash(grep -r \"actuator\\\\|management\" /Users/maureen/workspace/maureen-dev/projects/credilink/backend/src/main/resources/application*.yml)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8081/swagger-ui/index.html)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8081/api/v1/lenders)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8081/api/iam/v1/auth/login -X POST -H \"Content-Type: application/json\" -d '{}')",
+      "Bash(xargs sed:*)",
+      "Bash(npx tsc:*)",
+      "Bash(pnpm build:*)",
+      "Bash(grep -v '/$')",
+      "Bash(javap -public -cp /Users/maureen/.gradle/caches/modules-2/files-2.1/dev.mpofusindie/iam-api/1.2.1/d64213469badcd819fc3f82a9167bd0ef444af12/iam-api-1.2.1.jar dev.mpofusindie.iam.security.JwtTokenService)",
+      "Read(//private/tmp/**)",
+      "Bash(javap -p dev/mpofusindie/iam/dto/CreateUserRequest.class)"
     ]
   }
 }

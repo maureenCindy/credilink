@@ -20,13 +20,12 @@ import com.credilink.repository.LoanRepository
 import com.credilink.repository.TaskRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
-import com.credilink.security.CustomUserDetails
+import com.credilink.iam.AuthContext
 import com.credilink.tenant.PlanEnforcementService
 import com.credilink.util.InterestCalculator
 import com.credilink.permission.ResponseShaper
 import com.credilink.util.LoanCodeGenerator
 import org.springframework.data.domain.Pageable
-import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.io.ByteArrayOutputStream
@@ -179,7 +178,7 @@ class LoanService(
         }
 
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
-        val currentUser = SecurityContextHolder.getContext().authentication?.principal as? CustomUserDetails
+        val auth = try { AuthContext.current() } catch (_: IllegalStateException) { null }
 
         return when (tenant.agreementMode) {
             "TEMPLATE", "UPLOAD" -> {
@@ -193,10 +192,10 @@ class LoanService(
                     agreementGenerationService.generateForLoan(savedLoan, tenant)
                 }
 
-                if (currentUser != null) {
+                if (auth != null) {
                     auditService.log(
                         tenantId = tenantId,
-                        userId = currentUser.id,
+                        userId = auth.userId,
                         action = AuditAction.UPDATE,
                         entityType = "Loan",
                         entityId = savedLoan.id,
@@ -209,7 +208,7 @@ class LoanService(
             else -> {
                 // NONE mode — activate directly
                 loan.documentState = "NOT_REQUIRED"
-                performActivation(loan, tenantId, currentUser)
+                performActivation(loan, tenantId, auth)
             }
         }
     }
@@ -230,12 +229,12 @@ class LoanService(
         }
 
         loan.documentState = "SIGNED_DOC_UPLOADED"
-        val currentUser = SecurityContextHolder.getContext().authentication?.principal as? CustomUserDetails
+        val auth = try { AuthContext.current() } catch (_: IllegalStateException) { null }
 
-        return performActivation(loan, tenantId, currentUser)
+        return performActivation(loan, tenantId, auth)
     }
 
-    private fun performActivation(loan: Loan, tenantId: UUID, currentUser: CustomUserDetails?): LoanResponse {
+    private fun performActivation(loan: Loan, tenantId: UUID, auth: AuthContext?): LoanResponse {
         loan.status = LoanStatus.ACTIVE
         val savedLoan = loanRepository.save(loan)
 
@@ -243,14 +242,14 @@ class LoanService(
         repaymentService.generateSchedule(savedLoan)
 
         // Auto-create repayment tasks for each schedule entry
-        if (currentUser != null) {
-            createRepaymentTasks(savedLoan, currentUser.id)
+        if (auth != null) {
+            createRepaymentTasks(savedLoan, auth.userId)
         }
 
-        if (currentUser != null) {
+        if (auth != null) {
             auditService.log(
                 tenantId = tenantId,
-                userId = currentUser.id,
+                userId = auth.userId,
                 action = AuditAction.UPDATE,
                 entityType = "Loan",
                 entityId = savedLoan.id,

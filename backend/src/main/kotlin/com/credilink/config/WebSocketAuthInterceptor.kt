@@ -1,6 +1,6 @@
 package com.credilink.config
 
-import com.credilink.security.JwtTokenProvider
+import dev.mpofusindie.iam.security.JwtTokenService
 import org.slf4j.LoggerFactory
 import org.springframework.messaging.Message
 import org.springframework.messaging.MessageChannel
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component
 
 @Component
 class WebSocketAuthInterceptor(
-    private val jwtTokenProvider: JwtTokenProvider
+    private val jwtTokenService: JwtTokenService
 ) : ChannelInterceptor {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -27,20 +27,24 @@ class WebSocketAuthInterceptor(
                 ?.removePrefix("Bearer ")
                 ?: accessor.getFirstNativeHeader("token")
 
-            if (token != null && jwtTokenProvider.validateToken(token)) {
-                val userId = jwtTokenProvider.getUserIdFromToken(token)
-                val email = jwtTokenProvider.getEmailFromToken(token)
-                val role = jwtTokenProvider.getRoleFromToken(token)
+            if (token != null) {
+                try {
+                    val claims = jwtTokenService.validateToken(token)
+                    val userId = jwtTokenService.getUserIdFromToken(token)
+                    val role = claims["role"] as? String ?: "STAFF"
 
-                val authentication = UsernamePasswordAuthenticationToken(
-                    userId.toString(),
-                    null,
-                    listOf(org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_$role"))
-                )
-                accessor.user = authentication
-                log.debug("WebSocket CONNECT authenticated for user {}", userId)
+                    val authentication = UsernamePasswordAuthenticationToken(
+                        userId.toString(),
+                        null,
+                        listOf(org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_$role"))
+                    )
+                    accessor.user = authentication
+                    log.debug("WebSocket CONNECT authenticated for user {}", userId)
+                } catch (e: Exception) {
+                    log.warn("WebSocket CONNECT with invalid token: {}", e.message)
+                }
             } else {
-                log.warn("WebSocket CONNECT with invalid or missing token")
+                log.warn("WebSocket CONNECT with missing token")
             }
         }
 

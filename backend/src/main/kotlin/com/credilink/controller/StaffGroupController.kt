@@ -4,13 +4,12 @@ import com.credilink.dto.request.CreateStaffGroupRequest
 import com.credilink.dto.request.UpdateStaffGroupRequest
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.StaffGroupResponse
-import com.credilink.security.CustomUserDetails
+import com.credilink.iam.AuthContext
 import com.credilink.service.StaffGroupService
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
-import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
@@ -22,10 +21,9 @@ class StaffGroupController(
 
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER')")
-    fun getGroups(
-        @AuthenticationPrincipal user: CustomUserDetails
-    ): ResponseEntity<ApiResponse<List<StaffGroupResponse>>> {
-        val groups = staffGroupService.getGroups(user.tenantId)
+    fun getGroups(): ResponseEntity<ApiResponse<List<StaffGroupResponse>>> {
+        val auth = AuthContext.current()
+        val groups = staffGroupService.getGroups(auth.tenantId)
         return ResponseEntity.ok(
             ApiResponse(data = groups, message = "Success", status = 200)
         )
@@ -34,10 +32,10 @@ class StaffGroupController(
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER')")
     fun getGroup(
-        @PathVariable id: UUID,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<StaffGroupResponse>> {
-        val group = staffGroupService.getGroup(id, user.tenantId)
+        val auth = AuthContext.current()
+        val group = staffGroupService.getGroup(id, auth.tenantId)
         return ResponseEntity.ok(
             ApiResponse(data = group, message = "Success", status = 200)
         )
@@ -46,10 +44,10 @@ class StaffGroupController(
     @PostMapping
     @PreAuthorize("hasAnyRole('OWNER')")
     fun createGroup(
-        @Valid @RequestBody request: CreateStaffGroupRequest,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @Valid @RequestBody request: CreateStaffGroupRequest
     ): ResponseEntity<ApiResponse<StaffGroupResponse>> {
-        val group = staffGroupService.createGroup(user.tenantId, request, user.id)
+        val auth = AuthContext.current()
+        val group = staffGroupService.createGroup(auth.tenantId, request, auth.userId)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = group, message = "Staff group created", status = 201))
     }
@@ -58,10 +56,10 @@ class StaffGroupController(
     @PreAuthorize("hasAnyRole('OWNER')")
     fun updateGroup(
         @PathVariable id: UUID,
-        @Valid @RequestBody request: UpdateStaffGroupRequest,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @Valid @RequestBody request: UpdateStaffGroupRequest
     ): ResponseEntity<ApiResponse<StaffGroupResponse>> {
-        val group = staffGroupService.updateGroup(id, user.tenantId, request, user.id)
+        val auth = AuthContext.current()
+        val group = staffGroupService.updateGroup(id, auth.tenantId, request, auth.userId)
         return ResponseEntity.ok(
             ApiResponse(data = group, message = "Staff group updated", status = 200)
         )
@@ -70,10 +68,10 @@ class StaffGroupController(
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER')")
     fun deleteGroup(
-        @PathVariable id: UUID,
-        @AuthenticationPrincipal user: CustomUserDetails
+        @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {
-        staffGroupService.deleteGroup(id, user.tenantId, user.id)
+        val auth = AuthContext.current()
+        staffGroupService.deleteGroup(id, auth.tenantId, auth.userId)
         return ResponseEntity.ok(
             ApiResponse(data = null, message = "Staff group deleted", status = 200)
         )

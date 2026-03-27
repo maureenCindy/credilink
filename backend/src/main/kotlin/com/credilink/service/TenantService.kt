@@ -19,8 +19,10 @@ import com.credilink.repository.LoanRepository
 import com.credilink.repository.SubscriptionPlanRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
-import com.credilink.security.JwtTokenProvider
+import dev.mpofusindie.iam.dto.CreateUserRequest
+import dev.mpofusindie.iam.service.TokenIssuanceService
 import com.credilink.util.SlugGenerator
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -33,10 +35,14 @@ class TenantService(
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
     private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
-    private val jwtTokenProvider: JwtTokenProvider,
+    private val tokenIssuanceService: TokenIssuanceService,
+    private val iamUserService: dev.mpofusindie.iam.service.UserService,
+    private val iamUserRepository: dev.mpofusindie.iam.repository.UserRepository,
     private val auditService: AuditService,
     private val otpService: OtpService
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional
     fun signup(request: SignupRequest): AuthResponse {
         val slug = generateUniqueSlug(request.orgName)
@@ -79,16 +85,26 @@ class TenantService(
             description = "Created tenant: ${savedTenant.name} (${savedTenant.slug})"
         )
 
-        // Generate tokens (auto-login after signup)
-        val accessToken = jwtTokenProvider.generateAccessToken(
-            savedUser.id!!, savedTenant.id!!, savedUser.email!!, savedUser.role!!.name
+        // Create IAM user and issue tokens for auto-login after signup
+        iamUserService.create(
+            savedTenant.id!!,
+            CreateUserRequest(
+                email = request.email,
+                password = "",
+                firstName = request.firstName,
+                lastName = request.lastName
+            )
         )
-        val refreshToken = jwtTokenProvider.generateRefreshToken(savedUser.id!!, savedTenant.id!!)
+
+        val iamUser = iamUserRepository.findByTenantIdAndEmail(savedTenant.id!!, request.email)
+            ?: throw IllegalStateException("IAM user not found after creation")
+
+        val tokenPair = tokenIssuanceService.issueTokenPair(iamUser)
 
         return AuthResponse(
-            accessToken = accessToken,
-            refreshToken = refreshToken,
-            expiresIn = jwtTokenProvider.getExpiryMs(),
+            accessToken = tokenPair.accessToken,
+            refreshToken = tokenPair.refreshToken,
+            expiresIn = tokenPair.expiresIn,
             user = savedUser.toResponse(),
             tenant = savedTenant.toSummary()
         )

@@ -1,6 +1,5 @@
 package com.credilink.iam
 
-import com.credilink.security.CustomUserDetails
 import dev.mpofusindie.iam.security.IamUserDetails
 import io.mockk.every
 import io.mockk.mockk
@@ -21,22 +20,7 @@ class AuthContextTest {
     }
 
     @Test
-    fun `extracts from CustomUserDetails (old auth)`() {
-        val userId = UUID.randomUUID()
-        val tenantId = UUID.randomUUID()
-        val details = CustomUserDetails(userId, tenantId, "user@test.com", "OWNER", true)
-        setAuthentication(details)
-
-        val ctx = AuthContext.current()
-
-        assertThat(ctx.userId).isEqualTo(userId)
-        assertThat(ctx.tenantId).isEqualTo(tenantId)
-        assertThat(ctx.email).isEqualTo("user@test.com")
-        assertThat(ctx.role).isEqualTo("OWNER")
-    }
-
-    @Test
-    fun `extracts from IamUserDetails (IAM auth)`() {
+    fun `extracts from IamUserDetails`() {
         val userId = UUID.randomUUID()
         val tenantId = UUID.randomUUID()
         val details = mockk<IamUserDetails> {
