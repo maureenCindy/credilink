@@ -3,7 +3,25 @@
     "allow": [
       "Bash(git checkout:*)",
       "Bash(git stash:*)",
-      "Bash(git add:*)"
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(docker compose:*)",
+      "Bash(docker exec:*)",
+      "Bash(./gradlew dependencies:*)",
+      "Bash(./gradlew compileKotlin)",
+      "Bash(find backend/src/main/kotlin/com/credilink -name \"*Investor*\" -type f -delete)",
+      "Bash(jar tf:*)",
+      "Bash(mkdir -p db/repayintel)",
+      "Bash(mv db/migration/V*.sql db/repayintel/)",
+      "Bash(./gradlew compileTestKotlin)",
+      "Bash(docker rm:*)",
+      "Bash(timeout 60 ./gradlew bootRun)",
+      "Bash(./gradlew bootRun)",
+      "Bash(grep \"\\\\.class$\")",
+      "Bash(jar xf:*)",
+      "Bash(./gradlew bootRun --debug)",
+      "Bash(pkill -f \"CrediLinkApplication\\\\|bootRun\")",
+      "Bash(grep -r \"actuator\\\\|management\" /Users/maureen/workspace/maureen-dev/projects/credilink/backend/src/main/resources/application*.yml)"
     ]
   }
 }
