@@ -16,6 +16,7 @@ interface UserRepository : JpaRepository<User, UUID> {
     fun findAllByEmail(email: String): List<User>
     fun findByEmailAndTenantId(email: String, tenantId: UUID): User?
     fun findByTenantId(tenantId: UUID, pageable: Pageable): Page<User>
+    fun findByTenantId(tenantId: UUID): List<User>
     fun findByInviteToken(inviteToken: String): User?
     fun countByTenantId(tenantId: UUID): Long
     fun countByTenantIdAndRoleNot(tenantId: UUID, role: Role): Long
