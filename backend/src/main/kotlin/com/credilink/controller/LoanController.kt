@@ -39,7 +39,6 @@ class LoanController(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<LoanResponse>>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "loans", "View List")
         val (loans, pagination) = loanService.getLoans(auth.tenantId, search, status, pageable, shaperFor(auth))
         return ResponseEntity.ok(ApiResponse(data = loans, message = "Success", status = 200, pagination = pagination))
     }
@@ -48,7 +47,6 @@ class LoanController(
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getStatusCounts(): ResponseEntity<ApiResponse<Map<String, Long>>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "loans", "View List")
         val counts = loanService.getStatusCounts(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = counts, message = "Success", status = 200))
     }
@@ -59,7 +57,6 @@ class LoanController(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "loans", "View Detail")
         val loan = loanService.getLoan(id, auth.tenantId, shaperFor(auth))
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Success", status = 200))
     }
@@ -70,7 +67,6 @@ class LoanController(
         @Valid @RequestBody request: CreateLoanRequest
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "loans", "Create")
         val loan = loanService.createLoan(auth.tenantId, request, auth.userId)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = loan, message = "Loan agreement created", status = 201))
@@ -82,7 +78,6 @@ class LoanController(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "loans", "Change Status")
         val loan = loanService.activateLoan(id, auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan activated and repayment schedule generated", status = 200))
     }
@@ -93,7 +88,6 @@ class LoanController(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "loans", "Change Status")
         val loan = loanService.confirmAgreement(id, auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Agreement confirmed and loan activated", status = 200))
     }
@@ -105,7 +99,6 @@ class LoanController(
         @RequestBody body: Map<String, String?>
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "loans", "Edit")
         val loan = loanService.updateNotes(id, auth.tenantId, body["notes"], auth.userId)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Notes updated", status = 200))
     }
@@ -116,7 +109,6 @@ class LoanController(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "loans", "Change Status")
         val loan = loanService.closeLoan(id, auth.tenantId, auth.userId)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan closed", status = 200))
     }
@@ -127,7 +119,6 @@ class LoanController(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "loans", "Edit")
         loanService.deleteLoan(id, auth.tenantId, auth.userId)
         return ResponseEntity.ok(ApiResponse(data = null, message = "Loan deleted successfully", status = 200))
     }
@@ -148,7 +139,6 @@ class LoanController(
         @PathVariable id: UUID
     ): ResponseEntity<ByteArray> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "loans", "Export")
         val (bytes, filename) = loanService.generateStatement(id, auth.tenantId)
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"$filename\"")
@@ -162,7 +152,6 @@ class LoanController(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<List<RepaymentResponse>>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "repayments", "View Schedule")
         val schedule = repaymentService.getSchedule(id, auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = schedule, message = "Success", status = 200))
     }

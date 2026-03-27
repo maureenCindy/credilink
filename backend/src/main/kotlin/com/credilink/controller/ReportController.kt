@@ -7,7 +7,6 @@ import com.credilink.enums.LoanStatus
 import com.credilink.security.CustomUserDetails
 import com.credilink.service.ReportDataService
 import com.credilink.service.ReportService
-import com.credilink.service.StaffPermissionService
 import jakarta.validation.Valid
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
@@ -22,8 +21,7 @@ import java.util.UUID
 @RequestMapping("/api/v1/reports")
 class ReportController(
     private val reportService: ReportService,
-    private val reportDataService: ReportDataService,
-    private val staffPermissionService: StaffPermissionService
+    private val reportDataService: ReportDataService
 ) {
 
     @GetMapping("/types")
@@ -31,7 +29,6 @@ class ReportController(
     fun getReportTypes(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<ReportTypesResponse>> {
-        staffPermissionService.requireAccess(user,"reports", "View")
         val types = reportService.getReportTypes(user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = types, message = "Success", status = 200))
     }
@@ -42,11 +39,6 @@ class ReportController(
         @Valid @RequestBody request: GenerateReportRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ByteArray> {
-        if (request.format.uppercase() == "PDF") {
-            staffPermissionService.requireAccess(user,"reports", "Export PDF")
-        } else {
-            staffPermissionService.requireAccess(user,"reports", "Export CSV")
-        }
         val (bytes, contentType) = reportService.generateReport(user.tenantId, request, user.id)
 
         val extension = when (request.format.uppercase()) {
@@ -72,7 +64,6 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<List<LenderStatementResponse>>> {
-        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getLenderStatement(user.tenantId, lenderId, from, to)
@@ -84,7 +75,6 @@ class ReportController(
     fun getPortfolioSummary(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<PortfolioSummaryResponse>> {
-        staffPermissionService.requireAccess(user,"reports", "View")
         val data = reportDataService.getPortfolioSummary(user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
@@ -96,7 +86,6 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<RepaymentScheduleReportResponse>> {
-        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now().plusMonths(3)
         val data = reportDataService.getRepaymentScheduleReport(user.tenantId, from, to)
@@ -110,7 +99,6 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<CollectionsReportResponse>> {
-        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().withDayOfMonth(1)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getCollectionsReport(user.tenantId, from, to)
@@ -122,7 +110,6 @@ class ReportController(
     fun getOverdueAgingReport(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<OverdueAgingReportResponse>> {
-        staffPermissionService.requireAccess(user,"reports", "View")
         val data = reportDataService.getOverdueAgingReport(user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
@@ -133,7 +120,6 @@ class ReportController(
         @AuthenticationPrincipal user: CustomUserDetails,
         @RequestParam(required = false) status: String?
     ): ResponseEntity<ApiResponse<LoanBookReportResponse>> {
-        staffPermissionService.requireAccess(user,"reports", "View")
         val loanStatus = status?.let { LoanStatus.valueOf(it) }
         val data = reportDataService.getLoanBookReport(user.tenantId, loanStatus)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
@@ -146,7 +132,6 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<PaymentHistoryReportResponse>> {
-        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(3)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getPaymentHistoryReport(user.tenantId, from, to)
@@ -160,7 +145,6 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<TaskPerformanceReportResponse>> {
-        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(3)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getTaskPerformanceReport(user.tenantId, from, to)
@@ -174,7 +158,6 @@ class ReportController(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
     ): ResponseEntity<ApiResponse<DisbursementReportResponse>> {
-        staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getDisbursementReport(user.tenantId, from, to)

@@ -30,7 +30,6 @@ class DashboardController(
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getAdminDashboard(): ResponseEntity<ApiResponse<AdminDashboardResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "analytics", "View")
         val dashboard = dashboardService.getAdminDashboard(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = dashboard, message = "Success", status = 200))
     }

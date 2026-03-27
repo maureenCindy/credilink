@@ -32,7 +32,6 @@ class LenderController(
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getStatusCounts(): ResponseEntity<ApiResponse<Map<String, Long>>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth, "lenders", "View List")
         val counts = lenderService.getStatusCounts(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = counts, message = "Success", status = 200))
     }
@@ -45,7 +44,6 @@ class LenderController(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<LenderResponse>>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth,"lenders", "View List")
         val (lenders, pagination) = lenderService.getLenders(auth.tenantId, search, status, pageable, shaperFor(auth))
         return ResponseEntity.ok(ApiResponse(data = lenders, message = "Success", status = 200, pagination = pagination))
     }
@@ -56,7 +54,6 @@ class LenderController(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LenderResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth,"lenders", "View Profile")
         val lender = lenderService.getLender(id, auth.tenantId, shaperFor(auth))
         return ResponseEntity.ok(ApiResponse(data = lender, message = "Success", status = 200))
     }
@@ -67,7 +64,6 @@ class LenderController(
         @Valid @RequestBody request: CreateLenderRequest
     ): ResponseEntity<ApiResponse<LenderResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth,"lenders", "Create")
         val lender = lenderService.createLender(auth.tenantId, request, auth.userId)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = lender, message = "Lender onboarded successfully", status = 201))
@@ -80,7 +76,6 @@ class LenderController(
         @Valid @RequestBody request: UpdateLenderRequest
     ): ResponseEntity<ApiResponse<LenderResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth,"lenders", "Edit")
         val lender = lenderService.updateLender(id, auth.tenantId, request)
         return ResponseEntity.ok(ApiResponse(data = lender, message = "Lender updated successfully", status = 200))
     }
@@ -121,7 +116,6 @@ class LenderController(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<NextOfKinResponse>> {
         val auth = AuthContext.current()
-        staffPermissionService.requireAccess(auth,"lenders", "View Profile")
         val nok = lenderService.getNextOfKin(id, shaperFor(auth))
         return ResponseEntity.ok(ApiResponse(data = nok, message = "Success", status = 200))
     }
@@ -132,10 +126,6 @@ class LenderController(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateNextOfKinRequest
     ): ResponseEntity<ApiResponse<NextOfKinResponse>> {
-        val auth = AuthContext.current()
-        if (auth.role != "LENDER") {
-            staffPermissionService.requireAccess(auth,"lenders", "Edit")
-        }
         val nok = lenderService.updateNextOfKin(id, request)
         return ResponseEntity.ok(ApiResponse(data = nok, message = "Next of kin updated", status = 200))
     }

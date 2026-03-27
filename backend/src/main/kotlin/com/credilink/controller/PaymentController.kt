@@ -8,7 +8,6 @@ import com.credilink.dto.response.PaymentResponse
 import com.credilink.enums.PaymentStatus
 import com.credilink.security.CustomUserDetails
 import com.credilink.service.PaymentService
-import com.credilink.service.StaffPermissionService
 import jakarta.validation.Valid
 import org.springframework.core.io.Resource
 import org.springframework.data.domain.Pageable
@@ -26,8 +25,7 @@ import java.util.UUID
 @RestController
 @RequestMapping("/api/v1/payments")
 class PaymentController(
-    private val paymentService: PaymentService,
-    private val staffPermissionService: StaffPermissionService
+    private val paymentService: PaymentService
 ) {
 
     @GetMapping
@@ -37,7 +35,6 @@ class PaymentController(
         @RequestParam(required = false) status: PaymentStatus?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<PaymentResponse>>> {
-        staffPermissionService.requireAccess(user,"payments", "View")
         val (payments, pagination) = paymentService.getPayments(user.tenantId, status, pageable)
         return ResponseEntity.ok(
             ApiResponse(data = payments, message = "Success", status = 200, pagination = pagination)
@@ -50,7 +47,6 @@ class PaymentController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
-        staffPermissionService.requireAccess(user,"payments", "View")
         val payment = paymentService.getPayment(id, user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = payment, message = "Success", status = 200))
     }
@@ -61,7 +57,6 @@ class PaymentController(
         @PathVariable loanId: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<List<PaymentResponse>>> {
-        staffPermissionService.requireAccess(user,"payments", "View")
         val payments = paymentService.getPaymentsByLoan(loanId)
         return ResponseEntity.ok(ApiResponse(data = payments, message = "Success", status = 200))
     }
@@ -72,7 +67,6 @@ class PaymentController(
         @Valid @RequestBody request: RecordPaymentRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
-        staffPermissionService.requireAccess(user,"repayments", "Record Payment")
         val payment = paymentService.recordPayment(user.tenantId, request, user.id)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = payment, message = "Payment recorded successfully", status = 201))
@@ -84,7 +78,6 @@ class PaymentController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
-        staffPermissionService.requireAccess(user,"payments", "Approve")
         val payment = paymentService.approvePayment(id, user.tenantId, user.id)
         return ResponseEntity.ok(ApiResponse(data = payment, message = "Payment approved", status = 200))
     }
@@ -96,7 +89,6 @@ class PaymentController(
         @Valid @RequestBody request: RejectPaymentRequest,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
-        staffPermissionService.requireAccess(user,"payments", "Reject")
         val payment = paymentService.rejectPayment(id, user.tenantId, user.id, request.reason)
         return ResponseEntity.ok(ApiResponse(data = payment, message = "Payment rejected", status = 200))
     }
@@ -107,7 +99,6 @@ class PaymentController(
         @RequestParam("file") file: MultipartFile,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<Map<String, String>>> {
-        staffPermissionService.requireAccess(user,"repayments", "Upload Proof")
         val path = paymentService.uploadProof(user.tenantId, file)
         return ResponseEntity.ok(
             ApiResponse(data = mapOf("path" to path), message = "Proof uploaded", status = 200)
@@ -120,7 +111,6 @@ class PaymentController(
         @PathVariable id: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<Resource> {
-        staffPermissionService.requireAccess(user,"payments", "View")
         val (resource, fileName) = paymentService.downloadProof(id, user.tenantId)
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_OCTET_STREAM)
@@ -133,7 +123,6 @@ class PaymentController(
     fun getFinanceDashboard(
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<FinanceDashboardResponse>> {
-        staffPermissionService.requireAccess(user,"payments", "View")
         val dashboard = paymentService.getFinanceDashboard(user.tenantId)
         return ResponseEntity.ok(ApiResponse(data = dashboard, message = "Success", status = 200))
     }
