@@ -1,8 +1,8 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/repayintel
-    username: repayintel
-    password: repayintel
+    url: jdbc:postgresql://localhost:5432/credilink
+    username: credilink
+    password: credilink
 
   jpa:
     hibernate:

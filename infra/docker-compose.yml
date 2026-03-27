@@ -1,17 +1,17 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: repayintel-db
+    container_name: credilink-db
     environment:
-      POSTGRES_DB: repayintel
-      POSTGRES_USER: repayintel
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-repayintel}
+      POSTGRES_DB: credilink
+      POSTGRES_USER: credilink
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-credilink}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U repayintel"]
+      test: ["CMD-SHELL", "pg_isready -U credilink"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -41,9 +41,9 @@ services:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: dev
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/repayintel
-      SPRING_DATASOURCE_USERNAME: repayintel
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-repayintel}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/credilink
+      SPRING_DATASOURCE_USERNAME: credilink
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-credilink}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       APP_JWT_SECRET: ${JWT_SECRET:-repayintel-dev-secret-key-minimum-256-bits-long-for-hmac}
