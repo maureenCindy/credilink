@@ -21,6 +21,7 @@ spring:
   flyway:
     enabled: true
     repair-on-migrate: false
+    locations: classpath:db/repayintel
 
   mail:
     host: ${MAIL_HOST:smtp.gmail.com}
