@@ -11,7 +11,7 @@ import java.util.UUID
  * While it extends TenantAwareBaseEntity (which includes updatedAt via BaseEntity),
  * the service layer must enforce that records are never updated after creation.
  */
-@Entity
+@Entity(name = "AppAuditLog")
 @Table(name = "audit_logs")
 class AuditLog : TenantAwareBaseEntity() {
 

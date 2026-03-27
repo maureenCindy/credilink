@@ -5,7 +5,7 @@ import jakarta.persistence.*
 import java.time.Instant
 import java.util.UUID
 
-@Entity
+@Entity(name = "AppUser")
 @Table(
     name = "users",
     uniqueConstraints = [UniqueConstraint(columnNames = ["tenant_id", "email"])]

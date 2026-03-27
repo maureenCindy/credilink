@@ -5,7 +5,7 @@ import com.credilink.enums.TenantStatus
 import jakarta.persistence.*
 import java.util.UUID
 
-@Entity
+@Entity(name = "AppTenant")
 @Table(name = "tenants")
 class Tenant : BaseEntity() {
 

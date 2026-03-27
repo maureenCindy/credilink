@@ -26,6 +26,6 @@ interface UserRepository : JpaRepository<User, UUID> {
     fun existsByIdAndIsActive(id: UUID, isActive: Boolean): Boolean
 
     @Modifying
-    @Query("UPDATE User u SET u.staffGroupId = null WHERE u.tenantId = :tenantId AND u.staffGroupId IS NOT NULL")
+    @Query("UPDATE AppUser u SET u.staffGroupId = null WHERE u.tenantId = :tenantId AND u.staffGroupId IS NOT NULL")
     fun clearStaffGroupAssignments(tenantId: UUID)
 }

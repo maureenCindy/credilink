@@ -37,7 +37,7 @@ app:
 
 # IAM Plugin
 iam:
-  enabled: false  # BLOCKED: IAM plugin has bean naming conflicts. See docs/roadmap/iam-plugin-fix-request.md
+  enabled: true
   jwt:
     secret: repayintel-dev-secret-key-minimum-256-bits-long-for-hmac
     access-token-ttl: 15m
@@ -54,6 +54,9 @@ iam:
       - http://localhost:5173
   cache:
     permissions-ttl: 5m
+  oauth2:
+    enabled: false
+    client-secret-encryption-key: dev-iam-oauth2-secret-key-32char
   audit:
     enabled: true
     retention-days: 90

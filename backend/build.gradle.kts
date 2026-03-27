@@ -30,7 +30,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-websocket")
 
     // IAM Plugin
-    implementation("dev.mpofusindie:iam-spring-boot-starter:1.1.8")
+    implementation("dev.mpofusindie:iam-spring-boot-starter:1.2.2")
 
     // Redis (required by IAM for permission caching)
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
