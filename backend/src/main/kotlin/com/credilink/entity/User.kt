@@ -35,7 +35,7 @@ class User : TenantAwareBaseEntity() {
     var is2faEnabled: Boolean = false
 
     @Column(name = "investor_id")
-    var investorId: UUID? = null
+    var lenderId: UUID? = null
 
     @Column(name = "last_login_at")
     var lastLoginAt: Instant? = null

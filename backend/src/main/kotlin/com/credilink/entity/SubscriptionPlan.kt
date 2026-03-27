@@ -12,8 +12,8 @@ class SubscriptionPlan : BaseEntity() {
     @Column(name = "tier", nullable = false, unique = true)
     var tier: SubscriptionTier? = null
 
-    @Column(name = "max_investors", nullable = false)
-    var maxInvestors: Int? = null
+    @Column(name = "max_lenders", nullable = false)
+    var maxLenders: Int? = null
 
     @Column(name = "max_loans", nullable = false)
     var maxLoans: Int? = null

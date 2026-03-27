@@ -9,19 +9,19 @@ fun Loan.toResponse(
     masker: ResponseShaper = ResponseShaper.OWNER_BYPASS
 ): LoanResponse {
     val e = "loans"
-    val inv = "investors"
+    val inv = "lenders"
     val m = ResponseShaper.MASKED
     return LoanResponse(
         id = id.toString(),
         loanCode = loanCode!!,
-        investorId = investor?.id.toString(),
-        investorName = if (masker.canSee(inv, "basic"))
-            "${investor?.firstName ?: ""} ${investor?.surname ?: ""}".trim()
+        lenderId = lender?.id.toString(),
+        lenderName = if (masker.canSee(inv, "basic"))
+            "${lender?.firstName ?: ""} ${lender?.surname ?: ""}".trim()
         else m,
-        investorInitials = if (masker.canSee(inv, "reference"))
+        lenderInitials = if (masker.canSee(inv, "reference"))
             listOfNotNull(
-                investor?.firstName?.firstOrNull()?.uppercase(),
-                investor?.surname?.firstOrNull()?.uppercase()
+                lender?.firstName?.firstOrNull()?.uppercase(),
+                lender?.surname?.firstOrNull()?.uppercase()
             ).joinToString("")
         else null,
         interestModel = interestModel!!.name,

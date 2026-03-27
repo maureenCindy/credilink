@@ -145,7 +145,7 @@ class LoanPreviewService(
         newEffectiveRate: BigDecimal,
         newTotalInterest: BigDecimal
     ): PortfolioImpactOutput {
-        val activeLoans = loanRepository.findByTenantIdAndStatusInWithInvestor(tenantId, METRIC_STATUSES)
+        val activeLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, METRIC_STATUSES)
 
         val existingPrincipal = activeLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
         val existingTotalInterest = activeLoans.sumOf { it.totalInterest ?: BigDecimal.ZERO }

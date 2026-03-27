@@ -5,7 +5,7 @@ import com.credilink.entity.Payment
 
 fun Payment.toResponse(
     loanCode: String? = null,
-    investorName: String? = null,
+    lenderName: String? = null,
     recordedByName: String? = null,
     periodNumber: Int? = null
 ) = PaymentResponse(
@@ -13,7 +13,7 @@ fun Payment.toResponse(
     repaymentScheduleId = repaymentScheduleId.toString(),
     loanId = loanId.toString(),
     loanCode = loanCode,
-    investorName = investorName,
+    lenderName = lenderName,
     periodNumber = periodNumber,
     amount = amount.toString(),
     currency = currency!!,

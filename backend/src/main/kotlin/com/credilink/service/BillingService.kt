@@ -47,7 +47,7 @@ class BillingService(
             SubscriptionPlanResponse(
                 id = plan.id.toString(),
                 tier = (plan.tier ?: throw IllegalStateException("Plan tier must not be null")).name,
-                maxInvestors = plan.maxInvestors ?: throw IllegalStateException("Plan maxInvestors must not be null"),
+                maxLenders = plan.maxLenders ?: throw IllegalStateException("Plan maxLenders must not be null"),
                 maxLoans = plan.maxLoans ?: throw IllegalStateException("Plan maxLoans must not be null"),
                 maxUsers = plan.maxUsers ?: throw IllegalStateException("Plan maxUsers must not be null"),
                 features = plan.features?.split(",")?.map { it.trim() } ?: emptyList(),

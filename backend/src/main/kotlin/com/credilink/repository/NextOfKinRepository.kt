@@ -5,5 +5,5 @@ import org.springframework.data.jpa.repository.JpaRepository
 import java.util.UUID
 
 interface NextOfKinRepository : JpaRepository<NextOfKin, UUID> {
-    fun findByInvestorId(investorId: UUID): NextOfKin?
+    fun findByLenderId(lenderId: UUID): NextOfKin?
 }

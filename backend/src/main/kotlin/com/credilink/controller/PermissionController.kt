@@ -29,7 +29,7 @@ class PermissionController(
     ): ResponseEntity<ApiResponse<PermissionMetadataResponse>> {
         val metadata = when (user.role) {
             "OWNER" -> permissionMetadataService.getFullMetadata()
-            "INVESTOR" -> throw AccessDeniedException("Investors must use the investor portal")
+            "LENDER" -> throw AccessDeniedException("Lenders must use the lender portal")
             else -> {
                 val dbUser = userRepository.findById(user.id).orElse(null)
                 val visibility = dbUser?.staffGroupId?.let { groupId ->

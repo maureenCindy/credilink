@@ -3,9 +3,9 @@ package com.credilink.dto.response
 data class LoanResponse(
     val id: String,
     val loanCode: String,
-    val investorId: String,
-    val investorName: String,
-    val investorInitials: String?,
+    val lenderId: String,
+    val lenderName: String,
+    val lenderInitials: String?,
     val interestModel: String,
     val currency: String,
     val proceeds: String,

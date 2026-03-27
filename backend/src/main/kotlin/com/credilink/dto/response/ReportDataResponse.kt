@@ -2,18 +2,18 @@ package com.credilink.dto.response
 
 import java.math.BigDecimal
 
-// ── Investor Statement ──
+// ── Lender Statement ──
 
-data class InvestorStatementResponse(
-    val investorName: String,
-    val investorCode: String,
+data class LenderStatementResponse(
+    val lenderName: String,
+    val lenderCode: String,
     val periodFrom: String,
     val periodTo: String,
-    val summary: InvestorStatementSummary,
-    val loans: List<InvestorStatementLoan>
+    val summary: LenderStatementSummary,
+    val loans: List<LenderStatementLoan>
 )
 
-data class InvestorStatementSummary(
+data class LenderStatementSummary(
     val totalFunded: BigDecimal,
     val totalRepaid: BigDecimal,
     val totalOutstanding: BigDecimal,
@@ -21,7 +21,7 @@ data class InvestorStatementSummary(
     val onTimeRate: Double
 )
 
-data class InvestorStatementLoan(
+data class LenderStatementLoan(
     val loanCode: String,
     val loanId: String,
     val status: String,
@@ -40,15 +40,15 @@ data class InvestorStatementLoan(
 
 data class PortfolioSummaryResponse(
     val totalExposure: BigDecimal,
-    val totalInvestors: Int,
+    val totalLenders: Int,
     val activeLoans: Int,
     val overallOnTimeRate: Double,
-    val investors: List<PortfolioInvestorRow>
+    val lenders: List<PortfolioLenderRow>
 )
 
-data class PortfolioInvestorRow(
-    val investorName: String,
-    val investorCode: String,
+data class PortfolioLenderRow(
+    val lenderName: String,
+    val lenderCode: String,
     val activeLoans: Int,
     val totalExposure: BigDecimal,
     val exposurePercent: Double,
@@ -68,7 +68,7 @@ data class RepaymentScheduleReportResponse(
 
 data class RepaymentScheduleReportRow(
     val loanCode: String,
-    val investorName: String,
+    val lenderName: String,
     val periodNumber: Int,
     val dueDate: String,
     val currency: String,
@@ -92,7 +92,7 @@ data class CollectionsReportResponse(
 
 data class CollectionsReportRow(
     val loanCode: String,
-    val investorName: String,
+    val lenderName: String,
     val currency: String,
     val periodNumber: Int,
     val dueDate: String,
@@ -119,7 +119,7 @@ data class AgingBucket(
 
 data class OverdueAgingRow(
     val loanCode: String,
-    val investorName: String,
+    val lenderName: String,
     val currency: String,
     val dueDate: String,
     val expectedAmount: BigDecimal,
@@ -145,7 +145,7 @@ data class LoanBookStatusGroup(
 
 data class LoanBookRow(
     val loanCode: String,
-    val investorName: String,
+    val lenderName: String,
     val status: String,
     val currency: String,
     val principal: BigDecimal,
@@ -176,7 +176,7 @@ data class PaymentMethodBreakdown(
 data class PaymentHistoryRow(
     val paymentDate: String,
     val loanCode: String,
-    val investorName: String,
+    val lenderName: String,
     val amount: BigDecimal,
     val currency: String,
     val method: String,
@@ -232,7 +232,7 @@ data class DisbursementReportResponse(
 
 data class DisbursementRow(
     val loanCode: String,
-    val investorName: String,
+    val lenderName: String,
     val currency: String,
     val principal: BigDecimal,
     val interestRate: BigDecimal,

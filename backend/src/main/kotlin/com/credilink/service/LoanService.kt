@@ -14,7 +14,7 @@ import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
 import com.credilink.enums.LoanDocumentType
-import com.credilink.repository.InvestorRepository
+import com.credilink.repository.LenderRepository
 import com.credilink.repository.LoanDocumentRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.TaskRepository
@@ -39,7 +39,7 @@ import java.util.UUID
 @Service
 class LoanService(
     private val loanRepository: LoanRepository,
-    private val investorRepository: InvestorRepository,
+    private val lenderRepository: LenderRepository,
     private val repaymentService: RepaymentService,
     private val repaymentScheduleRepository: com.credilink.repository.RepaymentScheduleRepository,
     private val planEnforcementService: PlanEnforcementService,
@@ -87,9 +87,9 @@ class LoanService(
     fun createLoan(tenantId: UUID, request: CreateLoanRequest, createdBy: UUID): LoanResponse {
         planEnforcementService.checkCanCreateLoan(tenantId)
 
-        val investorId = UUID.fromString(request.investorId)
-        val investor = investorRepository.findByIdAndTenantId(investorId, tenantId)
-            ?: throw ResourceNotFoundException("Investor not found")
+        val lenderId = UUID.fromString(request.lenderId)
+        val lender = lenderRepository.findByIdAndTenantId(lenderId, tenantId)
+            ?: throw ResourceNotFoundException("Lender not found")
 
         val disbursementDate = LocalDate.parse(request.disbursementDate)
         val maturityDate = LocalDate.parse(request.maturityDate)
@@ -121,8 +121,8 @@ class LoanService(
 
         // Generate unique loan code
         var code = LoanCodeGenerator.generate(
-            investor.firstName ?: throw IllegalStateException("Investor firstName is required for loan code generation"),
-            investor.surname ?: throw IllegalStateException("Investor surname is required for loan code generation")
+            lender.firstName ?: throw IllegalStateException("Lender firstName is required for loan code generation"),
+            lender.surname ?: throw IllegalStateException("Lender surname is required for loan code generation")
         )
         var counter = 1
         while (loanRepository.existsByLoanCodeAndTenantId(code, tenantId)) {
@@ -132,7 +132,7 @@ class LoanService(
         val loan = Loan().apply {
             this.tenantId = tenantId
             loanCode = code
-            this.investor = investor
+            this.lender = lender
             interestModel = request.interestModel
             currency = request.currency
             proceeds = request.proceeds
@@ -163,7 +163,7 @@ class LoanService(
             action = AuditAction.CREATE,
             entityType = "Loan",
             entityId = savedLoan.id,
-            description = "Created loan: ${savedLoan.loanCode} for investor ${investor.firstName} ${investor.surname}"
+            description = "Created loan: ${savedLoan.loanCode} for lender ${lender.firstName} ${lender.surname}"
         )
 
         return savedLoan.toResponse()
@@ -283,8 +283,8 @@ class LoanService(
     }
 
     @Transactional(readOnly = true)
-    fun getInvestorLoans(investorId: UUID, tenantId: UUID): List<LoanResponse> {
-        return loanRepository.findByInvestorIdAndTenantId(investorId, tenantId)
+    fun getLenderLoans(lenderId: UUID, tenantId: UUID): List<LoanResponse> {
+        return loanRepository.findByLenderIdAndTenantId(lenderId, tenantId)
             .map { it.toResponse() }
     }
 
@@ -316,7 +316,7 @@ class LoanService(
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
-        val investor = loan.investor
+        val lender = loan.lender
         val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
 
         val baos = ByteArrayOutputStream()
@@ -324,7 +324,7 @@ class LoanService(
 
         writer.write("Loan Statement\n")
         writer.write("Loan Code,${loan.loanCode}\n")
-        writer.write("Investor,${investor?.firstName ?: "N/A"}\n")
+        writer.write("Lender,${lender?.firstName ?: "N/A"}\n")
         writer.write("Status,${loan.status}\n")
         writer.write("Principal,${loan.principalAmount}\n")
         writer.write("Interest Rate,${loan.interestRate}%\n")

@@ -28,7 +28,7 @@ class AgreementTemplateService(
 ) {
     companion object {
         val SUPPORTED_TAGS = setOf(
-            // Investor
+            // Lender
             "INVESTOR_FULL_NAME", "INVESTOR_CODE", "INVESTOR_ID_NUMBER",
             "INVESTOR_EMAIL", "INVESTOR_PHONE", "INVESTOR_ADDRESS",
             "INVESTOR_NATIONALITY",

@@ -22,7 +22,7 @@ import java.util.UUID
 @Service
 class ReportService(
     private val loanRepository: LoanRepository,
-    private val investorRepository: InvestorRepository,
+    private val lenderRepository: LenderRepository,
     private val repaymentScheduleRepository: RepaymentScheduleRepository,
     private val paymentRepository: PaymentRepository,
     private val tenantRepository: TenantRepository,
@@ -33,8 +33,8 @@ class ReportService(
 
     companion object {
         val REPORT_TYPES = listOf(
-            ReportTypeInfo("INVESTOR_STATEMENT", "Investor Statement", "Per-investor loan and repayment breakdown"),
-            ReportTypeInfo("PORTFOLIO_SUMMARY", "Portfolio Summary", "Active loans grouped by investor with exposure and on-time rates"),
+            ReportTypeInfo("LENDER_STATEMENT", "Lender Statement", "Per-lender loan and repayment breakdown"),
+            ReportTypeInfo("PORTFOLIO_SUMMARY", "Portfolio Summary", "Active loans grouped by lender with exposure and on-time rates"),
             ReportTypeInfo("REPAYMENT_SCHEDULE", "Repayment Schedule", "Upcoming repayments across all loans for a date range"),
             ReportTypeInfo("COLLECTIONS", "Collections Report", "Expected vs actual collections with shortfall analysis"),
             ReportTypeInfo("OVERDUE_AGING", "Overdue/Aging Report", "Overdue repayments bucketed by days overdue"),
@@ -68,9 +68,9 @@ class ReportService(
             // Legacy types (kept for backward compat)
             "LOAN_PORTFOLIO" -> generateLoanPortfolio(tenantId)
             "REPAYMENT_SUMMARY" -> generateRepaymentSummary(tenantId)
-            "INVESTOR_SUMMARY" -> generateInvestorSummary(tenantId)
+            "LENDER_SUMMARY" -> generateLenderSummary(tenantId)
             // New types
-            "INVESTOR_STATEMENT" -> generateInvestorStatementExport(tenantId, dateFrom, dateTo)
+            "LENDER_STATEMENT" -> generateLenderStatementExport(tenantId, dateFrom, dateTo)
             "PORTFOLIO_SUMMARY" -> generatePortfolioSummaryExport(tenantId)
             "REPAYMENT_SCHEDULE" -> generateRepaymentScheduleExport(tenantId, dateFrom, dateTo)
             "COLLECTIONS" -> generateCollectionsExport(tenantId, dateFrom, dateTo)
@@ -99,12 +99,12 @@ class ReportService(
     }
 
     private fun generateLoanPortfolio(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
-        val headers = arrayOf("Loan Code", "Investor", "Status", "Currency", "Principal", "Interest Rate", "Interest Model", "Disbursement Date", "Maturity Date", "Repayment Periods")
+        val headers = arrayOf("Loan Code", "Lender", "Status", "Currency", "Principal", "Interest Rate", "Interest Model", "Disbursement Date", "Maturity Date", "Repayment Periods")
         val loans = loanRepository.findByTenantId(tenantId, org.springframework.data.domain.Pageable.unpaged()).content
         val data = loans.map { loan ->
-            val investorName = loan.investor?.let { "${it.firstName} ${it.surname}" } ?: "—"
+            val lenderName = loan.lender?.let { "${it.firstName} ${it.surname}" } ?: "—"
             arrayOf(
-                loan.loanCode ?: "", investorName, loan.status.name, loan.currency ?: "",
+                loan.loanCode ?: "", lenderName, loan.status.name, loan.currency ?: "",
                 loan.principalAmount?.toPlainString() ?: "0", loan.interestRate?.toPlainString() ?: "0",
                 loan.interestModel?.name ?: "", loan.disbursementDate?.toString() ?: "",
                 loan.maturityDate?.toString() ?: "", loan.repaymentPeriods?.toString() ?: ""
@@ -143,14 +143,14 @@ class ReportService(
         return Pair(data, headers)
     }
 
-    private fun generateInvestorSummary(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
-        val headers = arrayOf("Investor Code", "Name", "Email", "Phone", "Status", "Active Loans")
-        val investors = investorRepository.findByTenantId(tenantId)
-        val data = investors.map { inv ->
-            val loanCount = loanRepository.findByInvestorIdAndTenantId(inv.id!!, tenantId)
+    private fun generateLenderSummary(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
+        val headers = arrayOf("Lender Code", "Name", "Email", "Phone", "Status", "Active Loans")
+        val lenders = lenderRepository.findByTenantId(tenantId)
+        val data = lenders.map { inv ->
+            val loanCount = loanRepository.findByLenderIdAndTenantId(inv.id!!, tenantId)
                 .count { it.status != LoanStatus.CLOSED }
             arrayOf(
-                inv.investorCode ?: "", "${inv.firstName} ${inv.surname}",
+                inv.lenderCode ?: "", "${inv.firstName} ${inv.surname}",
                 inv.email ?: "", inv.phone ?: "",
                 inv.status.name, loanCount.toString()
             )
@@ -160,14 +160,14 @@ class ReportService(
 
     // ── New export generators using ReportDataService ──
 
-    private fun generateInvestorStatementExport(tenantId: UUID, dateFrom: LocalDate?, dateTo: LocalDate?): Pair<List<Array<String>>, Array<String>> {
+    private fun generateLenderStatementExport(tenantId: UUID, dateFrom: LocalDate?, dateTo: LocalDate?): Pair<List<Array<String>>, Array<String>> {
         val from = dateFrom ?: LocalDate.now().minusMonths(12)
         val to = dateTo ?: LocalDate.now()
-        val statements = reportDataService.getInvestorStatement(tenantId, null, from, to)
-        val headers = arrayOf("Investor", "Loan Code", "Status", "Currency", "Principal", "Interest Rate", "Disbursement Date", "Maturity Date", "Total Repaid", "Outstanding", "Next Due Date", "Next Due Amount")
+        val statements = reportDataService.getLenderStatement(tenantId, null, from, to)
+        val headers = arrayOf("Lender", "Loan Code", "Status", "Currency", "Principal", "Interest Rate", "Disbursement Date", "Maturity Date", "Total Repaid", "Outstanding", "Next Due Date", "Next Due Amount")
         val data = statements.flatMap { stmt ->
             stmt.loans.map { l ->
-                arrayOf(stmt.investorName, l.loanCode, l.status, l.currency, l.principal.toPlainString(), l.interestRate.toPlainString(), l.disbursementDate ?: "", l.maturityDate ?: "", l.totalRepaid.toPlainString(), l.outstanding.toPlainString(), l.nextDueDate ?: "", l.nextDueAmount?.toPlainString() ?: "")
+                arrayOf(stmt.lenderName, l.loanCode, l.status, l.currency, l.principal.toPlainString(), l.interestRate.toPlainString(), l.disbursementDate ?: "", l.maturityDate ?: "", l.totalRepaid.toPlainString(), l.outstanding.toPlainString(), l.nextDueDate ?: "", l.nextDueAmount?.toPlainString() ?: "")
             }
         }
         return Pair(data, headers)
@@ -175,9 +175,9 @@ class ReportService(
 
     private fun generatePortfolioSummaryExport(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
         val report = reportDataService.getPortfolioSummary(tenantId)
-        val headers = arrayOf("Investor", "Investor Code", "Active Loans", "Total Exposure", "Exposure %", "Total Repaid", "Outstanding", "On-Time Rate %")
-        val data = report.investors.map { r ->
-            arrayOf(r.investorName, r.investorCode, r.activeLoans.toString(), r.totalExposure.toPlainString(), r.exposurePercent.toString(), r.totalRepaid.toPlainString(), r.outstanding.toPlainString(), r.onTimeRate.toString())
+        val headers = arrayOf("Lender", "Lender Code", "Active Loans", "Total Exposure", "Exposure %", "Total Repaid", "Outstanding", "On-Time Rate %")
+        val data = report.lenders.map { r ->
+            arrayOf(r.lenderName, r.lenderCode, r.activeLoans.toString(), r.totalExposure.toPlainString(), r.exposurePercent.toString(), r.totalRepaid.toPlainString(), r.outstanding.toPlainString(), r.onTimeRate.toString())
         }
         return Pair(data, headers)
     }
@@ -186,9 +186,9 @@ class ReportService(
         val from = dateFrom ?: LocalDate.now()
         val to = dateTo ?: LocalDate.now().plusMonths(3)
         val report = reportDataService.getRepaymentScheduleReport(tenantId, from, to)
-        val headers = arrayOf("Loan Code", "Investor", "Period", "Due Date", "Currency", "Expected Amount", "Actual Paid", "Outstanding", "Status")
+        val headers = arrayOf("Loan Code", "Lender", "Period", "Due Date", "Currency", "Expected Amount", "Actual Paid", "Outstanding", "Status")
         val data = report.entries.map { r ->
-            arrayOf(r.loanCode, r.investorName, r.periodNumber.toString(), r.dueDate, r.currency, r.expectedAmount.toPlainString(), r.actualPaid.toPlainString(), r.outstanding.toPlainString(), r.status)
+            arrayOf(r.loanCode, r.lenderName, r.periodNumber.toString(), r.dueDate, r.currency, r.expectedAmount.toPlainString(), r.actualPaid.toPlainString(), r.outstanding.toPlainString(), r.status)
         }
         return Pair(data, headers)
     }
@@ -197,27 +197,27 @@ class ReportService(
         val from = dateFrom ?: LocalDate.now().withDayOfMonth(1)
         val to = dateTo ?: LocalDate.now()
         val report = reportDataService.getCollectionsReport(tenantId, from, to)
-        val headers = arrayOf("Loan Code", "Investor", "Currency", "Period", "Due Date", "Expected", "Collected", "Shortfall", "Status")
+        val headers = arrayOf("Loan Code", "Lender", "Currency", "Period", "Due Date", "Expected", "Collected", "Shortfall", "Status")
         val data = report.entries.map { r ->
-            arrayOf(r.loanCode, r.investorName, r.currency, r.periodNumber.toString(), r.dueDate, r.expected.toPlainString(), r.collected.toPlainString(), r.shortfall.toPlainString(), r.status)
+            arrayOf(r.loanCode, r.lenderName, r.currency, r.periodNumber.toString(), r.dueDate, r.expected.toPlainString(), r.collected.toPlainString(), r.shortfall.toPlainString(), r.status)
         }
         return Pair(data, headers)
     }
 
     private fun generateOverdueAgingExport(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
         val report = reportDataService.getOverdueAgingReport(tenantId)
-        val headers = arrayOf("Loan Code", "Investor", "Currency", "Due Date", "Expected Amount", "Outstanding", "Days Overdue", "Aging Bucket")
+        val headers = arrayOf("Loan Code", "Lender", "Currency", "Due Date", "Expected Amount", "Outstanding", "Days Overdue", "Aging Bucket")
         val data = report.entries.map { r ->
-            arrayOf(r.loanCode, r.investorName, r.currency, r.dueDate, r.expectedAmount.toPlainString(), r.outstanding.toPlainString(), r.daysOverdue.toString(), r.bucket)
+            arrayOf(r.loanCode, r.lenderName, r.currency, r.dueDate, r.expectedAmount.toPlainString(), r.outstanding.toPlainString(), r.daysOverdue.toString(), r.bucket)
         }
         return Pair(data, headers)
     }
 
     private fun generateLoanBookExport(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
         val report = reportDataService.getLoanBookReport(tenantId, null)
-        val headers = arrayOf("Loan Code", "Investor", "Status", "Currency", "Principal", "Interest Rate", "Interest Model", "Disbursement Date", "Maturity Date", "Total Repaid", "Outstanding", "Periods")
+        val headers = arrayOf("Loan Code", "Lender", "Status", "Currency", "Principal", "Interest Rate", "Interest Model", "Disbursement Date", "Maturity Date", "Total Repaid", "Outstanding", "Periods")
         val data = report.loans.map { r ->
-            arrayOf(r.loanCode, r.investorName, r.status, r.currency, r.principal.toPlainString(), r.interestRate.toPlainString(), r.interestModel, r.disbursementDate ?: "", r.maturityDate ?: "", r.totalRepaid.toPlainString(), r.outstanding.toPlainString(), r.repaymentPeriods.toString())
+            arrayOf(r.loanCode, r.lenderName, r.status, r.currency, r.principal.toPlainString(), r.interestRate.toPlainString(), r.interestModel, r.disbursementDate ?: "", r.maturityDate ?: "", r.totalRepaid.toPlainString(), r.outstanding.toPlainString(), r.repaymentPeriods.toString())
         }
         return Pair(data, headers)
     }
@@ -226,9 +226,9 @@ class ReportService(
         val from = dateFrom ?: LocalDate.now().minusMonths(3)
         val to = dateTo ?: LocalDate.now()
         val report = reportDataService.getPaymentHistoryReport(tenantId, from, to)
-        val headers = arrayOf("Payment Date", "Loan Code", "Investor", "Amount", "Currency", "Method", "Reference", "Status", "Recorded By", "Recorded At")
+        val headers = arrayOf("Payment Date", "Loan Code", "Lender", "Amount", "Currency", "Method", "Reference", "Status", "Recorded By", "Recorded At")
         val data = report.payments.map { r ->
-            arrayOf(r.paymentDate, r.loanCode, r.investorName, r.amount.toPlainString(), r.currency, r.method, r.reference ?: "", r.status, r.recordedBy ?: "", r.recordedAt)
+            arrayOf(r.paymentDate, r.loanCode, r.lenderName, r.amount.toPlainString(), r.currency, r.method, r.reference ?: "", r.status, r.recordedBy ?: "", r.recordedAt)
         }
         return Pair(data, headers)
     }
@@ -248,9 +248,9 @@ class ReportService(
         val from = dateFrom ?: LocalDate.now().minusMonths(12)
         val to = dateTo ?: LocalDate.now()
         val report = reportDataService.getDisbursementReport(tenantId, from, to)
-        val headers = arrayOf("Loan Code", "Investor", "Currency", "Principal", "Interest Rate", "Interest Model", "Disbursement Date", "Maturity Date", "Periods", "Status")
+        val headers = arrayOf("Loan Code", "Lender", "Currency", "Principal", "Interest Rate", "Interest Model", "Disbursement Date", "Maturity Date", "Periods", "Status")
         val data = report.disbursements.map { r ->
-            arrayOf(r.loanCode, r.investorName, r.currency, r.principal.toPlainString(), r.interestRate.toPlainString(), r.interestModel, r.disbursementDate, r.maturityDate ?: "", r.repaymentPeriods.toString(), r.status)
+            arrayOf(r.loanCode, r.lenderName, r.currency, r.principal.toPlainString(), r.interestRate.toPlainString(), r.interestModel, r.disbursementDate, r.maturityDate ?: "", r.repaymentPeriods.toString(), r.status)
         }
         return Pair(data, headers)
     }

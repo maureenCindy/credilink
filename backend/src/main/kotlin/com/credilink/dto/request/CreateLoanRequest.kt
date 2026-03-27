@@ -5,7 +5,7 @@ import jakarta.validation.constraints.*
 import java.math.BigDecimal
 
 data class CreateLoanRequest(
-    @field:NotNull val investorId: String,
+    @field:NotNull val lenderId: String,
     @field:NotNull val interestModel: InterestModel,
     @field:NotBlank @field:Size(max = 10, message = "Currency must be at most 10 characters") val currency: String = "USD",
     @field:NotNull @field:DecimalMin("0.01") val proceeds: BigDecimal,

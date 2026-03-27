@@ -24,7 +24,7 @@ class AgreementGenerationService(
 
     /**
      * Generate a pre-filled agreement document from the tenant's template for a given loan.
-     * Replaces all {{TAG}} placeholders with actual loan/investor/org values.
+     * Replaces all {{TAG}} placeholders with actual loan/lender/org values.
      * Saves the generated document as a loan document of type AGREEMENT.
      */
     @Transactional
@@ -40,17 +40,17 @@ class AgreementGenerationService(
         }
 
         val templateBytes = fileStorageService.loadBytes(templatePath)
-        val investor = loan.investor ?: return
+        val lender = loan.lender ?: return
         val today = LocalDate.now()
 
         val replacements = buildMap {
-            // Investor tags
-            put("INVESTOR_FULL_NAME", "${investor.firstName ?: ""} ${investor.surname ?: ""}".trim())
-            put("INVESTOR_CODE", investor.investorCode ?: "")
-            put("INVESTOR_ID_NUMBER", investor.nationalId ?: "")
-            put("INVESTOR_EMAIL", investor.email ?: "")
-            put("INVESTOR_PHONE", investor.phone ?: "")
-            put("INVESTOR_ADDRESS", investor.physicalAddress ?: "")
+            // Lender tags
+            put("INVESTOR_FULL_NAME", "${lender.firstName ?: ""} ${lender.surname ?: ""}".trim())
+            put("INVESTOR_CODE", lender.lenderCode ?: "")
+            put("INVESTOR_ID_NUMBER", lender.nationalId ?: "")
+            put("INVESTOR_EMAIL", lender.email ?: "")
+            put("INVESTOR_PHONE", lender.phone ?: "")
+            put("INVESTOR_ADDRESS", lender.physicalAddress ?: "")
             put("INVESTOR_NATIONALITY", "")
 
             // Loan tags

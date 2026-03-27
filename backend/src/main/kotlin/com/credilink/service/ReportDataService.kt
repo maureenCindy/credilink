@@ -17,7 +17,7 @@ import java.util.UUID
 @Service
 class ReportDataService(
     private val loanRepository: LoanRepository,
-    private val investorRepository: InvestorRepository,
+    private val lenderRepository: LenderRepository,
     private val repaymentScheduleRepository: RepaymentScheduleRepository,
     private val paymentRepository: PaymentRepository,
     private val taskRepository: TaskRepository,
@@ -30,22 +30,22 @@ class ReportDataService(
         val DISBURSED_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.CLOSED, LoanStatus.RESTRUCTURED)
     }
 
-    // ── Investor Statement ──
+    // ── Lender Statement ──
 
     @Transactional(readOnly = true)
-    fun getInvestorStatement(tenantId: UUID, investorId: UUID?, dateFrom: LocalDate, dateTo: LocalDate): List<InvestorStatementResponse> {
-        val investors = if (investorId != null) {
-            listOfNotNull(investorRepository.findByIdAndTenantId(investorId, tenantId))
+    fun getLenderStatement(tenantId: UUID, lenderId: UUID?, dateFrom: LocalDate, dateTo: LocalDate): List<LenderStatementResponse> {
+        val lenders = if (lenderId != null) {
+            listOfNotNull(lenderRepository.findByIdAndTenantId(lenderId, tenantId))
         } else {
-            investorRepository.findByTenantId(tenantId)
+            lenderRepository.findByTenantId(tenantId)
         }
 
-        // Batch-fetch all loans for all investors
-        val investorIds = investors.mapNotNull { it.id }
-        val allLoans = if (investorIds.isNotEmpty()) {
-            loanRepository.findByInvestorIdInAndTenantId(investorIds, tenantId)
+        // Batch-fetch all loans for all lenders
+        val lenderIds = lenders.mapNotNull { it.id }
+        val allLoans = if (lenderIds.isNotEmpty()) {
+            loanRepository.findByLenderIdInAndTenantId(lenderIds, tenantId)
         } else emptyList()
-        val loansByInvestor = allLoans.groupBy { it.investor?.id }
+        val loansByLender = allLoans.groupBy { it.lender?.id }
 
         // Batch-fetch all schedules for all loans in one query
         val allLoanIds = allLoans.mapNotNull { it.id }
@@ -54,8 +54,8 @@ class ReportDataService(
         } else emptyList()
         val schedulesByLoan = allSchedules.groupBy { it.loan?.id }
 
-        return investors.map { investor ->
-            val loans = loansByInvestor[investor.id] ?: emptyList()
+        return lenders.map { lender ->
+            val loans = loansByLender[lender.id] ?: emptyList()
             val activeLoans = loans.filter { it.status != LoanStatus.DRAFT && it.status != LoanStatus.CLOSED }
 
             val loanRows = loans.filter { it.status != LoanStatus.DRAFT }.map { loan ->
@@ -66,7 +66,7 @@ class ReportDataService(
                     .filter { it.status == RepaymentStatus.PENDING || it.status == RepaymentStatus.OVERDUE || it.status == RepaymentStatus.PARTIAL }
                     .minByOrNull { it.dueDate ?: LocalDate.MAX }
 
-                InvestorStatementLoan(
+                LenderStatementLoan(
                     loanCode = loan.loanCode ?: "",
                     loanId = loan.id.toString(),
                     status = loan.status.name,
@@ -87,17 +87,17 @@ class ReportDataService(
             val totalOutstanding = loanRows.sumOf { it.outstanding }
 
             // On-time rate: paid schedules that were paid on or before due date
-            val investorSchedules = loans.flatMap { loan -> schedulesByLoan[loan.id] ?: emptyList() }
-            val dueSchedules = investorSchedules.filter { it.dueDate?.let { d -> d <= dateTo } ?: false }
+            val lenderSchedules = loans.flatMap { loan -> schedulesByLoan[loan.id] ?: emptyList() }
+            val dueSchedules = lenderSchedules.filter { it.dueDate?.let { d -> d <= dateTo } ?: false }
             val paidOnTime = dueSchedules.count { it.status == RepaymentStatus.PAID }
             val onTimeRate = if (dueSchedules.isNotEmpty()) (paidOnTime.toDouble() / dueSchedules.size * 100) else 100.0
 
-            InvestorStatementResponse(
-                investorName = "${investor.firstName} ${investor.surname}",
-                investorCode = investor.investorCode ?: "",
+            LenderStatementResponse(
+                lenderName = "${lender.firstName} ${lender.surname}",
+                lenderCode = lender.lenderCode ?: "",
                 periodFrom = dateFrom.toString(),
                 periodTo = dateTo.toString(),
-                summary = InvestorStatementSummary(
+                summary = LenderStatementSummary(
                     totalFunded = totalFunded,
                     totalRepaid = totalRepaid,
                     totalOutstanding = totalOutstanding,
@@ -113,7 +113,7 @@ class ReportDataService(
 
     @Transactional(readOnly = true)
     fun getPortfolioSummary(tenantId: UUID): PortfolioSummaryResponse {
-        val loans = loanRepository.findByTenantIdAndStatusInWithInvestor(tenantId, ACTIVE_STATUSES)
+        val loans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, ACTIVE_STATUSES)
         val totalExposure = loans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
 
         // Batch-fetch all schedules for all loans
@@ -123,25 +123,25 @@ class ReportDataService(
         } else emptyList()
         val schedulesByLoan = allSchedules.groupBy { it.loan?.id }
 
-        val byInvestor = loans.groupBy { it.investor?.id }
-        val investorRows = byInvestor.map { (_, investorLoans) ->
-            val inv = investorLoans.first().investor ?: throw IllegalStateException("Loan must have an associated investor")
-            val exposure = investorLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
+        val byLender = loans.groupBy { it.lender?.id }
+        val lenderRows = byLender.map { (_, lenderLoans) ->
+            val inv = lenderLoans.first().lender ?: throw IllegalStateException("Loan must have an associated lender")
+            val exposure = lenderLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
             val exposurePct = if (totalExposure > BigDecimal.ZERO)
                 exposure.multiply(BigDecimal(100)).divide(totalExposure, 1, RoundingMode.HALF_UP).toDouble()
             else 0.0
 
-            val schedules = investorLoans.flatMap { loan -> schedulesByLoan[loan.id] ?: emptyList() }
+            val schedules = lenderLoans.flatMap { loan -> schedulesByLoan[loan.id] ?: emptyList() }
             val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
             val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
             val dueSchedules = schedules.filter { it.dueDate?.let { d -> d <= LocalDate.now() } ?: false }
             val paidOnTime = dueSchedules.count { it.status == RepaymentStatus.PAID }
             val onTimeRate = if (dueSchedules.isNotEmpty()) (paidOnTime.toDouble() / dueSchedules.size * 100) else 100.0
 
-            PortfolioInvestorRow(
-                investorName = "${inv.firstName} ${inv.surname}",
-                investorCode = inv.investorCode ?: "",
-                activeLoans = investorLoans.size,
+            PortfolioLenderRow(
+                lenderName = "${inv.firstName} ${inv.surname}",
+                lenderCode = inv.lenderCode ?: "",
+                activeLoans = lenderLoans.size,
                 totalExposure = exposure,
                 exposurePercent = exposurePct,
                 totalRepaid = totalRepaid,
@@ -150,17 +150,17 @@ class ReportDataService(
             )
         }.sortedByDescending { it.totalExposure }
 
-        val overallDue = investorRows.sumOf { it.totalExposure }
+        val overallDue = lenderRows.sumOf { it.totalExposure }
         val overallOnTimeRate = if (overallDue > BigDecimal.ZERO) {
-            investorRows.sumOf { it.onTimeRate * it.activeLoans } / investorRows.sumOf { it.activeLoans }.coerceAtLeast(1)
+            lenderRows.sumOf { it.onTimeRate * it.activeLoans } / lenderRows.sumOf { it.activeLoans }.coerceAtLeast(1)
         } else 100.0
 
         return PortfolioSummaryResponse(
             totalExposure = totalExposure,
-            totalInvestors = investorRows.size,
+            totalLenders = lenderRows.size,
             activeLoans = loans.size,
             overallOnTimeRate = overallOnTimeRate.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble(),
-            investors = investorRows
+            lenders = lenderRows
         )
     }
 
@@ -176,7 +176,7 @@ class ReportDataService(
             val loan = s.loan
             RepaymentScheduleReportRow(
                 loanCode = loan?.loanCode ?: "—",
-                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                lenderName = loan?.lender?.let { "${it.firstName} ${it.surname}" } ?: "—",
                 periodNumber = s.periodNumber ?: 0,
                 dueDate = s.dueDate?.toString() ?: "",
                 currency = loan?.currency ?: "",
@@ -213,7 +213,7 @@ class ReportDataService(
             val collected = s.actualAmountPaid ?: BigDecimal.ZERO
             CollectionsReportRow(
                 loanCode = loan?.loanCode ?: "—",
-                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                lenderName = loan?.lender?.let { "${it.firstName} ${it.surname}" } ?: "—",
                 currency = loan?.currency ?: "",
                 periodNumber = s.periodNumber ?: 0,
                 dueDate = s.dueDate?.toString() ?: "",
@@ -257,7 +257,7 @@ class ReportDataService(
             }
             OverdueAgingRow(
                 loanCode = loan?.loanCode ?: "—",
-                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                lenderName = loan?.lender?.let { "${it.firstName} ${it.surname}" } ?: "—",
                 currency = loan?.currency ?: "",
                 dueDate = s.dueDate?.toString() ?: "",
                 expectedAmount = s.expectedAmount ?: BigDecimal.ZERO,
@@ -285,9 +285,9 @@ class ReportDataService(
     @Transactional(readOnly = true)
     fun getLoanBookReport(tenantId: UUID, status: LoanStatus?): LoanBookReportResponse {
         val loans = if (status != null) {
-            loanRepository.findByTenantIdAndStatusInWithInvestor(tenantId, listOf(status))
+            loanRepository.findByTenantIdAndStatusInWithLender(tenantId, listOf(status))
         } else {
-            loanRepository.findByTenantIdAndStatusNotWithInvestor(tenantId, LoanStatus.DRAFT)
+            loanRepository.findByTenantIdAndStatusNotWithLender(tenantId, LoanStatus.DRAFT)
         }
 
         // Batch-fetch all schedules
@@ -304,7 +304,7 @@ class ReportDataService(
 
             LoanBookRow(
                 loanCode = loan.loanCode ?: "",
-                investorName = loan.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                lenderName = loan.lender?.let { "${it.firstName} ${it.surname}" } ?: "—",
                 status = loan.status.name,
                 currency = loan.currency ?: "",
                 principal = loan.principalAmount ?: BigDecimal.ZERO,
@@ -351,7 +351,7 @@ class ReportDataService(
             PaymentHistoryRow(
                 paymentDate = p.paymentDate?.toString() ?: "",
                 loanCode = loan?.loanCode ?: "—",
-                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                lenderName = loan?.lender?.let { "${it.firstName} ${it.surname}" } ?: "—",
                 amount = p.amount ?: BigDecimal.ZERO,
                 currency = p.currency ?: "",
                 method = p.paymentMethod?.name?.replace("_", " ") ?: "",
@@ -444,7 +444,7 @@ class ReportDataService(
         val rows = loans.map { loan ->
             DisbursementRow(
                 loanCode = loan.loanCode ?: "",
-                investorName = loan.investor?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                lenderName = loan.lender?.let { "${it.firstName} ${it.surname}" } ?: "—",
                 currency = loan.currency ?: "",
                 principal = loan.principalAmount ?: BigDecimal.ZERO,
                 interestRate = loan.interestRate ?: BigDecimal.ZERO,

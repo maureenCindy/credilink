@@ -5,5 +5,5 @@ import org.springframework.data.jpa.repository.JpaRepository
 import java.util.UUID
 
 interface KycDocumentRepository : JpaRepository<KycDocument, UUID> {
-    fun findByInvestorId(investorId: UUID): List<KycDocument>
+    fun findByLenderId(lenderId: UUID): List<KycDocument>
 }

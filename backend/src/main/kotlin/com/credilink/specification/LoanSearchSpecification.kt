@@ -1,6 +1,6 @@
 package com.credilink.specification
 
-import com.credilink.entity.Investor
+import com.credilink.entity.Lender
 import com.credilink.entity.Loan
 import com.credilink.enums.InterestModel
 import com.credilink.enums.LoanStatus
@@ -18,11 +18,11 @@ class LoanSearchSpecification(
         if (search.isNullOrBlank()) return null
         val term = "%${search.lowercase()}%"
         return Specification { root, _, cb ->
-            val investorJoin = root.join<Loan, Investor>("investor", JoinType.LEFT)
+            val lenderJoin = root.join<Loan, Lender>("lender", JoinType.LEFT)
             cb.or(
                 cb.like(cb.lower(root.get("loanCode")), term),
-                cb.like(cb.lower(investorJoin.get("firstName")), term),
-                cb.like(cb.lower(investorJoin.get("surname")), term),
+                cb.like(cb.lower(lenderJoin.get("firstName")), term),
+                cb.like(cb.lower(lenderJoin.get("surname")), term),
             )
         }
     }

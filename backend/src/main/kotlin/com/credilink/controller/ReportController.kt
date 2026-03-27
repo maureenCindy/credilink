@@ -64,18 +64,18 @@ class ReportController(
 
     // ── Data endpoints for on-screen previews ──
 
-    @GetMapping("/investor-statement")
+    @GetMapping("/lender-statement")
     @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
-    fun getInvestorStatement(
+    fun getLenderStatement(
         @AuthenticationPrincipal user: CustomUserDetails,
-        @RequestParam(required = false) investorId: UUID?,
+        @RequestParam(required = false) lenderId: UUID?,
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
-    ): ResponseEntity<ApiResponse<List<InvestorStatementResponse>>> {
+    ): ResponseEntity<ApiResponse<List<LenderStatementResponse>>> {
         staffPermissionService.requireAccess(user,"reports", "View")
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        val data = reportDataService.getInvestorStatement(user.tenantId, investorId, from, to)
+        val data = reportDataService.getLenderStatement(user.tenantId, lenderId, from, to)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 

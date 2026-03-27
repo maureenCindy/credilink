@@ -50,7 +50,7 @@ class TaskService(
     private val taskReminderRepository: TaskReminderRepository,
     private val taskAttachmentRepository: TaskAttachmentRepository,
     private val tenantRepository: TenantRepository,
-    private val investorPaymentMethodService: InvestorPaymentMethodService,
+    private val lenderPaymentMethodService: LenderPaymentMethodService,
     private val taskStatusHistoryService: TaskStatusHistoryService
 ) {
 
@@ -576,9 +576,9 @@ class TaskService(
         for (task in repaymentTasks) {
             val loan = loanMap[task.loanId]
             if (loan != null) {
-                loan.investor?.id?.let { investorId ->
+                loan.lender?.id?.let { lenderId ->
                     if (!paymentInstructionsMap.containsKey(task.id)) {
-                        val instructions = investorPaymentMethodService.getPaymentInstructions(investorId, tenantId)
+                        val instructions = lenderPaymentMethodService.getPaymentInstructions(lenderId, tenantId)
                         if (instructions != null) {
                             paymentInstructionsMap[task.id!!] = instructions
                         }
@@ -623,8 +623,8 @@ class TaskService(
         // Enrich repayment tasks with payment instructions
         val paymentInstructions: PaymentInstructionsResponse? =
             if (task.category == TaskCategory.REPAYMENT && loan != null) {
-                loan.investor?.id?.let { investorId ->
-                    investorPaymentMethodService.getPaymentInstructions(investorId, taskTenantId)
+                loan.lender?.id?.let { lenderId ->
+                    lenderPaymentMethodService.getPaymentInstructions(lenderId, taskTenantId)
                 }
             } else null
 

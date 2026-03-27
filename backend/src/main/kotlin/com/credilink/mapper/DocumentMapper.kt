@@ -9,7 +9,7 @@ import com.credilink.entity.TaskAttachment
 
 fun KycDocument.toResponse() = KycDocumentResponse(
     id = id.toString(),
-    investorId = investor?.id.toString(),
+    lenderId = lender?.id.toString(),
     documentType = documentType!!.name,
     fileName = fileName!!,
     fileSize = fileSize,

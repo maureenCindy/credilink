@@ -9,7 +9,7 @@ import com.credilink.enums.LoanDocumentType
 import com.credilink.exception.BadRequestException
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
-import com.credilink.repository.InvestorRepository
+import com.credilink.repository.LenderRepository
 import com.credilink.repository.KycDocumentRepository
 import com.credilink.repository.LoanDocumentRepository
 import com.credilink.repository.LoanRepository
@@ -25,20 +25,20 @@ class DocumentService(
     private val fileStorageService: FileStorageService,
     private val kycDocumentRepository: KycDocumentRepository,
     private val loanDocumentRepository: LoanDocumentRepository,
-    private val investorRepository: InvestorRepository,
+    private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository
 ) {
 
     @Transactional
     fun uploadKycDocument(
-        investorId: UUID,
+        lenderId: UUID,
         tenantId: UUID,
         userId: UUID,
         file: MultipartFile,
         documentType: String
     ): KycDocumentResponse {
-        val investor = investorRepository.findByIdAndTenantId(investorId, tenantId)
-            ?: throw ResourceNotFoundException("Investor not found")
+        val lender = lenderRepository.findByIdAndTenantId(lenderId, tenantId)
+            ?: throw ResourceNotFoundException("Lender not found")
 
         val type = try {
             KycDocumentType.valueOf(documentType)
@@ -46,10 +46,10 @@ class DocumentService(
             throw BadRequestException("Invalid KYC document type: $documentType")
         }
 
-        val filePath = fileStorageService.store(file, tenantId, "kyc/$investorId")
+        val filePath = fileStorageService.store(file, tenantId, "kyc/$lenderId")
 
         val document = KycDocument().apply {
-            this.investor = investor
+            this.lender = lender
             this.documentType = type
             this.fileName = file.originalFilename ?: "unknown"
             this.filePath = filePath
@@ -64,23 +64,23 @@ class DocumentService(
     }
 
     @Transactional(readOnly = true)
-    fun getKycDocuments(investorId: UUID, tenantId: UUID): List<KycDocumentResponse> {
-        investorRepository.findByIdAndTenantId(investorId, tenantId)
-            ?: throw ResourceNotFoundException("Investor not found")
+    fun getKycDocuments(lenderId: UUID, tenantId: UUID): List<KycDocumentResponse> {
+        lenderRepository.findByIdAndTenantId(lenderId, tenantId)
+            ?: throw ResourceNotFoundException("Lender not found")
 
-        return kycDocumentRepository.findByInvestorId(investorId).map { it.toResponse() }
+        return kycDocumentRepository.findByLenderId(lenderId).map { it.toResponse() }
     }
 
     @Transactional(readOnly = true)
-    fun downloadKycDocument(investorId: UUID, documentId: UUID, tenantId: UUID): Pair<Resource, KycDocument> {
-        investorRepository.findByIdAndTenantId(investorId, tenantId)
-            ?: throw ResourceNotFoundException("Investor not found")
+    fun downloadKycDocument(lenderId: UUID, documentId: UUID, tenantId: UUID): Pair<Resource, KycDocument> {
+        lenderRepository.findByIdAndTenantId(lenderId, tenantId)
+            ?: throw ResourceNotFoundException("Lender not found")
 
         val document = kycDocumentRepository.findById(documentId)
             .orElseThrow { ResourceNotFoundException("KYC document not found") }
 
-        if (document.investor?.id != investorId) {
-            throw ResourceNotFoundException("KYC document not found for this investor")
+        if (document.lender?.id != lenderId) {
+            throw ResourceNotFoundException("KYC document not found for this lender")
         }
 
         val resource = fileStorageService.loadAsResource(document.filePath ?: throw IllegalStateException("Document filePath must not be null"))

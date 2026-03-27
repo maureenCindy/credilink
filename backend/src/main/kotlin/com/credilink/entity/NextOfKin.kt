@@ -8,7 +8,7 @@ class NextOfKin : TenantAwareBaseEntity() {
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "investor_id", nullable = false)
-    var investor: Investor? = null
+    var lender: Lender? = null
 
     @Column(name = "full_name", nullable = false, length = 200)
     var fullName: String? = null

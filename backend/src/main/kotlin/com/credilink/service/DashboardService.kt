@@ -8,7 +8,7 @@ import com.credilink.enums.RepaymentStatus
 import com.credilink.enums.TaskStatus
 import com.credilink.mapper.toResponse
 import com.credilink.permission.ResponseShaper
-import com.credilink.repository.InvestorRepository
+import com.credilink.repository.LenderRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.repository.TaskRepository
@@ -23,7 +23,7 @@ import java.util.UUID
 
 @Service
 class DashboardService(
-    private val investorRepository: InvestorRepository,
+    private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
     private val repaymentScheduleRepository: RepaymentScheduleRepository,
     private val taskRepository: TaskRepository
@@ -64,7 +64,7 @@ class DashboardService(
     @Transactional(readOnly = true)
     fun getAdminDashboard(tenantId: UUID): AdminDashboardResponse {
         val today = LocalDate.now()
-        val allLoans = loanRepository.findByTenantIdAndStatusInWithInvestor(tenantId, METRIC_STATUSES)
+        val allLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, METRIC_STATUSES)
 
         return AdminDashboardResponse(
             kpis = buildKpis(tenantId, allLoans, today),
@@ -73,7 +73,7 @@ class DashboardService(
             statusBreakdown = buildStatusBreakdown(allLoans),
             interestModelMix = buildInterestModelMix(allLoans),
             overdueSeverity = buildOverdueSeverity(tenantId, allLoans, today),
-            investorConcentration = buildInvestorConcentration(allLoans),
+            lenderConcentration = buildLenderConcentration(allLoans),
             collectionRate = buildCollectionRate(tenantId, today),
             totalInterestCost = buildInterestCost(tenantId, allLoans),
             renewalCandidates = buildRenewalCandidates(tenantId, allLoans, today),
@@ -230,10 +230,10 @@ class DashboardService(
             )
         } else null
 
-        // ── Investors section ──
-        val investors = if ("investors" in enabledEntities) {
-            StaffInvestorSection(
-                totalInvestors = investorRepository.countByTenantId(tenantId)
+        // ── Lenders section ──
+        val lenders = if ("lenders" in enabledEntities) {
+            StaffLenderSection(
+                totalLenders = lenderRepository.countByTenantId(tenantId)
             )
         } else null
 
@@ -241,7 +241,7 @@ class DashboardService(
             tasks = tasks,
             loans = loans,
             repayments = repayments,
-            investors = investors
+            lenders = lenders
         )
     }
 
@@ -377,7 +377,7 @@ class DashboardService(
 
     private fun buildKpis(tenantId: UUID, allLoans: List<Loan>, today: LocalDate): DashboardKpis {
         val totalPrincipal = allLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
-        val investorCount = investorRepository.countByTenantId(tenantId)
+        val lenderCount = lenderRepository.countByTenantId(tenantId)
 
         // Combined: [unpaidAmount, count] in one query instead of two
         val overdueStatuses = listOf(RepaymentStatus.PENDING, RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
@@ -413,7 +413,7 @@ class DashboardService(
             dueThisMonthCount = dueThisMonthCount,
             totalPrincipal = totalPrincipal,
             activeLoanCount = allLoans.size.toLong(),
-            investorCount = investorCount,
+            lenderCount = lenderCount,
             blendedEffectiveRate = blendedRate
         )
     }
@@ -492,7 +492,7 @@ class DashboardService(
                     val days = ChronoUnit.DAYS.between(today, md).toInt()
                     MaturityLoan(
                         loanCode = loan.loanCode ?: "",
-                        investorName = investorName(loan),
+                        lenderName = lenderName(loan),
                         maturityAmount = loan.maturityAmount ?: loan.principalAmount ?: BigDecimal.ZERO,
                         daysRemaining = days,
                         isBullet = isBulletModel(loan.interestModel)
@@ -581,18 +581,18 @@ class DashboardService(
             .take(10)
     }
 
-    // ── Investor Concentration (M-11) ──
+    // ── Lender Concentration (M-11) ──
 
-    private fun buildInvestorConcentration(allLoans: List<Loan>): List<InvestorExposure> {
+    private fun buildLenderConcentration(allLoans: List<Loan>): List<LenderExposure> {
         val totalPrincipal = allLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
 
         return allLoans
-            .groupBy { it.investor?.id }
+            .groupBy { it.lender?.id }
             .map { (_, loans) ->
                 val principal = loans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
-                val name = investorName(loans.first())
-                InvestorExposure(
-                    investorName = name,
+                val name = lenderName(loans.first())
+                LenderExposure(
+                    lenderName = name,
                     principalTotal = principal,
                     percentage = if (totalPrincipal > BigDecimal.ZERO) principal.multiply(BigDecimal(100)).divide(totalPrincipal, 0, RoundingMode.HALF_UP).toInt() else 0
                 )
@@ -701,7 +701,7 @@ class DashboardService(
                 val md = loan.maturityDate ?: today
                 RenewalCandidate(
                     loanCode = loan.loanCode ?: "",
-                    investorName = investorName(loan),
+                    lenderName = lenderName(loan),
                     principalAmount = loan.principalAmount ?: BigDecimal.ZERO,
                     daysToMaturity = ChronoUnit.DAYS.between(today, md).toInt(),
                     collectionRate = collectionRates[loan.id]
@@ -746,17 +746,17 @@ class DashboardService(
             (BigDecimal.ONE.subtract(overdueAmount.divide(totalDueAmount, 6, RoundingMode.HALF_UP))).toDouble() * 100.0
         } else 100.0
 
-        // 3. Portfolio Diversification (15%) — penalize if any single investor has >50% exposure
+        // 3. Portfolio Diversification (15%) — penalize if any single lender has >50% exposure
         val totalPrincipal = allLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
-        val maxInvestorExposure = allLoans
-            .groupBy { it.investor?.id }
+        val maxLenderExposure = allLoans
+            .groupBy { it.lender?.id }
             .values
             .maxOfOrNull { group -> group.sumOf { it.principalAmount ?: BigDecimal.ZERO } }
             ?: BigDecimal.ZERO
         val maxExposurePct = if (totalPrincipal > BigDecimal.ZERO) {
-            maxInvestorExposure.multiply(BigDecimal(100)).divide(totalPrincipal, 2, RoundingMode.HALF_UP).toDouble()
+            maxLenderExposure.multiply(BigDecimal(100)).divide(totalPrincipal, 2, RoundingMode.HALF_UP).toDouble()
         } else 0.0
-        // Diversification: penalize high concentration. Single investor = 0% diversification.
+        // Diversification: penalize high concentration. Single lender = 0% diversification.
         val diversificationScore = when {
             maxExposurePct <= 25.0 -> 100.0
             maxExposurePct >= 100.0 -> 0.0
@@ -787,7 +787,7 @@ class DashboardService(
         val concerns = mutableListOf<String>()
         if (collectionRateScore < 70) concerns.add("Low collection rate (${collectionRateScore.toBigDecimal().setScale(0, RoundingMode.HALF_UP)}%)")
         if (overdueRepaymentScore < 70) concerns.add("High overdue repayments")
-        if (diversificationScore < 70) concerns.add("Concentrated investor exposure (${maxExposurePct.toBigDecimal().setScale(0, RoundingMode.HALF_UP)}% with one investor)")
+        if (diversificationScore < 70) concerns.add("Concentrated lender exposure (${maxExposurePct.toBigDecimal().setScale(0, RoundingMode.HALF_UP)}% with one lender)")
         if (taskCompletionScore < 70) concerns.add("$overdueTaskCount overdue task${if (overdueTaskCount != 1L) "s" else ""}")
 
         val label = when {
@@ -886,8 +886,8 @@ class DashboardService(
         return model == InterestModel.COMPOUNDED_BULLET || model == InterestModel.NON_COMPOUND_BULLET
     }
 
-    private fun investorName(loan: Loan): String {
-        val investor = loan.investor ?: return "Unknown"
-        return listOfNotNull(investor.surname, investor.firstName).joinToString(", ").ifEmpty { "Unknown" }
+    private fun lenderName(loan: Loan): String {
+        val lender = loan.lender ?: return "Unknown"
+        return listOfNotNull(lender.surname, lender.firstName).joinToString(", ").ifEmpty { "Unknown" }
     }
 }

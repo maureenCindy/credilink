@@ -7,7 +7,7 @@ data class PaymentResponse(
     val repaymentScheduleId: String,
     val loanId: String,
     val loanCode: String?,
-    val investorName: String?,
+    val lenderName: String?,
     val periodNumber: Int?,
     val amount: String,
     val currency: String,

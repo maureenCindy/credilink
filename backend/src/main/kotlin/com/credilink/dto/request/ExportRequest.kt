@@ -1,7 +1,7 @@
 package com.credilink.dto.request
 
 import com.credilink.enums.DataSection
-import com.credilink.enums.InvestorStatus
+import com.credilink.enums.LenderStatus
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.Size
 
@@ -14,7 +14,7 @@ data class ExportRequest(
 )
 
 data class ExportFilters(
-    val status: InvestorStatus? = null,
+    val status: LenderStatus? = null,
     @field:Size(max = 500, message = "Search must be at most 500 characters")
     val search: String? = null,
 )

@@ -14,7 +14,7 @@ import com.credilink.enums.TenantStatus
 import com.credilink.exception.DuplicateResourceException
 import com.credilink.mapper.toResponse
 import com.credilink.mapper.toSummary
-import com.credilink.repository.InvestorRepository
+import com.credilink.repository.LenderRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.SubscriptionPlanRepository
 import com.credilink.repository.TenantRepository
@@ -31,7 +31,7 @@ class TenantService(
     private val tenantRepository: TenantRepository,
     private val userRepository: UserRepository,
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
-    private val investorRepository: InvestorRepository,
+    private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
     private val jwtTokenProvider: JwtTokenProvider,
     private val auditService: AuditService,
@@ -111,8 +111,8 @@ class TenantService(
 
         return PlanUsageResponse(
             tier = tier.name,
-            currentInvestors = investorRepository.countByTenantId(tenantId),
-            maxInvestors = plan.maxInvestors ?: throw IllegalStateException("Plan maxInvestors must not be null"),
+            currentLenders = lenderRepository.countByTenantId(tenantId),
+            maxLenders = plan.maxLenders ?: throw IllegalStateException("Plan maxLenders must not be null"),
             currentLoans = loanRepository.countByTenantId(tenantId),
             maxLoans = plan.maxLoans ?: throw IllegalStateException("Plan maxLoans must not be null"),
             activeLoans = loanRepository.countByTenantIdAndStatusIn(tenantId, activeStatuses),

@@ -15,8 +15,8 @@ import java.util.UUID
 interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<Loan> {
     fun findByTenantId(tenantId: UUID, pageable: Pageable): Page<Loan>
     fun findByIdAndTenantId(id: UUID, tenantId: UUID): Loan?
-    fun findByInvestorIdAndTenantId(investorId: UUID, tenantId: UUID): List<Loan>
-    fun findByInvestorIdInAndTenantId(investorIds: Collection<UUID>, tenantId: UUID): List<Loan>
+    fun findByLenderIdAndTenantId(lenderId: UUID, tenantId: UUID): List<Loan>
+    fun findByLenderIdInAndTenantId(lenderIds: Collection<UUID>, tenantId: UUID): List<Loan>
     fun countByTenantId(tenantId: UUID): Long
     fun countByTenantIdAndStatusNot(tenantId: UUID, status: LoanStatus): Long
     fun countByTenantIdAndStatus(tenantId: UUID, status: LoanStatus): Long
@@ -29,14 +29,14 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
 
     fun findByTenantIdAndStatusNot(tenantId: UUID, status: LoanStatus): List<Loan>
 
-    @Query("SELECT l FROM Loan l JOIN FETCH l.investor WHERE l.tenantId = :tenantId AND l.status <> :status")
-    fun findByTenantIdAndStatusNotWithInvestor(
+    @Query("SELECT l FROM Loan l JOIN FETCH l.lender WHERE l.tenantId = :tenantId AND l.status <> :status")
+    fun findByTenantIdAndStatusNotWithLender(
         @Param("tenantId") tenantId: UUID,
         @Param("status") status: LoanStatus
     ): List<Loan>
 
-    @Query("SELECT l FROM Loan l JOIN FETCH l.investor WHERE l.tenantId = :tenantId AND l.status IN :statuses")
-    fun findByTenantIdAndStatusInWithInvestor(
+    @Query("SELECT l FROM Loan l JOIN FETCH l.lender WHERE l.tenantId = :tenantId AND l.status IN :statuses")
+    fun findByTenantIdAndStatusInWithLender(
         @Param("tenantId") tenantId: UUID,
         @Param("statuses") statuses: List<LoanStatus>
     ): List<Loan>
@@ -44,13 +44,13 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
     @Query("SELECT COALESCE(SUM(l.principalAmount), 0) FROM Loan l WHERE l.tenantId = :tenantId AND l.status IN :statuses")
     fun sumPrincipalByTenantIdAndStatusIn(@Param("tenantId") tenantId: UUID, @Param("statuses") statuses: List<LoanStatus>): BigDecimal?
 
-    @Query("SELECT l FROM Loan l JOIN FETCH l.investor WHERE l.tenantId = :tenantId AND l.investor.id = :investorId")
-    fun findByTenantIdAndInvestorIdWithInvestor(
+    @Query("SELECT l FROM Loan l JOIN FETCH l.lender WHERE l.tenantId = :tenantId AND l.lender.id = :lenderId")
+    fun findByTenantIdAndLenderIdWithLender(
         @Param("tenantId") tenantId: UUID,
-        @Param("investorId") investorId: UUID
+        @Param("lenderId") lenderId: UUID
     ): List<Loan>
 
-    @Query("SELECT l FROM Loan l JOIN FETCH l.investor WHERE l.tenantId = :tenantId AND l.status IN :statuses AND l.disbursementDate BETWEEN :start AND :end")
+    @Query("SELECT l FROM Loan l JOIN FETCH l.lender WHERE l.tenantId = :tenantId AND l.status IN :statuses AND l.disbursementDate BETWEEN :start AND :end")
     fun findDisbursedBetween(
         @Param("tenantId") tenantId: UUID,
         @Param("statuses") statuses: List<LoanStatus>,

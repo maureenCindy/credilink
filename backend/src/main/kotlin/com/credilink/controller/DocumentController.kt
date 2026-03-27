@@ -26,16 +26,16 @@ class DocumentController(
 ) {
     // ── KYC Documents ──────────────────────────────────────────────────
 
-    @PostMapping("/kyc/{investorId}")
+    @PostMapping("/kyc/{lenderId}")
     fun uploadKycDocument(
-        @PathVariable investorId: UUID,
+        @PathVariable lenderId: UUID,
         @RequestParam file: MultipartFile,
         @RequestParam documentType: String,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<KycDocumentResponse>> {
-        staffPermissionService.requireAccess(user,"investors", "Upload Documents")
+        staffPermissionService.requireAccess(user,"lenders", "Upload Documents")
         val result = documentService.uploadKycDocument(
-            investorId = investorId,
+            lenderId = lenderId,
             tenantId = user.tenantId,
             userId = user.id,
             file = file,
@@ -46,26 +46,26 @@ class DocumentController(
         )
     }
 
-    @GetMapping("/kyc/{investorId}")
+    @GetMapping("/kyc/{lenderId}")
     fun getKycDocuments(
-        @PathVariable investorId: UUID,
+        @PathVariable lenderId: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<List<KycDocumentResponse>>> {
-        staffPermissionService.requireAccess(user,"investors", "View Documents")
-        val documents = documentService.getKycDocuments(investorId, user.tenantId)
+        staffPermissionService.requireAccess(user,"lenders", "View Documents")
+        val documents = documentService.getKycDocuments(lenderId, user.tenantId)
         return ResponseEntity.ok(
             ApiResponse(data = documents, message = "Success", status = 200)
         )
     }
 
-    @GetMapping("/kyc/{investorId}/{documentId}/download")
+    @GetMapping("/kyc/{lenderId}/{documentId}/download")
     fun downloadKycDocument(
-        @PathVariable investorId: UUID,
+        @PathVariable lenderId: UUID,
         @PathVariable documentId: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<Resource> {
-        staffPermissionService.requireAccess(user,"investors", "View Documents")
-        val (resource, document) = documentService.downloadKycDocument(investorId, documentId, user.tenantId)
+        staffPermissionService.requireAccess(user,"lenders", "View Documents")
+        val (resource, document) = documentService.downloadKycDocument(lenderId, documentId, user.tenantId)
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType(document.mimeType ?: "application/octet-stream"))
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"${document.fileName}\"")
@@ -77,7 +77,7 @@ class DocumentController(
         @PathVariable documentId: UUID,
         @AuthenticationPrincipal user: CustomUserDetails
     ): ResponseEntity<ApiResponse<Nothing>> {
-        staffPermissionService.requireAccess(user,"investors", "Upload Documents")
+        staffPermissionService.requireAccess(user,"lenders", "Upload Documents")
         documentService.deleteKycDocument(documentId, user.tenantId)
         return ResponseEntity.ok(
             ApiResponse(data = null, message = "KYC document deleted successfully", status = 200)

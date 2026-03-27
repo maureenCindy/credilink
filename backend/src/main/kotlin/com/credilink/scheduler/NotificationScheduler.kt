@@ -81,7 +81,7 @@ class NotificationScheduler(
 
     /**
      * Runs daily at 8:00 AM. Finds PENDING repayments due within the next 3 days
-     * and sends reminders to investors.
+     * and sends reminders to lenders.
      */
     @Scheduled(cron = "0 0 8 * * *")
     @SchedulerLock(name = "sendRepaymentReminders", lockAtMostFor = "10m", lockAtLeastFor = "1m")
@@ -98,15 +98,15 @@ class NotificationScheduler(
         for (repayment in upcoming) {
             try {
                 val loan = repayment.loan ?: continue
-                val investor = loan.investor ?: continue
+                val lender = loan.lender ?: continue
                 val tenantId = repayment.tenantId ?: continue
-                val investorName = "${investor.firstName} ${investor.surname}"
+                val lenderName = "${lender.firstName} ${lender.surname}"
                 val amount = formatCurrency(repayment.expectedAmount?.toDouble() ?: 0.0, loan.currency ?: "KES")
 
                 // In-app notification
                 notificationService.sendInApp(
                     tenantId = tenantId,
-                    userId = investor.createdBy ?: continue,
+                    userId = lender.createdBy ?: continue,
                     type = NotificationType.REPAYMENT_REMINDER,
                     title = "Repayment Due — ${loan.loanCode}",
                     message = "Repayment of $amount for ${loan.loanCode} is due on ${repayment.dueDate}",
@@ -115,11 +115,11 @@ class NotificationScheduler(
                 )
 
                 // Email notification
-                if (!investor.email.isNullOrBlank()) {
+                if (!lender.email.isNullOrBlank()) {
                     emailService.sendRepaymentReminder(
                         tenantId = tenantId,
-                        to = investor.email!!,
-                        investorName = investorName,
+                        to = lender.email!!,
+                        lenderName = lenderName,
                         loanCode = loan.loanCode!!,
                         amount = amount,
                         dueDate = repayment.dueDate.toString()
@@ -149,15 +149,15 @@ class NotificationScheduler(
         for (repayment in overdue) {
             try {
                 val loan = repayment.loan ?: continue
-                val investor = loan.investor ?: continue
+                val lender = loan.lender ?: continue
                 val tenantId = repayment.tenantId ?: continue
-                val investorName = "${investor.firstName} ${investor.surname}"
+                val lenderName = "${lender.firstName} ${lender.surname}"
                 val amount = formatCurrency(repayment.expectedAmount?.toDouble() ?: 0.0, loan.currency ?: "KES")
 
                 // In-app notification
                 notificationService.sendInApp(
                     tenantId = tenantId,
-                    userId = investor.createdBy ?: continue,
+                    userId = lender.createdBy ?: continue,
                     type = NotificationType.OVERDUE_ALERT,
                     title = "Overdue Payment — ${loan.loanCode}",
                     message = "Repayment of $amount for ${loan.loanCode} was due on ${repayment.dueDate} and is overdue",
@@ -166,11 +166,11 @@ class NotificationScheduler(
                 )
 
                 // Email notification
-                if (!investor.email.isNullOrBlank()) {
+                if (!lender.email.isNullOrBlank()) {
                     emailService.sendOverdueAlert(
                         tenantId = tenantId,
-                        to = investor.email!!,
-                        investorName = investorName,
+                        to = lender.email!!,
+                        lenderName = lenderName,
                         loanCode = loan.loanCode!!,
                         amount = amount,
                         dueDate = repayment.dueDate.toString()

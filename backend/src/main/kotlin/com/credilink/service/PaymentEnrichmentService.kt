@@ -40,7 +40,7 @@ class PaymentEnrichmentService(
             val loan = payment.loanId?.let { loanMap[it] }
             payment.toResponse(
                 loanCode = loan?.loanCode,
-                investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" },
+                lenderName = loan?.lender?.let { "${it.firstName} ${it.surname}" },
                 recordedByName = payment.recordedBy?.let { userMap[it] },
                 periodNumber = payment.repaymentScheduleId?.let { scheduleMap[it] }
             )
@@ -49,13 +49,13 @@ class PaymentEnrichmentService(
 
     fun enrichPaymentResponse(payment: Payment): PaymentResponse {
         val loan = payment.loanId?.let { loanRepository.findById(it).orElse(null) }
-        val investorName = loan?.investor?.let { "${it.firstName} ${it.surname}" }
+        val lenderName = loan?.lender?.let { "${it.firstName} ${it.surname}" }
         val recorder = payment.recordedBy?.let { userRepository.findById(it).orElse(null) }
         val recorderName = recorder?.let { "${it.firstName} ${it.lastName}" }
         val schedule = payment.repaymentScheduleId?.let { repaymentScheduleRepository.findById(it).orElse(null) }
         return payment.toResponse(
             loanCode = loan?.loanCode,
-            investorName = investorName,
+            lenderName = lenderName,
             recordedByName = recorderName,
             periodNumber = schedule?.periodNumber
         )

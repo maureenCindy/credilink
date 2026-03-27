@@ -1,7 +1,7 @@
 package com.credilink.tenant
 
 import com.credilink.exception.PlanLimitExceededException
-import com.credilink.repository.InvestorRepository
+import com.credilink.repository.LenderRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.SubscriptionPlanRepository
 import com.credilink.repository.TenantRepository
@@ -13,18 +13,18 @@ import java.util.UUID
 class PlanEnforcementService(
     private val tenantRepository: TenantRepository,
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
-    private val investorRepository: InvestorRepository,
+    private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
     private val userRepository: UserRepository
 ) {
-    fun checkCanCreateInvestor(tenantId: UUID) {
+    fun checkCanCreateLender(tenantId: UUID) {
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier)
             ?: throw IllegalStateException("No plan found for tier ${tenant.subscriptionTier}")
-        val currentCount = investorRepository.countByTenantId(tenantId)
-        if (currentCount >= plan.maxInvestors!!) {
+        val currentCount = lenderRepository.countByTenantId(tenantId)
+        if (currentCount >= plan.maxLenders!!) {
             throw PlanLimitExceededException(
-                "Investor limit reached (${plan.maxInvestors}). Upgrade your plan to add more investors."
+                "Lender limit reached (${plan.maxLenders}). Upgrade your plan to add more lenders."
             )
         }
     }

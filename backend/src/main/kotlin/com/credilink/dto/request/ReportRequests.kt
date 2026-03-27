@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size
 data class GenerateReportRequest(
     @field:NotBlank(message = "Report type is required")
     @field:Size(max = 50, message = "Report type must be at most 50 characters")
-    val type: String,  // LOAN_PORTFOLIO, REPAYMENT_SUMMARY, PAYMENT_HISTORY, INVESTOR_SUMMARY
+    val type: String,  // LOAN_PORTFOLIO, REPAYMENT_SUMMARY, PAYMENT_HISTORY, LENDER_SUMMARY
 
     @field:NotBlank(message = "Format is required")
     @field:Size(max = 10, message = "Format must be at most 10 characters")

@@ -1,0 +1,268 @@
+package com.credilink.service
+
+import com.credilink.config.FieldDefinition
+import com.credilink.config.LenderFieldAccessConfig
+import com.credilink.dto.response.ImportResultResponse
+import com.credilink.dto.response.ImportRowError
+import com.credilink.entity.Lender
+import com.credilink.enums.*
+import com.credilink.repository.LenderRepository
+import com.credilink.util.LenderCodeGenerator
+import com.opencsv.CSVReader
+import org.apache.poi.xssf.usermodel.XSSFWorkbook
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.util.UUID
+
+@Service
+class LenderImportService(
+    private val lenderRepository: LenderRepository,
+    private val fieldAccessConfig: LenderFieldAccessConfig,
+    private val auditService: AuditService
+) {
+
+    companion object {
+        private val EMAIL_REGEX = Regex("^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$")
+    }
+
+    fun generateTemplate(role: Role, format: String): ByteArray {
+        val allowed = fieldAccessConfig.getAllowedSections(role)
+        // For import templates, exclude STATUS section (read-only)
+        val importSections = allowed - DataSection.STATUS
+        val fields = fieldAccessConfig.getFieldsForSections(importSections)
+            .filter { it.fieldName != "lenderCode" } // auto-generated
+
+        return when (format.uppercase()) {
+            "XLSX" -> generateXlsxTemplate(fields)
+            else -> generateCsvTemplate(fields)
+        }
+    }
+
+    private fun generateCsvTemplate(fields: List<FieldDefinition>): ByteArray {
+        val header = fields.joinToString(",") { "\"${it.columnHeader}\"" }
+        return header.toByteArray(Charsets.UTF_8)
+    }
+
+    private fun generateXlsxTemplate(fields: List<FieldDefinition>): ByteArray {
+        val workbook = XSSFWorkbook()
+        val sheet = workbook.createSheet("Import Template")
+
+        val headerStyle = workbook.createCellStyle().apply {
+            val font = workbook.createFont()
+            font.bold = true
+            setFont(font)
+        }
+
+        val headerRow = sheet.createRow(0)
+        fields.forEachIndexed { index, field ->
+            val cell = headerRow.createCell(index)
+            cell.setCellValue(if (field.required) "${field.columnHeader} *" else field.columnHeader)
+            cell.cellStyle = headerStyle
+        }
+
+        fields.indices.forEach { sheet.autoSizeColumn(it) }
+
+        val out = java.io.ByteArrayOutputStream()
+        workbook.write(out)
+        workbook.close()
+        return out.toByteArray()
+    }
+
+    @Transactional
+    fun importFromFile(
+        tenantId: UUID,
+        userId: UUID,
+        role: Role,
+        inputStream: InputStream,
+        format: String
+    ): ImportResultResponse {
+        val allowed = fieldAccessConfig.getAllowedSections(role)
+        val importSections = allowed - DataSection.STATUS
+        val allowedFields = fieldAccessConfig.getFieldsForSections(importSections)
+            .filter { it.fieldName != "lenderCode" }
+
+        val rows = parseFile(inputStream, format)
+
+        if (rows.isEmpty()) {
+            return ImportResultResponse(0, 0, 0, emptyList())
+        }
+
+        val allowedHeaders = allowedFields.map { it.columnHeader.lowercase().replace(" *", "") }.toSet()
+        val headerToField = allowedFields.associateBy { it.columnHeader.lowercase().replace(" *", "") }
+
+        val errors = mutableListOf<ImportRowError>()
+        val validLenders = mutableListOf<Lender>()
+
+        val existingEmails = lenderRepository.findAll(
+            com.credilink.specification.LenderSearchSpecification(tenantId, null).toSpec()
+        ).mapNotNull { it.email?.lowercase() }.toSet()
+
+        val seenEmails = mutableSetOf<String>()
+
+        rows.forEachIndexed { index, row ->
+            val rowNum = index + 2 // 1-indexed, +1 for header
+
+            // Map headers to field names
+            val fieldValues = mutableMapOf<String, String>()
+            row.forEach { (header, value) ->
+                val field = headerToField[header.lowercase()]
+                if (field != null) {
+                    fieldValues[field.fieldName] = value.trim()
+                }
+            }
+
+            val rowErrors = validateRow(rowNum, row, fieldValues, allowedFields, allowedHeaders, existingEmails, seenEmails)
+
+            if (rowErrors.isNotEmpty()) {
+                errors.addAll(rowErrors)
+            } else {
+                validLenders.add(buildLenderFromRow(fieldValues, tenantId, userId))
+            }
+        }
+
+        if (validLenders.isNotEmpty()) {
+            lenderRepository.saveAll(validLenders)
+        }
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = userId,
+            action = AuditAction.IMPORT,
+            entityType = "Lender",
+            description = "Imported lenders — total: ${rows.size}, success: ${validLenders.size}, errors: ${errors.size}"
+        )
+
+        return ImportResultResponse(
+            totalRows = rows.size,
+            successCount = validLenders.size,
+            errorCount = errors.groupBy { it.row }.size,
+            errors = errors
+        )
+    }
+
+    private fun parseFile(inputStream: InputStream, format: String): List<Map<String, String>> {
+        return when (format.uppercase()) {
+            "XLSX" -> parseXlsx(inputStream)
+            else -> parseCsv(inputStream)
+        }
+    }
+
+    private fun validateRow(
+        rowNum: Int,
+        row: Map<String, String>,
+        fieldValues: Map<String, String>,
+        allowedFields: List<FieldDefinition>,
+        allowedHeaders: Set<String>,
+        existingEmails: Set<String>,
+        seenEmails: MutableSet<String>
+    ): List<ImportRowError> {
+        val rowErrors = mutableListOf<ImportRowError>()
+
+        // Check for forbidden columns
+        val rowHeaders = row.keys.map { it.lowercase() }
+        val forbidden = rowHeaders.filter { it !in allowedHeaders }
+        if (forbidden.isNotEmpty()) {
+            rowErrors.add(ImportRowError(rowNum, null, "Forbidden columns: ${forbidden.joinToString()}"))
+        }
+
+        // Required field validation
+        allowedFields.filter { it.required }.forEach { field ->
+            val value = fieldValues[field.fieldName]
+            if (value.isNullOrBlank()) {
+                rowErrors.add(ImportRowError(rowNum, field.columnHeader, "${field.columnHeader} is required"))
+            }
+        }
+
+        // Email validation
+        val email = fieldValues["email"]
+        if (!email.isNullOrBlank()) {
+            if (!EMAIL_REGEX.matches(email)) {
+                rowErrors.add(ImportRowError(rowNum, "Email", "Invalid email format"))
+            } else if (email.lowercase() in existingEmails) {
+                rowErrors.add(ImportRowError(rowNum, "Email", "Email already exists"))
+            } else if (email.lowercase() in seenEmails) {
+                rowErrors.add(ImportRowError(rowNum, "Email", "Duplicate email in file"))
+            } else {
+                seenEmails.add(email.lowercase())
+            }
+        }
+
+        return rowErrors
+    }
+
+    private fun buildLenderFromRow(
+        fieldValues: Map<String, String>,
+        tenantId: UUID,
+        createdBy: UUID
+    ): Lender {
+        val firstName = fieldValues["firstName"] ?: ""
+        val surname = fieldValues["surname"] ?: ""
+
+        var code = LenderCodeGenerator.generate(firstName, surname)
+        var counter = 1
+        while (lenderRepository.existsByLenderCodeAndTenantId(code, tenantId)) {
+            code = "${code}${counter++}"
+        }
+
+        return Lender().apply {
+            this.tenantId = tenantId
+            this.lenderCode = code
+            this.surname = surname
+            this.firstName = firstName
+            this.nationalId = fieldValues["nationalId"]
+            this.email = fieldValues["email"]
+            this.phone = fieldValues["phone"]
+            this.physicalAddress = fieldValues["physicalAddress"]
+            this.bankName = fieldValues["bankName"]
+            this.bankAccountNumber = fieldValues["bankAccountNumber"]
+            this.bankBranchCode = fieldValues["bankBranchCode"]
+            this.taxId = fieldValues["taxId"]
+            this.preferredCurrencies = fieldValues["preferredCurrencies"] ?: "KES"
+            this.preferredChannels = fieldValues["preferredChannels"] ?: "EMAIL"
+            this.createdBy = createdBy
+        }
+    }
+
+    private fun parseCsv(inputStream: InputStream): List<Map<String, String>> {
+        val reader = CSVReader(InputStreamReader(inputStream, Charsets.UTF_8))
+        val allRows = reader.readAll()
+        reader.close()
+
+        if (allRows.isEmpty()) return emptyList()
+
+        val headers = allRows[0].map { it.trim().replace(" *", "") }
+        return allRows.drop(1).map { row ->
+            headers.zip(row.map { it.trim() }).toMap()
+        }
+    }
+
+    private fun parseXlsx(inputStream: InputStream): List<Map<String, String>> {
+        XSSFWorkbook(inputStream).use { workbook ->
+            val sheet = workbook.getSheetAt(0)
+            val rows = mutableListOf<Map<String, String>>()
+
+            val headerRow = sheet.getRow(0) ?: return emptyList()
+            val headers = (0 until headerRow.lastCellNum).map {
+                headerRow.getCell(it)?.stringCellValue?.trim()?.replace(" *", "") ?: ""
+            }
+
+            for (i in 1..sheet.lastRowNum) {
+                val row = sheet.getRow(i) ?: continue
+                val rowData = mutableMapOf<String, String>()
+                headers.forEachIndexed { index, header ->
+                    if (header.isNotBlank()) {
+                        val cell = row.getCell(index)
+                        rowData[header] = cell?.toString()?.trim() ?: ""
+                    }
+                }
+                // Skip fully empty rows
+                if (rowData.values.any { it.isNotBlank() }) {
+                    rows.add(rowData)
+                }
+            }
+            return rows
+        }
+    }
+}

@@ -11,7 +11,7 @@ class KycDocument : TenantAwareBaseEntity() {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "investor_id", nullable = false)
-    var investor: Investor? = null
+    var lender: Lender? = null
 
     @Enumerated(EnumType.STRING)
     @Column(name = "document_type", nullable = false)

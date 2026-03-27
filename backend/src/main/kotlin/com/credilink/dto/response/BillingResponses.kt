@@ -20,7 +20,7 @@ data class BillingTransactionResponse(
 data class SubscriptionPlanResponse(
     val id: String,
     val tier: String,
-    val maxInvestors: Int,
+    val maxLenders: Int,
     val maxLoans: Int,
     val maxUsers: Int,
     val features: List<String>,

@@ -35,17 +35,17 @@ class EmailService(
         sendPlatformEmail(to, subject, body)
     }
 
-    // ── Tenant-level emails (investor/staff comms) ──
+    // ── Tenant-level emails (lender/staff comms) ──
 
     fun sendNotificationEmail(tenantId: UUID, to: String, subject: String, body: String) {
         sendTenantEmail(tenantId, to, subject, body)
     }
 
-    fun sendRepaymentReminder(tenantId: UUID, to: String, investorName: String, loanCode: String, amount: String, dueDate: String) {
+    fun sendRepaymentReminder(tenantId: UUID, to: String, lenderName: String, loanCode: String, amount: String, dueDate: String) {
         val b = messagingFactory.getTenantBranding(tenantId)
         val subject = "Repayment Reminder — $loanCode"
         val body = """
-            <p>Dear $investorName,</p>
+            <p>Dear $lenderName,</p>
             <p>This is a friendly reminder that a repayment of <strong>$amount</strong> for loan <strong>$loanCode</strong> is due on <strong>$dueDate</strong>.</p>
             <p>Please ensure timely payment to avoid any penalties.</p>
             <p>Thank you,<br/>The ${b.orgName} Team</p>
@@ -53,11 +53,11 @@ class EmailService(
         sendTenantEmail(tenantId, to, subject, body, b)
     }
 
-    fun sendOverdueAlert(tenantId: UUID, to: String, investorName: String, loanCode: String, amount: String, dueDate: String) {
+    fun sendOverdueAlert(tenantId: UUID, to: String, lenderName: String, loanCode: String, amount: String, dueDate: String) {
         val b = messagingFactory.getTenantBranding(tenantId)
         val subject = "Overdue Payment Alert — $loanCode"
         val body = """
-            <p>Dear $investorName,</p>
+            <p>Dear $lenderName,</p>
             <p>Your repayment of <strong>$amount</strong> for loan <strong>$loanCode</strong> was due on <strong>$dueDate</strong> and is now <strong>overdue</strong>.</p>
             <p>Please arrange payment at your earliest convenience.</p>
             <p>Thank you,<br/>The ${b.orgName} Team</p>
@@ -83,11 +83,11 @@ class EmailService(
         sendTenantEmail(tenantId, to, subject, body, b)
     }
 
-    fun sendPaymentConfirmation(tenantId: UUID, to: String, investorName: String, loanCode: String, amount: String) {
+    fun sendPaymentConfirmation(tenantId: UUID, to: String, lenderName: String, loanCode: String, amount: String) {
         val b = messagingFactory.getTenantBranding(tenantId)
         val subject = "Payment Confirmed — $loanCode"
         val body = """
-            <p>Dear $investorName,</p>
+            <p>Dear $lenderName,</p>
             <p>We have received and confirmed your payment of <strong>$amount</strong> for loan <strong>$loanCode</strong>.</p>
             <p>Thank you for your prompt payment.</p>
             <p>Best regards,<br/>The ${b.orgName} Team</p>

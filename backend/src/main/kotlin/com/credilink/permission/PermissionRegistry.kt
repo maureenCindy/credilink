@@ -32,21 +32,21 @@ object PermissionRegistry {
 
     val ENTITIES: Map<String, EntityDef> = mapOf(
 
-        // ─── Investors ───────────────────────────────────────────────
-        "investors" to EntityDef(
-            key = "investors",
-            label = "Investors",
+        // ─── Lenders ───────────────────────────────────────────────
+        "lenders" to EntityDef(
+            key = "lenders",
+            label = "Lenders",
             actions = listOf(
-                ActionDef("View List", "View investor list"),
-                ActionDef("View Profile", "View investor profile"),
-                ActionDef("Create", "Create investor", requires = listOf("View Profile")),
-                ActionDef("Edit", "Edit investor", requires = listOf("View Profile")),
-                ActionDef("Export", "Export investor data"),
-                ActionDef("View Documents", "View investor documents", requires = listOf("View Profile")),
-                ActionDef("Upload Documents", "Upload investor documents", requires = listOf("View Documents"))
+                ActionDef("View List", "View lender list"),
+                ActionDef("View Profile", "View lender profile"),
+                ActionDef("Create", "Create lender", requires = listOf("View Profile")),
+                ActionDef("Edit", "Edit lender", requires = listOf("View Profile")),
+                ActionDef("Export", "Export lender data"),
+                ActionDef("View Documents", "View lender documents", requires = listOf("View Profile")),
+                ActionDef("Upload Documents", "Upload lender documents", requires = listOf("View Documents"))
             ),
             fields = listOf(
-                FieldDef("investorCode", "Investor Code", "reference"),
+                FieldDef("lenderCode", "Lender Code", "reference"),
                 FieldDef("surname", "Surname", "basic"),
                 FieldDef("firstName", "First Name", "basic"),
                 FieldDef("email", "Email", "basic"),
@@ -79,9 +79,9 @@ object PermissionRegistry {
             ),
             fields = listOf(
                 FieldDef("loanCode", "Loan Code", "reference"),
-                FieldDef("investorInitials", "Investor Initials", "reference", maskable = false, sourceEntity = "investors"),
-                FieldDef("investorName", "Investor Name", "basic", sourceEntity = "investors"),
-                FieldDef("investorId", "Investor ID", "basic", maskable = false, sourceEntity = "investors"),
+                FieldDef("lenderInitials", "Lender Initials", "reference", maskable = false, sourceEntity = "lenders"),
+                FieldDef("lenderName", "Lender Name", "basic", sourceEntity = "lenders"),
+                FieldDef("lenderId", "Lender ID", "basic", maskable = false, sourceEntity = "lenders"),
                 FieldDef("disbursementDate", "Disbursement Date", "basic"),
                 FieldDef("maturityDate", "Maturity Date", "basic"),
                 FieldDef("repaymentPeriods", "Repayment Periods", "basic", maskable = false),

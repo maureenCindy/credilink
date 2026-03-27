@@ -9,7 +9,7 @@ data class AdminDashboardResponse(
     val statusBreakdown: List<StatusSegment>,
     val interestModelMix: List<ModelSegment>,
     val overdueSeverity: List<OverdueLoan>,
-    val investorConcentration: List<InvestorExposure>,
+    val lenderConcentration: List<LenderExposure>,
     val collectionRate: CollectionRateMetric,
     val totalInterestCost: InterestCostMetric,
     val renewalCandidates: List<RenewalCandidate>,
@@ -24,7 +24,7 @@ data class DashboardKpis(
     val dueThisMonthCount: Long,
     val totalPrincipal: BigDecimal,
     val activeLoanCount: Long,
-    val investorCount: Long,
+    val lenderCount: Long,
     val blendedEffectiveRate: Double
 )
 
@@ -47,7 +47,7 @@ data class MaturityBand(
 
 data class MaturityLoan(
     val loanCode: String,
-    val investorName: String,
+    val lenderName: String,
     val maturityAmount: BigDecimal,
     val daysRemaining: Int,
     val isBullet: Boolean
@@ -75,8 +75,8 @@ data class OverdueLoan(
     val severity: String
 )
 
-data class InvestorExposure(
-    val investorName: String,
+data class LenderExposure(
+    val lenderName: String,
     val principalTotal: BigDecimal,
     val percentage: Int
 )
@@ -95,7 +95,7 @@ data class InterestCostMetric(
 
 data class RenewalCandidate(
     val loanCode: String,
-    val investorName: String,
+    val lenderName: String,
     val principalAmount: BigDecimal,
     val daysToMaturity: Int,
     val collectionRate: Double?
@@ -137,7 +137,7 @@ data class StaffDashboardResponse(
     val tasks: StaffTaskSection?,
     val loans: StaffLoanSection?,
     val repayments: StaffRepaymentSection?,
-    val investors: StaffInvestorSection?
+    val lenders: StaffLenderSection?
 )
 
 data class StaffTaskSection(
@@ -172,6 +172,6 @@ data class StaffRepaymentSection(
     val dueThisWeekAmount: BigDecimal
 )
 
-data class StaffInvestorSection(
-    val totalInvestors: Long
+data class StaffLenderSection(
+    val totalLenders: Long
 )
