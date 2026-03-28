@@ -39,8 +39,9 @@ class OtpAuthenticationProvider(
         val code = request.password
             ?: throw InvalidCredentialsException()
 
-        // Look up RepayIntel user to verify OTP against stored hash
+        // Look up RepayIntel user — try tenant-scoped first, fall back to global email lookup
         val appUser = appUserRepository.findByEmailAndTenantId(request.email, tenant.id!!)
+            ?: appUserRepository.findAllByEmail(request.email).firstOrNull()
             ?: throw InvalidCredentialsException()
 
         if (!appUser.isActive) {
@@ -56,10 +57,11 @@ class OtpAuthenticationProvider(
         // OTP verified — clear it so it can't be reused
         otpService.clearOtp(appUser)
 
-        // Resolve IAM user via SPI (reads from RepayIntel's users table)
-        val iamUser = spiUserResolver.resolveUserByTenantAndEmail(tenant.id!!, request.email)
+        // Resolve IAM user via SPI — use the user's actual tenant (may differ from login request)
+        val userTenantId = appUser.tenantId ?: tenant.id!!
+        val iamUser = spiUserResolver.resolveUserByTenantAndEmail(userTenantId, appUser.email!!)
             ?: run {
-                log.error("SPI user resolution failed for: {} in tenant: {}", request.email, tenant.id)
+                log.error("SPI user resolution failed for: {} in tenant: {}", appUser.email, userTenantId)
                 throw InvalidCredentialsException()
             }
 
