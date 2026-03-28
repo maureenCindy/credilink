@@ -78,9 +78,13 @@ export function useGoogleAuth() {
   const setAuth = useAuthStore((s) => s.setAuth)
 
   return useMutation({
-    mutationFn: (idToken: string) => authApi.googleAuth(idToken),
-    onSuccess: async (response) => {
-      const { accessToken, user, tenant } = response.data.data
+    mutationFn: async (idToken: string) => {
+      const tokenResponse = await authApi.googleAuth(idToken)
+      const { accessToken } = tokenResponse.data.data
+      const { user, tenant } = await fetchUserAndTenant(accessToken)
+      return { accessToken, user, tenant }
+    },
+    onSuccess: async ({ accessToken, user, tenant }) => {
       setAuth(accessToken, user, tenant)
       toast.success('Welcome!')
       const destination = await getPostLoginPath(accessToken)

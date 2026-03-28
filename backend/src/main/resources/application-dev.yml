@@ -59,6 +59,7 @@ iam:
     additional-permit-all:
       - /actuator/health
       - /api/v1/auth/otp/request
+      - /api/v1/auth/google
       - /api/v1/tenants/signup
       - /api/v1/users/accept-invite
       - /api/v1/billing/webhook

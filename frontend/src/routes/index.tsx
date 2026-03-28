@@ -5,7 +5,7 @@ import { PermissionRoute } from './PermissionRoute'
 
 // Lazy loaded pages
 const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
-const SignupPage = lazy(() => import('@/pages/auth/SignupPage'))
+// SignupPage removed — OTP flow handles both login and signup
 const InviteAcceptPage = lazy(() => import('@/pages/auth/InviteAcceptPage'))
 import AppLayout from '@/components/layout/AppLayout'
 const AdminDashboardPage = lazy(() => import('@/pages/dashboard/AdminDashboardPage'))
@@ -50,7 +50,7 @@ export const router = createBrowserRouter([
   // Public routes
   { path: '/', element: <SuspenseWrapper><LandingPage /></SuspenseWrapper> },
   { path: '/login', element: <SuspenseWrapper><LandingPage /></SuspenseWrapper> },
-  { path: '/signup', element: <SuspenseWrapper><SignupPage /></SuspenseWrapper> },
+  { path: '/signup', element: <Navigate to="/" replace /> },
   { path: '/invite/:token', element: <SuspenseWrapper><InviteAcceptPage /></SuspenseWrapper> },
   { path: '/terms', element: <SuspenseWrapper><TermsPage /></SuspenseWrapper> },
   { path: '/privacy-policy', element: <SuspenseWrapper><PrivacyPolicyPage /></SuspenseWrapper> },
