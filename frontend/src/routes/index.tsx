@@ -64,6 +64,8 @@ export const router = createBrowserRouter([
         children: [
           { path: '/app', element: <Navigate to="/dashboard" replace /> },
           { path: '/portfolios', element: <SuspenseWrapper><DashboardRedirect /></SuspenseWrapper> },
+          { path: '/portfolios/:id/dashboard', element: <SuspenseWrapper><DashboardRedirect /></SuspenseWrapper> },
+          { path: '/portfolios/:id/*', element: <Navigate to="/dashboard" replace /> },
           { path: '/dashboard', element: <SuspenseWrapper><DashboardRedirect /></SuspenseWrapper> },
           { path: '/dashboard/admin', element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper> },
           { path: '/dashboard/staff', element: <SuspenseWrapper><StaffDashboardPage /></SuspenseWrapper> },
