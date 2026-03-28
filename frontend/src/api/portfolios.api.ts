@@ -1,0 +1,72 @@
+import apiClient from './client'
+import type { ApiResponse } from '@/types/api.types'
+import type { Portfolio } from '@/stores/portfolio.store'
+
+interface CreatePortfolioPayload {
+  name: string
+  description?: string
+  defaultCurrency?: string
+  portfolioType?: string
+}
+
+interface UpdatePortfolioPayload {
+  name?: string
+  description?: string
+  defaultCurrency?: string
+}
+
+interface PortfolioRole {
+  id: string
+  name: string
+  description: string | null
+  isSystem: boolean
+  permissions: Record<string, unknown>
+}
+
+interface LoginDestination {
+  path: string
+}
+
+export const portfoliosApi = {
+  list: () =>
+    apiClient.get<ApiResponse<Portfolio[]>>('/portfolios'),
+
+  create: (data: CreatePortfolioPayload) =>
+    apiClient.post<ApiResponse<Portfolio>>('/portfolios', data),
+
+  get: (id: string) =>
+    apiClient.get<ApiResponse<Portfolio>>(`/portfolios/${id}`),
+
+  update: (id: string, data: UpdatePortfolioPayload) =>
+    apiClient.put<ApiResponse<Portfolio>>(`/portfolios/${id}`, data),
+
+  archive: (id: string) =>
+    apiClient.post<ApiResponse<Portfolio>>(`/portfolios/${id}/archive`),
+
+  delete: (id: string) =>
+    apiClient.delete<ApiResponse<null>>(`/portfolios/${id}`),
+
+  getLoginDestination: () =>
+    apiClient.get<ApiResponse<LoginDestination>>('/portfolios/login-destination'),
+
+  // Settings
+  updateBranding: (id: string, data: { brandColor?: string; logoUrl?: string }) =>
+    apiClient.post<ApiResponse<null>>(`/portfolios/${id}/setup/branding`, data),
+
+  updateAgreement: (id: string, data: { agreementMode: string; templatePath?: string }) =>
+    apiClient.post<ApiResponse<null>>(`/portfolios/${id}/setup/agreement`, data),
+
+  // Roles
+  listRoles: (id: string) =>
+    apiClient.get<ApiResponse<PortfolioRole[]>>(`/portfolios/${id}/roles`),
+
+  createRole: (id: string, data: { name: string; description?: string; permissions?: Record<string, unknown> }) =>
+    apiClient.post<ApiResponse<PortfolioRole>>(`/portfolios/${id}/roles`, data),
+
+  deleteRole: (portfolioId: string, roleId: string) =>
+    apiClient.delete<ApiResponse<null>>(`/portfolios/${portfolioId}/roles/${roleId}`),
+
+  // Loan movement
+  moveLoan: (portfolioId: string, loanId: string, toPortfolioId: string, reason?: string) =>
+    apiClient.post<ApiResponse<null>>(`/portfolios/${portfolioId}/loans/${loanId}/move`, { toPortfolioId, reason }),
+}

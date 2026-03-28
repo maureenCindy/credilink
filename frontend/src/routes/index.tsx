@@ -1,7 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
 import { ProtectedRoute } from './ProtectedRoute'
-import { OwnerRoute } from './OwnerRoute'
 import { PermissionRoute } from './PermissionRoute'
 
 // Lazy loaded pages
@@ -30,7 +29,6 @@ const LoanPreviewCalculatorPage = lazy(() => import('@/pages/loans/LoanPreviewCa
 const NotificationListPage = lazy(() => import('@/pages/notifications/NotificationListPage'))
 const TermsPage = lazy(() => import('@/pages/legal/TermsPage'))
 const PrivacyPolicyPage = lazy(() => import('@/pages/legal/PrivacyPolicyPage'))
-const OnboardingPage = lazy(() => import('@/pages/onboarding/OnboardingPage'))
 const NotFoundPage = lazy(() => import('@/pages/errors/NotFoundPage'))
 const UnauthorizedPage = lazy(() => import('@/pages/errors/UnauthorizedPage'))
 
@@ -49,140 +47,48 @@ function SuspenseWrapper({ children }: { children: React.ReactNode }) {
 }
 
 export const router = createBrowserRouter([
-  {
-    path: '/',
-    element: <SuspenseWrapper><LandingPage /></SuspenseWrapper>,
-  },
-  {
-    path: '/login',
-    element: <SuspenseWrapper><LandingPage /></SuspenseWrapper>,
-  },
-  {
-    path: '/signup',
-    element: <SuspenseWrapper><SignupPage /></SuspenseWrapper>,
-  },
-  {
-    path: '/invite/:token',
-    element: <SuspenseWrapper><InviteAcceptPage /></SuspenseWrapper>,
-  },
-  {
-    path: '/terms',
-    element: <SuspenseWrapper><TermsPage /></SuspenseWrapper>,
-  },
-  {
-    path: '/privacy-policy',
-    element: <SuspenseWrapper><PrivacyPolicyPage /></SuspenseWrapper>,
-  },
-  {
-    path: '/onboarding',
-    element: <ProtectedRoute />,
-    children: [
-      {
-        index: true,
-        element: <SuspenseWrapper><OnboardingPage /></SuspenseWrapper>,
-      },
-    ],
-  },
+  // Public routes
+  { path: '/', element: <SuspenseWrapper><LandingPage /></SuspenseWrapper> },
+  { path: '/login', element: <SuspenseWrapper><LandingPage /></SuspenseWrapper> },
+  { path: '/signup', element: <SuspenseWrapper><SignupPage /></SuspenseWrapper> },
+  { path: '/invite/:token', element: <SuspenseWrapper><InviteAcceptPage /></SuspenseWrapper> },
+  { path: '/terms', element: <SuspenseWrapper><TermsPage /></SuspenseWrapper> },
+  { path: '/privacy-policy', element: <SuspenseWrapper><PrivacyPolicyPage /></SuspenseWrapper> },
+
+  // Authenticated routes — existing paths (will progressively move to /portfolios/:id/*)
   {
     element: <ProtectedRoute />,
     children: [
       {
         element: <AppLayout />,
         children: [
-          {
-            path: '/app',
-            element: <Navigate to="/dashboard" replace />,
-          },
-          {
-            path: '/dashboard',
-            element: <SuspenseWrapper><DashboardRedirect /></SuspenseWrapper>,
-          },
-          {
-            path: '/dashboard/admin',
-            element: <OwnerRoute><SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper></OwnerRoute>,
-          },
-          {
-            path: '/lenders',
-            element: <SuspenseWrapper><LenderListPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/lenders/new',
-            element: <SuspenseWrapper><LenderOnboardingPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/lenders/:id',
-            element: <SuspenseWrapper><LenderDetailPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/loans',
-            element: <SuspenseWrapper><LoanListPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/loans/new',
-            element: <SuspenseWrapper><CreateLoanPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/loans/:id',
-            element: <SuspenseWrapper><LoanDetailPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/dashboard/staff',
-            element: <SuspenseWrapper><StaffDashboardPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/tasks',
-            element: <SuspenseWrapper><TaskListPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/tasks/:id',
-            element: <SuspenseWrapper><TaskDetailPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/profile',
-            element: <SuspenseWrapper><ProfilePage /></SuspenseWrapper>,
-          },
-          {
-            path: '/settings',
-            element: <OwnerRoute><SuspenseWrapper><SettingsPage /></SuspenseWrapper></OwnerRoute>,
-          },
-          {
-            path: '/exchange-rates',
-            element: <OwnerRoute><SuspenseWrapper><ExchangeRatesPage /></SuspenseWrapper></OwnerRoute>,
-          },
-          {
-            path: '/staff-groups',
-            element: <Navigate to="/settings" replace />,
-          },
-          {
-            path: '/analytics',
-            element: <PermissionRoute entity="analytics"><SuspenseWrapper><AnalyticsPage /></SuspenseWrapper></PermissionRoute>,
-          },
-          {
-            path: '/reports',
-            element: <SuspenseWrapper><ReportsPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/notifications',
-            element: <SuspenseWrapper><NotificationListPage /></SuspenseWrapper>,
-          },
-          {
-            path: '/audit-logs',
-            element: <PermissionRoute entity="auditlogs"><SuspenseWrapper><AuditLogPage /></SuspenseWrapper></PermissionRoute>,
-          },
-          {
-            path: '/loan-preview',
-            element: <OwnerRoute><SuspenseWrapper><LoanPreviewCalculatorPage /></SuspenseWrapper></OwnerRoute>,
-          },
+          { path: '/app', element: <Navigate to="/dashboard" replace /> },
+          { path: '/portfolios', element: <SuspenseWrapper><DashboardRedirect /></SuspenseWrapper> },
+          { path: '/dashboard', element: <SuspenseWrapper><DashboardRedirect /></SuspenseWrapper> },
+          { path: '/dashboard/admin', element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper> },
+          { path: '/dashboard/staff', element: <SuspenseWrapper><StaffDashboardPage /></SuspenseWrapper> },
+          { path: '/lenders', element: <SuspenseWrapper><LenderListPage /></SuspenseWrapper> },
+          { path: '/lenders/new', element: <SuspenseWrapper><LenderOnboardingPage /></SuspenseWrapper> },
+          { path: '/lenders/:id', element: <SuspenseWrapper><LenderDetailPage /></SuspenseWrapper> },
+          { path: '/loans', element: <SuspenseWrapper><LoanListPage /></SuspenseWrapper> },
+          { path: '/loans/new', element: <SuspenseWrapper><CreateLoanPage /></SuspenseWrapper> },
+          { path: '/loans/:id', element: <SuspenseWrapper><LoanDetailPage /></SuspenseWrapper> },
+          { path: '/tasks', element: <SuspenseWrapper><TaskListPage /></SuspenseWrapper> },
+          { path: '/tasks/:id', element: <SuspenseWrapper><TaskDetailPage /></SuspenseWrapper> },
+          { path: '/profile', element: <SuspenseWrapper><ProfilePage /></SuspenseWrapper> },
+          { path: '/settings', element: <SuspenseWrapper><SettingsPage /></SuspenseWrapper> },
+          { path: '/exchange-rates', element: <SuspenseWrapper><ExchangeRatesPage /></SuspenseWrapper> },
+          { path: '/analytics', element: <PermissionRoute entity="analytics"><SuspenseWrapper><AnalyticsPage /></SuspenseWrapper></PermissionRoute> },
+          { path: '/reports', element: <SuspenseWrapper><ReportsPage /></SuspenseWrapper> },
+          { path: '/notifications', element: <SuspenseWrapper><NotificationListPage /></SuspenseWrapper> },
+          { path: '/audit-logs', element: <PermissionRoute entity="auditlogs"><SuspenseWrapper><AuditLogPage /></SuspenseWrapper></PermissionRoute> },
+          { path: '/loan-preview', element: <SuspenseWrapper><LoanPreviewCalculatorPage /></SuspenseWrapper> },
         ],
       },
     ],
   },
-  {
-    path: '/unauthorized',
-    element: <SuspenseWrapper><UnauthorizedPage /></SuspenseWrapper>,
-  },
-  {
-    path: '*',
-    element: <SuspenseWrapper><NotFoundPage /></SuspenseWrapper>,
-  },
+
+  // Error routes
+  { path: '/unauthorized', element: <SuspenseWrapper><UnauthorizedPage /></SuspenseWrapper> },
+  { path: '*', element: <SuspenseWrapper><NotFoundPage /></SuspenseWrapper> },
 ])

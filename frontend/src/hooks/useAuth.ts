@@ -14,14 +14,17 @@ import type { User, TenantInfo } from '@/types/auth.types'
 const API_URL = import.meta.env.VITE_API_URL || ''
 
 /**
- * Determines where to navigate after successful authentication.
- * OWNER users who haven't completed onboarding go to /onboarding.
- * Everyone else goes to /dashboard.
+ * Fetches the post-login destination from the backend.
+ * Backend checks portfolio memberships and returns the right path.
  */
-function getPostLoginPath(user: User, tenant: TenantInfo): string {
-  if (user.role !== 'OWNER') return '/dashboard'
-  if (tenant.onboardingCompleted) return '/dashboard'
-  return '/onboarding'
+async function getPostLoginPath(accessToken: string): Promise<string> {
+  try {
+    const headers = { Authorization: `Bearer ${accessToken}` }
+    const res = await axios.get(`${API_URL}/api/v1/portfolios/login-destination`, { headers })
+    return res.data?.data?.path || '/portfolios'
+  } catch {
+    return '/portfolios'
+  }
 }
 
 /**
@@ -61,10 +64,11 @@ export function useVerifyOtp() {
       const { user, tenant } = await fetchUserAndTenant(accessToken)
       return { accessToken, user, tenant }
     },
-    onSuccess: ({ accessToken, user, tenant }) => {
+    onSuccess: async ({ accessToken, user, tenant }) => {
       setAuth(accessToken, user, tenant)
       toast.success('Welcome back!')
-      navigate(getPostLoginPath(user, tenant))
+      const destination = await getPostLoginPath(accessToken)
+      navigate(destination)
     },
   })
 }
@@ -75,11 +79,12 @@ export function useGoogleAuth() {
 
   return useMutation({
     mutationFn: (idToken: string) => authApi.googleAuth(idToken),
-    onSuccess: (response) => {
+    onSuccess: async (response) => {
       const { accessToken, user, tenant } = response.data.data
       setAuth(accessToken, user, tenant)
       toast.success('Welcome!')
-      navigate(getPostLoginPath(user, tenant))
+      const destination = await getPostLoginPath(accessToken)
+      navigate(destination)
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, 'Google sign-in failed'))
@@ -89,15 +94,13 @@ export function useGoogleAuth() {
 
 export function useSignup() {
   const navigate = useNavigate()
-  const setAuth = useAuthStore((s) => s.setAuth)
 
   return useMutation({
     mutationFn: (data: SignupFormData) => authApi.signup(data),
-    onSuccess: (response) => {
-      const { accessToken, user, tenant } = response.data.data
-      setAuth(accessToken, user, tenant)
-      // New signups always go to onboarding
-      navigate(user.role === 'OWNER' ? '/onboarding' : '/dashboard')
+    onSuccess: () => {
+      // Signup sends OTP — user must log in to get a token
+      toast.success('Account created! Check your email for the verification code.')
+      navigate('/')
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, 'Signup failed'))

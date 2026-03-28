@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { PortfolioSwitcher } from '@/components/portfolio/PortfolioSwitcher'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
 import { useLogout } from '@/hooks/useAuth'
@@ -73,6 +74,13 @@ export function Sidebar() {
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
       </div>
+
+      {/* Portfolio switcher */}
+      {!collapsed && (
+        <div className="border-b border-border px-2 py-2">
+          <PortfolioSwitcher />
+        </div>
+      )}
 
       <nav className="flex-1 overflow-y-auto px-2 py-4">
         {(() => {
