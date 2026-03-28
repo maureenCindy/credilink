@@ -77,4 +77,12 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
         @Param("createdBy") createdBy: UUID,
         @Param("excludeStatus") excludeStatus: LoanStatus
     ): Array<Any>
+
+    // Portfolio-scoped queries
+    fun findByTenantIdAndPortfolioId(tenantId: UUID, portfolioId: UUID, pageable: Pageable): Page<Loan>
+    fun findByIdAndTenantIdAndPortfolioId(id: UUID, tenantId: UUID, portfolioId: UUID): Loan?
+    fun findByLenderIdAndTenantIdAndPortfolioId(lenderId: UUID, tenantId: UUID, portfolioId: UUID): List<Loan>
+    fun countByPortfolioId(portfolioId: UUID): Long
+    fun countByPortfolioIdAndStatusNot(portfolioId: UUID, status: com.credilink.enums.LoanStatus): Long
+    fun countByPortfolioIdAndStatusIn(portfolioId: UUID, statuses: List<com.credilink.enums.LoanStatus>): Long
 }

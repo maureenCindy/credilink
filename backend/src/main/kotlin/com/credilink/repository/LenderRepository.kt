@@ -15,4 +15,12 @@ interface LenderRepository : JpaRepository<Lender, UUID>, JpaSpecificationExecut
     fun existsByLenderCodeAndTenantId(lenderCode: String, tenantId: UUID): Boolean
     fun findAllByIdInAndTenantId(ids: List<UUID>, tenantId: UUID): List<Lender>
     fun findByTenantId(tenantId: UUID): List<Lender>
+
+    // Portfolio-scoped queries
+    fun findByTenantIdAndPortfolioId(tenantId: UUID, portfolioId: UUID, pageable: Pageable): Page<Lender>
+    fun findByTenantIdAndPortfolioId(tenantId: UUID, portfolioId: UUID): List<Lender>
+    fun findByIdAndTenantIdAndPortfolioId(id: UUID, tenantId: UUID, portfolioId: UUID): Lender?
+    fun countByPortfolioId(portfolioId: UUID): Long
+    fun countByPortfolioIdAndStatus(portfolioId: UUID, status: com.credilink.enums.LenderStatus): Long
+    fun findAllByIdInAndTenantIdAndPortfolioId(ids: List<UUID>, tenantId: UUID, portfolioId: UUID): List<Lender>
 }

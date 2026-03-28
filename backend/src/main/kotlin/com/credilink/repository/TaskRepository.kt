@@ -177,4 +177,17 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     fun countDueAndOverdueByTenantId(
         tenantId: UUID, allStatuses: List<TaskStatus>, overdueStatuses: List<TaskStatus>, date: LocalDate
     ): Array<Any>
+
+    // Portfolio-scoped queries (Task -> Loan -> Portfolio via loanId join)
+    @Query("SELECT t FROM Task t JOIN Loan l ON t.loanId = l.id WHERE t.tenantId = :tenantId AND l.portfolio.id = :portfolioId")
+    fun findByTenantIdAndPortfolioId(tenantId: UUID, portfolioId: UUID, pageable: Pageable): Page<Task>
+
+    @Query("SELECT t FROM Task t JOIN Loan l ON t.loanId = l.id WHERE t.id = :id AND t.tenantId = :tenantId AND l.portfolio.id = :portfolioId")
+    fun findByIdAndTenantIdAndPortfolioId(id: UUID, tenantId: UUID, portfolioId: UUID): Task?
+
+    @Query("SELECT COUNT(t) FROM Task t JOIN Loan l ON t.loanId = l.id WHERE l.portfolio.id = :portfolioId")
+    fun countByPortfolioId(portfolioId: UUID): Long
+
+    @Query("SELECT COUNT(t) FROM Task t JOIN Loan l ON t.loanId = l.id WHERE l.portfolio.id = :portfolioId AND t.status = :status")
+    fun countByPortfolioIdAndStatus(portfolioId: UUID, status: TaskStatus): Long
 }
