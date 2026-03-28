@@ -1,0 +1,55 @@
+package com.credilink.entity
+
+import com.credilink.enums.PortfolioStatus
+import com.credilink.enums.PortfolioType
+import jakarta.persistence.*
+import java.util.UUID
+
+@Entity
+@Table(
+    name = "portfolios",
+    uniqueConstraints = [UniqueConstraint(columnNames = ["tenant_id", "name"])]
+)
+class Portfolio : TenantAwareBaseEntity() {
+
+    @Column(name = "owner_id", nullable = false)
+    var ownerId: UUID? = null
+
+    @Column(name = "name", nullable = false, length = 100)
+    var name: String? = null
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    var description: String? = null
+
+    @Column(name = "default_currency", nullable = false, length = 3)
+    var defaultCurrency: String = "USD"
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "portfolio_type", length = 50)
+    var portfolioType: PortfolioType? = null
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    var status: PortfolioStatus = PortfolioStatus.ACTIVE
+
+    @Column(name = "is_sample", nullable = false)
+    var isSample: Boolean = false
+
+    @Column(name = "brand_color", length = 20)
+    var brandColor: String? = null
+
+    @Column(name = "logo_url", length = 500)
+    var logoUrl: String? = null
+
+    @Column(name = "agreement_mode", length = 20)
+    var agreementMode: String = "NONE"
+
+    @Column(name = "agreement_template_path", length = 500)
+    var agreementTemplatePath: String? = null
+
+    @OneToMany(mappedBy = "portfolio", fetch = FetchType.LAZY)
+    val members: MutableList<PortfolioMember> = mutableListOf()
+
+    @OneToMany(mappedBy = "portfolio", fetch = FetchType.LAZY)
+    val roles: MutableList<PortfolioRole> = mutableListOf()
+}

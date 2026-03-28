@@ -31,7 +31,8 @@
       "Bash(grep -v '/$')",
       "Bash(javap -public -cp /Users/maureen/.gradle/caches/modules-2/files-2.1/dev.mpofusindie/iam-api/1.2.1/d64213469badcd819fc3f82a9167bd0ef444af12/iam-api-1.2.1.jar dev.mpofusindie.iam.security.JwtTokenService)",
       "Read(//private/tmp/**)",
-      "Bash(javap -p dev/mpofusindie/iam/dto/CreateUserRequest.class)"
+      "Bash(javap -p dev/mpofusindie/iam/dto/CreateUserRequest.class)",
+      "Bash(./gradlew test:*)"
     ]
   }
 }

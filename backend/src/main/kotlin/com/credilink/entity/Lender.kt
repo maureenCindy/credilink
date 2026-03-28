@@ -60,6 +60,13 @@ class Lender : TenantAwareBaseEntity() {
     @Column(name = "created_by")
     var createdBy: UUID? = null
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "portfolio_id")
+    var portfolio: Portfolio? = null
+
+    @Column(name = "is_sample", nullable = false)
+    var isSample: Boolean = false
+
     @OneToOne(mappedBy = "lender", cascade = [CascadeType.PERSIST, CascadeType.MERGE], orphanRemoval = true, fetch = FetchType.LAZY)
     var nextOfKin: NextOfKin? = null
 
