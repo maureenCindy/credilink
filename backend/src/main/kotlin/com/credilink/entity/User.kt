@@ -66,4 +66,10 @@ class User : TenantAwareBaseEntity() {
 
     @Column(name = "status_reason", length = 255)
     var statusReason: String? = null
+
+    @Column(name = "external_id", length = 255)
+    var externalId: String? = null
+
+    @Column(name = "auth_provider", length = 50)
+    var authProvider: String = "otp"
 }

@@ -19,9 +19,8 @@ import com.credilink.repository.LoanRepository
 import com.credilink.repository.SubscriptionPlanRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
-import dev.mpofusindie.iam.dto.CreateUserRequest
-import dev.mpofusindie.iam.service.TokenIssuanceService
 import com.credilink.util.SlugGenerator
+import jakarta.persistence.EntityManager
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -35,11 +34,9 @@ class TenantService(
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
     private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
-    private val tokenIssuanceService: TokenIssuanceService,
-    private val iamUserService: dev.mpofusindie.iam.service.UserService,
-    private val iamUserRepository: dev.mpofusindie.iam.repository.UserRepository,
     private val auditService: AuditService,
-    private val otpService: OtpService
+    private val otpService: OtpService,
+    private val entityManager: EntityManager
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -85,26 +82,43 @@ class TenantService(
             description = "Created tenant: ${savedTenant.name} (${savedTenant.slug})"
         )
 
-        // Create IAM user and issue tokens for auto-login after signup
-        iamUserService.create(
-            savedTenant.id!!,
-            CreateUserRequest(
-                email = request.email,
-                password = "",
-                firstName = request.firstName,
-                lastName = request.lastName
-            )
-        )
+        // Set external_id so IAM's claims enricher can find this user
+        savedUser.externalId = savedUser.id.toString()
+        savedUser.authProvider = "otp"
+        userRepository.save(savedUser)
 
-        val iamUser = iamUserRepository.findByTenantIdAndEmail(savedTenant.id!!, request.email)
-            ?: throw IllegalStateException("IAM user not found after creation")
+        // Sync tenant + user to IAM's tables (iam_tenants, iam_users)
+        // IAM uses separate tables, so we must insert there for IAM auth to work.
+        entityManager.createNativeQuery("""
+            INSERT INTO iam_tenants (id, name, slug, is_active, version, created_at, updated_at)
+            VALUES (:id, :name, :slug, true, 0, now(), now())
+            ON CONFLICT (id) DO NOTHING
+        """.trimIndent())
+            .setParameter("id", savedTenant.id)
+            .setParameter("name", savedTenant.name)
+            .setParameter("slug", savedTenant.slug)
+            .executeUpdate()
 
-        val tokenPair = tokenIssuanceService.issueTokenPair(iamUser)
+        entityManager.createNativeQuery("""
+            INSERT INTO iam_users (id, tenant_id, email, first_name, last_name, is_active, auth_provider, external_id, version, created_at, updated_at)
+            VALUES (:id, :tenantId, :email, :firstName, :lastName, true, 'otp', :externalId, 0, now(), now())
+            ON CONFLICT (tenant_id, email) DO NOTHING
+        """.trimIndent())
+            .setParameter("id", savedUser.id)
+            .setParameter("tenantId", savedTenant.id)
+            .setParameter("email", request.email)
+            .setParameter("firstName", request.firstName)
+            .setParameter("lastName", request.lastName)
+            .setParameter("externalId", savedUser.id.toString())
+            .executeUpdate()
+
+        // Send OTP so user can login immediately after signup
+        otpService.sendOtp(savedUser)
 
         return AuthResponse(
-            accessToken = tokenPair.accessToken,
-            refreshToken = tokenPair.refreshToken,
-            expiresIn = tokenPair.expiresIn,
+            accessToken = "",  // No token — user must complete OTP login
+            refreshToken = "",
+            expiresIn = 0,
             user = savedUser.toResponse(),
             tenant = savedTenant.toSummary()
         )

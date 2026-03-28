@@ -5,28 +5,22 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.stereotype.Component
 
 /**
- * Adds RepayIntel-specific security rules after IAM has configured its defaults.
+ * Hook for RepayIntel-specific security rules.
  *
- * Permits additional endpoints that are public in RepayIntel but not known to IAM:
- * OTP request, tenant signup, invite acceptance, billing webhook, contact form,
- * and WebSocket endpoints.
+ * Public endpoints (OTP request, signup, invite, webhook, contact, WebSocket)
+ * are configured via iam.security.additional-permit-all in application.yml.
+ * This customizer is reserved for rules that require programmatic configuration
+ * (e.g., method-level security, custom matchers that depend on beans).
  *
- * Note: iam.security.additional-permit-all in application.yml handles most of these.
- * This customizer exists for rules that need programmatic configuration (e.g.,
- * method-level security, custom matchers, or rules that depend on beans).
+ * Note: Cannot add permitAll() rules here — IAM's SecurityConfig applies
+ * anyRequest().authenticated() before customizers run.
  */
 @Component
 class RepayIntelSecurityCustomizer : IamSecurityCustomizer {
 
     override fun customize(http: HttpSecurity) {
-        http.authorizeHttpRequests { auth ->
-            auth
-                .requestMatchers("/api/v1/auth/otp/request").permitAll()
-                .requestMatchers("/api/v1/tenants/signup").permitAll()
-                .requestMatchers("/api/v1/users/accept-invite").permitAll()
-                .requestMatchers("/api/v1/billing/webhook").permitAll()
-                .requestMatchers("/api/v1/contact").permitAll()
-                .requestMatchers("/ws/**").permitAll()
-        }
+        // Public endpoints configured via iam.security.additional-permit-all in YAML.
+        // Programmatic rules can be added here if needed in the future,
+        // but must not conflict with IAM's anyRequest().authenticated().
     }
 }
