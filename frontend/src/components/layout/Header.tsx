@@ -1,12 +1,23 @@
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth.store'
-import { ROLE_LABELS } from '@/lib/constants'
+import { useViewingAsRole } from '@/stores/portfolio.store'
 import { MobileNav } from './MobileNav'
 import { Breadcrumbs } from './Breadcrumbs'
 import { NotificationDropdown } from '@/components/notifications/NotificationDropdown'
 
+const PORTFOLIO_ROLE_LABELS: Record<string, string> = {
+  ADMIN: 'Admin',
+  FINANCE: 'Finance',
+  LOAN_OFFICER: 'Loan Officer',
+  AUDITOR: 'Auditor',
+  VIEWER: 'Viewer',
+  LENDER: 'Lender',
+}
+
 export function Header() {
   const user = useAuthStore((s) => s.user)
+  const viewingAs = useViewingAsRole()
+  const roleLabel = PORTFOLIO_ROLE_LABELS[viewingAs ?? 'ADMIN'] ?? 'Admin'
 
   return (
     <header className="flex h-16 items-center justify-between border-b border-border bg-card px-6">
@@ -24,7 +35,7 @@ export function Header() {
           </div>
           <div>
             <p className="text-sm font-medium">{user?.firstName} {user?.lastName}</p>
-            <p className="text-xs text-muted-foreground">{user?.role ? ROLE_LABELS[user.role] : ''}</p>
+            <p className="text-xs text-muted-foreground">{roleLabel}</p>
           </div>
         </Link>
       </div>

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { PortfolioSwitcher } from '@/components/portfolio/PortfolioSwitcher'
+import { RoleSwitcher } from '@/components/portfolio/RoleSwitcher'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
 import { useLogout } from '@/hooks/useAuth'
@@ -23,7 +24,6 @@ export function Sidebar() {
   const logout = useLogout()
   const userRole = useAuthStore((s) => s.user?.role)
   const user = useAuthStore((s) => s.user)
-  const tenantName = useAuthStore((s) => s.tenant?.name)
   const planTier = useAuthStore((s) => s.tenant?.subscriptionTier)
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
@@ -50,9 +50,9 @@ export function Sidebar() {
         collapsed ? 'w-16' : 'w-64'
       )}
     >
-      <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
+      <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4 overflow-visible relative z-10">
         {!collapsed && (
-          <div className="flex items-center gap-2 truncate">
+          <div className="flex items-center gap-2 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground dark:bg-[#EEEEF5] dark:text-primary">
               <svg width="18" height="18" viewBox="4 1 23 30" fill="none">
                 <line x1="6" y1="3" x2="6" y2="29" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>
@@ -61,9 +61,8 @@ export function Sidebar() {
                 <polygon fill="currentColor" points="24,29 18.53,29.24 22.13,28.27 20.13,25.14"/>
               </svg>
             </div>
-            <div className="truncate">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-sidebar-foreground">Repay<span className="text-primary" style={{ fontStyle: 'italic' }}>Intel</span></h2>
-              <p className="truncate text-xs text-muted-foreground">{tenantName}</p>
             </div>
           </div>
         )}
@@ -75,10 +74,11 @@ export function Sidebar() {
         </button>
       </div>
 
-      {/* Portfolio switcher */}
+      {/* Portfolio switcher + Role switcher */}
       {!collapsed && (
-        <div className="border-b border-border px-2 py-2">
+        <div className="border-b border-border px-2 py-2 space-y-1">
           <PortfolioSwitcher />
+          <RoleSwitcher />
         </div>
       )}
 

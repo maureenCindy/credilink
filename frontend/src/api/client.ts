@@ -39,15 +39,13 @@ apiClient.interceptors.response.use(
         useAuthStore.getState().setAccessToken(accessToken)
         originalRequest.headers.Authorization = `Bearer ${accessToken}`
         return apiClient(originalRequest)
-      } catch (refreshError) {
-        // Only logout when the refresh endpoint explicitly returns 401
-        // (token truly expired). Network/server errors should not force logout.
-        if (refreshError instanceof AxiosError && refreshError.response?.status === 401) {
-          useAuthStore.getState().logout()
-          queryClient.clear()
-          window.location.href = '/'
-        }
-        return Promise.reject(refreshError)
+      } catch {
+        // Refresh failed — silently clear auth state.
+        // ProtectedRoute will redirect to login on next render.
+        // Do NOT hard-redirect — that causes a reload loop.
+        useAuthStore.getState().logout()
+        queryClient.clear()
+        return Promise.reject(error)
       }
     }
 

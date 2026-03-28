@@ -108,8 +108,7 @@ class PortfolioController(
         val memberships = portfolioMemberRepository.findByUserId(auth.userId)
         val destination = when {
             memberships.isEmpty() -> LoginDestination("/portfolios/create")
-            memberships.size == 1 -> LoginDestination("/portfolios/${memberships[0].portfolio?.id}/dashboard")
-            else -> LoginDestination("/portfolios")
+            else -> LoginDestination("/dashboard")
         }
         return ResponseEntity.ok(ApiResponse(data = destination, message = "Success", status = 200))
     }

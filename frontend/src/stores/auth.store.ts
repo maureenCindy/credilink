@@ -21,56 +21,51 @@ export const useAuthStore = create<AuthStore>()(
     isAuthenticated: false,
     isBootstrapping: true,
 
-    setAuth: (accessToken, user, tenant) =>
-      set({
-        accessToken,
-        user,
-        tenant,
-        isAuthenticated: true,
-      }),
+    setAuth: (accessToken, user, tenant) => {
+      localStorage.setItem('repayintel_token', accessToken)
+      set({ accessToken, user, tenant, isAuthenticated: true })
+    },
 
-    setAccessToken: (accessToken) =>
-      set({ accessToken }),
+    setAccessToken: (accessToken) => {
+      localStorage.setItem('repayintel_token', accessToken)
+      set({ accessToken })
+    },
 
-    logout: () =>
-      set({
-        accessToken: null,
-        user: null,
-        tenant: null,
-        isAuthenticated: false,
-        isBootstrapping: false,
-      }),
+    logout: () => {
+      localStorage.removeItem('repayintel_token')
+      set({ accessToken: null, user: null, tenant: null, isAuthenticated: false, isBootstrapping: false })
+    },
 
     bootstrap: async () => {
-      // Already authenticated (e.g. login just happened)
       if (get().isAuthenticated) {
         set({ isBootstrapping: false })
         return
       }
+
+      // Try to restore from localStorage first (survives page refresh)
+      const savedToken = localStorage.getItem('repayintel_token')
+      if (!savedToken) {
+        set({ isBootstrapping: false })
+        return
+      }
+
       try {
-        // Step 1: Refresh token via IAM endpoint (cookie-based)
-        const refreshResponse = await axios.post(
-          `${import.meta.env.VITE_API_URL || ''}/api/iam/v1/auth/refresh`, {},
-          { withCredentials: true }
-        )
-        const { accessToken } = refreshResponse.data
+        const headers = { Authorization: `Bearer ${savedToken}` }
+        const [profileRes, tenantRes] = await Promise.all([
+          axios.get(`${import.meta.env.VITE_API_URL || ''}/api/v1/users/me`, { headers }),
+          axios.get(`${import.meta.env.VITE_API_URL || ''}/api/v1/tenants/me`, { headers }),
+        ])
 
-        // Step 2: Fetch user profile from RepayIntel API (needs the new token)
-        const profileResponse = await axios.get(
-          `${import.meta.env.VITE_API_URL || ''}/api/v1/users/me`,
-          { headers: { Authorization: `Bearer ${accessToken}` } }
-        )
-        const user = profileResponse.data.data
-
-        // Step 3: Fetch tenant info
-        const tenantResponse = await axios.get(
-          `${import.meta.env.VITE_API_URL || ''}/api/v1/tenants/me`,
-          { headers: { Authorization: `Bearer ${accessToken}` } }
-        )
-        const tenant = tenantResponse.data.data
-
-        set({ accessToken, user, tenant, isAuthenticated: true, isBootstrapping: false })
+        set({
+          accessToken: savedToken,
+          user: profileRes.data.data,
+          tenant: tenantRes.data.data,
+          isAuthenticated: true,
+          isBootstrapping: false,
+        })
       } catch {
+        // Token expired or invalid — clear and show login
+        localStorage.removeItem('repayintel_token')
         set({ isBootstrapping: false })
       }
     },

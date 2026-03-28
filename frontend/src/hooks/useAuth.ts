@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { authApi } from '@/api/auth.api'
 import { getErrorMessage } from '@/lib/api-error'
 import { useAuthStore } from '@/stores/auth.store'
+import { usePortfolioStore } from '@/stores/portfolio.store'
 import { useTenantStore } from '@/stores/tenant.store'
 import { useNotificationStore } from '@/stores/notification.store'
 import { queryClient } from '@/lib/query-client'
@@ -66,6 +67,8 @@ export function useVerifyOtp() {
     },
     onSuccess: async ({ accessToken, user, tenant }) => {
       setAuth(accessToken, user, tenant)
+      // Fetch portfolios before navigating so dashboard has data
+      await usePortfolioStore.getState().fetch()
       toast.success('Welcome back!')
       const destination = await getPostLoginPath(accessToken)
       navigate(destination)
@@ -86,6 +89,7 @@ export function useGoogleAuth() {
     },
     onSuccess: async ({ accessToken, user, tenant }) => {
       setAuth(accessToken, user, tenant)
+      await usePortfolioStore.getState().fetch()
       toast.success('Welcome!')
       const destination = await getPostLoginPath(accessToken)
       navigate(destination)

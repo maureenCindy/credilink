@@ -13,11 +13,16 @@ export interface Portfolio {
   memberCount: number
 }
 
+export const PORTFOLIO_ROLES = ['ADMIN', 'FINANCE', 'LOAN_OFFICER', 'AUDITOR', 'VIEWER', 'LENDER'] as const
+export type PortfolioRole = (typeof PORTFOLIO_ROLES)[number]
+
 interface PortfolioStore {
   portfolios: Portfolio[]
   activePortfolioId: string | null
+  viewingAsRole: PortfolioRole | null  // null = use actual role
   isLoading: boolean
   setActive: (id: string | null) => void
+  setViewingAsRole: (role: PortfolioRole | null) => void
   fetch: () => Promise<void>
   clear: () => void
 }
@@ -27,9 +32,11 @@ export const usePortfolioStore = create<PortfolioStore>()(
     (set) => ({
       portfolios: [],
       activePortfolioId: null,
+      viewingAsRole: null,
       isLoading: false,
 
       setActive: (id) => set({ activePortfolioId: id }),
+      setViewingAsRole: (role) => set({ viewingAsRole: role }),
 
       fetch: async () => {
         set({ isLoading: true })
@@ -47,7 +54,7 @@ export const usePortfolioStore = create<PortfolioStore>()(
         }
       },
 
-      clear: () => set({ portfolios: [], activePortfolioId: null, isLoading: false }),
+      clear: () => set({ portfolios: [], activePortfolioId: null, viewingAsRole: null, isLoading: false }),
     }),
     {
       name: 'repayintel-portfolio',
@@ -60,3 +67,4 @@ export const useActivePortfolio = () =>
   usePortfolioStore((s) => s.portfolios.find((p) => p.id === s.activePortfolioId) ?? null)
 export const usePortfolios = () => usePortfolioStore((s) => s.portfolios)
 export const useActivePortfolioId = () => usePortfolioStore((s) => s.activePortfolioId)
+export const useViewingAsRole = () => usePortfolioStore((s) => s.viewingAsRole)

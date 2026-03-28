@@ -62,5 +62,5 @@ export const authApi = {
     axios.post<AuthResponse>(`${IAM_BASE}/auth/refresh`, {}, { withCredentials: true }),
 
   logout: () =>
-    axios.post(`${IAM_BASE}/auth/logout`, {}, { withCredentials: true }),
+    axios.post(`${IAM_BASE}/auth/logout`, {}, { withCredentials: true }).catch(() => {}),
 }

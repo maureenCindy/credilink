@@ -1,12 +1,13 @@
 package com.credilink.controller
 
 import com.credilink.dto.response.ApiResponse
+import com.credilink.entity.RepaymentSchedule
 import com.credilink.enums.LoanStatus
 import com.credilink.enums.RepaymentStatus
 import com.credilink.iam.AuthContext
-import com.credilink.repository.LenderRepository
-import com.credilink.repository.LoanRepository
-import com.credilink.repository.RepaymentScheduleRepository
+import com.credilink.repository.*
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
 import org.springframework.http.ResponseEntity
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
@@ -16,11 +17,18 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
-data class BorrowerDashboardResponse(
+// ── Response DTOs ──
+
+data class DashboardResponse(
+    val role: String,
+    val userName: String,
     val summary: DashboardSummary,
     val upcomingPayments: List<UpcomingPayment>,
     val lenders: List<LenderSummary>,
-    val userName: String
+    val recentPayments: List<RecentPayment>,
+    val tasks: List<TaskSummary>,
+    val calendarEvents: List<CalendarEvent>,
+    val activityLog: List<ActivityEntry>
 )
 
 data class DashboardSummary(
@@ -29,7 +37,10 @@ data class DashboardSummary(
     val overdueAmount: BigDecimal,
     val overdueCount: Int,
     val activeLoans: Int,
-    val totalLenders: Int
+    val totalLenders: Int,
+    val collectedThisMonth: BigDecimal,
+    val pendingTasks: Int,
+    val repaymentRate: Double
 )
 
 data class UpcomingPayment(
@@ -45,9 +56,44 @@ data class UpcomingPayment(
 data class LenderSummary(
     val id: UUID,
     val name: String,
+    val initials: String,
     val activeLoans: Int,
     val totalOutstanding: BigDecimal,
     val currency: String
+)
+
+data class RecentPayment(
+    val id: UUID,
+    val loanCode: String,
+    val lenderName: String,
+    val amount: BigDecimal,
+    val currency: String,
+    val paidDate: LocalDate,
+    val status: String
+)
+
+data class TaskSummary(
+    val id: UUID,
+    val title: String,
+    val dueDate: LocalDate?,
+    val priority: String?,
+    val status: String
+)
+
+data class CalendarEvent(
+    val date: LocalDate,
+    val type: String,
+    val label: String,
+    val amount: BigDecimal?,
+    val currency: String?,
+    val status: String
+)
+
+data class ActivityEntry(
+    val timestamp: String,
+    val action: String,
+    val description: String,
+    val entityType: String?
 )
 
 @RestController
@@ -55,90 +101,111 @@ data class LenderSummary(
 class BorrowerDashboardController(
     private val loanRepository: LoanRepository,
     private val lenderRepository: LenderRepository,
-    private val repaymentScheduleRepository: RepaymentScheduleRepository
+    private val repaymentScheduleRepository: RepaymentScheduleRepository,
+    private val taskRepository: TaskRepository,
+    private val auditLogRepository: AuditLogRepository
 ) {
 
     @GetMapping("/borrower")
     @Transactional(readOnly = true)
-    fun getBorrowerDashboard(): ResponseEntity<ApiResponse<BorrowerDashboardResponse>> {
+    fun getDashboard(): ResponseEntity<ApiResponse<DashboardResponse>> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
         val today = LocalDate.now()
+        val monthStart = today.withDayOfMonth(1)
         val monthEnd = today.withDayOfMonth(today.lengthOfMonth())
 
-        // Active loans
         val activeStatuses = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.RESTRUCTURED)
         val activeLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, activeStatuses)
-
-        // Total owed = sum of outstanding principal on active loans
         val totalOwed = activeLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
 
-        // Repayment schedules for active loans
         val activeLoanIds = activeLoans.mapNotNull { it.id }
         val allSchedules = if (activeLoanIds.isNotEmpty()) {
             repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(activeLoanIds)
         } else emptyList()
 
-        // Due this month
         val dueThisMonth = allSchedules
-            .filter { it.status != RepaymentStatus.PAID && it.dueDate != null && !it.dueDate!!.isAfter(monthEnd) && !it.dueDate!!.isBefore(today.withDayOfMonth(1)) }
+            .filter { it.status != RepaymentStatus.PAID && it.dueDate != null && !it.dueDate!!.isAfter(monthEnd) && !it.dueDate!!.isBefore(monthStart) }
             .sumOf { it.expectedAmount ?: BigDecimal.ZERO }
 
-        // Overdue
         val overdueSchedules = allSchedules.filter { it.status == RepaymentStatus.OVERDUE }
         val overdueAmount = overdueSchedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
 
-        // Upcoming payments (overdue first, then pending, limit 10)
+        val collectedThisMonth = allSchedules
+            .filter { it.status == RepaymentStatus.PAID && it.paymentDate != null && !it.paymentDate!!.isBefore(monthStart) && !it.paymentDate!!.isAfter(monthEnd) }
+            .sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+
+        val totalScheduled = allSchedules.count { it.dueDate != null && !it.dueDate!!.isAfter(today) }
+        val totalPaid = allSchedules.count { it.status == RepaymentStatus.PAID && it.dueDate != null && !it.dueDate!!.isAfter(today) }
+        val repaymentRate = if (totalScheduled > 0) (totalPaid.toDouble() / totalScheduled * 100) else 0.0
+
         val upcomingPayments = allSchedules
             .filter { it.status != RepaymentStatus.PAID }
-            .sortedWith(compareBy<com.credilink.entity.RepaymentSchedule> {
-                when (it.status) {
-                    RepaymentStatus.OVERDUE -> 0
-                    RepaymentStatus.PARTIAL -> 1
-                    else -> 2
-                }
-            }.thenBy { it.dueDate })
+            .sortedWith(compareBy<RepaymentSchedule> { if (it.status == RepaymentStatus.OVERDUE) 0 else 1 }.thenBy { it.dueDate })
             .take(10)
-            .map { schedule ->
-                val loan = activeLoans.find { it.id == schedule.loan?.id }
-                UpcomingPayment(
-                    id = schedule.id!!,
-                    loanCode = loan?.loanCode ?: "",
-                    lenderName = "${loan?.lender?.firstName ?: ""} ${loan?.lender?.surname ?: ""}".trim(),
-                    amount = schedule.expectedAmount ?: BigDecimal.ZERO,
-                    currency = loan?.currency ?: "USD",
-                    dueDate = schedule.dueDate!!,
-                    status = schedule.status?.name ?: "PENDING"
-                )
+            .map { s ->
+                val loan = activeLoans.find { it.id == s.loan?.id }
+                UpcomingPayment(s.id!!, loan?.loanCode ?: "", lenderName(loan), s.expectedAmount ?: BigDecimal.ZERO, loan?.currency ?: "USD", s.dueDate!!, s.status?.name ?: "PENDING")
             }
 
-        // Lender summaries
-        val lenders = lenderRepository.findByTenantId(tenantId)
-        val lenderSummaries = lenders.map { lender ->
+        val recentPayments = allSchedules
+            .filter { it.status == RepaymentStatus.PAID && it.paymentDate != null }
+            .sortedByDescending { it.paymentDate }
+            .take(10)
+            .map { s ->
+                val loan = activeLoans.find { it.id == s.loan?.id }
+                RecentPayment(s.id!!, loan?.loanCode ?: "", lenderName(loan), s.actualAmountPaid ?: BigDecimal.ZERO, loan?.currency ?: "USD", s.paymentDate!!, "PAID")
+            }
+
+        val lenders = lenderRepository.findByTenantId(tenantId).map { lender ->
+            val name = "${lender.firstName ?: ""} ${lender.surname ?: ""}".trim()
             val lenderLoans = activeLoans.filter { it.lender?.id == lender.id }
-            LenderSummary(
-                id = lender.id!!,
-                name = "${lender.firstName ?: ""} ${lender.surname ?: ""}".trim(),
-                activeLoans = lenderLoans.size,
-                totalOutstanding = lenderLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO },
-                currency = lenderLoans.firstOrNull()?.currency ?: "USD"
-            )
+            LenderSummary(lender.id!!, name, initials(name), lenderLoans.size, lenderLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }, lenderLoans.firstOrNull()?.currency ?: "USD")
         }
 
-        val dashboard = BorrowerDashboardResponse(
-            summary = DashboardSummary(
-                totalOwed = totalOwed,
-                dueThisMonth = dueThisMonth,
-                overdueAmount = overdueAmount,
-                overdueCount = overdueSchedules.size,
-                activeLoans = activeLoans.count { it.status == LoanStatus.ACTIVE },
-                totalLenders = lenders.size
-            ),
-            upcomingPayments = upcomingPayments,
-            lenders = lenderSummaries,
-            userName = auth.email.substringBefore("@").replaceFirstChar { it.uppercase() }
-        )
+        val tasks = try {
+            taskRepository.findByTenantId(tenantId, PageRequest.of(0, 20, Sort.by("dueDate")))
+                .content
+                .filter { it.status?.name in listOf("OPEN", "IN_PROGRESS", "PENDING") }
+                .take(10)
+                .map { TaskSummary(it.id!!, it.title ?: "", it.dueDate, it.priority?.name, it.status?.name ?: "") }
+        } catch (_: Exception) { emptyList() }
 
-        return ResponseEntity.ok(ApiResponse(data = dashboard, message = "Success", status = 200))
+        val calendarEvents = mutableListOf<CalendarEvent>()
+        allSchedules.forEach { s ->
+            val loan = activeLoans.find { it.id == s.loan?.id }
+            if (s.dueDate != null) {
+                calendarEvents.add(CalendarEvent(
+                    s.dueDate!!,
+                    when (s.status) { RepaymentStatus.PAID -> "PAID"; RepaymentStatus.OVERDUE -> "OVERDUE"; else -> "PAYMENT_DUE" },
+                    "${loan?.loanCode ?: ""} — ${lenderName(loan)}", s.expectedAmount, loan?.currency, s.status?.name ?: "PENDING"
+                ))
+            }
+        }
+        activeLoans.forEach { loan ->
+            if (loan.maturityDate != null) {
+                calendarEvents.add(CalendarEvent(loan.maturityDate!!, "MATURITY", "${loan.loanCode} matures", loan.maturityAmount, loan.currency, loan.status?.name ?: ""))
+            }
+        }
+
+        val activityLog = try {
+            auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, PageRequest.of(0, 10))
+                .content
+                .map { ActivityEntry(it.createdAt.toString(), it.action?.name ?: "", it.description ?: "", it.entityType) }
+        } catch (_: Exception) { emptyList() }
+
+        return ResponseEntity.ok(ApiResponse(
+            data = DashboardResponse(
+                role = auth.role.ifBlank { "ADMIN" },
+                userName = auth.email.substringBefore("@").replaceFirstChar { it.uppercase() },
+                summary = DashboardSummary(totalOwed, dueThisMonth, overdueAmount, overdueSchedules.size,
+                    activeLoans.count { it.status == LoanStatus.ACTIVE }, lenders.size, collectedThisMonth, tasks.size, repaymentRate),
+                upcomingPayments = upcomingPayments, lenders = lenders, recentPayments = recentPayments,
+                tasks = tasks, calendarEvents = calendarEvents.sortedBy { it.date }, activityLog = activityLog
+            ), message = "Success", status = 200
+        ))
     }
+
+    private fun lenderName(loan: com.credilink.entity.Loan?) = "${loan?.lender?.firstName ?: ""} ${loan?.lender?.surname ?: ""}".trim()
+    private fun initials(name: String) = name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.joinToString("")
 }
