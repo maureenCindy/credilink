@@ -60,6 +60,7 @@ interface RepaymentScheduleRepository : JpaRepository<RepaymentSchedule, UUID> {
 
     fun findByTenantIdAndDueDateBetween(tenantId: UUID, start: LocalDate, end: LocalDate): List<RepaymentSchedule>
     fun findByTenantIdAndStatus(tenantId: UUID, status: RepaymentStatus): List<RepaymentSchedule>
+    fun countByLoanIdAndStatus(loanId: UUID, status: RepaymentStatus): Long
     fun findByTenantIdAndStatusAndDueDateBefore(tenantId: UUID, status: RepaymentStatus, date: LocalDate): List<RepaymentSchedule>
 
     @Query("SELECT COALESCE(SUM(r.outstandingBalance), 0) FROM RepaymentSchedule r WHERE r.tenantId = :tenantId AND r.status IN :statuses AND r.dueDate < :date")
