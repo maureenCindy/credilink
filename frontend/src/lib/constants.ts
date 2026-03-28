@@ -26,14 +26,15 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
+  // Main
   { label: 'Dashboard', path: '/dashboard', icon: 'LayoutDashboard', roles: ['OWNER', 'STAFF', 'LENDER'] },
-  { label: 'Lenders', path: '/lenders', icon: 'Users', roles: ['OWNER', 'STAFF'], entity: 'lenders' },
   { label: 'Loans', path: '/loans', icon: 'Landmark', roles: ['OWNER', 'STAFF'], entity: 'loans' },
-  { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', roles: ['OWNER', 'STAFF'], entity: 'tasks' },
-  { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', roles: ['OWNER', 'STAFF'], entity: 'analytics', group: 'Insights' },
-  { label: 'Reports', path: '/reports', icon: 'BarChart3', roles: ['OWNER', 'STAFF'], entity: 'reports', group: 'Insights' },
-  { label: 'Audit Log', path: '/audit-logs', icon: 'ScrollText', roles: ['OWNER', 'STAFF'], entity: 'auditlogs', group: 'Insights' },
-  { label: 'Loan Preview', path: '/loan-preview', icon: 'Calculator', roles: ['OWNER'], ownerOnly: true, group: 'Insights' },
+  { label: 'Lenders', path: '/lenders', icon: 'Users', roles: ['OWNER', 'STAFF'], entity: 'lenders' },
+  // Manage
+  { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', roles: ['OWNER', 'STAFF'], entity: 'tasks', group: 'Manage' },
+  { label: 'Reports', path: '/reports', icon: 'BarChart3', roles: ['OWNER', 'STAFF'], entity: 'reports', group: 'Manage' },
+  { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', roles: ['OWNER', 'STAFF'], entity: 'analytics', group: 'Manage' },
+  { label: 'Loan Calculator', path: '/loan-preview', icon: 'Calculator', roles: ['OWNER', 'STAFF'], group: 'Manage' },
 ]
 
 export const EXCHANGE_CURRENCIES = ['USD', 'ZAR', 'GBP', 'EUR', 'ZWG'] as const

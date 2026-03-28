@@ -1,7 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
 import { ProtectedRoute } from './ProtectedRoute'
-import { PermissionRoute } from './PermissionRoute'
 
 // Lazy loaded pages
 const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
@@ -81,10 +80,10 @@ export const router = createBrowserRouter([
           { path: '/profile', element: <SuspenseWrapper><ProfilePage /></SuspenseWrapper> },
           { path: '/settings', element: <SuspenseWrapper><SettingsPage /></SuspenseWrapper> },
           { path: '/exchange-rates', element: <SuspenseWrapper><ExchangeRatesPage /></SuspenseWrapper> },
-          { path: '/analytics', element: <PermissionRoute entity="analytics"><SuspenseWrapper><AnalyticsPage /></SuspenseWrapper></PermissionRoute> },
+          { path: '/analytics', element: <SuspenseWrapper><AnalyticsPage /></SuspenseWrapper> },
           { path: '/reports', element: <SuspenseWrapper><ReportsPage /></SuspenseWrapper> },
           { path: '/notifications', element: <SuspenseWrapper><NotificationListPage /></SuspenseWrapper> },
-          { path: '/audit-logs', element: <PermissionRoute entity="auditlogs"><SuspenseWrapper><AuditLogPage /></SuspenseWrapper></PermissionRoute> },
+          { path: '/audit-logs', element: <SuspenseWrapper><AuditLogPage /></SuspenseWrapper> },
           { path: '/loan-preview', element: <SuspenseWrapper><LoanPreviewCalculatorPage /></SuspenseWrapper> },
         ],
       },
