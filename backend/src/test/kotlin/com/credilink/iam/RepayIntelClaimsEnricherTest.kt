@@ -38,7 +38,6 @@ class RepayIntelClaimsEnricherTest {
         }
         val appTenant = mockk<com.credilink.entity.Tenant> {
             every { subscriptionTier } returns SubscriptionTier.PRO
-            every { onboardingCompleted } returns true
         }
 
         every { userRepository.findById(userId) } returns Optional.of(appUser)
@@ -50,7 +49,6 @@ class RepayIntelClaimsEnricherTest {
         assertThat(claims["crediUserId"]).isEqualTo(userId.toString())
         assertThat(claims["crediRole"]).isEqualTo("OWNER")
         assertThat(claims["subscriptionTier"]).isEqualTo("PRO")
-        assertThat(claims["onboardingCompleted"]).isEqualTo(true)
         assertThat(claims).doesNotContainKey("lenderId")
     }
 
@@ -67,7 +65,6 @@ class RepayIntelClaimsEnricherTest {
         every { userRepository.findById(userId) } returns Optional.of(appUser)
         every { tenantRepository.findById(tenantId) } returns Optional.of(mockk {
             every { subscriptionTier } returns SubscriptionTier.STARTER
-            every { onboardingCompleted } returns false
         })
 
         val claims = mutableMapOf<String, Any>()

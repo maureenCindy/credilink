@@ -23,11 +23,6 @@ data class OnboardingWorkspaceRequest(
     val logoUrl: String? = null,
 )
 
-data class OnboardingAgreementRequest(
-    @field:NotBlank val agreementMode: String, // NONE, TEMPLATE, UPLOAD
-    val allowExternalUpload: Boolean = false,
-)
-
 data class OnboardingStaffGroupPayload(
     @field:NotBlank(message = "Group name is required")
     @field:Size(max = 100)

@@ -19,7 +19,6 @@ import java.util.UUID
  * - crediRole: RepayIntel role (OWNER, STAFF, LENDER)
  * - lenderId: if user is a LENDER, their lender profile ID
  * - subscriptionTier: tenant's subscription tier (STARTER, PROFESSIONAL, ENTERPRISE)
- * - onboardingCompleted: whether tenant has completed onboarding
  */
 @Component
 class RepayIntelClaimsEnricher(
@@ -51,7 +50,6 @@ class RepayIntelClaimsEnricher(
         val crediTenant = tenantRepository.findById(tenant.id!!).orElse(null)
         crediTenant?.let {
             claims["subscriptionTier"] = it.subscriptionTier?.name ?: "STARTER"
-            claims["onboardingCompleted"] = it.onboardingCompleted ?: false
         }
     }
 }

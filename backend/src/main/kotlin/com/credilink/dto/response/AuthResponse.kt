@@ -13,5 +13,4 @@ data class TenantSummaryResponse(
     val name: String,
     val slug: String,
     val subscriptionTier: String,
-    val onboardingCompleted: Boolean
 )

@@ -2,6 +2,7 @@ package com.credilink.service
 
 import com.credilink.entity.Loan
 import com.credilink.entity.LoanDocument
+import com.credilink.entity.Portfolio
 import com.credilink.entity.Tenant
 import com.credilink.enums.LoanDocumentType
 import com.credilink.repository.LoanDocumentRepository
@@ -29,8 +30,9 @@ class AgreementGenerationService(
      */
     @Transactional
     fun generateForLoan(loan: Loan, tenant: Tenant) {
-        val templatePath = tenant.agreementTemplateFilePath ?: return
-        val templateFileName = tenant.agreementTemplateFileName ?: "template.docx"
+        val portfolio = loan.portfolio ?: return
+        val templatePath = portfolio.agreementTemplatePath ?: return
+        val templateFileName = templatePath.substringAfterLast('/').ifBlank { "template.docx" }
 
         // Only DOCX templates support placeholder filling
         if (!templateFileName.endsWith(".docx", ignoreCase = true)) {

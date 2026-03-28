@@ -27,11 +27,6 @@ data class UpdateTenantRequest(
     @field:Size(max = 50, message = "Number format must not exceed 50 characters")
     val numberFormat: String? = null,
 
-    @field:Size(max = 30, message = "Agreement mode must not exceed 30 characters")
-    val agreementMode: String? = null,
-
-    val allowExternalUpload: Boolean? = null,
-
     @field:Size(max = 7, message = "Brand color must not exceed 7 characters")
     val brandColor: String? = null,
 

@@ -34,7 +34,9 @@ class TenantService(
     private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
     private val auditService: AuditService,
-    private val otpService: OtpService
+    private val otpService: OtpService,
+    private val portfolioService: PortfolioService,
+    private val sampleDataService: SampleDataService
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -85,8 +87,10 @@ class TenantService(
         savedUser.authProvider = "otp"
         userRepository.save(savedUser)
 
-        // No IAM table sync needed — v1.2.3 uses TenantProvider + UserProvider SPIs
-        // to read directly from RepayIntel's tenants/users tables.
+        // Create default portfolio with sample data
+        val ownerName = "${request.firstName} ${request.lastName}".trim()
+        val portfolio = portfolioService.createDefaultPortfolio(savedTenant.id!!, savedUser.id!!, ownerName)
+        sampleDataService.populate(portfolio)
 
         // Send OTP so user can login immediately after signup
         otpService.sendOtp(savedUser)
@@ -139,8 +143,6 @@ class TenantService(
         request.notificationChannel?.let { tenant.notificationChannel = it.trim() }
         request.dateFormat?.let { tenant.dateFormat = it.trim() }
         request.numberFormat?.let { tenant.numberFormat = it.trim() }
-        request.agreementMode?.let { tenant.agreementMode = it.trim() }
-        request.allowExternalUpload?.let { tenant.allowExternalUpload = it }
         request.brandColor?.let { tenant.brandColor = it.trim() }
         request.logoUrl?.let { tenant.logoUrl = it.trim().ifBlank { null } }
 

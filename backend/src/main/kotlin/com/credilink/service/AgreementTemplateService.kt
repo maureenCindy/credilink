@@ -2,13 +2,12 @@ package com.credilink.service
 
 import com.credilink.enums.AuditAction
 import com.credilink.exception.BadRequestException
-import com.credilink.repository.TenantRepository
+import com.credilink.repository.PortfolioRepository
 import org.apache.poi.xwpf.usermodel.XWPFDocument
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.multipart.MultipartFile
 import java.io.ByteArrayInputStream
-import java.time.Instant
 import java.util.UUID
 
 data class TagAnalysisResult(
@@ -22,7 +21,7 @@ data class TagAnalysisResult(
 
 @Service
 class AgreementTemplateService(
-    private val tenantRepository: TenantRepository,
+    private val portfolioRepository: PortfolioRepository,
     private val fileStorageService: FileStorageService,
     private val auditService: AuditService,
 ) {
@@ -53,19 +52,19 @@ class AgreementTemplateService(
         private const val MAX_FILE_SIZE = 10 * 1024 * 1024L // 10MB
     }
 
-    fun getTemplateFile(tenantId: UUID): Pair<org.springframework.core.io.Resource, String> {
-        val tenant = tenantRepository.findById(tenantId).orElseThrow()
-        val filePath = tenant.agreementTemplateFilePath
+    fun getTemplateFile(portfolioId: UUID): Pair<org.springframework.core.io.Resource, String> {
+        val portfolio = portfolioRepository.findById(portfolioId).orElseThrow()
+        val filePath = portfolio.agreementTemplatePath
             ?: throw BadRequestException("No template uploaded")
-        val fileName = tenant.agreementTemplateFileName ?: "template"
+        val fileName = filePath.substringAfterLast('/').ifBlank { "template" }
         return fileStorageService.loadAsResource(filePath) to fileName
     }
 
-    fun getTemplateBytes(tenantId: UUID): Pair<ByteArray, String> {
-        val tenant = tenantRepository.findById(tenantId).orElseThrow()
-        val filePath = tenant.agreementTemplateFilePath
+    fun getTemplateBytes(portfolioId: UUID): Pair<ByteArray, String> {
+        val portfolio = portfolioRepository.findById(portfolioId).orElseThrow()
+        val filePath = portfolio.agreementTemplatePath
             ?: throw BadRequestException("No template uploaded")
-        val fileName = tenant.agreementTemplateFileName ?: "template"
+        val fileName = filePath.substringAfterLast('/').ifBlank { "template" }
         return fileStorageService.loadBytes(filePath) to fileName
     }
 
@@ -78,7 +77,7 @@ class AgreementTemplateService(
     }
 
     @Transactional
-    fun uploadTemplate(tenantId: UUID, userId: UUID, file: MultipartFile): TagAnalysisResult {
+    fun uploadTemplate(portfolioId: UUID, tenantId: UUID, userId: UUID, file: MultipartFile): TagAnalysisResult {
         validateFile(file)
 
         // Read bytes once — used for both analysis and storage
@@ -87,23 +86,21 @@ class AgreementTemplateService(
         val text = extractText(bytes, mimeType)
         val analysis = buildAnalysis(text, file.originalFilename ?: "unknown", file.size, mimeType)
 
-        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        val portfolio = portfolioRepository.findById(portfolioId).orElseThrow()
 
         // Delete old template file if exists
-        tenant.agreementTemplateFilePath?.let { fileStorageService.delete(it) }
+        portfolio.agreementTemplatePath?.let { fileStorageService.delete(it) }
 
         // Store new file from bytes (file.transferTo() fails after file.bytes is called)
         val filePath = fileStorageService.storeBytes(bytes, tenantId, "agreement-templates", file.originalFilename ?: "template")
 
-        tenant.agreementTemplateFileName = file.originalFilename
-        tenant.agreementTemplateFilePath = filePath
-        tenant.agreementTemplateUploadedAt = Instant.now()
-        tenantRepository.save(tenant)
+        portfolio.agreementTemplatePath = filePath
+        portfolioRepository.save(portfolio)
 
         auditService.log(
             tenantId = tenantId, userId = userId,
-            action = AuditAction.UPDATE, entityType = "Tenant",
-            entityId = tenantId,
+            action = AuditAction.UPDATE, entityType = "Portfolio",
+            entityId = portfolioId,
             description = "Uploaded agreement template: ${file.originalFilename}",
         )
 

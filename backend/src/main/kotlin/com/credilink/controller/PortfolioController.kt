@@ -1,0 +1,127 @@
+package com.credilink.controller
+
+import com.credilink.dto.response.ApiResponse
+import com.credilink.entity.Portfolio
+import com.credilink.enums.PortfolioType
+import com.credilink.iam.AuthContext
+import com.credilink.repository.PortfolioMemberRepository
+import com.credilink.service.PortfolioService
+import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Size
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.*
+import java.util.UUID
+
+data class CreatePortfolioRequest(
+    @field:NotBlank @field:Size(max = 100) val name: String,
+    val description: String? = null,
+    @field:Size(max = 3) val defaultCurrency: String = "USD",
+    val portfolioType: PortfolioType? = null
+)
+
+data class UpdatePortfolioRequest(
+    @field:Size(max = 100) val name: String? = null,
+    val description: String? = null,
+    @field:Size(max = 3) val defaultCurrency: String? = null
+)
+
+data class PortfolioResponse(
+    val id: UUID,
+    val name: String,
+    val description: String?,
+    val defaultCurrency: String,
+    val portfolioType: PortfolioType?,
+    val status: String,
+    val isSample: Boolean,
+    val memberCount: Long
+)
+
+data class LoginDestination(val path: String)
+
+@RestController
+@RequestMapping("/api/v1/portfolios")
+class PortfolioController(
+    private val portfolioService: PortfolioService,
+    private val portfolioMemberRepository: PortfolioMemberRepository
+) {
+
+    @GetMapping
+    fun listPortfolios(): ResponseEntity<ApiResponse<List<PortfolioResponse>>> {
+        val auth = AuthContext.current()
+        val portfolios = portfolioService.getUserPortfolios(auth.userId)
+        val responses = portfolios.map { it.toResponse() }
+        return ResponseEntity.ok(ApiResponse(data = responses, message = "Success", status = 200))
+    }
+
+    @PostMapping
+    fun createPortfolio(@Valid @RequestBody request: CreatePortfolioRequest): ResponseEntity<ApiResponse<PortfolioResponse>> {
+        val auth = AuthContext.current()
+        val portfolio = portfolioService.createPortfolio(
+            tenantId = auth.tenantId,
+            ownerId = auth.userId,
+            name = request.name,
+            description = request.description,
+            defaultCurrency = request.defaultCurrency,
+            portfolioType = request.portfolioType
+        )
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse(data = portfolio.toResponse(), message = "Portfolio created", status = 201))
+    }
+
+    @GetMapping("/{id}")
+    fun getPortfolio(@PathVariable id: UUID): ResponseEntity<ApiResponse<PortfolioResponse>> {
+        val auth = AuthContext.current()
+        val portfolio = portfolioService.getPortfolio(id, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = portfolio.toResponse(), message = "Success", status = 200))
+    }
+
+    @PutMapping("/{id}")
+    fun updatePortfolio(@PathVariable id: UUID, @Valid @RequestBody request: UpdatePortfolioRequest): ResponseEntity<ApiResponse<PortfolioResponse>> {
+        val auth = AuthContext.current()
+        val portfolio = portfolioService.updatePortfolio(id, auth.tenantId, request.name, request.description, request.defaultCurrency)
+        return ResponseEntity.ok(ApiResponse(data = portfolio.toResponse(), message = "Portfolio updated", status = 200))
+    }
+
+    @PostMapping("/{id}/archive")
+    fun archivePortfolio(@PathVariable id: UUID): ResponseEntity<ApiResponse<PortfolioResponse>> {
+        val auth = AuthContext.current()
+        val portfolio = portfolioService.archivePortfolio(id, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = portfolio.toResponse(), message = "Portfolio archived", status = 200))
+    }
+
+    @DeleteMapping("/{id}")
+    fun deletePortfolio(@PathVariable id: UUID): ResponseEntity<ApiResponse<Nothing>> {
+        val auth = AuthContext.current()
+        portfolioService.deletePortfolio(id, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Portfolio deleted", status = 200))
+    }
+
+    /**
+     * Returns where the frontend should redirect after login.
+     * Called after OTP verification to determine the landing page.
+     */
+    @GetMapping("/login-destination")
+    fun getLoginDestination(): ResponseEntity<ApiResponse<LoginDestination>> {
+        val auth = AuthContext.current()
+        val memberships = portfolioMemberRepository.findByUserId(auth.userId)
+        val destination = when {
+            memberships.isEmpty() -> LoginDestination("/portfolios/create")
+            memberships.size == 1 -> LoginDestination("/portfolios/${memberships[0].portfolio?.id}/dashboard")
+            else -> LoginDestination("/portfolios")
+        }
+        return ResponseEntity.ok(ApiResponse(data = destination, message = "Success", status = 200))
+    }
+
+    private fun Portfolio.toResponse() = PortfolioResponse(
+        id = id!!,
+        name = name ?: "",
+        description = description,
+        defaultCurrency = defaultCurrency,
+        portfolioType = portfolioType,
+        status = status.name,
+        isSample = isSample,
+        memberCount = portfolioMemberRepository.countByPortfolioId(id!!)
+    )
+}

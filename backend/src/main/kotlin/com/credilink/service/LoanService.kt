@@ -179,16 +179,17 @@ class LoanService(
 
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val auth = try { AuthContext.current() } catch (_: IllegalStateException) { null }
+        val agreementMode = loan.portfolio?.agreementMode ?: "NONE"
 
-        return when (tenant.agreementMode) {
+        return when (agreementMode) {
             "TEMPLATE", "UPLOAD" -> {
                 // Move to AWAITING_AGREEMENT — loan cannot go ACTIVE until signed doc is uploaded
                 loan.status = LoanStatus.AWAITING_AGREEMENT
-                loan.documentState = if (tenant.agreementMode == "TEMPLATE") "DRAFT_GENERATED" else "AWAITING_SIGNED_DOC"
+                loan.documentState = if (agreementMode == "TEMPLATE") "DRAFT_GENERATED" else "AWAITING_SIGNED_DOC"
                 val savedLoan = loanRepository.save(loan)
 
                 // For TEMPLATE mode, generate the pre-filled agreement document
-                if (tenant.agreementMode == "TEMPLATE") {
+                if (agreementMode == "TEMPLATE") {
                     agreementGenerationService.generateForLoan(savedLoan, tenant)
                 }
 
@@ -199,7 +200,7 @@ class LoanService(
                         action = AuditAction.UPDATE,
                         entityType = "Loan",
                         entityId = savedLoan.id,
-                        description = "Loan moved to awaiting agreement: ${savedLoan.loanCode} (agreement mode: ${tenant.agreementMode})"
+                        description = "Loan moved to awaiting agreement: ${savedLoan.loanCode} (agreement mode: $agreementMode)"
                     )
                 }
 
