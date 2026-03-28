@@ -20,7 +20,6 @@ import com.credilink.repository.SubscriptionPlanRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.util.SlugGenerator
-import jakarta.persistence.EntityManager
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -35,8 +34,7 @@ class TenantService(
     private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
     private val auditService: AuditService,
-    private val otpService: OtpService,
-    private val entityManager: EntityManager
+    private val otpService: OtpService
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -87,30 +85,8 @@ class TenantService(
         savedUser.authProvider = "otp"
         userRepository.save(savedUser)
 
-        // Sync tenant + user to IAM's tables (iam_tenants, iam_users)
-        // IAM uses separate tables, so we must insert there for IAM auth to work.
-        entityManager.createNativeQuery("""
-            INSERT INTO iam_tenants (id, name, slug, is_active, version, created_at, updated_at)
-            VALUES (:id, :name, :slug, true, 0, now(), now())
-            ON CONFLICT (id) DO NOTHING
-        """.trimIndent())
-            .setParameter("id", savedTenant.id)
-            .setParameter("name", savedTenant.name)
-            .setParameter("slug", savedTenant.slug)
-            .executeUpdate()
-
-        entityManager.createNativeQuery("""
-            INSERT INTO iam_users (id, tenant_id, email, first_name, last_name, is_active, auth_provider, external_id, version, created_at, updated_at)
-            VALUES (:id, :tenantId, :email, :firstName, :lastName, true, 'otp', :externalId, 0, now(), now())
-            ON CONFLICT (tenant_id, email) DO NOTHING
-        """.trimIndent())
-            .setParameter("id", savedUser.id)
-            .setParameter("tenantId", savedTenant.id)
-            .setParameter("email", request.email)
-            .setParameter("firstName", request.firstName)
-            .setParameter("lastName", request.lastName)
-            .setParameter("externalId", savedUser.id.toString())
-            .executeUpdate()
+        // No IAM table sync needed — v1.2.3 uses TenantProvider + UserProvider SPIs
+        // to read directly from RepayIntel's tenants/users tables.
 
         // Send OTP so user can login immediately after signup
         otpService.sendOtp(savedUser)

@@ -18,7 +18,7 @@ class OtpAuthenticationProviderTest {
 
     private val otpService = mockk<OtpService>(relaxed = true)
     private val appUserRepository = mockk<com.credilink.repository.UserRepository>()
-    private val iamUserRepository = mockk<dev.mpofusindie.iam.repository.UserRepository>()
+    private val spiUserResolver = mockk<dev.mpofusindie.iam.service.SpiUserResolver>()
 
     private lateinit var provider: OtpAuthenticationProvider
 
@@ -27,7 +27,7 @@ class OtpAuthenticationProviderTest {
 
     @BeforeEach
     fun setup() {
-        provider = OtpAuthenticationProvider(otpService, appUserRepository, iamUserRepository)
+        provider = OtpAuthenticationProvider(otpService, appUserRepository, spiUserResolver)
     }
 
     @Test
@@ -73,7 +73,7 @@ class OtpAuthenticationProviderTest {
 
         every { appUserRepository.findByEmailAndTenantId("test@test.com", tenantId) } returns appUser
         every { otpService.verifyOtp(appUser, "123456") } returns true
-        every { iamUserRepository.findByTenantIdAndEmail(tenantId, "test@test.com") } returns iamUser
+        every { spiUserResolver.resolveUserByTenantAndEmail(tenantId, "test@test.com") } returns iamUser
 
         val request = AuthenticationRequest(
             email = "test@test.com",
