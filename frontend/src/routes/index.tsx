@@ -9,14 +9,14 @@ const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
 const InviteAcceptPage = lazy(() => import('@/pages/auth/InviteAcceptPage'))
 import AppLayout from '@/components/layout/AppLayout'
 const AdminDashboardPage = lazy(() => import('@/pages/dashboard/AdminDashboardPage'))
-const DashboardRedirect = lazy(() => import('@/pages/dashboard/DashboardRedirect'))
+// DashboardRedirect removed — /dashboard renders AdminDashboardPage directly
 const LenderListPage = lazy(() => import('@/pages/lenders/LenderListPage'))
 const LenderOnboardingPage = lazy(() => import('@/pages/lenders/LenderOnboardingPage'))
 const LenderDetailPage = lazy(() => import('@/pages/lenders/LenderDetailPage'))
 const LoanListPage = lazy(() => import('@/pages/loans/LoanListPage'))
 const CreateLoanPage = lazy(() => import('@/pages/loans/CreateLoanPage'))
 const LoanDetailPage = lazy(() => import('@/pages/loans/LoanDetailPage'))
-const StaffDashboardPage = lazy(() => import('@/pages/dashboard/StaffDashboardPage'))
+// StaffDashboardPage removed — single dashboard per portfolio
 const TaskListPage = lazy(() => import('@/pages/tasks/TaskListPage'))
 const TaskDetailPage = lazy(() => import('@/pages/tasks/TaskDetailPage'))
 const ProfilePage = lazy(() => import('@/pages/settings/ProfilePage'))
@@ -63,12 +63,12 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { path: '/app', element: <Navigate to="/dashboard" replace /> },
-          { path: '/portfolios', element: <SuspenseWrapper><DashboardRedirect /></SuspenseWrapper> },
-          { path: '/portfolios/:id/dashboard', element: <SuspenseWrapper><DashboardRedirect /></SuspenseWrapper> },
+          { path: '/portfolios', element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper> },
+          { path: '/portfolios/:id/dashboard', element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper> },
           { path: '/portfolios/:id/*', element: <Navigate to="/dashboard" replace /> },
-          { path: '/dashboard', element: <SuspenseWrapper><DashboardRedirect /></SuspenseWrapper> },
-          { path: '/dashboard/admin', element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper> },
-          { path: '/dashboard/staff', element: <SuspenseWrapper><StaffDashboardPage /></SuspenseWrapper> },
+          { path: '/dashboard', element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper> },
+          { path: '/dashboard/admin', element: <Navigate to="/dashboard" replace /> },
+          { path: '/dashboard/staff', element: <Navigate to="/dashboard" replace /> },
           { path: '/lenders', element: <SuspenseWrapper><LenderListPage /></SuspenseWrapper> },
           { path: '/lenders/new', element: <SuspenseWrapper><LenderOnboardingPage /></SuspenseWrapper> },
           { path: '/lenders/:id', element: <SuspenseWrapper><LenderDetailPage /></SuspenseWrapper> },

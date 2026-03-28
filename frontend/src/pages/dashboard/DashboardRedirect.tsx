@@ -1,12 +1,9 @@
 import { Navigate } from 'react-router-dom'
-import { useAuthStore } from '@/stores/auth.store'
 
+/**
+ * Redirects /portfolios/:id/dashboard and /portfolios to the main dashboard.
+ * With portfolio roles, there's one dashboard — no admin/staff split.
+ */
 export default function DashboardRedirect() {
-  const role = useAuthStore((s) => s.user?.role)
-
-  if (role === 'STAFF') {
-    return <Navigate to="/dashboard/staff" replace />
-  }
-
   return <Navigate to="/dashboard/admin" replace />
 }
