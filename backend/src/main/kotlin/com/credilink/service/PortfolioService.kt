@@ -78,8 +78,8 @@ class PortfolioService(
         val portfolio = Portfolio().apply {
             this.tenantId = tenantId
             this.ownerId = ownerId
-            this.name = "${ownerName}'s Portfolio"
-            this.description = "Sample portfolio — explore features, then create your own."
+            this.name = "Sample Portfolio"
+            this.description = "Explore features with demo data, then create your own portfolio."
             this.isSample = true
         }
         val saved = portfolioRepository.save(portfolio)
