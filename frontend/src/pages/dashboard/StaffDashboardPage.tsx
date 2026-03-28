@@ -37,7 +37,7 @@ export default function StaffDashboardPage() {
     )
   }
 
-  const hasSections = dashboard.tasks || dashboard.loans || dashboard.repayments || dashboard.investors
+  const hasSections = dashboard.tasks || dashboard.loans || dashboard.repayments || dashboard.lenders
 
   return (
     <div className="space-y-0">

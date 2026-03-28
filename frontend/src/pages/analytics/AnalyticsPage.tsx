@@ -1,9 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth.store'
 import { useAdminDashboard } from '@/hooks/useDashboard'
-import { usePlanUsage } from '@/hooks/useTenant'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
-import GetStartedPage from '@/pages/dashboard/GetStartedPage'
 import type { AdminDashboard } from '@/types/dashboard.types'
 import type { User, TenantInfo } from '@/types/auth.types'
 
@@ -27,22 +25,14 @@ export default function AnalyticsPage() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const tenant = useAuthStore((s) => s.tenant)
-  const { data: usage, isLoading: usageLoading } = usePlanUsage()
   const { data: dashboard, isLoading, isError } = useAdminDashboard()
 
-  if (isLoading || usageLoading) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
         <LoadingSpinner size="lg" />
       </div>
     )
-  }
-
-  const hasLenders = (usage?.currentInvestors ?? 0) > 0
-  const hasLoans = (usage?.currentLoans ?? 0) > 0
-  const hasActiveLoans = (usage?.activeLoans ?? 0) > 0
-  if (!hasLenders || !hasLoans || !hasActiveLoans) {
-    return <GetStartedPage hasLenders={hasLenders} hasLoans={hasLoans} hasActiveLoans={hasActiveLoans} />
   }
 
   if (isError || !dashboard) {

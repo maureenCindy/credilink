@@ -107,7 +107,7 @@ const defaultStaffGroups: StaffGroup[] = [
     colour: 'blue',
     isSystem: false,
     featureAccess: {
-      investors:  { enabled: true,  actions: ['View List', 'View Profile'] },
+      lenders:  { enabled: true,  actions: ['View List', 'View Profile'] },
       loans:      { enabled: true,  actions: ['View List', 'View Detail', 'Create', 'Edit', 'Change Status'] },
       repayments: { enabled: true,  actions: ['View Schedule', 'Record Payment', 'Upload Proof', 'View Documents'] },
       payments:   { enabled: true,  actions: ['View'] },
@@ -116,7 +116,7 @@ const defaultStaffGroups: StaffGroup[] = [
       auditlogs:  { enabled: false, actions: [] },
     },
     fieldVisibility: {
-      investors: 'reference',
+      lenders: 'reference',
       loans: 'standard',
       repayments: 'standard',
       payments: 'basic',

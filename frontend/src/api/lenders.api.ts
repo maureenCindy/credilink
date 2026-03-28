@@ -49,47 +49,47 @@ export interface UpdateNextOfKinRequest {
 
 export const lendersApi = {
   getAll: (params?: GetLendersParams) =>
-    apiClient.get<PaginatedResponse<Lender>>('/investors', { params }),
+    apiClient.get<PaginatedResponse<Lender>>('/lenders', { params }),
 
   getById: (id: string) =>
-    apiClient.get<ApiResponse<Lender>>(`/investors/${id}`),
+    apiClient.get<ApiResponse<Lender>>(`/lenders/${id}`),
 
   create: (data: CreateLenderRequest) =>
-    apiClient.post<ApiResponse<Lender>>('/investors', data),
+    apiClient.post<ApiResponse<Lender>>('/lenders', data),
 
   update: (id: string, data: UpdateLenderRequest) =>
-    apiClient.put<ApiResponse<Lender>>(`/investors/${id}`, data),
+    apiClient.put<ApiResponse<Lender>>(`/lenders/${id}`, data),
 
   getNextOfKin: (lenderId: string) =>
-    apiClient.get<ApiResponse<NextOfKin>>(`/investors/${lenderId}/next-of-kin`),
+    apiClient.get<ApiResponse<NextOfKin>>(`/lenders/${lenderId}/next-of-kin`),
 
   updateNextOfKin: (lenderId: string, data: UpdateNextOfKinRequest) =>
-    apiClient.put<ApiResponse<NextOfKin>>(`/investors/${lenderId}/next-of-kin`, data),
+    apiClient.put<ApiResponse<NextOfKin>>(`/lenders/${lenderId}/next-of-kin`, data),
 
   delete: (id: string) =>
-    apiClient.delete<ApiResponse<void>>(`/investors/${id}`),
+    apiClient.delete<ApiResponse<void>>(`/lenders/${id}`),
 
   batchUpdateStatus: (data: { ids: string[]; status: string; remarks?: string }) =>
-    apiClient.patch<ApiResponse<void>>('/investors/batch/status', data),
+    apiClient.patch<ApiResponse<void>>('/lenders/batch/status', data),
 
   batchDelete: (ids: string[]) =>
-    apiClient.delete<ApiResponse<void>>('/investors/batch', { data: { ids } }),
+    apiClient.delete<ApiResponse<void>>('/lenders/batch', { data: { ids } }),
 
   getStatusCounts: () =>
-    apiClient.get<ApiResponse<Record<string, number>>>('/investors/status-counts'),
+    apiClient.get<ApiResponse<Record<string, number>>>('/lenders/status-counts'),
 
   // Payment methods
   getPaymentMethods: (lenderId: string) =>
-    apiClient.get<ApiResponse<InvestorPaymentMethod[]>>(`/investors/${lenderId}/payment-methods`),
+    apiClient.get<ApiResponse<InvestorPaymentMethod[]>>(`/lenders/${lenderId}/payment-methods`),
 
   createPaymentMethod: (lenderId: string, data: CreatePaymentMethodRequest) =>
-    apiClient.post<ApiResponse<InvestorPaymentMethod>>(`/investors/${lenderId}/payment-methods`, data),
+    apiClient.post<ApiResponse<InvestorPaymentMethod>>(`/lenders/${lenderId}/payment-methods`, data),
 
   updatePaymentMethod: (lenderId: string, id: string, data: CreatePaymentMethodRequest) =>
-    apiClient.put<ApiResponse<InvestorPaymentMethod>>(`/investors/${lenderId}/payment-methods/${id}`, data),
+    apiClient.put<ApiResponse<InvestorPaymentMethod>>(`/lenders/${lenderId}/payment-methods/${id}`, data),
 
   deletePaymentMethod: (lenderId: string, id: string) =>
-    apiClient.delete<ApiResponse<void>>(`/investors/${lenderId}/payment-methods/${id}`),
+    apiClient.delete<ApiResponse<void>>(`/lenders/${lenderId}/payment-methods/${id}`),
 }
 
 export interface CreatePaymentMethodRequest {

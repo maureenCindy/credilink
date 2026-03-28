@@ -8,8 +8,8 @@ const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
 // SignupPage removed — OTP flow handles both login and signup
 const InviteAcceptPage = lazy(() => import('@/pages/auth/InviteAcceptPage'))
 import AppLayout from '@/components/layout/AppLayout'
-const AdminDashboardPage = lazy(() => import('@/pages/dashboard/AdminDashboardPage'))
-// DashboardRedirect removed — /dashboard renders AdminDashboardPage directly
+const BorrowerDashboardPage = lazy(() => import('@/pages/dashboard/BorrowerDashboard'))
+const CreatePortfolioPage = lazy(() => import('@/pages/portfolios/CreatePortfolioPage'))
 const LenderListPage = lazy(() => import('@/pages/lenders/LenderListPage'))
 const LenderOnboardingPage = lazy(() => import('@/pages/lenders/LenderOnboardingPage'))
 const LenderDetailPage = lazy(() => import('@/pages/lenders/LenderDetailPage'))
@@ -63,10 +63,11 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { path: '/app', element: <Navigate to="/dashboard" replace /> },
-          { path: '/portfolios', element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper> },
-          { path: '/portfolios/:id/dashboard', element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper> },
+          { path: '/portfolios', element: <SuspenseWrapper><BorrowerDashboardPage /></SuspenseWrapper> },
+          { path: '/portfolios/create', element: <SuspenseWrapper><CreatePortfolioPage /></SuspenseWrapper> },
+          { path: '/portfolios/:id/dashboard', element: <SuspenseWrapper><BorrowerDashboardPage /></SuspenseWrapper> },
           { path: '/portfolios/:id/*', element: <Navigate to="/dashboard" replace /> },
-          { path: '/dashboard', element: <SuspenseWrapper><AdminDashboardPage /></SuspenseWrapper> },
+          { path: '/dashboard', element: <SuspenseWrapper><BorrowerDashboardPage /></SuspenseWrapper> },
           { path: '/dashboard/admin', element: <Navigate to="/dashboard" replace /> },
           { path: '/dashboard/staff', element: <Navigate to="/dashboard" replace /> },
           { path: '/lenders', element: <SuspenseWrapper><LenderListPage /></SuspenseWrapper> },

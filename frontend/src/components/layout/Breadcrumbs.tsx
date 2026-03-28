@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react'
 
 const ROUTE_LABELS: Record<string, string> = {
   dashboard: 'Dashboard',
-  investors: 'Investors',
+  lenders: 'Lenders',
   loans: 'Loans',
   payments: 'Payments',
   tasks: 'Tasks',

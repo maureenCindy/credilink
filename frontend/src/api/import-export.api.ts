@@ -9,13 +9,13 @@ import type {
 
 export const importExportApi = {
   getAllowedSections: () =>
-    apiClient.get<ApiResponse<{ sections: SectionInfo[] }>>('/investors/io/sections'),
+    apiClient.get<ApiResponse<{ sections: SectionInfo[] }>>('/lenders/io/sections'),
 
   exportInvestors: (data: ExportRequest) =>
-    apiClient.post('/investors/io/export', data, { responseType: 'blob' }),
+    apiClient.post('/lenders/io/export', data, { responseType: 'blob' }),
 
   downloadTemplate: (format: ExportFormat = 'CSV') =>
-    apiClient.get('/investors/io/import/template', {
+    apiClient.get('/lenders/io/import/template', {
       params: { format },
       responseType: 'blob',
     }),
@@ -23,7 +23,7 @@ export const importExportApi = {
   importInvestors: (file: File) => {
     const formData = new FormData()
     formData.append('file', file)
-    return apiClient.post<ApiResponse<ImportResult>>('/investors/io/import', formData, {
+    return apiClient.post<ApiResponse<ImportResult>>('/lenders/io/import', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
   },

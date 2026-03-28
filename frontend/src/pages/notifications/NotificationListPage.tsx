@@ -30,7 +30,7 @@ function getReferenceLink(n: Notification): string | null {
   if (!n.referenceType || !n.referenceId) return null
   switch (n.referenceType) {
     case 'LOAN': return `/loans/${n.referenceId}`
-    case 'LENDER': return `/investors/${n.referenceId}`
+    case 'LENDER': return `/lenders/${n.referenceId}`
     default: return null
   }
 }

@@ -22,8 +22,10 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * Populates a sample portfolio with realistic demo data so new users
- * can explore features immediately without manual setup.
+ * Populates a sample portfolio with one complete example of each resource
+ * so new users can explore features immediately.
+ *
+ * Creates: 1 lender, 1 active loan (6 months, 3 paid + 1 overdue + 2 pending).
  */
 @Service
 class SampleDataService(
@@ -38,37 +40,38 @@ class SampleDataService(
         val tenantId = portfolio.tenantId!!
         val today = LocalDate.now()
 
-        // Sample lenders
-        val lender1 = createLender(portfolio, tenantId, "Smith", "John", "john.smith@example.com", "+1234567890")
-        val lender2 = createLender(portfolio, tenantId, "Chen", "Sarah", "sarah.chen@example.com", "+0987654321")
-        val lender3 = createLender(portfolio, tenantId, "Moyo", "Tendai", "tendai.moyo@example.com", "+263771234567")
+        // 1 sample lender
+        val lender = createLender(
+            portfolio, tenantId,
+            surname = "Moyo",
+            firstName = "Tendai",
+            email = "tendai.moyo@example.com",
+            phone = "+263 77 123 4567"
+        )
 
-        // Active loan — 12 months, 3 payments made, 1 overdue
-        val loan1 = createLoan(portfolio, tenantId, lender1,
-            principal = BigDecimal("50000"), rate = BigDecimal("12.5"),
-            disbursement = today.minusMonths(4), maturity = today.plusMonths(8),
-            periods = 12, status = LoanStatus.ACTIVE, currency = "USD")
-        createRepayments(loan1, paidCount = 3, overdueCount = 1, totalPeriods = 12)
+        // 1 active loan — 6 month term, disbursed 4 months ago
+        // 3 payments made on time, 1 overdue, 2 pending
+        val loan = createLoan(
+            portfolio, tenantId, lender,
+            principal = BigDecimal("10000"),
+            rate = BigDecimal("12.0"),
+            disbursement = today.minusMonths(4),
+            maturity = today.plusMonths(2),
+            periods = 6,
+            status = LoanStatus.ACTIVE,
+            currency = "USD"
+        )
+        createRepayments(loan, paidCount = 3, overdueCount = 1, totalPeriods = 6)
 
-        // Matured loan — fully repaid
-        val loan2 = createLoan(portfolio, tenantId, lender2,
-            principal = BigDecimal("25000"), rate = BigDecimal("10.0"),
-            disbursement = today.minusMonths(13), maturity = today.minusMonths(1),
-            periods = 12, status = LoanStatus.MATURED, currency = "USD")
-        createRepayments(loan2, paidCount = 12, overdueCount = 0, totalPeriods = 12)
-
-        // Draft loan — not yet active
-        createLoan(portfolio, tenantId, lender3,
-            principal = BigDecimal("75000"), rate = BigDecimal("15.0"),
-            disbursement = today.plusDays(7), maturity = today.plusMonths(12).plusDays(7),
-            periods = 12, status = LoanStatus.DRAFT, currency = "USD")
-
-        log.info("Populated sample portfolio {} with 3 lenders and 3 loans", portfolio.id)
+        log.info("Sample portfolio {} seeded: 1 lender, 1 loan, 6 repayments", portfolio.id)
     }
 
-    private fun createLender(portfolio: Portfolio, tenantId: UUID, surname: String, firstName: String, email: String, phone: String): Lender {
+    private fun createLender(
+        portfolio: Portfolio, tenantId: UUID,
+        surname: String, firstName: String, email: String, phone: String
+    ): Lender {
         val code = LenderCodeGenerator.generate(firstName, surname)
-        val lender = Lender().apply {
+        return lenderRepository.save(Lender().apply {
             this.tenantId = tenantId
             this.portfolio = portfolio
             this.lenderCode = code
@@ -78,8 +81,7 @@ class SampleDataService(
             this.phone = phone
             this.status = LenderStatus.ACTIVE
             this.isSample = true
-        }
-        return lenderRepository.save(lender)
+        })
     }
 
     private fun createLoan(
@@ -89,11 +91,11 @@ class SampleDataService(
         periods: Int, status: LoanStatus, currency: String
     ): Loan {
         val code = LoanCodeGenerator.generate(lender.firstName ?: "", lender.surname ?: "")
-        val monthlyRepayment = principal.multiply(BigDecimal.ONE.add(rate.divide(BigDecimal(100))))
-            .divide(BigDecimal(periods), 2, RoundingMode.HALF_UP)
-        val totalInterest = monthlyRepayment.multiply(BigDecimal(periods)).subtract(principal)
+        val totalWithInterest = principal.multiply(BigDecimal.ONE.add(rate.divide(BigDecimal(100))))
+        val monthlyRepayment = totalWithInterest.divide(BigDecimal(periods), 2, RoundingMode.HALF_UP)
+        val totalInterest = totalWithInterest.subtract(principal)
 
-        val loan = Loan().apply {
+        return loanRepository.save(Loan().apply {
             this.tenantId = tenantId
             this.portfolio = portfolio
             this.loanCode = code
@@ -108,12 +110,11 @@ class SampleDataService(
             this.maturityDate = maturity
             this.repaymentPeriods = periods
             this.totalInterest = totalInterest
-            this.maturityAmount = principal.add(totalInterest)
+            this.maturityAmount = totalWithInterest
             this.monthlyRepayment = monthlyRepayment
             this.status = status
             this.isSample = true
-        }
-        return loanRepository.save(loan)
+        })
     }
 
     private fun createRepayments(loan: Loan, paidCount: Int, overdueCount: Int, totalPeriods: Int) {
@@ -128,7 +129,7 @@ class SampleDataService(
                 else -> RepaymentStatus.PENDING
             }
 
-            val schedule = RepaymentSchedule().apply {
+            repaymentScheduleRepository.save(RepaymentSchedule().apply {
                 this.tenantId = loan.tenantId
                 this.loan = loan
                 this.periodNumber = period
@@ -141,8 +142,7 @@ class SampleDataService(
                 if (status == RepaymentStatus.PAID) {
                     this.paymentDate = dueDate
                 }
-            }
-            repaymentScheduleRepository.save(schedule)
+            })
         }
     }
 }

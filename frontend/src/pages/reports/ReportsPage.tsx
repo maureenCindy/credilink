@@ -337,7 +337,7 @@ function PortfolioSummaryView() {
             <th className={cn(TH, 'text-right')}>On-Time %</th>
           </tr></thead>
           <tbody>
-            {report.investors.map((r) => (
+            {report.lenders.map((r) => (
               <tr key={r.investorCode} className="border-b last:border-0 hover:bg-muted/30">
                 <td className={cn(TD, 'font-medium')}>{r.investorName}</td>
                 <td className={cn(TD, 'text-muted-foreground')}>{r.investorCode}</td>

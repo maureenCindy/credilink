@@ -268,7 +268,7 @@ export default function StaffGroupEditor({ group, readOnly = false, initialTab =
       // Loan document actions require full investor visibility
       const LOAN_DOC_ACTIONS = ['View Documents', 'Upload Documents', 'Delete Documents']
       if (entityKey === 'loans' && LOAN_DOC_ACTIONS.includes(action) && !state.actions.includes(action)) {
-        if (prev.fieldVisibility.investors !== 'full') {
+        if (prev.fieldVisibility.lenders !== 'full') {
           toast.error('Loan document access requires full investor visibility')
           return prev
         }

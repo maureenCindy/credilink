@@ -1,16 +1,14 @@
 import { format, startOfWeek, endOfWeek } from 'date-fns'
 import { useAuthStore } from '@/stores/auth.store'
 import { useAdminDashboard, useCalendarEvents } from '@/hooks/useDashboard'
-import { usePlanUsage } from '@/hooks/useTenant'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
-import GetStartedPage from './GetStartedPage'
+import { SampleDataBanner } from '@/components/portfolio/SampleDataBanner'
 import { DashboardCalendar } from './components/calendar'
 import { TodaysFocus } from './components/staff/TodaysFocus'
 import { RecentActivityFeed } from './components/staff/RecentActivityFeed'
 
 export default function AdminDashboardPage() {
   const user = useAuthStore((s) => s.user)
-  const { data: usage, isLoading: usageLoading } = usePlanUsage()
   const { isLoading, isError } = useAdminDashboard()
 
   const today = new Date()
@@ -18,19 +16,12 @@ export default function AdminDashboardPage() {
   const calEnd = format(endOfWeek(today, { weekStartsOn: 1 }), 'yyyy-MM-dd')
   const { data: calendarEvents } = useCalendarEvents(calStart, calEnd)
 
-  if (isLoading || usageLoading) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
         <LoadingSpinner size="lg" />
       </div>
     )
-  }
-
-  const hasLenders = (usage?.currentInvestors ?? 0) > 0
-  const hasLoans = (usage?.currentLoans ?? 0) > 0
-  const hasActiveLoans = (usage?.activeLoans ?? 0) > 0
-  if (!hasLenders || !hasLoans || !hasActiveLoans) {
-    return <GetStartedPage hasLenders={hasLenders} hasLoans={hasLoans} hasActiveLoans={hasActiveLoans} />
   }
 
   if (isError) {
@@ -49,6 +40,9 @@ export default function AdminDashboardPage() {
 
   return (
     <div>
+      <div className="px-6 pt-4">
+        <SampleDataBanner />
+      </div>
       <DashboardCalendar />
       <div className="grid gap-0 border-t lg:grid-cols-12">
         <div className="lg:col-span-8 lg:border-r border-b lg:border-b-0">

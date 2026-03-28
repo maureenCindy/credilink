@@ -58,10 +58,10 @@ export interface PortfolioSummaryResponse {
   totalInvestors: number
   activeLoans: number
   overallOnTimeRate: number
-  investors: PortfolioInvestorRow[]
+  lenders: PortfolioLenderRow[]
 }
 
-export interface PortfolioInvestorRow {
+export interface PortfolioLenderRow {
   investorName: string
   investorCode: string
   activeLoans: number

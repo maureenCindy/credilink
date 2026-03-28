@@ -135,7 +135,7 @@ export interface StaffDashboard {
   tasks: StaffTaskSection | null
   loans: StaffLoanSection | null
   repayments: StaffRepaymentSection | null
-  investors: StaffInvestorSection | null
+  lenders: StaffLenderSection | null
 }
 
 export interface StaffTaskSection {
@@ -170,7 +170,7 @@ export interface StaffRepaymentSection {
   dueThisWeekAmount: number
 }
 
-export interface StaffInvestorSection {
+export interface StaffLenderSection {
   totalInvestors: number
 }
 
