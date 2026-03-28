@@ -12,6 +12,8 @@ data class TenantResponse(
     val notificationChannel: String,
     val dateFormat: String,
     val numberFormat: String,
+    val fiscalYearStartMonth: Int,
+    val tagline: String?,
     val brandColor: String,
     val logoUrl: String?,
     val createdAt: String,

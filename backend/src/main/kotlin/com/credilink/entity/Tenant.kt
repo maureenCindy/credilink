@@ -50,6 +50,12 @@ class Tenant : BaseEntity() {
     @Column(name = "task_reminder_days_before", nullable = false)
     var taskReminderDaysBefore: Int = 3
 
+    @Column(name = "tagline", length = 255)
+    var tagline: String? = null
+
+    @Column(name = "fiscal_year_start_month")
+    var fiscalYearStartMonth: Int = 1
+
     @Column(name = "brand_color", length = 7)
     var brandColor: String = "#18181b"
 

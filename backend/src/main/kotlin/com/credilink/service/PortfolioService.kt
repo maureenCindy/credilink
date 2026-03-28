@@ -18,6 +18,8 @@ class PortfolioService(
     private val portfolioRepository: PortfolioRepository,
     private val portfolioMemberRepository: PortfolioMemberRepository,
     private val portfolioRoleSeeder: PortfolioRoleSeeder,
+    private val reminderRuleSeeder: ReminderRuleSeeder,
+    private val lifecycleStageService: LifecycleStageService,
     private val planEnforcementService: PlanEnforcementService
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -65,6 +67,8 @@ class PortfolioService(
             this.portfolioRole = adminRole
         }
         portfolioMemberRepository.save(member)
+        reminderRuleSeeder.seedDefaults(saved)
+        lifecycleStageService.seedDefaults(saved)
 
         log.info("Created portfolio '{}' for tenant {} by user {}", name, tenantId, ownerId)
         return saved
@@ -91,6 +95,8 @@ class PortfolioService(
             this.portfolioRole = adminRole
         }
         portfolioMemberRepository.save(member)
+        reminderRuleSeeder.seedDefaults(saved)
+        lifecycleStageService.seedDefaults(saved)
 
         log.info("Created default sample portfolio for user {}", ownerId)
         return saved

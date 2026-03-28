@@ -47,6 +47,15 @@ class Portfolio : TenantAwareBaseEntity() {
     @Column(name = "agreement_template_path", length = 500)
     var agreementTemplatePath: String? = null
 
+    @Column(name = "quiet_hours_start", length = 5)
+    var quietHoursStart: String = "22:00"
+
+    @Column(name = "quiet_hours_end", length = 5)
+    var quietHoursEnd: String = "07:00"
+
+    @Column(name = "max_reminders_per_loan")
+    var maxRemindersPerLoan: Int = 5
+
     @OneToMany(mappedBy = "portfolio", fetch = FetchType.LAZY)
     val members: MutableList<PortfolioMember> = mutableListOf()
 

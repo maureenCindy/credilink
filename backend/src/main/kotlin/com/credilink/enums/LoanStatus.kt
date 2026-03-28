@@ -2,10 +2,12 @@ package com.credilink.enums
 
 enum class LoanStatus {
     DRAFT,
+    PENDING_APPROVAL,
     AWAITING_AGREEMENT,
     ACTIVE,
-    MATURED,
+    RESTRUCTURED,
     DEFAULTED,
-    CLOSED,
-    RESTRUCTURED
+    WRITTEN_OFF,
+    MATURED,
+    CLOSED
 }

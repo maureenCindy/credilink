@@ -1,6 +1,10 @@
 import { useState } from 'react'
-import { X, Users, Palette, FileText, Shield, Plus, Copy, Trash2 } from 'lucide-react'
+import { X, Users, Palette, FileText, Shield, Plus, Copy, Trash2, MoreVertical, UserMinus } from 'lucide-react'
 import { useActivePortfolio } from '@/stores/portfolio.store'
+import { LoanAgreementTab } from '@/pages/settings/tabs/LoanAgreementTab'
+import { BrandingTab } from '@/pages/settings/tabs/BrandingTab'
+import { PreferencesTab } from '@/pages/settings/tabs/PreferencesTab'
+import { useTenantInfo } from '@/hooks/useTenant'
 
 interface PortfolioSettingsDrawerProps {
   isOpen: boolean
@@ -11,15 +15,15 @@ interface PortfolioSettingsDrawerProps {
 type SettingsTab = 'members' | 'roles' | 'branding' | 'agreement'
 
 const TABS: { key: SettingsTab; label: string; icon: React.ReactNode }[] = [
+  { key: 'branding', label: 'General', icon: <Palette className="h-4 w-4" /> },
   { key: 'members', label: 'Members', icon: <Users className="h-4 w-4" /> },
   { key: 'roles', label: 'Roles', icon: <Shield className="h-4 w-4" /> },
-  { key: 'branding', label: 'Branding', icon: <Palette className="h-4 w-4" /> },
   { key: 'agreement', label: 'Agreement', icon: <FileText className="h-4 w-4" /> },
 ]
 
 export function PortfolioSettingsDrawer({ isOpen, onClose }: PortfolioSettingsDrawerProps) {
   const portfolio = useActivePortfolio()
-  const [activeTab, setActiveTab] = useState<SettingsTab>('members')
+  const [activeTab, setActiveTab] = useState<SettingsTab>('branding')
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState('FINANCE')
 
@@ -104,7 +108,7 @@ export function PortfolioSettingsDrawer({ isOpen, onClose }: PortfolioSettingsDr
 
               {/* Current members (placeholder) */}
               <div>
-                <h3 className="mb-2 text-sm font-medium text-foreground">Current members</h3>
+                <h3 className="mb-2 text-sm font-medium text-foreground">Members</h3>
                 <div className="rounded-lg border border-border divide-y divide-border">
                   <MemberRow name="You" email="(owner)" role="Admin" isOwner />
                 </div>
@@ -141,62 +145,13 @@ export function PortfolioSettingsDrawer({ isOpen, onClose }: PortfolioSettingsDr
             </div>
           )}
 
-          {/* Branding Tab */}
+          {/* General Tab */}
           {activeTab === 'branding' && (
-            <div className="space-y-5">
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">Portfolio name</label>
-                <input
-                  type="text"
-                  defaultValue={portfolio?.name || ''}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">Brand color</label>
-                <div className="flex gap-2">
-                  {['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#18181b'].map((c) => (
-                    <button key={c} className="h-8 w-8 rounded-full border-2 border-border hover:scale-110 transition-transform" style={{ backgroundColor: c }} />
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">Logo</label>
-                <div className="flex h-20 items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-muted-foreground hover:border-primary cursor-pointer">
-                  Click to upload logo
-                </div>
-              </div>
-              <button className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-                Save Changes
-              </button>
-            </div>
+            <GeneralTabWrapper />
           )}
 
-          {/* Agreement Tab */}
-          {activeTab === 'agreement' && (
-            <div className="space-y-5">
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">Agreement mode</label>
-                <select className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
-                  <option value="NONE">No agreement required</option>
-                  <option value="UPLOAD">Upload signed agreement</option>
-                  <option value="TEMPLATE">Generate from template</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">Agreement template</label>
-                <div className="flex h-20 items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-muted-foreground hover:border-primary cursor-pointer">
-                  Upload DOCX template
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Use placeholders like {'{{LENDER_NAME}}'}, {'{{LOAN_AMOUNT}}'} in your template.
-                </p>
-              </div>
-              <button className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-                Save Changes
-              </button>
-            </div>
-          )}
+          {/* Agreement Tab — uses the real LoanAgreementTab component */}
+          {activeTab === 'agreement' && <AgreementTabWrapper />}
         </div>
 
         {/* Footer */}
@@ -215,7 +170,26 @@ export function PortfolioSettingsDrawer({ isOpen, onClose }: PortfolioSettingsDr
   )
 }
 
+function GeneralTabWrapper() {
+  const { data: tenant } = useTenantInfo()
+  if (!tenant) return <p className="text-sm text-muted-foreground">Loading...</p>
+  return (
+    <div className="space-y-5">
+      <BrandingTab tenant={tenant} />
+      <PreferencesTab tenant={tenant} />
+    </div>
+  )
+}
+
+function AgreementTabWrapper() {
+  const { data: tenant } = useTenantInfo()
+  if (!tenant) return <p className="text-sm text-muted-foreground">Loading...</p>
+  return <LoanAgreementTab tenant={tenant} />
+}
+
 function MemberRow({ name, email, role, isOwner }: { name: string; email: string; role: string; isOwner?: boolean }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+
   return (
     <div className="flex items-center justify-between px-4 py-3">
       <div className="flex items-center gap-3">
@@ -230,6 +204,37 @@ function MemberRow({ name, email, role, isOwner }: { name: string; email: string
       <div className="flex items-center gap-2">
         <span className="text-xs text-muted-foreground">{role}</span>
         {isOwner && <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">Owner</span>}
+        {!isOwner && (
+          <div className="relative">
+            <button
+              onClick={() => setMenuOpen(!menuOpen)}
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-full z-50 mt-1 w-40 rounded-md border border-border bg-popover py-1 shadow-md">
+                  <button
+                    onClick={() => { setMenuOpen(false) }}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    <UserMinus className="h-3.5 w-3.5" />
+                    Suspend
+                  </button>
+                  <button
+                    onClick={() => { setMenuOpen(false) }}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-red-600 hover:bg-accent"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

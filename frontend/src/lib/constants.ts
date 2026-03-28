@@ -35,6 +35,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Reports', path: '/reports', icon: 'BarChart3', roles: ['OWNER', 'STAFF'], entity: 'reports', group: 'Manage' },
   { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', roles: ['OWNER', 'STAFF'], entity: 'analytics', group: 'Manage' },
   { label: 'Loan Calculator', path: '/loan-preview', icon: 'Calculator', roles: ['OWNER', 'STAFF'], group: 'Manage' },
+  { label: 'Portfolio Settings', path: '/portfolio-settings', icon: 'SlidersHorizontal', roles: ['OWNER', 'STAFF'], group: 'Manage' },
 ]
 
 export const EXCHANGE_CURRENCIES = ['USD', 'ZAR', 'GBP', 'EUR', 'ZWG'] as const

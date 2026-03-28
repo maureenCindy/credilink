@@ -14,6 +14,8 @@ export interface UpdateTenantPayload {
   numberFormat?: string
   agreementMode?: string
   allowExternalUpload?: boolean
+  fiscalYearStartMonth?: number
+  tagline?: string
   brandColor?: string
   logoUrl?: string
 }

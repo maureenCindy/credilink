@@ -12,7 +12,7 @@ export function InvestorConcentration({ investorConcentration, currency }: Inves
     <div>
       <SectionHeader label="Investor concentration" />
       <div className="rounded-lg border bg-card p-5">
-        <h3 className="mb-3 text-sm font-medium">Portfolio exposure by investor</h3>
+        <h3 className="mb-3 text-sm font-medium">Portfolio exposure by Lender</h3>
         {investorConcentration.map((inv) => (
           <div key={inv.investorName} className="mb-3 last:mb-0">
             <div className="flex items-center justify-between text-sm">

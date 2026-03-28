@@ -1,0 +1,104 @@
+package com.credilink.controller
+
+import com.credilink.dto.response.ApiResponse
+import com.credilink.iam.AuthContext
+import com.credilink.service.InviteMemberRequest
+import com.credilink.service.MemberResponse
+import com.credilink.service.PortfolioMemberService
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Email
+import jakarta.validation.constraints.NotBlank
+import org.springframework.data.domain.Pageable
+import org.springframework.data.web.PageableDefault
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.*
+import java.util.UUID
+
+data class InviteRequest(
+    @field:NotBlank(message = "Email is required")
+    @field:Email(message = "Invalid email")
+    val email: String,
+
+    @field:NotBlank(message = "Role is required")
+    val role: String
+)
+
+data class ReassignRoleRequest(
+    @field:NotBlank(message = "Role is required")
+    val role: String
+)
+
+@RestController
+@RequestMapping("/api/v1/portfolios/{portfolioId}/members")
+class PortfolioMemberController(
+    private val memberService: PortfolioMemberService
+) {
+
+    @GetMapping
+    fun listMembers(
+        @PathVariable portfolioId: UUID,
+        @PageableDefault(size = 20) pageable: Pageable
+    ): ResponseEntity<ApiResponse<List<MemberResponse>>> {
+        val auth = AuthContext.current()
+        val (members, pagination) = memberService.listMembers(portfolioId, auth.tenantId, pageable)
+        return ResponseEntity.ok(ApiResponse(data = members, message = "Success", status = 200, pagination = pagination))
+    }
+
+    @PostMapping("/invite")
+    fun inviteMember(
+        @PathVariable portfolioId: UUID,
+        @Valid @RequestBody request: InviteRequest
+    ): ResponseEntity<ApiResponse<MemberResponse>> {
+        val auth = AuthContext.current()
+        val member = memberService.inviteMember(
+            portfolioId = portfolioId,
+            tenantId = auth.tenantId,
+            inviterId = auth.userId,
+            request = InviteMemberRequest(email = request.email, role = request.role)
+        )
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse(data = member, message = "Invitation sent", status = 201))
+    }
+
+    @PostMapping("/{memberId}/resend-invite")
+    fun resendInvite(
+        @PathVariable portfolioId: UUID,
+        @PathVariable memberId: UUID
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        val auth = AuthContext.current()
+        memberService.resendInvite(portfolioId, memberId, auth.tenantId, auth.userId)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Invitation resent", status = 200))
+    }
+
+    @PatchMapping("/{memberId}/role")
+    fun reassignRole(
+        @PathVariable portfolioId: UUID,
+        @PathVariable memberId: UUID,
+        @Valid @RequestBody request: ReassignRoleRequest
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        val auth = AuthContext.current()
+        memberService.reassignRole(portfolioId, memberId, auth.tenantId, request.role)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Role updated", status = 200))
+    }
+
+    @DeleteMapping("/{memberId}")
+    fun removeMember(
+        @PathVariable portfolioId: UUID,
+        @PathVariable memberId: UUID
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        val auth = AuthContext.current()
+        memberService.removeMember(portfolioId, memberId, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Member removed", status = 200))
+    }
+
+    @PostMapping("/{memberId}/suspend")
+    fun suspendMember(
+        @PathVariable portfolioId: UUID,
+        @PathVariable memberId: UUID
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        val auth = AuthContext.current()
+        memberService.suspendMember(portfolioId, memberId, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Member suspended", status = 200))
+    }
+}

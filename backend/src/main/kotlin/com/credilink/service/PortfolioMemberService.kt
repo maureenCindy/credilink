@@ -1,0 +1,263 @@
+package com.credilink.service
+
+import com.credilink.dto.response.PaginationInfo
+import com.credilink.entity.PortfolioMember
+import com.credilink.entity.User
+import com.credilink.enums.Role
+import com.credilink.repository.PortfolioMemberRepository
+import com.credilink.repository.PortfolioRoleRepository
+import com.credilink.repository.TenantRepository
+import com.credilink.repository.UserRepository
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.data.domain.Pageable
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
+import java.util.UUID
+
+data class InviteMemberRequest(
+    val email: String,
+    val role: String
+)
+
+data class MemberResponse(
+    val id: String,
+    val userId: String,
+    val email: String,
+    val firstName: String,
+    val lastName: String,
+    val role: String,
+    val status: String,
+    val isOwner: Boolean,
+    val invitedByName: String?,
+    val joinedAt: String
+)
+
+@Service
+class PortfolioMemberService(
+    private val portfolioMemberRepository: PortfolioMemberRepository,
+    private val portfolioRoleRepository: PortfolioRoleRepository,
+    private val userRepository: UserRepository,
+    private val tenantRepository: TenantRepository,
+    private val emailService: EmailService,
+    @Value("\${app.frontend-url}") private val frontendUrl: String,
+    @Value("\${app.invite-token.expiry-seconds:604800}") private val inviteExpirySeconds: Long
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    /**
+     * Returns a paginated list of portfolio members.
+     *
+     * Key design decisions:
+     * - Uses Spring Data's Pageable for offset-based pagination (consistent with other list endpoints).
+     * - Eagerly resolves inviter names in a single pass to avoid N+1 queries on the user table.
+     * - Owner status is derived from the tenant's ownerUserId — no extra column needed.
+     */
+    @Transactional(readOnly = true)
+    fun listMembers(portfolioId: UUID, tenantId: UUID, pageable: Pageable): Pair<List<MemberResponse>, PaginationInfo> {
+        val page = portfolioMemberRepository.findByPortfolioId(portfolioId, pageable)
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+
+        // Batch-load all referenced user IDs (members + inviters) to avoid N+1
+        val memberUserIds = page.content.mapNotNull { it.userId }
+        val inviterIds = page.content.mapNotNull { it.invitedBy }
+        val allUserIds = (memberUserIds + inviterIds).distinct()
+        val usersById = userRepository.findAllById(allUserIds).associateBy { it.id }
+
+        val members = page.content.mapNotNull { member ->
+            val user = usersById[member.userId] ?: return@mapNotNull null
+            val inviter = member.invitedBy?.let { usersById[it] }
+            val inviterName = inviter?.let { "${it.firstName ?: ""} ${it.lastName ?: ""}".trim() }
+
+            MemberResponse(
+                id = member.id.toString(),
+                userId = user.id.toString(),
+                email = user.email!!,
+                firstName = user.firstName ?: "",
+                lastName = user.lastName ?: "",
+                role = member.portfolioRole?.name ?: "Unknown",
+                status = user.status,
+                isOwner = tenant.ownerUserId == user.id,
+                invitedByName = if (tenant.ownerUserId == user.id) null else inviterName,
+                joinedAt = member.createdAt.toString()
+            )
+        }
+
+        val pagination = PaginationInfo(
+            page = page.number,
+            size = page.size,
+            totalElements = page.totalElements,
+            totalPages = page.totalPages,
+            isFirst = page.isFirst,
+            isLast = page.isLast
+        )
+
+        return members to pagination
+    }
+
+    /**
+     * Invites a user to the portfolio.
+     *
+     * Two paths:
+     * 1. User already in tenant → adds as portfolio member immediately (status: Active).
+     * 2. New user → creates with status Pending, sends invite email with a 7-day token.
+     *
+     * The invite token is a UUID stored on the user record. The frontend route
+     * /invite/:token renders InviteAcceptPage where the user completes their profile.
+     */
+    @Transactional
+    fun inviteMember(
+        portfolioId: UUID,
+        tenantId: UUID,
+        inviterId: UUID,
+        request: InviteMemberRequest
+    ): MemberResponse {
+        val email = request.email.trim().lowercase()
+
+        val portfolioRole = portfolioRoleRepository.findByPortfolioIdAndName(portfolioId, request.role)
+            ?: throw IllegalArgumentException("Role '${request.role}' not found in this portfolio")
+
+        val existingUser = userRepository.findByEmailAndTenantId(email, tenantId)
+        if (existingUser != null && portfolioMemberRepository.existsByPortfolioIdAndUserId(portfolioId, existingUser.id!!)) {
+            throw IllegalStateException("This user is already a member of this portfolio")
+        }
+
+        val user: User
+        if (existingUser != null) {
+            user = existingUser
+        } else {
+            val nameParts = email.substringBefore("@").split(".")
+            user = User().apply {
+                this.tenantId = tenantId
+                this.email = email
+                this.firstName = nameParts.getOrElse(0) { "User" }.replaceFirstChar { it.uppercase() }
+                this.lastName = nameParts.getOrElse(1) { "" }.replaceFirstChar { it.uppercase() }
+                this.role = Role.STAFF
+                this.inviteToken = UUID.randomUUID().toString()
+                this.inviteTokenExpiresAt = Instant.now().plusSeconds(inviteExpirySeconds)
+                this.status = "Pending"
+                this.isActive = false
+                this.externalId = null
+                this.authProvider = "otp"
+            }
+            userRepository.save(user)
+            sendInviteEmail(tenantId, inviterId, user, request.role)
+        }
+
+        val member = PortfolioMember().apply {
+            this.portfolio = portfolioRole.portfolio
+            this.userId = user.id
+            this.portfolioRole = portfolioRole
+            this.invitedBy = inviterId
+        }
+        val saved = portfolioMemberRepository.save(member)
+
+        val inviter = userRepository.findById(inviterId).orElse(null)
+        val inviterName = inviter?.let { "${it.firstName ?: ""} ${it.lastName ?: ""}".trim() }
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+
+        return MemberResponse(
+            id = saved.id.toString(),
+            userId = user.id.toString(),
+            email = user.email!!,
+            firstName = user.firstName ?: "",
+            lastName = user.lastName ?: "",
+            role = request.role,
+            status = user.status,
+            isOwner = tenant.ownerUserId == user.id,
+            invitedByName = inviterName,
+            joinedAt = saved.createdAt.toString()
+        )
+    }
+
+    /**
+     * Resends the invite email for a pending member.
+     * Refreshes the invite token with a new 7-day expiry.
+     */
+    @Transactional
+    fun resendInvite(portfolioId: UUID, memberId: UUID, tenantId: UUID, inviterId: UUID) {
+        val member = portfolioMemberRepository.findById(memberId).orElseThrow {
+            IllegalArgumentException("Member not found")
+        }
+        val user = userRepository.findById(member.userId!!).orElseThrow()
+
+        if (user.status != "Pending") {
+            throw IllegalStateException("Can only resend invites for pending members")
+        }
+
+        // Refresh token
+        user.inviteToken = UUID.randomUUID().toString()
+        user.inviteTokenExpiresAt = Instant.now().plusSeconds(inviteExpirySeconds)
+        userRepository.save(user)
+
+        val roleName = member.portfolioRole?.name ?: "Member"
+        sendInviteEmail(tenantId, inviterId, user, roleName)
+    }
+
+    /**
+     * Changes a member's portfolio role.
+     */
+    @Transactional
+    fun reassignRole(portfolioId: UUID, memberId: UUID, tenantId: UUID, newRoleName: String) {
+        val member = portfolioMemberRepository.findById(memberId).orElseThrow {
+            IllegalArgumentException("Member not found")
+        }
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        if (tenant.ownerUserId == member.userId) {
+            throw IllegalStateException("Cannot reassign the portfolio owner's role")
+        }
+        val newRole = portfolioRoleRepository.findByPortfolioIdAndName(portfolioId, newRoleName)
+            ?: throw IllegalArgumentException("Role '$newRoleName' not found in this portfolio")
+        member.portfolioRole = newRole
+        portfolioMemberRepository.save(member)
+    }
+
+    @Transactional
+    fun removeMember(portfolioId: UUID, memberId: UUID, tenantId: UUID) {
+        val member = portfolioMemberRepository.findById(memberId).orElseThrow {
+            IllegalArgumentException("Member not found")
+        }
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        if (tenant.ownerUserId == member.userId) {
+            throw IllegalStateException("Cannot remove the portfolio owner")
+        }
+        portfolioMemberRepository.delete(member)
+    }
+
+    @Transactional
+    fun suspendMember(portfolioId: UUID, memberId: UUID, tenantId: UUID) {
+        val member = portfolioMemberRepository.findById(memberId).orElseThrow {
+            IllegalArgumentException("Member not found")
+        }
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        if (tenant.ownerUserId == member.userId) {
+            throw IllegalStateException("Cannot suspend the portfolio owner")
+        }
+        val user = userRepository.findById(member.userId!!).orElseThrow()
+        user.status = "Suspended"
+        user.isActive = false
+        userRepository.save(user)
+    }
+
+    private fun sendInviteEmail(tenantId: UUID, inviterId: UUID, user: User, roleName: String) {
+        val inviter = userRepository.findById(inviterId).orElseThrow()
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        val inviteLink = "$frontendUrl/invite/${user.inviteToken}"
+
+        try {
+            emailService.sendInviteEmail(
+                tenantId = tenantId,
+                to = user.email!!,
+                userName = user.firstName!!,
+                inviterName = "${inviter.firstName} ${inviter.lastName}".trim(),
+                orgName = tenant.name!!,
+                inviteLink = inviteLink,
+                role = roleName
+            )
+            log.info("Invite email sent to {} for tenant {}", user.email, tenantId)
+        } catch (e: Exception) {
+            log.warn("Failed to send invite email to {}: {}", user.email, e.message)
+        }
+    }
+}

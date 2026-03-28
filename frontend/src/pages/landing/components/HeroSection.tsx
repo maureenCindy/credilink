@@ -80,7 +80,7 @@ export default function HeroSection({ scrollTo }: HeroSectionProps) {
             {/* Two-column: Diversification + Effective Rate */}
             <div className="mockup-kpis mockup-kpis-2col">
               <div className="mockup-kpi mockup-kpi-diversification">
-                <div className="mockup-kpi-label">Exposure by Investor</div>
+                <div className="mockup-kpi-label">Exposure by Lender</div>
                 <div className="diversification-bars">
                   <div className="div-bar-row">
                     <span className="div-bar-label">J. Moyo</span>

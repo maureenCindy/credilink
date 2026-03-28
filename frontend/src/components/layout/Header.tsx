@@ -29,7 +29,7 @@ export function Header() {
       </div>
       <div className="flex items-center gap-4">
         <NotificationDropdown />
-        <Link to="/profile" className="hidden items-center gap-3 md:flex rounded-md px-2 py-1.5 -mx-2 transition-colors hover:bg-muted">
+        <Link to="/settings" className="hidden items-center gap-3 md:flex rounded-md px-2 py-1.5 -mx-2 transition-colors hover:bg-muted">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
             {user?.firstName?.[0]}{user?.lastName?.[0]}
           </div>

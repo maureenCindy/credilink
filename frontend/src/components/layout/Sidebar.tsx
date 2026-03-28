@@ -11,12 +11,12 @@ import { cn } from '@/lib/utils'
 import {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
   BarChart3, ScrollText, Settings, ChevronLeft, ChevronRight,
-  LogOut, UsersRound, Calculator, Zap, TrendingUp,
+  LogOut, UsersRound, Calculator, Zap, TrendingUp, SlidersHorizontal,
 } from 'lucide-react'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
-  BarChart3, ScrollText, Settings, UsersRound, Calculator, TrendingUp,
+  BarChart3, ScrollText, Settings, UsersRound, Calculator, TrendingUp, SlidersHorizontal,
 }
 
 export function Sidebar() {
@@ -157,10 +157,10 @@ export function Sidebar() {
       {/* Bottom section: avatar, settings, logout */}
       <div className="border-t border-sidebar-border px-2 py-3 space-y-1">
         <Link
-          to="/profile"
+          to="/settings"
           className={cn(
             'flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-            location.pathname === '/profile'
+            location.pathname === '/settings'
               ? 'bg-sidebar-accent text-sidebar-accent-foreground'
               : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
             collapsed && 'justify-center px-2'

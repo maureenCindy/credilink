@@ -143,6 +143,8 @@ class TenantService(
         request.notificationChannel?.let { tenant.notificationChannel = it.trim() }
         request.dateFormat?.let { tenant.dateFormat = it.trim() }
         request.numberFormat?.let { tenant.numberFormat = it.trim() }
+        request.fiscalYearStartMonth?.let { tenant.fiscalYearStartMonth = it.coerceIn(1, 12) }
+        request.tagline?.let { tenant.tagline = it.trim().ifBlank { null } }
         request.brandColor?.let { tenant.brandColor = it.trim() }
         request.logoUrl?.let { tenant.logoUrl = it.trim().ifBlank { null } }
 
