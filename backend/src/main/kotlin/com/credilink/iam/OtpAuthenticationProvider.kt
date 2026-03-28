@@ -57,8 +57,9 @@ class OtpAuthenticationProvider(
         // OTP verified — clear it so it can't be reused
         otpService.clearOtp(appUser)
 
-        // Resolve IAM user via SPI — use the user's actual tenant (may differ from login request)
+        // Resolve IAM user via SPI — ensure tenant shadow exists first
         val userTenantId = appUser.tenantId ?: tenant.id!!
+        spiUserResolver.resolveTenantById(userTenantId)
         val iamUser = spiUserResolver.resolveUserByTenantAndEmail(userTenantId, appUser.email!!)
             ?: run {
                 log.error("SPI user resolution failed for: {} in tenant: {}", appUser.email, userTenantId)
