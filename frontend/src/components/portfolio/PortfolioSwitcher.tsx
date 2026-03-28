@@ -39,7 +39,10 @@ export function PortfolioSwitcher() {
         className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent"
       >
         <FolderOpen className="h-4 w-4 shrink-0" />
-        <span className="truncate">{active?.name ?? 'All Portfolios'}</span>
+        <div className="min-w-0 text-left">
+          <span className="block truncate">{active?.name ?? 'All Portfolios'}</span>
+          <span className="block text-[10px] font-normal text-muted-foreground">Switch portfolio</span>
+        </div>
         <ChevronDown className={`ml-auto h-4 w-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
