@@ -18,8 +18,6 @@ import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
 import com.credilink.exception.BadRequestException
 import com.credilink.repository.LoanRepository
-import com.credilink.repository.StaffGroupMemberRepository
-import com.credilink.repository.StaffGroupRepository
 import com.credilink.repository.TaskAttachmentRepository
 import com.credilink.repository.TaskCommentRepository
 import com.credilink.repository.TaskReminderRepository
@@ -44,8 +42,6 @@ class TaskService(
     private val loanRepository: LoanRepository,
     private val notificationService: NotificationService,
     private val auditService: AuditService,
-    private val staffGroupMemberRepository: StaffGroupMemberRepository,
-    private val staffGroupRepository: StaffGroupRepository,
     private val taskCommentRepository: TaskCommentRepository,
     private val taskReminderRepository: TaskReminderRepository,
     private val taskAttachmentRepository: TaskAttachmentRepository,
@@ -151,22 +147,7 @@ class TaskService(
                 referenceId = saved.id
             )
         } else if (savedGroupId != null) {
-            // Notify all group members
-            val members = staffGroupMemberRepository.findByGroupId(savedGroupId)
-            members.forEach { member ->
-                val memberId = member.userId
-                if (memberId != null && memberId != createdBy) {
-                    notificationService.sendInApp(
-                        tenantId = tenantId,
-                        userId = memberId,
-                        type = NotificationType.TASK_ASSIGNED,
-                        title = "New Group Task",
-                        message = msg,
-                        referenceType = "TASK",
-                        referenceId = saved.id
-                    )
-                }
-            }
+            // TODO: Replace with portfolio member lookup for group notifications
         }
 
         auditService.log(
@@ -223,21 +204,7 @@ class TaskService(
                 referenceId = saved.id
             )
         } else if (newGroupId != null && newGroupId != previousGroupId) {
-            val members = staffGroupMemberRepository.findByGroupId(newGroupId)
-            members.forEach { member ->
-                val memberId = member.userId
-                if (memberId != null && memberId != userId) {
-                    notificationService.sendInApp(
-                        tenantId = tenantId,
-                        userId = memberId,
-                        type = NotificationType.TASK_ASSIGNED,
-                        title = "Group Task Reassigned",
-                        message = "A task has been assigned to your group: ${saved.title}",
-                        referenceType = "TASK",
-                        referenceId = saved.id
-                    )
-                }
-            }
+            // TODO: Replace with portfolio member lookup for group notifications
         }
 
         auditService.log(
@@ -292,21 +259,7 @@ class TaskService(
                 referenceId = saved.id
             )
         } else if (reassignedGroupId != null) {
-            val members = staffGroupMemberRepository.findByGroupId(reassignedGroupId)
-            members.forEach { member ->
-                val memberId = member.userId
-                if (memberId != null && memberId != userId) {
-                    notificationService.sendInApp(
-                        tenantId = tenantId,
-                        userId = memberId,
-                        type = NotificationType.TASK_ASSIGNED,
-                        title = "Task Reassigned to Group",
-                        message = "A task has been assigned to your group: ${saved.title}",
-                        referenceType = "TASK",
-                        referenceId = saved.id
-                    )
-                }
-            }
+            // TODO: Replace with portfolio member lookup for group notifications
         }
 
         // Cascade assignment to sub-tasks
@@ -321,7 +274,7 @@ class TaskService(
 
         val newAssigneeName = saved.assignedTo?.let { userRepository.findById(it).orElse(null) }
             ?.let { "${it.firstName} ${it.lastName}" }
-        val newGroupName = saved.assignedGroupId?.let { staffGroupRepository.findById(it).orElse(null)?.name }
+        val newGroupName = saved.assignedGroupId?.let { "" }
         val assigneeDesc = newAssigneeName ?: newGroupName ?: "unknown"
 
         auditService.log(
@@ -442,7 +395,7 @@ class TaskService(
         }
 
         // Verify user is a member of the assigned group
-        if (!staffGroupMemberRepository.existsByGroupMembership(groupId, userId)) {
+        if (!false) {
             throw BadRequestException("You are not a member of the assigned group")
         }
 
@@ -544,7 +497,7 @@ class TaskService(
         // Batch-fetch groups
         val groupIds = tasks.mapNotNull { it.assignedGroupId }.distinct()
         val groupMap = if (groupIds.isNotEmpty()) {
-            staffGroupRepository.findAllById(groupIds).associate { it.id!! to it.name }
+            emptyMap<UUID, String?>()
         } else emptyMap()
 
         // Batch-fetch sub-task counts
@@ -609,7 +562,7 @@ class TaskService(
         val assignedToUser = task.assignedTo?.let { userRepository.findById(it).orElse(null) }
         val assignedByUser = task.assignedBy?.let { userRepository.findById(it).orElse(null) }
         val loan = task.loanId?.let { loanRepository.findById(it).orElse(null) }
-        val groupName = task.assignedGroupId?.let { staffGroupRepository.findById(it).orElse(null)?.name }
+        val groupName = task.assignedGroupId?.let { "" }
         val claimedByUser = task.claimedBy?.let { userRepository.findById(it).orElse(null) }
         val completedByUser = task.completedBy?.let { userRepository.findById(it).orElse(null) }
         val taskTenantId = task.tenantId ?: throw IllegalStateException("Task tenantId must not be null")

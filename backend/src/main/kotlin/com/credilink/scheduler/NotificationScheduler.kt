@@ -6,7 +6,6 @@ import com.credilink.enums.RepaymentStatus
 import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskStatus
 import com.credilink.repository.RepaymentScheduleRepository
-import com.credilink.repository.StaffGroupMemberRepository
 import com.credilink.repository.TaskRepository
 import com.credilink.repository.TaskReminderRepository
 import com.credilink.repository.TenantRepository
@@ -29,7 +28,6 @@ class NotificationScheduler(
     private val notificationService: NotificationService,
     private val emailService: EmailService,
     private val taskRepository: TaskRepository,
-    private val staffGroupMemberRepository: StaffGroupMemberRepository,
     private val taskReminderRepository: TaskReminderRepository,
     private val tenantRepository: TenantRepository,
     private val taskService: TaskService,
@@ -189,42 +187,14 @@ class NotificationScheduler(
     /**
      * Runs daily at 8:30 AM. Finds group-assigned tasks due within the next 3 days
      * and sends reminders to all group members.
+     *
+     * TODO: StaffGroupMember lookup removed — group task notifications are disabled
+     *       until portfolio roles replace staff groups.
      */
     @Scheduled(cron = "0 30 8 * * *")
     @SchedulerLock(name = "sendGroupTaskReminders", lockAtMostFor = "10m", lockAtLeastFor = "1m")
     fun sendGroupTaskReminders() {
-        val today = LocalDate.now()
-        val threeDaysFromNow = today.plusDays(3)
-
-        val upcomingTasks = taskRepository.findByDueDateBetweenAndStatusIn(
-            today, threeDaysFromNow, listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS)
-        )
-
-        val groupTasks = upcomingTasks.filter { it.assignedGroupId != null }
-        log.info("Found {} group tasks due soon for reminder", groupTasks.size)
-
-        for (task in groupTasks) {
-            try {
-                val tenantId = task.tenantId ?: continue
-                val groupId = task.assignedGroupId ?: continue
-                val members = staffGroupMemberRepository.findByGroupId(groupId)
-
-                for (member in members) {
-                    val userId = member.userId ?: continue
-                    notificationService.sendInApp(
-                        tenantId = tenantId,
-                        userId = userId,
-                        type = NotificationType.TASK_ASSIGNED,
-                        title = "Task Due Soon - ${task.title}",
-                        message = "Group task \"${task.title}\" is due on ${task.dueDate}",
-                        referenceType = "TASK",
-                        referenceId = task.id
-                    )
-                }
-            } catch (e: Exception) {
-                log.warn("Failed to send group task reminder for task {}", task.id, e)
-            }
-        }
+        log.debug("sendGroupTaskReminders is a no-op — staff group member lookup not yet replaced by portfolio roles")
     }
 
     /**

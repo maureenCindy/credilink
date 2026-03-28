@@ -4,20 +4,26 @@ import com.credilink.dto.response.EntityAccessResponse
 import com.credilink.dto.response.UserPermissionsResponse
 import com.credilink.exception.ForbiddenException
 import com.credilink.permission.PermissionRegistry
-import com.credilink.repository.StaffGroupMemberRepository
-import com.credilink.repository.StaffGroupRepository
 import com.credilink.repository.UserRepository
 import com.credilink.permission.ResponseShaper
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
+/**
+ * Manages permission lookups for staff users.
+ *
+ * TODO: StaffGroup-based permissions were removed during the Investor→Lender migration.
+ *       STAFF permission resolution is stubbed to return no-access defaults until
+ *       portfolio roles are wired up.
+ */
 @Service
 class StaffPermissionService(
-    private val userRepository: UserRepository,
-    private val staffGroupRepository: StaffGroupRepository,
-    private val staffGroupMemberRepository: StaffGroupMemberRepository
+    private val userRepository: UserRepository
 ) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     companion object {
         /** Derived from PermissionRegistry — OWNER gets all actions for all entities */
@@ -44,32 +50,9 @@ class StaffPermissionService(
             )
         }
 
-        // STAFF — look up their assigned group
-        val user = userRepository.findById(userId).orElse(null)
-            ?: return buildNoAccessResponse(role)
-
-        val groupId = user.staffGroupId
-            ?: return buildNoAccessResponse(role)
-
-        val group = staffGroupRepository.findByIdAndTenantId(groupId, tenantId)
-            ?: return buildNoAccessResponse(role)
-
-        // Convert the group's featureAccess map to typed response
-        val featureAccess = group.featureAccess.mapValues { (_, config) ->
-            @Suppress("UNCHECKED_CAST")
-            val enabled = (config["enabled"] as? Boolean) ?: false
-            val actions = (config["actions"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-            EntityAccessResponse(enabled = enabled, actions = actions)
-        }
-
-        return UserPermissionsResponse(
-            role = role,
-            isFullAccess = false,
-            staffGroupId = groupId.toString(),
-            staffGroupName = group.name,
-            featureAccess = featureAccess,
-            fieldVisibility = group.fieldVisibility
-        )
+        // TODO: StaffGroup lookup removed — stub no-access until portfolio roles replace this
+        log.debug("STAFF permission lookup stubbed for user {} — returning no-access defaults", userId)
+        return buildNoAccessResponse(role)
     }
 
     /**
@@ -80,17 +63,9 @@ class StaffPermissionService(
     fun hasAccess(userId: UUID, tenantId: UUID, role: String, entity: String, action: String): Boolean {
         if (role == "OWNER") return true
 
-        val user = userRepository.findById(userId).orElse(null) ?: return false
-        val groupId = user.staffGroupId ?: return false
-        val group = staffGroupRepository.findByIdAndTenantId(groupId, tenantId) ?: return false
-
-        val config = group.featureAccess[entity] ?: return false
-        val enabled = (config["enabled"] as? Boolean) ?: false
-        if (!enabled) return false
-
-        @Suppress("UNCHECKED_CAST")
-        val actions = (config["actions"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-        return action in actions
+        // TODO: StaffGroup lookup removed — deny STAFF access until portfolio roles replace this
+        log.debug("STAFF access check stubbed for user {} — denying {}.{}", userId, entity, action)
+        return false
     }
 
     fun requireAccess(auth: com.credilink.iam.AuthContext, entity: String, action: String) {
@@ -107,10 +82,9 @@ class StaffPermissionService(
     fun getResponseShaper(userId: UUID, tenantId: UUID, role: String): ResponseShaper {
         if (role == "OWNER") return ResponseShaper.OWNER_BYPASS
 
-        val user = userRepository.findById(userId).orElse(null) ?: return ResponseShaper.NO_ACCESS
-        val groupId = user.staffGroupId ?: return ResponseShaper.NO_ACCESS
-        val group = staffGroupRepository.findByIdAndTenantId(groupId, tenantId) ?: return ResponseShaper.NO_ACCESS
-        return ResponseShaper(group.fieldVisibility)
+        // TODO: StaffGroup lookup removed — return NO_ACCESS until portfolio roles replace this
+        log.debug("STAFF response shaper stubbed for user {} — returning NO_ACCESS", userId)
+        return ResponseShaper.NO_ACCESS
     }
 
     @Deprecated("Use getResponseShaper instead", replaceWith = ReplaceWith("getResponseShaper(userId, tenantId, role)"))
@@ -119,11 +93,12 @@ class StaffPermissionService(
         getResponseShaper(userId, tenantId, role)
 
     /**
-     * Get all group IDs a user belongs to (via staff_group_members table).
+     * Get all group IDs a user belongs to.
+     * TODO: StaffGroup membership removed — returns empty until portfolio roles replace this.
      */
     @Transactional(readOnly = true)
     fun getUserGroupIds(userId: UUID): List<UUID> {
-        return staffGroupMemberRepository.findByUserId(userId).mapNotNull { it.group?.id }
+        return emptyList()
     }
 
     private fun buildNoAccessResponse(role: String): UserPermissionsResponse {
