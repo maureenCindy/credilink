@@ -9,7 +9,6 @@ import com.credilink.service.LenderPaymentMethodService
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
@@ -20,7 +19,6 @@ class LenderPaymentMethodController(
 ) {
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPaymentMethods(
         @PathVariable lenderId: UUID
     ): ResponseEntity<ApiResponse<List<LenderPaymentMethodResponse>>> {
@@ -30,7 +28,6 @@ class LenderPaymentMethodController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPaymentMethod(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LenderPaymentMethodResponse>> {
@@ -40,7 +37,6 @@ class LenderPaymentMethodController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun createPaymentMethod(
         @PathVariable lenderId: UUID,
         @Valid @RequestBody request: CreateLenderPaymentMethodRequest
@@ -52,7 +48,6 @@ class LenderPaymentMethodController(
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun updatePaymentMethod(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateLenderPaymentMethodRequest
@@ -63,7 +58,6 @@ class LenderPaymentMethodController(
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun deletePaymentMethod(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {

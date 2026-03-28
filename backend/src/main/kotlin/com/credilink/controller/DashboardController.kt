@@ -10,7 +10,6 @@ import com.credilink.service.DashboardService
 import com.credilink.service.StaffPermissionService
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -27,7 +26,6 @@ class DashboardController(
         staffPermissionService.getResponseShaper(auth.userId, auth.tenantId, auth.role)
 
     @GetMapping("/admin")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getAdminDashboard(): ResponseEntity<ApiResponse<AdminDashboardResponse>> {
         val auth = AuthContext.current()
         val dashboard = dashboardService.getAdminDashboard(auth.tenantId)
@@ -35,7 +33,6 @@ class DashboardController(
     }
 
     @GetMapping("/loan-officer")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLoanOfficerDashboard(): ResponseEntity<ApiResponse<LoanOfficerDashboardResponse>> {
         val auth = AuthContext.current()
         val dashboard = dashboardService.getLoanOfficerDashboard(auth.tenantId, auth.userId, shaperFor(auth))
@@ -43,7 +40,6 @@ class DashboardController(
     }
 
     @GetMapping("/calendar")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getCalendarEvents(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) start: LocalDate,
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) end: LocalDate
@@ -62,7 +58,6 @@ class DashboardController(
     }
 
     @GetMapping("/staff")
-    @PreAuthorize("hasAnyRole('STAFF')")
     fun getStaffDashboard(): ResponseEntity<ApiResponse<StaffDashboardResponse>> {
         val auth = AuthContext.current()
         val permissions = staffPermissionService.getUserPermissions(auth.userId, auth.tenantId, auth.role)

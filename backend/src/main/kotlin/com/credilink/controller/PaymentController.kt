@@ -16,7 +16,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
 import java.util.UUID
@@ -28,7 +27,6 @@ class PaymentController(
 ) {
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPayments(
         @RequestParam(required = false) status: PaymentStatus?,
         @PageableDefault(size = 20) pageable: Pageable
@@ -41,7 +39,6 @@ class PaymentController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPayment(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
@@ -51,7 +48,6 @@ class PaymentController(
     }
 
     @GetMapping("/loan/{loanId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPaymentsByLoan(
         @PathVariable loanId: UUID
     ): ResponseEntity<ApiResponse<List<PaymentResponse>>> {
@@ -60,7 +56,6 @@ class PaymentController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun recordPayment(
         @Valid @RequestBody request: RecordPaymentRequest
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
@@ -71,7 +66,6 @@ class PaymentController(
     }
 
     @PatchMapping("/{id}/approve")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun approvePayment(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
@@ -81,7 +75,6 @@ class PaymentController(
     }
 
     @PatchMapping("/{id}/reject")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun rejectPayment(
         @PathVariable id: UUID,
         @Valid @RequestBody request: RejectPaymentRequest
@@ -92,7 +85,6 @@ class PaymentController(
     }
 
     @PostMapping("/upload-proof")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun uploadProof(
         @RequestParam("file") file: MultipartFile
     ): ResponseEntity<ApiResponse<Map<String, String>>> {
@@ -104,7 +96,6 @@ class PaymentController(
     }
 
     @GetMapping("/{id}/proof/download")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun downloadProof(
         @PathVariable id: UUID
     ): ResponseEntity<Resource> {
@@ -117,7 +108,6 @@ class PaymentController(
     }
 
     @GetMapping("/dashboard")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getFinanceDashboard(): ResponseEntity<ApiResponse<FinanceDashboardResponse>> {
         val auth = AuthContext.current()
         val dashboard = paymentService.getFinanceDashboard(auth.tenantId)

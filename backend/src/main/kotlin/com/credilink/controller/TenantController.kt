@@ -13,7 +13,6 @@ import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -35,7 +34,6 @@ class TenantController(
     }
 
     @GetMapping("/me")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getCurrentTenant(): ResponseEntity<ApiResponse<TenantResponse>> {
         val auth = AuthContext.current()
         val tenant = tenantService.getTenant(auth.tenantId)
@@ -43,7 +41,6 @@ class TenantController(
     }
 
     @PatchMapping("/me")
-    @PreAuthorize("hasRole('OWNER')")
     fun updateTenant(
         @Valid @RequestBody request: UpdateTenantRequest
     ): ResponseEntity<ApiResponse<TenantResponse>> {
@@ -53,7 +50,6 @@ class TenantController(
     }
 
     @GetMapping("/me/usage")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getUsage(): ResponseEntity<ApiResponse<PlanUsageResponse>> {
         val auth = AuthContext.current()
         val usage = tenantService.getUsage(auth.tenantId)

@@ -15,7 +15,6 @@ import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
@@ -29,7 +28,6 @@ class LenderController(
         staffPermissionService.getResponseShaper(auth.userId, auth.tenantId, auth.role)
 
     @GetMapping("/status-counts")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getStatusCounts(): ResponseEntity<ApiResponse<Map<String, Long>>> {
         val auth = AuthContext.current()
         val counts = lenderService.getStatusCounts(auth.tenantId)
@@ -37,7 +35,6 @@ class LenderController(
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLenders(
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) status: LenderStatus?,
@@ -49,7 +46,6 @@ class LenderController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLender(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LenderResponse>> {
@@ -59,7 +55,6 @@ class LenderController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun createLender(
         @Valid @RequestBody request: CreateLenderRequest
     ): ResponseEntity<ApiResponse<LenderResponse>> {
@@ -70,7 +65,6 @@ class LenderController(
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun updateLender(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateLenderRequest
@@ -81,7 +75,6 @@ class LenderController(
     }
 
     @PatchMapping("/batch/status")
-    @PreAuthorize("hasAnyRole('OWNER')")
     fun batchUpdateStatus(
         @Valid @RequestBody request: BatchUpdateStatusRequest
     ): ResponseEntity<ApiResponse<Nothing>> {
@@ -91,7 +84,6 @@ class LenderController(
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER')")
     fun deleteLender(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {
@@ -101,7 +93,6 @@ class LenderController(
     }
 
     @DeleteMapping("/batch")
-    @PreAuthorize("hasAnyRole('OWNER')")
     fun batchDeleteLenders(
         @Valid @RequestBody request: BatchDeleteRequest
     ): ResponseEntity<ApiResponse<Nothing>> {
@@ -111,7 +102,6 @@ class LenderController(
     }
 
     @GetMapping("/{id}/next-of-kin")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getNextOfKin(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<NextOfKinResponse>> {
@@ -121,7 +111,6 @@ class LenderController(
     }
 
     @PutMapping("/{id}/next-of-kin")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF', 'LENDER')")
     fun updateNextOfKin(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateNextOfKinRequest

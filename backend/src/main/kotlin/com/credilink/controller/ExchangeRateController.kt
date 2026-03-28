@@ -11,7 +11,6 @@ import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -21,7 +20,6 @@ class ExchangeRateController(
 ) {
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getRates(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<ExchangeRateResponse>>> {
@@ -33,7 +31,6 @@ class ExchangeRateController(
     }
 
     @GetMapping("/latest")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLatestRate(
         @RequestParam from: String,
         @RequestParam to: String
@@ -44,7 +41,6 @@ class ExchangeRateController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun createRate(
         @Valid @RequestBody request: CreateExchangeRateRequest
     ): ResponseEntity<ApiResponse<ExchangeRateResponse>> {
@@ -55,7 +51,6 @@ class ExchangeRateController(
     }
 
     @GetMapping("/limits")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getCurrencyLimits(): ResponseEntity<ApiResponse<CurrencyLimitResponse>> {
         val auth = AuthContext.current()
         val limits = exchangeRateService.getCurrencyLimits(auth.tenantId)

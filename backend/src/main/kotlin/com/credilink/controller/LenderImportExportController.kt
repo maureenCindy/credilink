@@ -11,7 +11,6 @@ import jakarta.validation.Valid
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
 
@@ -24,7 +23,6 @@ class LenderImportExportController(
 ) {
 
     @GetMapping("/sections")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getAllowedSections(): ResponseEntity<ApiResponse<AllowedSectionsResponse>> {
         val auth = AuthContext.current()
         val role = Role.valueOf(auth.role)
@@ -49,7 +47,6 @@ class LenderImportExportController(
     }
 
     @PostMapping("/export")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun exportLenders(
         @Valid @RequestBody request: ExportRequest
     ): ResponseEntity<ByteArray> {
@@ -92,7 +89,6 @@ class LenderImportExportController(
     }
 
     @GetMapping("/import/template")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun downloadTemplate(
         @RequestParam(defaultValue = "CSV") format: String
     ): ResponseEntity<ByteArray> {
@@ -112,7 +108,6 @@ class LenderImportExportController(
     }
 
     @PostMapping("/import")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun importLenders(
         @RequestParam("file") file: MultipartFile
     ): ResponseEntity<ApiResponse<ImportResultResponse>> {

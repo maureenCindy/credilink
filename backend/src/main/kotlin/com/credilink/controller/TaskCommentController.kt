@@ -9,7 +9,6 @@ import com.credilink.service.TaskCommentService
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
@@ -20,7 +19,6 @@ class TaskCommentController(
 ) {
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getComments(
         @PathVariable taskId: UUID
     ): ResponseEntity<ApiResponse<List<TaskCommentResponse>>> {
@@ -30,7 +28,6 @@ class TaskCommentController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun addComment(
         @PathVariable taskId: UUID,
         @Valid @RequestBody request: CreateTaskCommentRequest
@@ -42,7 +39,6 @@ class TaskCommentController(
     }
 
     @PutMapping("/{commentId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun updateComment(
         @PathVariable taskId: UUID,
         @PathVariable commentId: UUID,
@@ -54,7 +50,6 @@ class TaskCommentController(
     }
 
     @DeleteMapping("/{commentId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun deleteComment(
         @PathVariable taskId: UUID,
         @PathVariable commentId: UUID

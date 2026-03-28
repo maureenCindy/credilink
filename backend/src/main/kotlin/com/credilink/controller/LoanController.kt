@@ -16,7 +16,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
@@ -32,7 +31,6 @@ class LoanController(
         staffPermissionService.getResponseShaper(auth.userId, auth.tenantId, auth.role)
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLoans(
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) status: LoanStatus?,
@@ -44,7 +42,6 @@ class LoanController(
     }
 
     @GetMapping("/status-counts")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getStatusCounts(): ResponseEntity<ApiResponse<Map<String, Long>>> {
         val auth = AuthContext.current()
         val counts = loanService.getStatusCounts(auth.tenantId)
@@ -52,7 +49,6 @@ class LoanController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLoan(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
@@ -62,7 +58,6 @@ class LoanController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun createLoan(
         @Valid @RequestBody request: CreateLoanRequest
     ): ResponseEntity<ApiResponse<LoanResponse>> {
@@ -73,7 +68,6 @@ class LoanController(
     }
 
     @PatchMapping("/{id}/activate")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun activateLoan(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
@@ -83,7 +77,6 @@ class LoanController(
     }
 
     @PatchMapping("/{id}/confirm-agreement")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun confirmAgreement(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
@@ -93,7 +86,6 @@ class LoanController(
     }
 
     @PatchMapping("/{id}/notes")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun updateNotes(
         @PathVariable id: UUID,
         @RequestBody body: Map<String, String?>
@@ -104,7 +96,6 @@ class LoanController(
     }
 
     @PatchMapping("/{id}/close")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun closeLoan(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
@@ -114,7 +105,6 @@ class LoanController(
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun deleteLoan(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {
@@ -124,7 +114,6 @@ class LoanController(
     }
 
     @PostMapping("/preview")
-    @PreAuthorize("hasRole('OWNER')")
     fun previewLoan(
         @Valid @RequestBody request: LoanPreviewRequest
     ): ResponseEntity<ApiResponse<LoanPreviewResponse>> {
@@ -134,7 +123,6 @@ class LoanController(
     }
 
     @GetMapping("/{id}/statement")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLoanStatement(
         @PathVariable id: UUID
     ): ResponseEntity<ByteArray> {
@@ -147,7 +135,6 @@ class LoanController(
     }
 
     @GetMapping("/{id}/repayments")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getRepaymentSchedule(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<List<RepaymentResponse>>> {

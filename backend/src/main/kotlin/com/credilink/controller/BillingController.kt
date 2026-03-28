@@ -12,7 +12,6 @@ import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -22,7 +21,6 @@ class BillingController(
 ) {
 
     @GetMapping("/plans")
-    @PreAuthorize("hasRole('OWNER')")
     fun getPlans(): ResponseEntity<ApiResponse<List<SubscriptionPlanResponse>>> {
         val plans = billingService.getPlans()
         return ResponseEntity.ok(
@@ -31,7 +29,6 @@ class BillingController(
     }
 
     @PostMapping("/checkout")
-    @PreAuthorize("hasRole('OWNER')")
     fun createCheckout(
         @Valid @RequestBody request: CreateCheckoutRequest
     ): ResponseEntity<ApiResponse<CheckoutResponse>> {
@@ -52,7 +49,6 @@ class BillingController(
     }
 
     @GetMapping("/transactions")
-    @PreAuthorize("hasRole('OWNER')")
     fun getTransactions(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<BillingTransactionResponse>>> {

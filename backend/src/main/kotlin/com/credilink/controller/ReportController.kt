@@ -11,7 +11,6 @@ import jakarta.validation.Valid
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.time.LocalDate
 import java.util.UUID
@@ -24,7 +23,6 @@ class ReportController(
 ) {
 
     @GetMapping("/types")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getReportTypes(): ResponseEntity<ApiResponse<ReportTypesResponse>> {
         val auth = AuthContext.current()
         val types = reportService.getReportTypes(auth.tenantId)
@@ -32,7 +30,6 @@ class ReportController(
     }
 
     @PostMapping("/generate")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun generateReport(
         @Valid @RequestBody request: GenerateReportRequest
     ): ResponseEntity<ByteArray> {
@@ -55,7 +52,6 @@ class ReportController(
     // ── Data endpoints for on-screen previews ──
 
     @GetMapping("/lender-statement")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLenderStatement(
         @RequestParam(required = false) lenderId: UUID?,
         @RequestParam(required = false) dateFrom: String?,
@@ -69,7 +65,6 @@ class ReportController(
     }
 
     @GetMapping("/portfolio-summary")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPortfolioSummary(): ResponseEntity<ApiResponse<PortfolioSummaryResponse>> {
         val auth = AuthContext.current()
         val data = reportDataService.getPortfolioSummary(auth.tenantId)
@@ -77,7 +72,6 @@ class ReportController(
     }
 
     @GetMapping("/repayment-schedule")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getRepaymentScheduleReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
@@ -90,7 +84,6 @@ class ReportController(
     }
 
     @GetMapping("/collections")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getCollectionsReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
@@ -103,7 +96,6 @@ class ReportController(
     }
 
     @GetMapping("/overdue-aging")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getOverdueAgingReport(): ResponseEntity<ApiResponse<OverdueAgingReportResponse>> {
         val auth = AuthContext.current()
         val data = reportDataService.getOverdueAgingReport(auth.tenantId)
@@ -111,7 +103,6 @@ class ReportController(
     }
 
     @GetMapping("/loan-book")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getLoanBookReport(
         @RequestParam(required = false) status: String?
     ): ResponseEntity<ApiResponse<LoanBookReportResponse>> {
@@ -122,7 +113,6 @@ class ReportController(
     }
 
     @GetMapping("/payment-history")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getPaymentHistoryReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
@@ -135,7 +125,6 @@ class ReportController(
     }
 
     @GetMapping("/task-performance")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getTaskPerformanceReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
@@ -148,7 +137,6 @@ class ReportController(
     }
 
     @GetMapping("/disbursements")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getDisbursementReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
@@ -161,7 +149,6 @@ class ReportController(
     }
 
     @GetMapping("/audit-trail")
-    @PreAuthorize("hasRole('OWNER')")
     fun getAuditTrailReport(
         @RequestParam(required = false) entityType: String?,
         @RequestParam(required = false) action: String?

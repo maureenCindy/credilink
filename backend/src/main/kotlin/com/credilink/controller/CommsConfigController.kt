@@ -9,12 +9,10 @@ import com.credilink.iam.AuthContext
 import com.credilink.service.CommsConfigService
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 
 @RestController
 @RequestMapping("/api/v1/comms")
-@PreAuthorize("hasRole('OWNER')")
 class CommsConfigController(
     private val commsConfigService: CommsConfigService
 ) {

@@ -33,7 +33,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
 import java.time.Instant
 import java.util.UUID
@@ -58,7 +57,6 @@ class TaskController(
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getTasks(
         @RequestParam(required = false) status: TaskStatus?,
         @RequestParam(required = false) priority: TaskPriority?,
@@ -88,7 +86,6 @@ class TaskController(
     }
 
     @GetMapping("/my")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getMyTasks(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
@@ -104,7 +101,6 @@ class TaskController(
     }
 
     @GetMapping("/summary")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getTaskSummary(): ResponseEntity<ApiResponse<TaskSummaryResponse>> {
         val auth = AuthContext.current()
         val summary = taskService.getTaskSummary(auth.tenantId, auth.userId, userGroupIds(auth))
@@ -112,7 +108,6 @@ class TaskController(
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getTask(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<TaskResponse>> {
@@ -122,7 +117,6 @@ class TaskController(
     }
 
     @GetMapping("/{id}/subtasks")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getSubTasks(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
@@ -132,7 +126,6 @@ class TaskController(
     }
 
     @GetMapping("/{id}/history")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getStatusHistory(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<List<TaskStatusHistoryResponse>>> {
@@ -157,7 +150,6 @@ class TaskController(
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun createTask(
         @Valid @RequestBody request: CreateTaskRequest
     ): ResponseEntity<ApiResponse<TaskResponse>> {
@@ -168,7 +160,6 @@ class TaskController(
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun updateTask(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateTaskRequest
@@ -179,7 +170,6 @@ class TaskController(
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun updateTaskStatus(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateTaskStatusRequest
@@ -190,7 +180,6 @@ class TaskController(
     }
 
     @PatchMapping("/{id}/reassign")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun reassignTask(
         @PathVariable id: UUID,
         @Valid @RequestBody request: ReassignTaskRequest
@@ -201,7 +190,6 @@ class TaskController(
     }
 
     @PatchMapping("/{id}/claim")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun claimTask(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<TaskResponse>> {
@@ -211,7 +199,6 @@ class TaskController(
     }
 
     @PatchMapping("/bulk-reassign")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun bulkReassign(
         @Valid @RequestBody request: BulkReassignRequest
     ): ResponseEntity<ApiResponse<Map<String, Int>>> {
@@ -221,7 +208,6 @@ class TaskController(
     }
 
     @GetMapping("/export")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun exportCsv(
         @RequestParam(required = false) status: TaskStatus?,
         @RequestParam(required = false) priority: TaskPriority?,
@@ -238,7 +224,6 @@ class TaskController(
     }
 
     @GetMapping("/{id}/reminders")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getReminders(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<List<TaskReminderResponse>>> {
@@ -258,7 +243,6 @@ class TaskController(
     }
 
     @PostMapping("/{id}/reminders")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun addReminder(
         @PathVariable id: UUID,
         @Valid @RequestBody request: CreateTaskReminderRequest
@@ -287,7 +271,6 @@ class TaskController(
     }
 
     @DeleteMapping("/{id}/reminders/{reminderId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun deleteReminder(
         @PathVariable id: UUID,
         @PathVariable reminderId: UUID
@@ -300,7 +283,6 @@ class TaskController(
     }
 
     @GetMapping("/{id}/activity")
-    @PreAuthorize("hasAnyRole('OWNER', 'STAFF')")
     fun getActivity(
         @PathVariable id: UUID,
         @PageableDefault(size = 20) pageable: Pageable
@@ -332,7 +314,6 @@ class TaskController(
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER')")
     fun deleteTask(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {
