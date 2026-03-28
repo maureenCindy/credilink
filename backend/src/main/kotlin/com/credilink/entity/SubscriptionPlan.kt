@@ -29,4 +29,19 @@ class SubscriptionPlan : BaseEntity() {
 
     @Column(name = "monthly_price_zar", nullable = false, precision = 10, scale = 2)
     var monthlyPriceZar: BigDecimal? = null
+
+    @Column(name = "max_portfolios", nullable = false)
+    var maxPortfolios: Int? = 1
+
+    @Column(name = "max_lenders_per_portfolio")
+    var maxLendersPerPortfolio: Int? = null
+
+    @Column(name = "max_loans_per_portfolio")
+    var maxLoansPerPortfolio: Int? = null
+
+    @Column(name = "max_members_per_portfolio")
+    var maxMembersPerPortfolio: Int? = null
+
+    @Column(name = "cross_portfolio_reporting", nullable = false)
+    var crossPortfolioReporting: Boolean = false
 }

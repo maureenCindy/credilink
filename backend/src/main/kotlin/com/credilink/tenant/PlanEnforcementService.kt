@@ -1,8 +1,10 @@
 package com.credilink.tenant
 
+import com.credilink.enums.PortfolioStatus
 import com.credilink.exception.PlanLimitExceededException
 import com.credilink.repository.LenderRepository
 import com.credilink.repository.LoanRepository
+import com.credilink.repository.PortfolioRepository
 import com.credilink.repository.SubscriptionPlanRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
@@ -15,8 +17,22 @@ class PlanEnforcementService(
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
     private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val portfolioRepository: PortfolioRepository
 ) {
+    fun checkCanCreatePortfolio(tenantId: UUID) {
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier)
+            ?: throw IllegalStateException("No plan found for tier ${tenant.subscriptionTier}")
+        val currentCount = portfolioRepository.countByTenantIdAndStatusNot(tenantId, PortfolioStatus.ARCHIVED)
+        val maxPortfolios = plan.maxPortfolios ?: 1
+        if (currentCount >= maxPortfolios) {
+            throw PlanLimitExceededException(
+                "Portfolio limit reached ($maxPortfolios). Upgrade your plan to create more portfolios."
+            )
+        }
+    }
+
     fun checkCanCreateLender(tenantId: UUID) {
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier)
