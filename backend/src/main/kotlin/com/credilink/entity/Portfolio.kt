@@ -56,6 +56,18 @@ class Portfolio : TenantAwareBaseEntity() {
     @Column(name = "max_reminders_per_loan")
     var maxRemindersPerLoan: Int = 5
 
+    @Column(name = "verdict_green_max_rate", precision = 5, scale = 2)
+    var verdictGreenMaxRate: java.math.BigDecimal = java.math.BigDecimal("6.00")
+
+    @Column(name = "verdict_green_max_tenor")
+    var verdictGreenMaxTenor: Int = 12
+
+    @Column(name = "verdict_amber_max_rate", precision = 5, scale = 2)
+    var verdictAmberMaxRate: java.math.BigDecimal = java.math.BigDecimal("10.00")
+
+    @Column(name = "verdict_amber_max_tenor")
+    var verdictAmberMaxTenor: Int = 24
+
     @OneToMany(mappedBy = "portfolio", fetch = FetchType.LAZY)
     val members: MutableList<PortfolioMember> = mutableListOf()
 

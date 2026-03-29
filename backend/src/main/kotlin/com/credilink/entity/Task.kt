@@ -59,4 +59,10 @@ class Task : TenantAwareBaseEntity() {
 
     @Column(name = "completed_by")
     var completedBy: UUID? = null
+
+    @Column(name = "automation_rule_id")
+    var automationRuleId: UUID? = null
+
+    @Column(name = "automation_rule_name", length = 255)
+    var automationRuleName: String? = null
 }

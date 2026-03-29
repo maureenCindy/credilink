@@ -5,6 +5,10 @@ import com.credilink.entity.Loan
 import com.credilink.entity.Payment
 import com.credilink.entity.Portfolio
 import com.credilink.entity.RepaymentSchedule
+import com.credilink.entity.Task
+import com.credilink.enums.TaskCategory
+import com.credilink.enums.TaskPriority
+import com.credilink.enums.TaskStatus
 import com.credilink.enums.InterestModel
 import com.credilink.enums.LenderStatus
 import com.credilink.enums.LoanStatus
@@ -15,6 +19,7 @@ import com.credilink.repository.LenderRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.PaymentRepository
 import com.credilink.repository.RepaymentScheduleRepository
+import com.credilink.repository.TaskRepository
 import com.credilink.util.LenderCodeGenerator
 import com.credilink.util.LoanCodeGenerator
 import org.slf4j.LoggerFactory
@@ -45,7 +50,8 @@ class SampleDataService(
     private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
     private val repaymentScheduleRepository: RepaymentScheduleRepository,
-    private val paymentRepository: PaymentRepository
+    private val paymentRepository: PaymentRepository,
+    private val taskRepository: TaskRepository
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -99,10 +105,11 @@ class SampleDataService(
         )
 
         createRepayments(loan, paidCount = 3, overdueCount = 1, totalPeriods = 6, ownerId = portfolio.ownerId!!)
+        createSampleTasks(tenantId, portfolio.ownerId!!, loan, today)
 
         log.info(
-            "Sample portfolio {} seeded: 1 lender, 1 loan (principal={}, maturity={}, monthly={}), 6 repayments",
-            portfolio.id, principal, maturityAmount, monthlyRepayment
+            "Sample portfolio {} seeded: 1 lender, 1 loan, 6 repayments, 4 tasks",
+            portfolio.id
         )
     }
 
@@ -215,5 +222,70 @@ class SampleDataService(
                 })
             }
         }
+    }
+
+    private fun createSampleTasks(tenantId: UUID, ownerId: UUID, loan: Loan, today: LocalDate) {
+        val tasks = listOf(
+            // 1. Completed task — lender onboarding (done 3 months ago)
+            Task().apply {
+                this.tenantId = tenantId
+                this.title = "Complete lender onboarding for Tendai Moyo"
+                this.description = "Verify KYC documents, confirm contact details, and set up payment methods for the new lender."
+                this.category = TaskCategory.DOCUMENT
+                this.priority = TaskPriority.HIGH
+                this.status = TaskStatus.COMPLETED
+                this.assignedTo = ownerId
+                this.assignedBy = ownerId
+                this.loanId = loan.id
+                this.dueDate = today.minusMonths(3).minusDays(5)
+                this.completedAt = today.minusMonths(3).atStartOfDay().toInstant(java.time.ZoneOffset.UTC)
+                this.completedBy = ownerId
+                this.automationRuleName = "Complete lender onboarding"
+            },
+            // 2. Overdue task — follow up on overdue repayment
+            Task().apply {
+                this.tenantId = tenantId
+                this.title = "Follow up on overdue repayment — Period 4"
+                this.description = "Repayment for period 4 is overdue. Contact Tendai Moyo to arrange payment."
+                this.category = TaskCategory.REPAYMENT
+                this.priority = TaskPriority.URGENT
+                this.status = TaskStatus.OPEN
+                this.assignedTo = ownerId
+                this.assignedBy = ownerId
+                this.loanId = loan.id
+                this.dueDate = today.minusDays(3)
+                this.automationRuleName = "Follow up on upcoming repayment"
+            },
+            // 3. Open task — upcoming repayment follow-up
+            Task().apply {
+                this.tenantId = tenantId
+                this.title = "Follow up on upcoming repayment — Period 5"
+                this.description = "Repayment for period 5 is due in 2 weeks. Confirm payment arrangements with Tendai Moyo."
+                this.category = TaskCategory.REPAYMENT
+                this.priority = TaskPriority.MEDIUM
+                this.status = TaskStatus.OPEN
+                this.assignedTo = ownerId
+                this.assignedBy = ownerId
+                this.loanId = loan.id
+                this.dueDate = today.plusDays(14)
+                this.automationRuleName = "Follow up on upcoming repayment"
+            },
+            // 4. In-progress task — manual task
+            Task().apply {
+                this.tenantId = tenantId
+                this.title = "Review loan terms before maturity"
+                this.description = "Loan matures in 2 months. Review outstanding balance, confirm final payment, and prepare closure documentation."
+                this.category = TaskCategory.CUSTOM
+                this.priority = TaskPriority.HIGH
+                this.status = TaskStatus.IN_PROGRESS
+                this.assignedTo = ownerId
+                this.assignedBy = ownerId
+                this.loanId = loan.id
+                this.dueDate = today.plusDays(30)
+                this.automationRuleName = "Review loan for maturity"
+            },
+        )
+
+        taskRepository.saveAll(tasks)
     }
 }

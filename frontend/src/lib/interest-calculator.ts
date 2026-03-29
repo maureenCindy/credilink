@@ -205,8 +205,25 @@ export function calculatePortfolioImpact(
 
 export type VerdictLevel = 'green' | 'amber' | 'red'
 
-export function getVerdict(effectiveRate: number, tenorMonths: number): VerdictLevel {
-  if (effectiveRate <= 0.06 && tenorMonths <= 12) return 'green'
-  if (effectiveRate <= 0.10 && tenorMonths <= 24) return 'amber'
+export interface VerdictThresholds {
+  greenMaxRate: number  // e.g. 6 (percent, not decimal)
+  greenMaxTenor: number // months
+  amberMaxRate: number
+  amberMaxTenor: number
+}
+
+export const DEFAULT_VERDICT_THRESHOLDS: VerdictThresholds = {
+  greenMaxRate: 6,
+  greenMaxTenor: 12,
+  amberMaxRate: 10,
+  amberMaxTenor: 24,
+}
+
+export function getVerdict(effectiveRate: number, tenorMonths: number, thresholds?: VerdictThresholds): VerdictLevel {
+  const t = thresholds ?? DEFAULT_VERDICT_THRESHOLDS
+  // effectiveRate is a decimal (e.g. 0.06 = 6%), thresholds are in percent
+  const ratePct = effectiveRate * 100
+  if (ratePct <= t.greenMaxRate && tenorMonths <= t.greenMaxTenor) return 'green'
+  if (ratePct <= t.amberMaxRate && tenorMonths <= t.amberMaxTenor) return 'amber'
   return 'red'
 }

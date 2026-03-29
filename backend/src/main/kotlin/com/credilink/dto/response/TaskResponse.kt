@@ -28,7 +28,9 @@ data class TaskResponse(
     val attachmentCount: Long = 0,
     val paymentInstructions: PaymentInstructionsResponse? = null,
     val completedBy: String? = null,
-    val completedByName: String? = null
+    val completedByName: String? = null,
+    val automationRuleId: String? = null,
+    val automationRuleName: String? = null
 )
 
 data class TaskStatusHistoryResponse(

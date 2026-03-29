@@ -31,6 +31,8 @@ export interface Task {
   paymentInstructions?: PaymentInstructions
   completedBy?: string
   completedByName?: string
+  automationRuleId?: string
+  automationRuleName?: string
 }
 
 export interface InvestorPaymentMethod {

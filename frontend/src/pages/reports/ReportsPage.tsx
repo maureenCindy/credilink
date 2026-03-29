@@ -30,19 +30,57 @@ interface ReportDef {
 }
 
 const REPORTS: ReportDef[] = [
-  { id: 'investor-statement', exportType: 'INVESTOR_STATEMENT', label: 'Investor Statement', description: 'Per-investor loan and repayment breakdown', icon: Users, category: 'Investor', needsDateRange: true },
-  { id: 'portfolio-summary', exportType: 'PORTFOLIO_SUMMARY', label: 'Portfolio Summary', description: 'Active loans grouped by investor with exposure', icon: Briefcase, category: 'Investor', needsDateRange: false },
-  { id: 'repayment-schedule', exportType: 'REPAYMENT_SCHEDULE', label: 'Repayment Schedule', description: 'Upcoming repayments across all loans', icon: CalendarDays, category: 'Cash Flow', needsDateRange: true },
-  { id: 'collections', exportType: 'COLLECTIONS', label: 'Collections Report', description: 'Expected vs actual collections', icon: TrendingDown, category: 'Cash Flow', needsDateRange: true },
-  { id: 'overdue-aging', exportType: 'OVERDUE_AGING', label: 'Overdue / Aging', description: 'Overdue repayments by days overdue', icon: AlertTriangle, category: 'Cash Flow', needsDateRange: false },
-  { id: 'loan-book', exportType: 'LOAN_BOOK', label: 'Loan Book', description: 'Full loan portfolio snapshot', icon: BookOpen, category: 'Operational', needsDateRange: false },
-  { id: 'payment-history', exportType: 'PAYMENT_HISTORY', label: 'Payment History', description: 'All recorded payments', icon: CreditCard, category: 'Operational', needsDateRange: true },
-  { id: 'task-performance', exportType: 'TASK_PERFORMANCE', label: 'Task Performance', description: 'Task completion and resolution times', icon: ListChecks, category: 'Operational', needsDateRange: true },
-  { id: 'disbursements', exportType: 'DISBURSEMENTS', label: 'Disbursements', description: 'Loan activations with amounts', icon: Landmark, category: 'Compliance', needsDateRange: true },
-  { id: 'audit-trail', exportType: 'AUDIT_TRAIL', label: 'Audit Trail', description: 'System activity log', icon: ScrollText, category: 'Compliance', needsDateRange: false },
+  // Portfolio
+  { id: 'portfolio-summary', exportType: 'PORTFOLIO_SUMMARY', label: 'Portfolio Overview', description: 'Active loans grouped by lender with exposure metrics', icon: Briefcase, category: 'Portfolio', needsDateRange: false },
+  { id: 'investor-statement', exportType: 'INVESTOR_STATEMENT', label: 'Lender Statement', description: 'Per-lender loan and repayment breakdown', icon: Users, category: 'Portfolio', needsDateRange: true },
+  { id: 'loan-book', exportType: 'LOAN_BOOK', label: 'Loan Book', description: 'Full loan portfolio snapshot', icon: BookOpen, category: 'Portfolio', needsDateRange: false },
+  // Financial
+  { id: 'repayment-schedule', exportType: 'REPAYMENT_SCHEDULE', label: 'Repayment Schedule', description: 'Upcoming repayments across all loans', icon: CalendarDays, category: 'Financial', needsDateRange: true },
+  { id: 'collections', exportType: 'COLLECTIONS', label: 'Collections', description: 'Expected vs actual collections', icon: TrendingDown, category: 'Financial', needsDateRange: true },
+  { id: 'overdue-aging', exportType: 'OVERDUE_AGING', label: 'Overdue & Aging', description: 'Overdue repayments categorised by days overdue', icon: AlertTriangle, category: 'Financial', needsDateRange: false },
+  { id: 'payment-history', exportType: 'PAYMENT_HISTORY', label: 'Payment History', description: 'All recorded payments with method breakdown', icon: CreditCard, category: 'Financial', needsDateRange: true },
+  { id: 'disbursements', exportType: 'DISBURSEMENTS', label: 'Disbursements', description: 'Loan activations with amounts and terms', icon: Landmark, category: 'Financial', needsDateRange: true },
+  // Operations
+  { id: 'task-performance', exportType: 'TASK_PERFORMANCE', label: 'Task Performance', description: 'Task completion rates and resolution times', icon: ListChecks, category: 'Operations', needsDateRange: true },
+  { id: 'audit-trail', exportType: 'AUDIT_TRAIL', label: 'Audit Trail', description: 'System activity log', icon: ScrollText, category: 'Operations', needsDateRange: false },
 ]
 
-const CATEGORIES = ['Investor', 'Cash Flow', 'Operational', 'Compliance']
+const CATEGORIES = ['Portfolio', 'Financial', 'Operations']
+
+// ── Date presets ──
+
+type DatePreset = 'this-month' | 'last-month' | 'this-quarter' | 'ytd' | 'custom'
+
+const DATE_PRESETS: { key: DatePreset; label: string }[] = [
+  { key: 'this-month', label: 'This Month' },
+  { key: 'last-month', label: 'Last Month' },
+  { key: 'this-quarter', label: 'This Quarter' },
+  { key: 'ytd', label: 'Year to Date' },
+  { key: 'custom', label: 'Custom' },
+]
+
+function getPresetDates(preset: DatePreset): { from: string; to: string } {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = now.getMonth()
+  const toStr = (d: Date) => d.toISOString().slice(0, 10)
+
+  switch (preset) {
+    case 'this-month':
+      return { from: toStr(new Date(y, m, 1)), to: toStr(now) }
+    case 'last-month':
+      return { from: toStr(new Date(y, m - 1, 1)), to: toStr(new Date(y, m, 0)) }
+    case 'this-quarter': {
+      const qStart = Math.floor(m / 3) * 3
+      return { from: toStr(new Date(y, qStart, 1)), to: toStr(now) }
+    }
+    case 'ytd':
+      return { from: toStr(new Date(y, 0, 1)), to: toStr(now) }
+    case 'custom':
+    default:
+      return { from: monthsAgo(3), to: today() }
+  }
+}
 
 const FORMAT_LABELS: Record<string, { label: string; icon: typeof FileText }> = {
   CSV: { label: 'CSV', icon: FileText },
@@ -61,9 +99,19 @@ function monthsAgo(n: number) {
 // ── Main component ──
 
 export default function ReportsPage() {
-  const [activeReport, setActiveReport] = useState<ReportId>('investor-statement')
-  const [dateFrom, setDateFrom] = useState(monthsAgo(3))
-  const [dateTo, setDateTo] = useState(today())
+  const [activeReport, setActiveReport] = useState<ReportId>('portfolio-summary')
+  const [datePreset, setDatePreset] = useState<DatePreset>('this-month')
+  const [dateFrom, setDateFrom] = useState(() => getPresetDates('this-month').from)
+  const [dateTo, setDateTo] = useState(() => getPresetDates('this-month').to)
+
+  const applyPreset = (preset: DatePreset) => {
+    setDatePreset(preset)
+    if (preset !== 'custom') {
+      const { from, to } = getPresetDates(preset)
+      setDateFrom(from)
+      setDateTo(to)
+    }
+  }
 
   const { can } = usePermissions()
   const { data: typesData } = useReportTypes()
@@ -86,7 +134,7 @@ export default function ReportsPage() {
       {/* Left sidebar — horizontal scroll on mobile, vertical on lg+ */}
       <div className="shrink-0 lg:w-56">
         <h1 className="text-lg font-bold tracking-tight">Reports</h1>
-        <p className="mb-4 text-xs text-muted-foreground">Generate and preview reports</p>
+        <p className="mb-4 text-xs text-muted-foreground">View and export portfolio reports</p>
 
         <nav className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:gap-0 lg:space-y-4 lg:overflow-x-visible lg:pb-0">
           {/* Mobile: flat list of report buttons */}
@@ -143,21 +191,27 @@ export default function ReportsPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {report.needsDateRange && (
-              <>
-                <input
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  className="h-8 rounded-md border bg-background px-2 text-xs"
-                />
-                <span className="text-xs text-muted-foreground">to</span>
-                <input
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  className="h-8 rounded-md border bg-background px-2 text-xs"
-                />
-              </>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {DATE_PRESETS.map((p) => (
+                  <button
+                    key={p.key}
+                    onClick={() => applyPreset(p.key)}
+                    className={cn(
+                      'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors',
+                      datePreset === p.key ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+                {datePreset === 'custom' && (
+                  <div className="flex items-center gap-1.5">
+                    <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-[11px]" />
+                    <span className="text-[11px] text-muted-foreground">to</span>
+                    <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-[11px]" />
+                  </div>
+                )}
+              </div>
             )}
             {allowedFormats.map((fmt) => {
               const exportAction = fmt === 'PDF' ? 'Export PDF' : 'Export CSV'
@@ -198,7 +252,7 @@ export default function ReportsPage() {
 
 function ReportContent({ reportId, dateFrom, dateTo }: { reportId: ReportId; dateFrom: string; dateTo: string }) {
   switch (reportId) {
-    case 'investor-statement': return <InvestorStatementView dateFrom={dateFrom} dateTo={dateTo} />
+    case 'investor-statement': return <LenderStatementView dateFrom={dateFrom} dateTo={dateTo} />
     case 'portfolio-summary': return <PortfolioSummaryView />
     case 'repayment-schedule': return <RepaymentScheduleView dateFrom={dateFrom} dateTo={dateTo} />
     case 'collections': return <CollectionsView dateFrom={dateFrom} dateTo={dateTo} />
@@ -248,7 +302,7 @@ const TD = 'px-3 py-2.5 text-[13px]'
 
 // ── Individual report views ──
 
-function InvestorStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
+function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
   const { data, isLoading } = useQuery({
     queryKey: ['reports', 'investor-statement', { dateFrom, dateTo }],
     queryFn: () => reportsApi.investorStatement({ dateFrom, dateTo }).then((r) => r.data),
@@ -324,14 +378,14 @@ function PortfolioSummaryView() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <SummaryCard label="Total Exposure" value={Number(report.totalExposure).toLocaleString()} />
-        <SummaryCard label="Total Investors" value={String(report.totalInvestors)} />
+        <SummaryCard label="Total Lenders" value={String(report.totalInvestors)} />
         <SummaryCard label="Active Loans" value={String(report.activeLoans)} />
         <SummaryCard label="On-Time Rate" value={`${report.overallOnTimeRate}%`} />
       </div>
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Investor</th><th className={TH}>Code</th><th className={cn(TH, 'text-right')}>Active Loans</th>
+            <th className={TH}>Lender</th><th className={TH}>Code</th><th className={cn(TH, 'text-right')}>Active Loans</th>
             <th className={cn(TH, 'text-right')}>Exposure</th><th className={cn(TH, 'text-right')}>Exposure %</th>
             <th className={cn(TH, 'text-right')}>Repaid</th><th className={cn(TH, 'text-right')}>Outstanding</th>
             <th className={cn(TH, 'text-right')}>On-Time %</th>
@@ -376,7 +430,7 @@ function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Loan</th><th className={TH}>Investor</th><th className={TH}>Period</th>
+            <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Period</th>
             <th className={TH}>Due Date</th><th className={TH}>Currency</th>
             <th className={cn(TH, 'text-right')}>Expected</th><th className={cn(TH, 'text-right')}>Paid</th>
             <th className={cn(TH, 'text-right')}>Outstanding</th><th className={TH}>Status</th>
@@ -423,7 +477,7 @@ function CollectionsView({ dateFrom, dateTo }: { dateFrom: string; dateTo: strin
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Loan</th><th className={TH}>Investor</th><th className={TH}>Currency</th>
+            <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Currency</th>
             <th className={TH}>Period</th><th className={TH}>Due Date</th>
             <th className={cn(TH, 'text-right')}>Expected</th><th className={cn(TH, 'text-right')}>Collected</th>
             <th className={cn(TH, 'text-right')}>Shortfall</th><th className={TH}>Status</th>
@@ -479,7 +533,7 @@ function OverdueAgingView() {
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Loan</th><th className={TH}>Investor</th><th className={TH}>Currency</th>
+            <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Currency</th>
             <th className={TH}>Due Date</th><th className={cn(TH, 'text-right')}>Expected</th>
             <th className={cn(TH, 'text-right')}>Outstanding</th><th className={cn(TH, 'text-right')}>Days Overdue</th>
             <th className={TH}>Bucket</th>
@@ -534,7 +588,7 @@ function LoanBookView() {
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Loan</th><th className={TH}>Investor</th><th className={TH}>Status</th>
+            <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Status</th>
             <th className={TH}>Currency</th><th className={cn(TH, 'text-right')}>Principal</th>
             <th className={cn(TH, 'text-right')}>Rate</th><th className={TH}>Model</th>
             <th className={TH}>Disbursed</th><th className={TH}>Maturity</th>
@@ -585,7 +639,7 @@ function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: st
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Date</th><th className={TH}>Loan</th><th className={TH}>Investor</th>
+            <th className={TH}>Date</th><th className={TH}>Loan</th><th className={TH}>Lender</th>
             <th className={cn(TH, 'text-right')}>Amount</th><th className={TH}>Currency</th>
             <th className={TH}>Method</th><th className={TH}>Reference</th><th className={TH}>Status</th>
             <th className={TH}>Recorded By</th>
@@ -682,7 +736,7 @@ function DisbursementsView({ dateFrom, dateTo }: { dateFrom: string; dateTo: str
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Loan</th><th className={TH}>Investor</th><th className={TH}>Currency</th>
+            <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Currency</th>
             <th className={cn(TH, 'text-right')}>Principal</th><th className={cn(TH, 'text-right')}>Rate</th>
             <th className={TH}>Model</th><th className={TH}>Disbursement</th><th className={TH}>Maturity</th>
             <th className={TH}>Periods</th><th className={TH}>Status</th>

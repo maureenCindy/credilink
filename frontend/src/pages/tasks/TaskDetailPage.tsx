@@ -188,6 +188,17 @@ export default function TaskDetailPage() {
                   {task.category}
                 </span>
               )}
+              {task.automationRuleName && (
+                <Link
+                  to="/portfolio-settings"
+                  className="flex items-center gap-1 rounded-full bg-violet-100 dark:bg-violet-900/30 px-2 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-400 hover:bg-violet-200 dark:hover:bg-violet-900/50 transition-colors"
+                  title="Created by automation rule — click to view Task Rules settings"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <svg className="h-2.5 w-2.5" fill="currentColor" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                  {task.automationRuleName}
+                </Link>
+              )}
             </div>
             {isFieldVisible('tasks', 'description') && task.description && (
               <p className="mt-2 text-sm text-muted-foreground">{task.description}</p>

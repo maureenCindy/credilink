@@ -10,6 +10,8 @@ import {
   type PortfolioImpact,
   type ExistingLoan,
   type VerdictLevel,
+  type VerdictThresholds,
+  DEFAULT_VERDICT_THRESHOLDS,
   calculateLoanPreview,
   calculatePortfolioImpact,
   convertRatePaToPm,
@@ -18,9 +20,13 @@ import {
   getVerdict,
 } from '@/lib/interest-calculator'
 import { loansApi, type LoanPreviewApiResponse } from '@/api/loans.api'
-import { Navigate } from 'react-router-dom'
-import { ArrowRight, Info, AlertTriangle } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowRight, Info, AlertTriangle, Plus } from 'lucide-react'
 import { AxiosError } from 'axios'
+import apiClient from '@/api/client'
+import { useActivePortfolio } from '@/stores/portfolio.store'
+import type { ApiResponse } from '@/types/api.types'
 
 // ── Formatting helpers ──
 
@@ -111,15 +117,23 @@ function apiResponseToUnified(apiRes: LoanPreviewApiResponse): UnifiedPreview {
 export default function LoanPreviewCalculatorPage() {
   const userRole = useAuthStore((s) => s.user?.role)
 
-  if (userRole !== 'OWNER') {
-    return <Navigate to="/unauthorized" replace />
-  }
+  // Calculator available to all authenticated users
 
   return <CalculatorContent />
 }
 
 function CalculatorContent() {
+  const navigate = useNavigate()
+  const portfolio = useActivePortfolio()
   const { data: dashboard } = useAdminDashboard()
+
+  // Fetch configurable verdict thresholds from portfolio settings
+  const { data: thresholdsData } = useQuery({
+    queryKey: ['verdict-thresholds', portfolio?.id],
+    queryFn: () => apiClient.get<ApiResponse<VerdictThresholds>>(`/portfolios/${portfolio!.id}/verdict-thresholds`).then((r) => r.data.data),
+    enabled: !!portfolio?.id,
+  })
+  const thresholds = thresholdsData ?? DEFAULT_VERDICT_THRESHOLDS
 
   // Input state
   const [model, setModel] = useState<InterestModel>('COMPOUNDED_BULLET')
@@ -269,9 +283,9 @@ function CalculatorContent() {
     }
   }, [model, principal, annualNominalRate, disbDate, matDate, periods, isValid, computeJsFallback])
 
-  // Verdict
+  // Verdict — uses configurable thresholds from portfolio settings
   const verdict: VerdictLevel = preview
-    ? getVerdict(preview.loanCost.effectiveAnnualRate, preview.loanCost.tenorMonths)
+    ? getVerdict(preview.loanCost.effectiveAnnualRate, preview.loanCost.tenorMonths, thresholds)
     : 'amber'
 
   // Freq toggle handler
@@ -293,7 +307,7 @@ function CalculatorContent() {
     <div className="flex flex-col">
       {/* Page header */}
       <div className="border-b bg-card px-6 py-5">
-        <h1 className="text-lg font-semibold">Preview a new loan</h1>
+        <h1 className="text-lg font-semibold">Loan Calculator</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Punch in proposed loan terms — see the cost and portfolio impact instantly before creating the loan.
         </p>
@@ -677,6 +691,19 @@ function CalculatorContent() {
                 </div>
               </div>
             </>
+          )}
+
+          {/* Create this loan */}
+          {preview && !isLoading && (
+            <div className="mt-6 rounded-lg border bg-card p-4">
+              <p className="mb-2 text-sm text-muted-foreground">Happy with these terms?</p>
+              <button
+                onClick={() => navigate('/loans')}
+                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                <Plus className="h-3.5 w-3.5" /> Create this loan
+              </button>
+            </div>
           )}
         </div>
       </div>

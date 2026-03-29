@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import {
   Users, Paintbrush, FileText, Shield, Plus, Copy, Trash2,
   MoreVertical, UserMinus, SlidersHorizontal, RefreshCw, ShieldCheck,
-  Bell, X, Power, Zap, Radio, ChevronRight, GitBranch, Lock, Pencil,
+  Bell, X, Power, Zap, Radio, ChevronRight, ListChecks, Gauge, GitBranch, Lock, Pencil,
 } from 'lucide-react'
 import { useActivePortfolio } from '@/stores/portfolio.store'
 import { BrandingTab } from '@/pages/settings/tabs/BrandingTab'
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import apiClient from '@/api/client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
 
-type SettingsTab = 'identity' | 'preferences' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'reminders' | 'events' | 'documents'
+type SettingsTab = 'identity' | 'preferences' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'thresholds' | 'tasks' | 'reminders' | 'events' | 'documents'
 
 const TABS: { key: SettingsTab; label: string; icon: React.ReactNode }[] = [
   { key: 'identity', label: 'Identity', icon: <Paintbrush className="h-4 w-4" /> },
@@ -25,6 +25,8 @@ const TABS: { key: SettingsTab; label: string; icon: React.ReactNode }[] = [
   { key: 'roles', label: 'Roles', icon: <Shield className="h-4 w-4" /> },
   { key: 'members', label: 'Members', icon: <Users className="h-4 w-4" /> },
   { key: 'lifecycle', label: 'Loan Lifecycle', icon: <GitBranch className="h-4 w-4" /> },
+  { key: 'thresholds', label: 'Risk Thresholds', icon: <Gauge className="h-4 w-4" /> },
+  { key: 'tasks', label: 'Task Rules', icon: <ListChecks className="h-4 w-4" /> },
   { key: 'reminders', label: 'Reminders', icon: <Bell className="h-4 w-4" /> },
   { key: 'events', label: 'Event Alerts', icon: <Zap className="h-4 w-4" /> },
   { key: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
@@ -99,9 +101,11 @@ export default function PortfolioSettingsPage() {
 
           {activeTab === 'roles' && portfolio && <RolesPermissionsTab portfolioId={portfolio.id} />}
 
+          {activeTab === 'tasks' && portfolio && <TaskRulesTab portfolioId={portfolio.id} />}
           {activeTab === 'reminders' && portfolio && <RemindersTab portfolioId={portfolio.id} />}
           {activeTab === 'events' && portfolio && <EventAlertsTab portfolioId={portfolio.id} />}
           {activeTab === 'lifecycle' && portfolio && <LoanLifecycleTab portfolioId={portfolio.id} />}
+          {activeTab === 'thresholds' && portfolio && <VerdictThresholdsSection portfolioId={portfolio.id} />}
           {activeTab === 'documents' && portfolio && <DocumentTemplatesTab portfolioId={portfolio.id} />}
         </div>
       </div>
@@ -522,6 +526,247 @@ function RemindersTab({ portfolioId }: { portfolioId: string }) {
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/* ─── Task Rules Tab ─── */
+
+interface TaskRule {
+  id: string
+  triggerType: string
+  daysOffset: number
+  cronDayOfMonth: number | null
+  loanStatusTrigger: string | null
+  taskTitle: string
+  taskDescription: string | null
+  assigneeRole: string
+  priority: string
+  category: string
+  isActive: boolean
+}
+
+const TASK_TRIGGERS = [
+  { value: 'REPAYMENT_APPROACHING', label: 'Repayment approaching', desc: 'Days before a repayment is due', hasDays: true },
+  { value: 'NEW_LENDER', label: 'New lender added', desc: 'When a lender is added to the portfolio', hasDays: false },
+  { value: 'LOAN_STATUS_CHANGED', label: 'Loan status changed', desc: 'When a loan moves to a specific status', hasDays: false, hasStatus: true },
+  { value: 'LOAN_MATURITY_APPROACHING', label: 'Loan maturity approaching', desc: 'Days before a loan matures', hasDays: true },
+  { value: 'RECURRING', label: 'Recurring monthly', desc: 'Runs on a specific day each month', hasDays: false, hasCron: true },
+] as const
+
+const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const
+const CATEGORIES = ['repayment', 'document', 'custom'] as const
+const PRIORITY_COLORS: Record<string, string> = {
+  LOW: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
+  MEDIUM: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+  HIGH: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+  URGENT: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+}
+
+function triggerDescription(rule: TaskRule): string {
+  const trigger = TASK_TRIGGERS.find((t) => t.value === rule.triggerType)
+  if (!trigger) return rule.triggerType
+  if (rule.triggerType === 'REPAYMENT_APPROACHING') return `${rule.daysOffset} days before repayment due`
+  if (rule.triggerType === 'LOAN_MATURITY_APPROACHING') return `${rule.daysOffset} days before loan maturity`
+  if (rule.triggerType === 'RECURRING') return `Monthly on day ${rule.cronDayOfMonth ?? 1}`
+  if (rule.triggerType === 'LOAN_STATUS_CHANGED') return `When loan status → ${rule.loanStatusTrigger ?? '?'}`
+  return trigger.label
+}
+
+function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
+  const queryClient = useQueryClient()
+  const [adding, setAdding] = useState(false)
+  const [form, setForm] = useState({
+    triggerType: 'REPAYMENT_APPROACHING',
+    daysOffset: 14,
+    cronDayOfMonth: 1,
+    loanStatusTrigger: 'DEFAULTED',
+    taskTitle: '',
+    taskDescription: '',
+    assigneeRole: 'Loan Officer',
+    priority: 'MEDIUM',
+    category: 'custom',
+  })
+
+  const rulesQuery = useQuery({
+    queryKey: ['task-rules', portfolioId],
+    queryFn: () => apiClient.get<ApiResponse<TaskRule[]>>(`/portfolios/${portfolioId}/task-rules`).then((r) => r.data.data),
+  })
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['task-rules', portfolioId] })
+
+  const createMutation = useMutation({
+    mutationFn: (data: typeof form) => apiClient.post(`/portfolios/${portfolioId}/task-rules`, data),
+    onSuccess: () => { invalidate(); setAdding(false); setForm((f) => ({ ...f, taskTitle: '', taskDescription: '' })); toast.success('Rule created') },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to create rule'),
+  })
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ ruleId, isActive }: { ruleId: string; isActive: boolean }) =>
+      apiClient.patch(`/portfolios/${portfolioId}/task-rules/${ruleId}`, { isActive }),
+    onSuccess: () => invalidate(),
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update rule'),
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: (ruleId: string) => apiClient.delete(`/portfolios/${portfolioId}/task-rules/${ruleId}`),
+    onSuccess: () => { invalidate(); toast.success('Rule deleted') },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to delete rule'),
+  })
+
+  const rules = rulesQuery.data ?? []
+  const triggerMeta = TASK_TRIGGERS.find((t) => t.value === form.triggerType)
+
+  if (rulesQuery.isLoading) return <p className="text-sm text-muted-foreground">Loading...</p>
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">Task Automation Rules</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Automate task creation based on portfolio events. When a trigger fires, the system creates a task with the details you define.
+        </p>
+      </div>
+
+      {/* Rules list */}
+      <div className="space-y-2">
+        {rules.map((rule) => (
+          <div key={rule.id} className={cn('rounded-lg border bg-card px-4 py-3 transition-opacity', !rule.isActive && 'opacity-50')}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium">{rule.taskTitle}</p>
+                  <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', PRIORITY_COLORS[rule.priority] ?? PRIORITY_COLORS.MEDIUM)}>
+                    {rule.priority}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">{triggerDescription(rule)}</p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{rule.assigneeRole}</span>
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{rule.category}</span>
+                </div>
+                {rule.taskDescription && (
+                  <p className="mt-1.5 text-[11px] text-muted-foreground/70 line-clamp-2">{rule.taskDescription}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  onClick={() => toggleMutation.mutate({ ruleId: rule.id, isActive: !rule.isActive })}
+                  className={cn('rounded p-1 transition-colors', rule.isActive ? 'text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20' : 'text-muted-foreground hover:bg-accent')}
+                  title={rule.isActive ? 'Disable' : 'Enable'}
+                >
+                  <Power className="h-3.5 w-3.5" />
+                </button>
+                <button onClick={() => deleteMutation.mutate(rule.id)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-red-600" title="Delete">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+
+        {rules.length === 0 && (
+          <div className="rounded-lg border border-dashed border-border py-6 text-center">
+            <ListChecks className="mx-auto h-6 w-6 text-muted-foreground/40" />
+            <p className="mt-2 text-sm text-muted-foreground">No task rules yet. Add one to automate task creation.</p>
+          </div>
+        )}
+      </div>
+
+      {/* Add rule form */}
+      {adding ? (
+        <div className="rounded-lg border border-border bg-card p-4 space-y-4">
+          <h4 className="text-sm font-semibold">New task rule</h4>
+
+          {/* Trigger */}
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">When</label>
+            <select
+              value={form.triggerType}
+              onChange={(e) => setForm((f) => ({ ...f, triggerType: e.target.value }))}
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+            >
+              {TASK_TRIGGERS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </select>
+            {triggerMeta && <p className="mt-1 text-[11px] text-muted-foreground">{triggerMeta.desc}</p>}
+          </div>
+
+          {/* Trigger-specific fields */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {triggerMeta?.hasDays && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Days before</label>
+                <input type="number" min={1} max={90} value={form.daysOffset} onChange={(e) => setForm((f) => ({ ...f, daysOffset: parseInt(e.target.value) || 1 }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
+              </div>
+            )}
+            {(triggerMeta as any)?.hasCron && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Day of month</label>
+                <input type="number" min={1} max={28} value={form.cronDayOfMonth} onChange={(e) => setForm((f) => ({ ...f, cronDayOfMonth: parseInt(e.target.value) || 1 }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
+              </div>
+            )}
+            {(triggerMeta as any)?.hasStatus && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">When status becomes</label>
+                <select value={form.loanStatusTrigger} onChange={(e) => setForm((f) => ({ ...f, loanStatusTrigger: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
+                  <option value="DEFAULTED">Defaulted</option>
+                  <option value="RESTRUCTURED">Restructured</option>
+                  <option value="MATURED">Matured</option>
+                  <option value="CLOSED">Closed</option>
+                  <option value="ACTIVE">Active</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          {/* Task details */}
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Task title</label>
+            <input type="text" value={form.taskTitle} onChange={(e) => setForm((f) => ({ ...f, taskTitle: e.target.value }))} placeholder="e.g. Follow up on upcoming repayment" className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Description (optional)</label>
+            <textarea value={form.taskDescription} onChange={(e) => setForm((f) => ({ ...f, taskDescription: e.target.value }))} placeholder="What should the assignee do?" rows={2} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm resize-none" />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Assign to role</label>
+              <select value={form.assigneeRole} onChange={(e) => setForm((f) => ({ ...f, assigneeRole: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
+                {PORTFOLIO_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Priority</label>
+              <select value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
+                {PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0) + p.slice(1).toLowerCase()}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Category</label>
+              <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
+                {CATEGORIES.map((c) => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex gap-2 pt-1">
+            <button
+              onClick={() => createMutation.mutate(form)}
+              disabled={!form.taskTitle.trim() || createMutation.isPending}
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {createMutation.isPending ? 'Creating...' : 'Create rule'}
+            </button>
+            <button onClick={() => setAdding(false)} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <button onClick={() => setAdding(true)} className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+          <Plus className="h-4 w-4" /> Add task rule
+        </button>
+      )}
     </div>
   )
 }
@@ -1204,6 +1449,114 @@ function LoanLifecycleTab({ portfolioId }: { portfolioId: string }) {
             </div>
           )
         })}
+      </div>
+    </div>
+  )
+}
+
+/* ─── Verdict Thresholds Section (under Loan Lifecycle) ─── */
+
+function VerdictThresholdsSection({ portfolioId }: { portfolioId: string }) {
+  const queryClient = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [form, setForm] = useState({ greenMaxRate: 6, greenMaxTenor: 12, amberMaxRate: 10, amberMaxTenor: 24 })
+
+  const query = useQuery({
+    queryKey: ['verdict-thresholds', portfolioId],
+    queryFn: () => apiClient.get<ApiResponse<{ greenMaxRate: number; greenMaxTenor: number; amberMaxRate: number; amberMaxTenor: number }>>(`/portfolios/${portfolioId}/verdict-thresholds`).then((r) => r.data.data),
+  })
+
+  const data = query.data
+
+  const saveMutation = useMutation({
+    mutationFn: (d: typeof form) => apiClient.patch(`/portfolios/${portfolioId}/verdict-thresholds`, d),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['verdict-thresholds', portfolioId] }); setEditing(false); toast.success('Thresholds updated') },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update'),
+  })
+
+  const startEdit = () => {
+    if (data) setForm({ greenMaxRate: data.greenMaxRate, greenMaxTenor: data.greenMaxTenor, amberMaxRate: data.amberMaxRate, amberMaxTenor: data.amberMaxTenor })
+    setEditing(true)
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">Loan Calculator Thresholds</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Define what's considered a favourable, cautious, or high-risk loan in the Loan Calculator's verdict. These thresholds determine the green/amber/red assessment based on effective interest rate and loan tenor.
+        </p>
+      </div>
+
+      <div className="rounded-lg border bg-card p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-medium">Risk assessment thresholds</p>
+          {!editing ? (
+            <button onClick={startEdit} className="text-xs text-primary hover:underline">Edit</button>
+          ) : (
+            <button onClick={() => setEditing(false)} className="text-xs text-muted-foreground hover:underline">Cancel</button>
+          )}
+        </div>
+
+        {!editing ? (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <span className="h-3 w-3 rounded-full bg-green-500" />
+              <div>
+                <p className="text-sm font-medium text-green-700 dark:text-green-400">Favourable</p>
+                <p className="text-xs text-muted-foreground">Rate ≤ {data?.greenMaxRate ?? 6}% and tenor ≤ {data?.greenMaxTenor ?? 12} months</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="h-3 w-3 rounded-full bg-amber-500" />
+              <div>
+                <p className="text-sm font-medium text-amber-700 dark:text-amber-400">Cautious</p>
+                <p className="text-xs text-muted-foreground">Rate ≤ {data?.amberMaxRate ?? 10}% and tenor ≤ {data?.amberMaxTenor ?? 24} months</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="h-3 w-3 rounded-full bg-red-500" />
+              <div>
+                <p className="text-sm font-medium text-red-700 dark:text-red-400">High risk</p>
+                <p className="text-xs text-muted-foreground">Everything above the cautious threshold</p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-md border border-green-200 dark:border-green-800 bg-green-50/50 dark:bg-green-900/10 p-3 space-y-2">
+                <p className="text-xs font-medium text-green-700 dark:text-green-400">Favourable (Green)</p>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">Max rate (%)</label>
+                  <input type="number" step="0.5" min="0.1" max="50" value={form.greenMaxRate} onChange={(e) => setForm((f) => ({ ...f, greenMaxRate: parseFloat(e.target.value) || 0 }))} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">Max tenor (months)</label>
+                  <input type="number" min="1" max="120" value={form.greenMaxTenor} onChange={(e) => setForm((f) => ({ ...f, greenMaxTenor: parseInt(e.target.value) || 1 }))} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
+                </div>
+              </div>
+              <div className="rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-900/10 p-3 space-y-2">
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400">Cautious (Amber)</p>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">Max rate (%)</label>
+                  <input type="number" step="0.5" min="0.1" max="50" value={form.amberMaxRate} onChange={(e) => setForm((f) => ({ ...f, amberMaxRate: parseFloat(e.target.value) || 0 }))} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted-foreground">Max tenor (months)</label>
+                  <input type="number" min="1" max="120" value={form.amberMaxTenor} onChange={(e) => setForm((f) => ({ ...f, amberMaxTenor: parseInt(e.target.value) || 1 }))} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() => saveMutation.mutate(form)}
+              disabled={saveMutation.isPending}
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {saveMutation.isPending ? 'Saving...' : 'Save thresholds'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )

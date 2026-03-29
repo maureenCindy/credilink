@@ -10,7 +10,7 @@ interface InvestorConcentrationProps {
 export function InvestorConcentration({ investorConcentration, currency }: InvestorConcentrationProps) {
   return (
     <div>
-      <SectionHeader label="Investor concentration" />
+      <SectionHeader label="Lender concentration" />
       <div className="rounded-lg border bg-card p-5">
         <h3 className="mb-3 text-sm font-medium">Portfolio exposure by Lender</h3>
         {investorConcentration.map((inv) => (
@@ -38,7 +38,7 @@ export function InvestorConcentration({ investorConcentration, currency }: Inves
         ))}
         {investorConcentration.length === 1 && (
           <p className="mt-2 text-xs text-muted-foreground">
-            Single investor holds entire portfolio. Risk reduces as more investors are onboarded.
+            Single lender holds entire portfolio exposure. Risk reduces as more lenders are onboarded.
           </p>
         )}
       </div>

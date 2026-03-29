@@ -48,6 +48,8 @@ fun Task.toResponse(
         attachmentCount = attachmentCount,
         paymentInstructions = paymentInstructions,
         completedBy = completedBy?.toString(),
-        completedByName = completedByName
+        completedByName = completedByName,
+        automationRuleId = automationRuleId?.toString(),
+        automationRuleName = automationRuleName
     )
 }
