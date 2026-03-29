@@ -38,7 +38,7 @@ function MaturingBandSection({
       {band.loans.map((loan) => (
         <div key={loan.loanCode} className="flex items-center gap-3 border-b py-2.5 text-sm last:border-0">
           <span className="min-w-25 font-mono text-xs text-muted-foreground">{loan.loanCode}</span>
-          <span className="flex-1">{loan.investorName}</span>
+          <span className="flex-1">{loan.lenderName}</span>
           {loan.isBullet && (
             <span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
               Bullet

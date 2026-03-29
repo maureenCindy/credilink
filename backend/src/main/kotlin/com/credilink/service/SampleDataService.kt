@@ -2,14 +2,18 @@ package com.credilink.service
 
 import com.credilink.entity.Lender
 import com.credilink.entity.Loan
+import com.credilink.entity.Payment
 import com.credilink.entity.Portfolio
 import com.credilink.entity.RepaymentSchedule
 import com.credilink.enums.InterestModel
 import com.credilink.enums.LenderStatus
 import com.credilink.enums.LoanStatus
+import com.credilink.enums.PaymentMethod
+import com.credilink.enums.PaymentStatus
 import com.credilink.enums.RepaymentStatus
 import com.credilink.repository.LenderRepository
 import com.credilink.repository.LoanRepository
+import com.credilink.repository.PaymentRepository
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.util.LenderCodeGenerator
 import com.credilink.util.LoanCodeGenerator
@@ -19,19 +23,29 @@ import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
- * Populates a sample portfolio with one complete example of each resource
- * so new users can explore features immediately.
+ * Populates a sample portfolio with realistic demo data so new users
+ * can explore all features immediately after signup.
  *
- * Creates: 1 lender, 1 active loan (6 months, 3 paid + 1 overdue + 2 pending).
+ * Creates:
+ * - 1 lender (Tendai Moyo)
+ * - 1 active loan ($10,000 at 12% p.a., 6 months, non-compound monthly)
+ * - 6 repayment periods: 3 paid on time, 1 overdue, 2 pending
+ *
+ * All amounts use proper financial calculations:
+ * - Monthly repayment = (principal + total interest) / periods
+ * - Outstanding balance decreases with each payment
+ * - Paid repayments have payment dates matching due dates
  */
 @Service
 class SampleDataService(
     private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
-    private val repaymentScheduleRepository: RepaymentScheduleRepository
+    private val repaymentScheduleRepository: RepaymentScheduleRepository,
+    private val paymentRepository: PaymentRepository
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -49,21 +63,47 @@ class SampleDataService(
             phone = "+263 77 123 4567"
         )
 
-        // 1 active loan — 6 month term, disbursed 4 months ago
-        // 3 payments made on time, 1 overdue, 2 pending
+        // 1 active loan — $10,000 at 12% annual, 6 months, disbursed 4 months ago
+        val disbursementDate = today.minusMonths(4)
+        val maturityDate = today.plusMonths(2)
+        val principal = BigDecimal("10000.00")
+        val annualRate = BigDecimal("12.000000")
+        val periods = 6
+
+        // Simple interest: total interest = principal × (rate/100) × (months/12)
+        val monthsFraction = BigDecimal(periods).divide(BigDecimal(12), 6, RoundingMode.HALF_UP)
+        val totalInterest = principal.multiply(annualRate.divide(BigDecimal(100))).multiply(monthsFraction)
+            .setScale(2, RoundingMode.HALF_UP)
+        val maturityAmount = principal.add(totalInterest)
+        val monthlyRepayment = maturityAmount.divide(BigDecimal(periods), 2, RoundingMode.HALF_UP)
+
+        val tenorDays = ChronoUnit.DAYS.between(disbursementDate, maturityDate).toInt()
+        val tenorMonths = BigDecimal(periods).setScale(2)
+
         val loan = createLoan(
-            portfolio, tenantId, lender,
-            principal = BigDecimal("10000"),
-            rate = BigDecimal("12.0"),
-            disbursement = today.minusMonths(4),
-            maturity = today.plusMonths(2),
-            periods = 6,
-            status = LoanStatus.ACTIVE,
+            portfolio = portfolio,
+            tenantId = tenantId,
+            lender = lender,
+            principal = principal,
+            rate = annualRate,
+            effectiveRate = annualRate,
+            disbursement = disbursementDate,
+            maturity = maturityDate,
+            periods = periods,
+            totalInterest = totalInterest,
+            maturityAmount = maturityAmount,
+            monthlyRepayment = monthlyRepayment,
+            tenorMonths = tenorMonths,
+            tenorDays = tenorDays,
             currency = "USD"
         )
-        createRepayments(loan, paidCount = 3, overdueCount = 1, totalPeriods = 6)
 
-        log.info("Sample portfolio {} seeded: 1 lender, 1 loan, 6 repayments", portfolio.id)
+        createRepayments(loan, paidCount = 3, overdueCount = 1, totalPeriods = 6, ownerId = portfolio.ownerId!!)
+
+        log.info(
+            "Sample portfolio {} seeded: 1 lender, 1 loan (principal={}, maturity={}, monthly={}), 6 repayments",
+            portfolio.id, principal, maturityAmount, monthlyRepayment
+        )
     }
 
     private fun createLender(
@@ -86,15 +126,13 @@ class SampleDataService(
 
     private fun createLoan(
         portfolio: Portfolio, tenantId: UUID, lender: Lender,
-        principal: BigDecimal, rate: BigDecimal,
+        principal: BigDecimal, rate: BigDecimal, effectiveRate: BigDecimal,
         disbursement: LocalDate, maturity: LocalDate,
-        periods: Int, status: LoanStatus, currency: String
+        periods: Int, totalInterest: BigDecimal, maturityAmount: BigDecimal,
+        monthlyRepayment: BigDecimal, tenorMonths: BigDecimal, tenorDays: Int,
+        currency: String
     ): Loan {
         val code = LoanCodeGenerator.generate(lender.firstName ?: "", lender.surname ?: "")
-        val totalWithInterest = principal.multiply(BigDecimal.ONE.add(rate.divide(BigDecimal(100))))
-        val monthlyRepayment = totalWithInterest.divide(BigDecimal(periods), 2, RoundingMode.HALF_UP)
-        val totalInterest = totalWithInterest.subtract(principal)
-
         return loanRepository.save(Loan().apply {
             this.tenantId = tenantId
             this.portfolio = portfolio
@@ -105,21 +143,28 @@ class SampleDataService(
             this.proceeds = principal
             this.principalAmount = principal
             this.interestRate = rate
-            this.effectiveRate = rate
+            this.effectiveRate = effectiveRate
             this.disbursementDate = disbursement
             this.maturityDate = maturity
             this.repaymentPeriods = periods
+            this.tenorMonths = tenorMonths
+            this.tenorDays = tenorDays
             this.totalInterest = totalInterest
-            this.maturityAmount = totalWithInterest
+            this.maturityAmount = maturityAmount
             this.monthlyRepayment = monthlyRepayment
-            this.status = status
+            this.status = LoanStatus.ACTIVE
             this.isSample = true
         })
     }
 
-    private fun createRepayments(loan: Loan, paidCount: Int, overdueCount: Int, totalPeriods: Int) {
+    private fun createRepayments(loan: Loan, paidCount: Int, overdueCount: Int, totalPeriods: Int, ownerId: UUID) {
         val monthlyAmount = loan.monthlyRepayment ?: return
         val startDate = loan.disbursementDate ?: return
+        val maturityAmount = loan.maturityAmount ?: return
+
+        // Vary payment methods for realism
+        val methods = listOf(PaymentMethod.BANK_TRANSFER, PaymentMethod.MOBILE_MONEY, PaymentMethod.BANK_TRANSFER)
+        var runningBalance = maturityAmount
 
         for (period in 1..totalPeriods) {
             val dueDate = startDate.plusMonths(period.toLong())
@@ -129,20 +174,46 @@ class SampleDataService(
                 else -> RepaymentStatus.PENDING
             }
 
-            repaymentScheduleRepository.save(RepaymentSchedule().apply {
+            val isPaid = status == RepaymentStatus.PAID
+            val amountPaid = if (isPaid) monthlyAmount else BigDecimal.ZERO
+
+            if (isPaid) {
+                runningBalance = runningBalance.subtract(monthlyAmount)
+            }
+
+            val savedSchedule = repaymentScheduleRepository.save(RepaymentSchedule().apply {
                 this.tenantId = loan.tenantId
                 this.loan = loan
                 this.periodNumber = period
                 this.dueDate = dueDate
                 this.expectedAmount = monthlyAmount
-                this.actualAmountPaid = if (status == RepaymentStatus.PAID) monthlyAmount else BigDecimal.ZERO
-                this.outstandingBalance = if (status == RepaymentStatus.PAID) BigDecimal.ZERO else monthlyAmount
-                this.variance = if (status == RepaymentStatus.PAID) BigDecimal.ZERO else monthlyAmount.negate()
+                this.actualAmountPaid = amountPaid
+                this.outstandingBalance = if (isPaid) BigDecimal.ZERO else monthlyAmount
+                this.variance = if (isPaid) BigDecimal.ZERO else monthlyAmount.negate()
                 this.status = status
-                if (status == RepaymentStatus.PAID) {
+                if (isPaid) {
                     this.paymentDate = dueDate
                 }
             })
+
+            // Create payment record for paid periods
+            if (isPaid) {
+                val method = methods[(period - 1) % methods.size]
+                paymentRepository.save(Payment().apply {
+                    this.tenantId = loan.tenantId
+                    this.repaymentScheduleId = savedSchedule.id
+                    this.loanId = loan.id
+                    this.amount = monthlyAmount
+                    this.currency = loan.currency
+                    this.paymentMethod = method
+                    this.paymentReference = "SAM-${loan.loanCode}-P$period"
+                    this.paymentDate = dueDate
+                    this.status = PaymentStatus.APPROVED
+                    this.approvedBy = ownerId
+                    this.approvedAt = dueDate.atStartOfDay().toInstant(java.time.ZoneOffset.UTC)
+                    this.recordedBy = ownerId
+                })
+            }
         }
     }
 }

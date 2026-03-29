@@ -1,4 +1,4 @@
-export type LoanStatus = 'DRAFT' | 'AWAITING_AGREEMENT' | 'ACTIVE' | 'MATURED' | 'DEFAULTED' | 'CLOSED' | 'RESTRUCTURED'
+export type LoanStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'AWAITING_AGREEMENT' | 'ACTIVE' | 'RESTRUCTURED' | 'DEFAULTED' | 'WRITTEN_OFF' | 'MATURED' | 'CLOSED'
 export type DocumentState = 'NOT_REQUIRED' | 'DRAFT_GENERATED' | 'AWAITING_SIGNED_DOC' | 'SIGNED_DOC_UPLOADED'
 export type InterestModel = 'COMPOUNDED_BULLET' | 'NON_COMPOUND_MONTHLY' | 'NON_COMPOUND_BULLET'
 export type RepaymentStatus = 'PENDING' | 'PAID' | 'PARTIAL' | 'OVERDUE' | 'WAIVED'
@@ -6,23 +6,23 @@ export type RepaymentStatus = 'PENDING' | 'PAID' | 'PARTIAL' | 'OVERDUE' | 'WAIV
 export interface Loan {
   id: string
   loanCode: string
-  investorId: string
-  investorName: string
-  investorInitials?: string
+  lenderId: string
+  lenderName: string
+  lenderInitials?: string
   interestModel: InterestModel
   currency: string
-  proceeds: number
-  principalAmount: number
-  interestRate: number
-  effectiveRate?: number
+  proceeds: string
+  principalAmount: string
+  interestRate: string
+  effectiveRate?: string
   disbursementDate: string
   maturityDate: string
   repaymentPeriods: number
-  tenorMonths?: number
+  tenorMonths?: string
   tenorDays?: number
-  totalInterest?: number
-  maturityAmount?: number
-  monthlyRepayment?: number
+  totalInterest?: string
+  maturityAmount?: string
+  monthlyRepayment?: string
   status: LoanStatus
   documentState?: DocumentState
   notes?: string

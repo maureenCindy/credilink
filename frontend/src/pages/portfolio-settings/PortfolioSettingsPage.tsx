@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   Users, Paintbrush, FileText, Shield, Plus, Copy, Trash2,
   MoreVertical, UserMinus, SlidersHorizontal, RefreshCw, ShieldCheck,
-  Bell, X, Power, Zap, Radio, GitBranch, Lock, Pencil,
+  Bell, X, Power, Zap, Radio, ChevronRight, GitBranch, Lock, Pencil,
 } from 'lucide-react'
 import { useActivePortfolio } from '@/stores/portfolio.store'
 import { BrandingTab } from '@/pages/settings/tabs/BrandingTab'
@@ -97,30 +97,7 @@ export default function PortfolioSettingsPage() {
           {activeTab === 'channels' && <NotificationChannelsTab />}
           {activeTab === 'members' && portfolio && <MembersTab portfolioId={portfolio.id} />}
 
-          {activeTab === 'roles' && (
-            <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                System roles are pre-configured. Custom roles available on Enterprise plan.
-              </p>
-              <div className="space-y-2">
-                {[
-                  { name: 'Admin', desc: 'Full control: settings, members, all data', system: true },
-                  { name: 'Finance', desc: 'Payments, reports, exports', system: true },
-                  { name: 'Loan Officer', desc: 'Loans, lenders, tasks', system: true },
-                  { name: 'Auditor', desc: 'Read-only: all data, audit trail', system: true },
-                  { name: 'Viewer', desc: 'Read-only: dashboard, loans', system: true },
-                ].map((role) => (
-                  <div key={role.name} className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3">
-                    <div>
-                      <p className="text-sm font-medium text-foreground">{role.name}</p>
-                      <p className="text-xs text-muted-foreground">{role.desc}</p>
-                    </div>
-                    {role.system && <span className="text-[10px] text-muted-foreground bg-muted px-2 py-0.5 rounded-full">System</span>}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          {activeTab === 'roles' && portfolio && <RolesPermissionsTab portfolioId={portfolio.id} />}
 
           {activeTab === 'reminders' && portfolio && <RemindersTab portfolioId={portfolio.id} />}
           {activeTab === 'events' && portfolio && <EventAlertsTab portfolioId={portfolio.id} />}
@@ -809,6 +786,273 @@ function EventAlertsTab({ portfolioId }: { portfolioId: string }) {
 }
 
 /* ─── Wrapper components ─── */
+
+/* ─── Roles & Permissions Tab ─── */
+
+interface RoleData {
+  id: string
+  name: string
+  description: string | null
+  isSystem: boolean
+  permissions: Record<string, any>
+}
+
+interface ResourceSchema {
+  key: string
+  label: string
+  actions: { key: string; label: string; description: string }[]
+  fields: { key: string; label: string; description: string; defaultTier: string }[]
+}
+
+const VISIBILITY_TIERS = ['hidden', 'reference', 'basic', 'standard', 'full'] as const
+const TIER_LABELS: Record<string, string> = { hidden: 'Hidden', reference: 'Ref', basic: 'Basic', standard: 'Standard', full: 'Full' }
+
+function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
+  const queryClient = useQueryClient()
+  const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
+  const [expandedResource, setExpandedResource] = useState<string | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const [localPerms, setLocalPerms] = useState<Record<string, any>>({})
+  const [initialized, setInitialized] = useState(false)
+
+  const rolesQuery = useQuery({
+    queryKey: ['portfolio-roles', portfolioId],
+    queryFn: () => apiClient.get<ApiResponse<RoleData[]>>(`/portfolios/${portfolioId}/roles`).then((r) => r.data.data),
+  })
+
+  const schemaQuery = useQuery({
+    queryKey: ['portfolio-roles-schema', portfolioId],
+    queryFn: () => apiClient.get<ApiResponse<ResourceSchema[]>>(`/portfolios/${portfolioId}/roles/schema`).then((r) => r.data.data),
+  })
+
+  const saveMutation = useMutation({
+    mutationFn: ({ roleId, permissions }: { roleId: string; permissions: Record<string, any> }) =>
+      apiClient.patch(`/portfolios/${portfolioId}/roles/${roleId}/permissions`, { permissions }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['portfolio-roles', portfolioId] })
+      setDirty(false)
+      toast.success('Permissions saved')
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to save'),
+  })
+
+  const roles = rolesQuery.data ?? []
+  const schema = schemaQuery.data ?? []
+
+  // Auto-select first role once data loads
+  useEffect(() => {
+    if (roles.length > 0 && !initialized) {
+      const first = roles[0]
+      setSelectedRoleId(first.id)
+      setLocalPerms(JSON.parse(JSON.stringify(first.permissions)))
+      setInitialized(true)
+    }
+  }, [roles, initialized])
+
+  const selectedRole = roles.find((r) => r.id === selectedRoleId)
+
+  const selectRole = (roleId: string) => {
+    const role = roles.find((r) => r.id === roleId)
+    if (role) {
+      setSelectedRoleId(roleId)
+      setLocalPerms(JSON.parse(JSON.stringify(role.permissions)))
+      setDirty(false)
+      setExpandedResource(null)
+    }
+  }
+
+  const getResourcePerms = (resourceKey: string): { enabled: boolean; actions: string[]; fieldVisibility: Record<string, string> } => {
+    const rp = localPerms[resourceKey] as any
+    return {
+      enabled: rp?.enabled ?? false,
+      actions: rp?.actions ?? [],
+      fieldVisibility: rp?.fieldVisibility ?? {},
+    }
+  }
+
+  const toggleResourceEnabled = (resourceKey: string) => {
+    const current = getResourcePerms(resourceKey)
+    setLocalPerms((prev) => ({ ...prev, [resourceKey]: { ...prev[resourceKey], enabled: !current.enabled } }))
+    setDirty(true)
+  }
+
+  const toggleAction = (resourceKey: string, actionKey: string) => {
+    const current = getResourcePerms(resourceKey)
+    const actions = current.actions.includes(actionKey)
+      ? current.actions.filter((a) => a !== actionKey)
+      : [...current.actions, actionKey]
+    setLocalPerms((prev) => ({ ...prev, [resourceKey]: { ...prev[resourceKey], enabled: true, actions } }))
+    setDirty(true)
+  }
+
+  const setFieldTier = (resourceKey: string, fieldKey: string, tier: string) => {
+    const current = getResourcePerms(resourceKey)
+    const fv = { ...current.fieldVisibility, [fieldKey]: tier }
+    setLocalPerms((prev) => ({ ...prev, [resourceKey]: { ...prev[resourceKey], fieldVisibility: fv } }))
+    setDirty(true)
+  }
+
+  if (rolesQuery.isLoading || schemaQuery.isLoading) return <p className="text-sm text-muted-foreground">Loading...</p>
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">Roles & Permissions</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Configure what each role can access. Select a role, then toggle resources, actions, and field visibility.
+        </p>
+      </div>
+
+      {/* Role selector */}
+      <div className="flex flex-wrap gap-2">
+        {roles.map((role) => (
+          <button
+            key={role.id}
+            onClick={() => selectRole(role.id)}
+            className={cn(
+              'rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
+              selectedRoleId === role.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {role.name}
+            {role.isSystem && <span className="ml-1 opacity-60">·</span>}
+          </button>
+        ))}
+      </div>
+
+      {selectedRole && (
+        <>
+          <div className="rounded-lg border bg-card px-4 py-3">
+            <p className="text-sm font-medium">{selectedRole.name}</p>
+            <p className="text-xs text-muted-foreground">{selectedRole.description || 'No description'}</p>
+          </div>
+
+          {/* Resources */}
+          <div className="space-y-2">
+            {schema.map((resource) => {
+              const rp = getResourcePerms(resource.key)
+              const isExpanded = expandedResource === resource.key
+              const actionCount = rp.actions.length
+              const totalActions = resource.actions.length
+
+              return (
+                <div key={resource.key} className={cn('rounded-lg border bg-card transition-opacity', !rp.enabled && 'opacity-50')}>
+                  {/* Resource header */}
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <button onClick={() => setExpandedResource(isExpanded ? null : resource.key)} className="flex flex-1 items-center gap-2 text-left">
+                      <ChevronRight className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', isExpanded && 'rotate-90')} />
+                      <p className="text-sm font-medium">{resource.label}</p>
+                      {rp.enabled ? (
+                        <span className="text-[10px] text-muted-foreground">
+                          {actionCount}/{totalActions} actions
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-muted-foreground">off</span>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => toggleResourceEnabled(resource.key)}
+                      className={cn(
+                        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors',
+                        rp.enabled ? 'bg-primary' : 'bg-muted'
+                      )}
+                      role="switch"
+                      aria-checked={rp.enabled}
+                    >
+                      <span className={cn('pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform', rp.enabled ? 'translate-x-4' : 'translate-x-0')} />
+                    </button>
+                  </div>
+
+                  {/* Expanded: actions + fields */}
+                  {isExpanded && (
+                    <div className="border-t border-border px-4 py-3 space-y-4">
+                      {/* Actions */}
+                      <div>
+                        <p className="mb-2 text-xs font-medium text-muted-foreground">Actions</p>
+                        <div className="flex flex-wrap gap-2">
+                          {resource.actions.map((action) => {
+                            const active = rp.actions.includes(action.key)
+                            return (
+                              <button
+                                key={action.key}
+                                onClick={() => toggleAction(resource.key, action.key)}
+                                title={action.description}
+                                className={cn(
+                                  'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
+                                  active
+                                    ? 'border-primary bg-primary/10 text-primary'
+                                    : 'border-border text-muted-foreground hover:border-primary/50 hover:text-foreground'
+                                )}
+                              >
+                                {action.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Field visibility */}
+                      {resource.fields.length > 0 && (
+                        <div>
+                          <p className="mb-2 text-xs font-medium text-muted-foreground">Field Visibility</p>
+                          <p className="mb-3 text-[11px] text-muted-foreground/70">
+                            Control which fields this role can see. Hidden fields won't appear in the UI or API responses.
+                          </p>
+                          <div className="space-y-2">
+                            {resource.fields.map((field) => {
+                              const currentTier = rp.fieldVisibility[field.key] || field.defaultTier
+                              return (
+                                <div key={field.key} className="flex items-center justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-medium">{field.label}</p>
+                                    <p className="text-[10px] text-muted-foreground">{field.description}</p>
+                                  </div>
+                                  <select
+                                    value={currentTier}
+                                    onChange={(e) => setFieldTier(resource.key, field.key, e.target.value)}
+                                    className="shrink-0 rounded-md border border-input bg-background px-2 py-1 text-xs"
+                                  >
+                                    {VISIBILITY_TIERS.map((tier) => (
+                                      <option key={tier} value={tier}>{TIER_LABELS[tier]}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Save button */}
+          {dirty && (
+            <div className="sticky bottom-0 flex items-center gap-3 rounded-lg border bg-card px-4 py-3 shadow-md">
+              <p className="flex-1 text-xs text-muted-foreground">You have unsaved changes to <span className="font-medium text-foreground">{selectedRole.name}</span></p>
+              <button
+                onClick={() => { if (selectedRoleId) selectRole(selectedRoleId) }}
+                className="rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent"
+              >
+                Discard
+              </button>
+              <button
+                onClick={() => { if (selectedRoleId) saveMutation.mutate({ roleId: selectedRoleId, permissions: localPerms }) }}
+                disabled={saveMutation.isPending}
+                className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              >
+                {saveMutation.isPending ? 'Saving...' : 'Save permissions'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
 
 /* ─── Loan Lifecycle Tab ─── */
 

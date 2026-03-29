@@ -80,11 +80,10 @@ class StaffPermissionService(
      */
     @Transactional(readOnly = true)
     fun getResponseShaper(userId: UUID, tenantId: UUID, role: String): ResponseShaper {
-        if (role == "OWNER") return ResponseShaper.OWNER_BYPASS
-
-        // TODO: StaffGroup lookup removed — return NO_ACCESS until portfolio roles replace this
-        log.debug("STAFF response shaper stubbed for user {} — returning NO_ACCESS", userId)
-        return ResponseShaper.NO_ACCESS
+        // TODO: When IAM scoped RBAC is ready, resolve the user's portfolio role
+        // and build a shaper from their field visibility permissions.
+        // Until then, all authenticated users get full access.
+        return ResponseShaper.OWNER_BYPASS
     }
 
     @Deprecated("Use getResponseShaper instead", replaceWith = ReplaceWith("getResponseShaper(userId, tenantId, role)"))

@@ -33,7 +33,8 @@
       "Read(//private/tmp/**)",
       "Bash(javap -p dev/mpofusindie/iam/dto/CreateUserRequest.class)",
       "Bash(./gradlew test:*)",
-      "Bash(grep -r \"@PostMapping\\\\|@GetMapping\\\\|@PutMapping\\\\|@PatchMapping\\\\|@DeleteMapping\" /Users/maureen/workspace/maureen-dev/projects/credilink/backend/src/main/kotlin/com/credilink/controller/*.kt)"
+      "Bash(grep -r \"@PostMapping\\\\|@GetMapping\\\\|@PutMapping\\\\|@PatchMapping\\\\|@DeleteMapping\" /Users/maureen/workspace/maureen-dev/projects/credilink/backend/src/main/kotlin/com/credilink/controller/*.kt)",
+      "Bash(PGPASSWORD=credilink psql -h localhost -U credilink -d credilink -c \":*)"
     ]
   }
 }

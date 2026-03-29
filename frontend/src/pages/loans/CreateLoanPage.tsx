@@ -56,7 +56,7 @@ const CURRENCIES = [
 ]
 
 const STEPS = [
-  { label: 'Investor & Model', subtitle: 'Step 1 of 3 \u2014 Investor & model' },
+  { label: 'Lender & Model', subtitle: 'Step 1 of 3 \u2014 Lender & model' },
   { label: 'Loan Terms', subtitle: 'Step 2 of 3 \u2014 Loan terms' },
   { label: 'Review & Confirm', subtitle: 'Step 3 of 3 \u2014 Review & confirm' },
 ]
@@ -244,13 +244,13 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
         {/* ── Body ── */}
         <div onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); goNext() } }}>
           <div className="max-h-[60vh] overflow-y-auto p-6">
-            {/* Step 1: Investor & Model */}
+            {/* Step 1: Lender & Model */}
             {step === 1 && (
               <div className="space-y-5">
-                {/* Investor select */}
+                {/* Lender select */}
                 <div className="space-y-1.5">
                   <label className="text-[13px] font-medium text-muted-foreground">
-                    Investor <span className="text-destructive">*</span>
+                    Lender <span className="text-destructive">*</span>
                   </label>
                   <select {...register('investorId')} className={inputClass} disabled={lendersLoading}>
                     <option value="">

@@ -20,18 +20,32 @@ function fmtInterestModel(model: string) {
   return labels[model] ?? model
 }
 
-function daysOverdue(maturityDate: string, status: string): number | null {
-  if (status !== 'ACTIVE') return null
-  const mat = new Date(maturityDate)
-  const now = new Date()
-  if (now <= mat) return null
-  return Math.floor((now.getTime() - mat.getTime()) / (1000 * 60 * 60 * 24))
+function safeDateMs(dateStr: string): number | null {
+  if (!dateStr || dateStr.includes('*')) return null
+  const ms = new Date(dateStr).getTime()
+  return isNaN(ms) ? null : ms
 }
 
-function daysToMaturity(maturityDate: string): number {
-  const mat = new Date(maturityDate)
-  const now = new Date()
-  return Math.ceil((mat.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+function daysOverdue(maturityDate: string, status: string): number | null {
+  if (status !== 'ACTIVE') return null
+  const ms = safeDateMs(maturityDate)
+  if (!ms) return null
+  const diff = Date.now() - ms
+  if (diff <= 0) return null
+  return Math.floor(diff / (1000 * 60 * 60 * 24))
+}
+
+function daysToMaturity(maturityDate: string): number | null {
+  const ms = safeDateMs(maturityDate)
+  if (!ms) return null
+  return Math.ceil((ms - Date.now()) / (1000 * 60 * 60 * 24))
+}
+
+/** Format rate string: "12.000000" → "12", "8.500000" → "8.5" */
+function fmtRate(rate: string): string {
+  const n = parseFloat(rate)
+  if (isNaN(n)) return rate
+  return n % 1 === 0 ? n.toFixed(0) : n.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
 }
 
 function initials(name: string): string {
@@ -109,9 +123,9 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
 
   // Fetch lender details
   const { data: lenderData } = useQuery({
-    queryKey: ['lenders', 'detail', loan.investorId],
-    queryFn: () => lendersApi.getById(loan.investorId).then((r) => r.data),
-    enabled: !!loan.investorId,
+    queryKey: ['lenders', 'detail', loan.lenderId],
+    queryFn: () => lendersApi.getById(loan.lenderId).then((r) => r.data),
+    enabled: !!loan.lenderId,
   })
   const lender = lenderData?.data
 
@@ -144,7 +158,7 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
               {overdueDays ? 'Overdue' : 'To maturity'}
             </p>
             <p className={cn('text-[12px] font-semibold', overdueDays && 'text-destructive')}>
-              {isFieldVisible('loans', 'maturityDate') ? (overdueDays ? `${overdueDays}d` : loan.status === 'DRAFT' ? '—' : `${Math.max(0, dtm)}d`) : '—'}
+              {isFieldVisible('loans', 'maturityDate') ? (overdueDays ? `${overdueDays}d` : loan.status === 'DRAFT' || dtm == null ? '—' : `${Math.max(0, dtm)}d`) : '—'}
             </p>
           </div>
         </div>
@@ -229,8 +243,8 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
           {isFieldVisible('loans', 'maturityAmount') && <MetricCard label="Maturity amount" value={loan.maturityAmount ? formatCurrency(loan.maturityAmount, currency) : '—'} accent="violet" />}
           {isFieldVisible('loans', 'totalInterest') && <MetricCard label="Total interest" value={loan.totalInterest ? formatCurrency(loan.totalInterest, currency) : '—'} accent="amber" />}
           {isFieldVisible('loans', 'monthlyRepayment') && <MetricCard label="Monthly repayment" value={loan.monthlyRepayment ? formatCurrency(loan.monthlyRepayment, currency) : '—'} accent="emerald" />}
-          {isFieldVisible('loans', 'interestRate') && <MetricCard label="Interest rate" value={`${loan.interestRate}%`} accent="primary" />}
-          {isFieldVisible('loans', 'effectiveRate') && <MetricCard label="Effective rate" value={loan.effectiveRate ? `${loan.effectiveRate}%` : '—'} accent="primary" />}
+          {isFieldVisible('loans', 'interestRate') && <MetricCard label="Interest rate" value={`${fmtRate(loan.interestRate)}%`} accent="primary" />}
+          {isFieldVisible('loans', 'effectiveRate') && <MetricCard label="Effective rate" value={loan.effectiveRate ? `${fmtRate(loan.effectiveRate)}%` : '—'} accent="primary" />}
         </div>
       </div>
 
@@ -266,16 +280,16 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
       <div className="px-5 py-4">
         <SidebarLabel>Lender</SidebarLabel>
         <button
-          onClick={() => navigate(`/lenders/${loan.investorId}`)}
+          onClick={() => navigate(`/lenders/${loan.lenderId}`)}
           className="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50"
         >
           <div className="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[13px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
-            {initials(loan.investorName)}
+            {initials(loan.lenderName)}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-medium">{loan.investorName}</p>
+            <p className="text-[13.5px] font-medium">{loan.lenderName}</p>
             <p className="truncate text-[11.5px] text-muted-foreground">
-              {lender ? `${lender.lenderCode}` : loan.investorId}
+              {lender ? `${lender.lenderCode}` : loan.lenderId}
             </p>
           </div>
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
