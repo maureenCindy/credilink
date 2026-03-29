@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { useAuthStore } from '@/stores/auth.store'
+import { usePortfolioStore } from '@/stores/portfolio.store'
 import { queryClient } from '@/lib/query-client'
 
 const apiClient = axios.create({
@@ -10,12 +11,19 @@ const apiClient = axios.create({
   withCredentials: true, // Send cookies with requests
 })
 
-// Request interceptor: attach JWT
+// Request interceptor: attach JWT + portfolio scope
 apiClient.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
+
+  // Send active portfolio ID for IAM scoped RBAC
+  const portfolioId = usePortfolioStore.getState().activePortfolioId
+  if (portfolioId) {
+    config.headers['X-Portfolio-Id'] = portfolioId
+  }
+
   return config
 })
 

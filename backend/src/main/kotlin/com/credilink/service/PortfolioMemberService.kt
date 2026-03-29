@@ -41,6 +41,7 @@ class PortfolioMemberService(
     private val userRepository: UserRepository,
     private val tenantRepository: TenantRepository,
     private val emailService: EmailService,
+    private val portfolioScopeManager: com.credilink.iam.PortfolioScopeManager,
     @Value("\${app.frontend-url}") private val frontendUrl: String,
     @Value("\${app.invite-token.expiry-seconds:604800}") private val inviteExpirySeconds: Long
 ) {
@@ -153,6 +154,13 @@ class PortfolioMemberService(
         }
         val saved = portfolioMemberRepository.save(member)
 
+        // Sync to IAM scoped RBAC
+        try {
+            portfolioScopeManager.assignScopedRole(tenantId, portfolioId, user.id!!, request.role)
+        } catch (e: Exception) {
+            log.warn("Failed to assign IAM scoped role for user {}: {}", user.id, e.message)
+        }
+
         val inviter = userRepository.findById(inviterId).orElse(null)
         val inviterName = inviter?.let { "${it.firstName ?: ""} ${it.lastName ?: ""}".trim() }
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
@@ -207,10 +215,20 @@ class PortfolioMemberService(
         if (tenant.ownerUserId == member.userId) {
             throw IllegalStateException("Cannot reassign the portfolio owner's role")
         }
+        val oldRoleName = member.portfolioRole?.name
         val newRole = portfolioRoleRepository.findByPortfolioIdAndName(portfolioId, newRoleName)
             ?: throw IllegalArgumentException("Role '$newRoleName' not found in this portfolio")
         member.portfolioRole = newRole
         portfolioMemberRepository.save(member)
+
+        // Sync to IAM
+        try {
+            if (oldRoleName != null) {
+                portfolioScopeManager.reassignScopedRole(tenantId, portfolioId, member.userId!!, oldRoleName, newRoleName)
+            }
+        } catch (e: Exception) {
+            log.warn("Failed to reassign IAM scoped role: {}", e.message)
+        }
     }
 
     @Transactional
@@ -222,7 +240,17 @@ class PortfolioMemberService(
         if (tenant.ownerUserId == member.userId) {
             throw IllegalStateException("Cannot remove the portfolio owner")
         }
+        val roleName = member.portfolioRole?.name
         portfolioMemberRepository.delete(member)
+
+        // Sync to IAM
+        try {
+            if (roleName != null) {
+                portfolioScopeManager.removeScopedRole(tenantId, portfolioId, member.userId!!, roleName)
+            }
+        } catch (e: Exception) {
+            log.warn("Failed to remove IAM scoped role: {}", e.message)
+        }
     }
 
     @Transactional

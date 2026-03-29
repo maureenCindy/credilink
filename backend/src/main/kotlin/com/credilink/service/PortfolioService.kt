@@ -21,6 +21,7 @@ class PortfolioService(
     private val reminderRuleSeeder: ReminderRuleSeeder,
     private val lifecycleStageService: LifecycleStageService,
     private val taskAutomationService: TaskAutomationService,
+    private val portfolioScopeManager: com.credilink.iam.PortfolioScopeManager,
     private val planEnforcementService: PlanEnforcementService
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -72,6 +73,11 @@ class PortfolioService(
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
 
+        // IAM scoped RBAC: create scope + ensure roles + assign admin
+        portfolioScopeManager.ensureRoles(tenantId)
+        portfolioScopeManager.ensureScope(tenantId, saved.id!!, name)
+        portfolioScopeManager.assignScopedRole(tenantId, saved.id!!, ownerId, "Admin")
+
         log.info("Created portfolio '{}' for tenant {} by user {}", name, tenantId, ownerId)
         return saved
     }
@@ -100,6 +106,11 @@ class PortfolioService(
         reminderRuleSeeder.seedDefaults(saved)
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
+
+        // IAM scoped RBAC: create scope + ensure roles + assign admin
+        portfolioScopeManager.ensureRoles(tenantId)
+        portfolioScopeManager.ensureScope(tenantId, saved.id!!, "Sample Portfolio")
+        portfolioScopeManager.assignScopedRole(tenantId, saved.id!!, ownerId, "Admin")
 
         log.info("Created default sample portfolio for user {}", ownerId)
         return saved
