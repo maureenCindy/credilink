@@ -1,7 +1,7 @@
 const STEPS = [
   ['Add your loans', 'Enter your loan details — amount, interest model, disbursement date, maturity — or import from a spreadsheet. RepayIntel supports compounded bullet, simple monthly, and bullet repayment structures.'],
   ['Schedules are generated instantly', 'RepayIntel automatically calculates your full repayment schedule — every instalment, the exact amount, and the running balance — with no manual calculation needed.'],
-  ['Set your reminders', 'Choose your notification preferences — email, SMS, in-app — and the lead times you want. RepayIntel will alert you and your investors automatically, on schedule.'],
+  ['Set your reminders', 'Choose your notification preferences — email, SMS, in-app — and the lead times you want. RepayIntel will alert you and your lenders automatically, on schedule.'],
   ['Track, analyse & optimise', 'As you record payments, your dashboard updates in real time. RepayIntel flags cost-saving opportunities, overdue risks, and portfolio health signals so you always know where you stand.'],
 ]
 

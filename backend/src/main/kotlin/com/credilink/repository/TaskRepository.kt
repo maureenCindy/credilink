@@ -28,6 +28,8 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     fun findByParentTaskIdAndTenantId(parentTaskId: UUID, tenantId: UUID): List<Task>
     fun findByLoanIdAndTenantIdAndParentTaskIdIsNull(loanId: UUID, tenantId: UUID): Task?
     fun findByLoanIdAndDueDateAndCategory(loanId: UUID, dueDate: LocalDate, category: TaskCategory): Task?
+    fun findByTenantIdAndDueDate(tenantId: UUID, dueDate: LocalDate): List<Task>
+    fun findByLoanIdAndAutomationRuleName(loanId: UUID, automationRuleName: String): List<Task>
     fun findByTenantIdAndStatusAndCategoryAndDueDateLessThanEqual(
         tenantId: UUID, status: TaskStatus, category: TaskCategory, date: LocalDate
     ): List<Task>

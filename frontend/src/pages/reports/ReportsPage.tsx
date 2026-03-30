@@ -319,7 +319,7 @@ function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
           <div className="border-b px-5 py-3">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-semibold">{stmt.investorName}</p>
+                <p className="text-sm font-semibold">{stmt.lenderName}</p>
                 <p className="text-[11px] text-muted-foreground">{stmt.investorCode}</p>
               </div>
               <div className="text-right text-[11px] text-muted-foreground">
@@ -393,7 +393,7 @@ function PortfolioSummaryView() {
           <tbody>
             {report.lenders.map((r) => (
               <tr key={r.investorCode} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={cn(TD, 'font-medium')}>{r.investorName}</td>
+                <td className={cn(TD, 'font-medium')}>{r.lenderName}</td>
                 <td className={cn(TD, 'text-muted-foreground')}>{r.investorCode}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{r.activeLoans}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.totalExposure).toLocaleString()}</td>
@@ -439,7 +439,7 @@ function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
             {report.entries.map((r, i) => (
               <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
                 <td className={cn(TD, 'font-medium')}>{r.loanCode}</td>
-                <td className={TD}>{r.investorName}</td>
+                <td className={TD}>{r.lenderName}</td>
                 <td className={cn(TD, 'text-center')}>{r.periodNumber}</td>
                 <td className={TD}>{formatDate(r.dueDate)}</td>
                 <td className={TD}>{r.currency}</td>
@@ -486,7 +486,7 @@ function CollectionsView({ dateFrom, dateTo }: { dateFrom: string; dateTo: strin
             {report.entries.map((r, i) => (
               <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
                 <td className={cn(TD, 'font-medium')}>{r.loanCode}</td>
-                <td className={TD}>{r.investorName}</td>
+                <td className={TD}>{r.lenderName}</td>
                 <td className={TD}>{r.currency}</td>
                 <td className={cn(TD, 'text-center')}>{r.periodNumber}</td>
                 <td className={TD}>{formatDate(r.dueDate)}</td>
@@ -542,7 +542,7 @@ function OverdueAgingView() {
             {report.entries.map((r, i) => (
               <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
                 <td className={cn(TD, 'font-medium')}>{r.loanCode}</td>
-                <td className={TD}>{r.investorName}</td>
+                <td className={TD}>{r.lenderName}</td>
                 <td className={TD}>{r.currency}</td>
                 <td className={TD}>{formatDate(r.dueDate)}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.expectedAmount).toLocaleString()}</td>
@@ -598,7 +598,7 @@ function LoanBookView() {
             {report.loans.map((l) => (
               <tr key={l.loanCode} className="border-b last:border-0 hover:bg-muted/30">
                 <td className={cn(TD, 'font-medium')}>{l.loanCode}</td>
-                <td className={TD}>{l.investorName}</td>
+                <td className={TD}>{l.lenderName}</td>
                 <td className={TD}><StatusBadge status={l.status} /></td>
                 <td className={TD}>{l.currency}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.principal).toLocaleString()}</td>
@@ -649,7 +649,7 @@ function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: st
               <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
                 <td className={TD}>{formatDate(p.paymentDate)}</td>
                 <td className={cn(TD, 'font-medium')}>{p.loanCode}</td>
-                <td className={TD}>{p.investorName}</td>
+                <td className={TD}>{p.lenderName}</td>
                 <td className={cn(TD, 'text-right tabular-nums font-medium')}>{Number(p.amount).toLocaleString()}</td>
                 <td className={TD}>{p.currency}</td>
                 <td className={TD}>{p.method}</td>
@@ -745,7 +745,7 @@ function DisbursementsView({ dateFrom, dateTo }: { dateFrom: string; dateTo: str
             {report.disbursements.map((d, i) => (
               <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
                 <td className={cn(TD, 'font-medium')}>{d.loanCode}</td>
-                <td className={TD}>{d.investorName}</td>
+                <td className={TD}>{d.lenderName}</td>
                 <td className={TD}>{d.currency}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(d.principal).toLocaleString()}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(d.interestRate)}%</td>

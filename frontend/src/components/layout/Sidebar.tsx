@@ -190,19 +190,6 @@ export function Sidebar() {
           )}
         </Link>
 
-        <Link
-            to="/settings"
-            className={cn(
-              'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-              location.pathname.startsWith('/settings')
-                ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-              collapsed && 'justify-center px-2'
-            )}
-          >
-            <Settings className="h-5 w-5 shrink-0" />
-            {!collapsed && <span>My Account</span>}
-          </Link>
 
         <button
           onClick={logout}

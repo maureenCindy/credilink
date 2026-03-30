@@ -22,6 +22,7 @@ import com.credilink.iam.AuthContext
 import com.credilink.repository.TaskReminderRepository
 import com.credilink.repository.UserRepository
 import com.credilink.service.AuditService
+import dev.mpofusindie.iam.security.RequiresPermission
 import com.credilink.service.StaffPermissionService
 import com.credilink.service.TaskExportService
 import com.credilink.service.TaskService
@@ -57,6 +58,7 @@ class TaskController(
     }
 
     @GetMapping
+    @RequiresPermission(resource = "tasks", action = "read")
     fun getTasks(
         @RequestParam(required = false) status: TaskStatus?,
         @RequestParam(required = false) priority: TaskPriority?,
@@ -86,6 +88,7 @@ class TaskController(
     }
 
     @GetMapping("/my")
+    @RequiresPermission(resource = "tasks", action = "read")
     fun getMyTasks(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
@@ -101,6 +104,7 @@ class TaskController(
     }
 
     @GetMapping("/summary")
+    @RequiresPermission(resource = "tasks", action = "read")
     fun getTaskSummary(): ResponseEntity<ApiResponse<TaskSummaryResponse>> {
         val auth = AuthContext.current()
         val summary = taskService.getTaskSummary(auth.tenantId, auth.userId, userGroupIds(auth))
@@ -108,6 +112,7 @@ class TaskController(
     }
 
     @GetMapping("/{id}")
+    @RequiresPermission(resource = "tasks", action = "read")
     fun getTask(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<TaskResponse>> {
@@ -117,6 +122,7 @@ class TaskController(
     }
 
     @GetMapping("/{id}/subtasks")
+    @RequiresPermission(resource = "tasks", action = "read")
     fun getSubTasks(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
@@ -126,6 +132,7 @@ class TaskController(
     }
 
     @GetMapping("/{id}/history")
+    @RequiresPermission(resource = "tasks", action = "read")
     fun getStatusHistory(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<List<TaskStatusHistoryResponse>>> {
@@ -150,6 +157,7 @@ class TaskController(
     }
 
     @PostMapping
+    @RequiresPermission(resource = "tasks", action = "create")
     fun createTask(
         @Valid @RequestBody request: CreateTaskRequest
     ): ResponseEntity<ApiResponse<TaskResponse>> {
@@ -160,6 +168,7 @@ class TaskController(
     }
 
     @PutMapping("/{id}")
+    @RequiresPermission(resource = "tasks", action = "update")
     fun updateTask(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateTaskRequest
@@ -170,6 +179,7 @@ class TaskController(
     }
 
     @PatchMapping("/{id}/status")
+    @RequiresPermission(resource = "tasks", action = "update")
     fun updateTaskStatus(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateTaskStatusRequest
@@ -180,6 +190,7 @@ class TaskController(
     }
 
     @PatchMapping("/{id}/reassign")
+    @RequiresPermission(resource = "tasks", action = "update")
     fun reassignTask(
         @PathVariable id: UUID,
         @Valid @RequestBody request: ReassignTaskRequest
@@ -190,6 +201,7 @@ class TaskController(
     }
 
     @PatchMapping("/{id}/claim")
+    @RequiresPermission(resource = "tasks", action = "update")
     fun claimTask(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<TaskResponse>> {
@@ -199,6 +211,7 @@ class TaskController(
     }
 
     @PatchMapping("/bulk-reassign")
+    @RequiresPermission(resource = "tasks", action = "update")
     fun bulkReassign(
         @Valid @RequestBody request: BulkReassignRequest
     ): ResponseEntity<ApiResponse<Map<String, Int>>> {
@@ -208,6 +221,7 @@ class TaskController(
     }
 
     @GetMapping("/export")
+    @RequiresPermission(resource = "tasks", action = "read")
     fun exportCsv(
         @RequestParam(required = false) status: TaskStatus?,
         @RequestParam(required = false) priority: TaskPriority?,
@@ -224,6 +238,7 @@ class TaskController(
     }
 
     @GetMapping("/{id}/reminders")
+    @RequiresPermission(resource = "tasks", action = "read")
     fun getReminders(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<List<TaskReminderResponse>>> {
@@ -243,6 +258,7 @@ class TaskController(
     }
 
     @PostMapping("/{id}/reminders")
+    @RequiresPermission(resource = "tasks", action = "create")
     fun addReminder(
         @PathVariable id: UUID,
         @Valid @RequestBody request: CreateTaskReminderRequest
@@ -271,6 +287,7 @@ class TaskController(
     }
 
     @DeleteMapping("/{id}/reminders/{reminderId}")
+    @RequiresPermission(resource = "tasks", action = "delete")
     fun deleteReminder(
         @PathVariable id: UUID,
         @PathVariable reminderId: UUID
@@ -283,6 +300,7 @@ class TaskController(
     }
 
     @GetMapping("/{id}/activity")
+    @RequiresPermission(resource = "tasks", action = "read")
     fun getActivity(
         @PathVariable id: UUID,
         @PageableDefault(size = 20) pageable: Pageable
@@ -314,6 +332,7 @@ class TaskController(
     }
 
     @DeleteMapping("/{id}")
+    @RequiresPermission(resource = "tasks", action = "delete")
     fun deleteTask(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {

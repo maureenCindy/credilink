@@ -163,7 +163,7 @@ export default function FeaturesSection() {
             </ul>
           </div>
         </div>
-        {/* Investor Onboarding — expanded feature card */}
+        {/* Lender Onboarding — expanded feature card */}
         <div className="feature-access-card reveal">
           <div className="feature-access-content">
             <div className="feature-card-icon icon-teal"><Landmark className="h-5 w-5" /></div>

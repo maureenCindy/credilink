@@ -4,6 +4,7 @@ import com.credilink.dto.request.CreateLoanRequest
 import com.credilink.dto.request.LoanPreviewRequest
 import com.credilink.dto.response.*
 import com.credilink.iam.AuthContext
+import dev.mpofusindie.iam.security.RequiresPermission
 import com.credilink.enums.LoanStatus
 import com.credilink.service.LoanPreviewService
 import com.credilink.service.LoanService
@@ -31,6 +32,7 @@ class LoanController(
         staffPermissionService.getResponseShaper(auth.userId, auth.tenantId, auth.role)
 
     @GetMapping
+    @RequiresPermission(resource = "loans", action = "read")
     fun getLoans(
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) status: LoanStatus?,
@@ -42,6 +44,7 @@ class LoanController(
     }
 
     @GetMapping("/status-counts")
+    @RequiresPermission(resource = "loans", action = "read")
     fun getStatusCounts(): ResponseEntity<ApiResponse<Map<String, Long>>> {
         val auth = AuthContext.current()
         val counts = loanService.getStatusCounts(auth.tenantId)
@@ -49,6 +52,7 @@ class LoanController(
     }
 
     @GetMapping("/{id}")
+    @RequiresPermission(resource = "loans", action = "read")
     fun getLoan(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
@@ -58,6 +62,7 @@ class LoanController(
     }
 
     @PostMapping
+    @RequiresPermission(resource = "loans", action = "create")
     fun createLoan(
         @Valid @RequestBody request: CreateLoanRequest
     ): ResponseEntity<ApiResponse<LoanResponse>> {
@@ -68,6 +73,7 @@ class LoanController(
     }
 
     @PatchMapping("/{id}/activate")
+    @RequiresPermission(resource = "loans", action = "change_status")
     fun activateLoan(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
@@ -77,6 +83,7 @@ class LoanController(
     }
 
     @PatchMapping("/{id}/confirm-agreement")
+    @RequiresPermission(resource = "loans", action = "change_status")
     fun confirmAgreement(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
@@ -86,6 +93,7 @@ class LoanController(
     }
 
     @PatchMapping("/{id}/notes")
+    @RequiresPermission(resource = "loans", action = "update")
     fun updateNotes(
         @PathVariable id: UUID,
         @RequestBody body: Map<String, String?>
@@ -96,6 +104,7 @@ class LoanController(
     }
 
     @PatchMapping("/{id}/close")
+    @RequiresPermission(resource = "loans", action = "change_status")
     fun closeLoan(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
@@ -105,6 +114,7 @@ class LoanController(
     }
 
     @DeleteMapping("/{id}")
+    @RequiresPermission(resource = "loans", action = "delete")
     fun deleteLoan(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {

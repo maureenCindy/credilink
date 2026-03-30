@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
 import { useAuthStore } from '@/stores/auth.store'
+import { useActivePortfolio } from '@/stores/portfolio.store'
+import axios from 'axios'
 import type {
   UserPermissions,
   PermissionEntity,
@@ -38,6 +40,12 @@ interface PermissionContextValue {
 
 const TIER_ORDER: FieldTier[] = ['none', 'reference', 'basic', 'standard', 'full']
 
+/** Shape of IAM's /me/permissions response */
+interface IamResolvedPermissions {
+  features: Record<string, { access: boolean; actions: { crud: string[]; crossCutting: string[]; workflow: string[] } }>
+  fieldAccess: Record<string, Record<string, { visible: boolean; editable: boolean }>>
+}
+
 const PermissionContext = createContext<PermissionContextValue>({
   isLoaded: false,
   permissions: null,
@@ -56,16 +64,34 @@ const PermissionContext = createContext<PermissionContextValue>({
 export function PermissionProvider({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const userRole = useAuthStore((s) => s.user?.role)
+  const portfolio = useActivePortfolio()
 
   const enabled = isAuthenticated && (userRole === 'OWNER' || userRole === 'STAFF')
 
+  // Fetch scoped permissions from IAM when a portfolio is active
+  const { data: iamPermissions } = useQuery({
+    queryKey: ['iam-scoped-permissions', portfolio?.id],
+    queryFn: async () => {
+      const token = useAuthStore.getState().accessToken
+      const scopeParam = portfolio?.id ? `?scopeId=${portfolio.id}` : ''
+      const { data } = await axios.get(
+        `${import.meta.env.VITE_API_URL || ''}/api/iam/v1/me/permissions${scopeParam}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+      return data as IamResolvedPermissions | null
+    },
+    enabled: enabled && !!portfolio?.id,
+    staleTime: 5 * 60 * 1000,
+  })
+
+  // Fallback to stub for backward compat (until IAM fully replaces)
   const { data: permissions, isSuccess: permissionsLoaded } = useQuery({
     queryKey: queryKeys.users.permissions,
     queryFn: async () => {
       const { data } = await usersApi.getMyPermissions()
       return data.data!
     },
-    enabled,
+    enabled: enabled && !portfolio?.id,
     staleTime: 5 * 60 * 1000,
   })
 
@@ -81,10 +107,11 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
 
   const value = useMemo<PermissionContextValue>(() => {
     const isOwner = userRole === 'OWNER'
-    const isLoaded = permissionsLoaded && metadataLoaded
+    const hasIam = !!iamPermissions?.features
+    const isLoaded = hasIam || (permissionsLoaded && metadataLoaded)
 
     // While loading, OWNER gets full access, STAFF gets nothing (safe default)
-    if (!permissionsLoaded || !permissions) {
+    if (!isLoaded) {
       return {
         isLoaded: false,
         permissions: null,
@@ -99,7 +126,23 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       }
     }
 
+    // IAM-resolved permission checks (preferred when available)
+    const iamCan = (entity: string, action: string): boolean => {
+      if (!iamPermissions?.features) return false
+      const feature = iamPermissions.features[entity]
+      if (!feature?.access) return false
+      const allActions = [...(feature.actions.crud || []), ...(feature.actions.crossCutting || []), ...(feature.actions.workflow || [])]
+      return allActions.includes(action)
+    }
+
+    const iamCanAccess = (entity: string): boolean => {
+      if (!iamPermissions?.features) return false
+      return iamPermissions.features[entity]?.access ?? false
+    }
+
     const can = (entity: PermissionEntity, action: string): boolean => {
+      if (hasIam) return iamCan(entity, action)
+      if (!permissions) return isOwner
       if (permissions.isFullAccess) return true
       const access = permissions.featureAccess[entity]
       if (!access?.enabled) return false
@@ -107,11 +150,15 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     }
 
     const canAccess = (entity: PermissionEntity): boolean => {
+      if (hasIam) return iamCanAccess(entity)
+      if (!permissions) return isOwner
       if (permissions.isFullAccess) return true
       return permissions.featureAccess[entity]?.enabled ?? false
     }
 
     const fieldTier = (entity: PermissionEntity): FieldTier => {
+      if (hasIam) return iamCanAccess(entity) ? 'full' : 'none'
+      if (!permissions) return isOwner ? 'full' : 'none'
       if (permissions.isFullAccess) return 'full'
       return (permissions.fieldVisibility[entity] as FieldTier) ?? 'none'
     }
@@ -153,7 +200,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       isFieldVisible,
       isOwner,
     }
-  }, [permissions, permissionsLoaded, metadata, metadataLoaded, userRole])
+  }, [permissions, permissionsLoaded, metadata, metadataLoaded, userRole, iamPermissions])
 
   return (
     <PermissionContext.Provider value={value}>

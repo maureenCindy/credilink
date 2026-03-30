@@ -6,6 +6,7 @@ import com.credilink.enums.AuditAction
 import com.credilink.enums.LoanStatus
 import com.credilink.iam.AuthContext
 import com.credilink.service.ReportDataService
+import dev.mpofusindie.iam.security.RequiresPermission
 import com.credilink.service.ReportService
 import jakarta.validation.Valid
 import org.springframework.http.HttpHeaders
@@ -23,6 +24,7 @@ class ReportController(
 ) {
 
     @GetMapping("/types")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getReportTypes(): ResponseEntity<ApiResponse<ReportTypesResponse>> {
         val auth = AuthContext.current()
         val types = reportService.getReportTypes(auth.tenantId)
@@ -30,6 +32,7 @@ class ReportController(
     }
 
     @PostMapping("/generate")
+    @RequiresPermission(resource = "reports", action = "export")
     fun generateReport(
         @Valid @RequestBody request: GenerateReportRequest
     ): ResponseEntity<ByteArray> {
@@ -52,6 +55,7 @@ class ReportController(
     // ── Data endpoints for on-screen previews ──
 
     @GetMapping("/lender-statement")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getLenderStatement(
         @RequestParam(required = false) lenderId: UUID?,
         @RequestParam(required = false) dateFrom: String?,
@@ -65,6 +69,7 @@ class ReportController(
     }
 
     @GetMapping("/portfolio-summary")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getPortfolioSummary(): ResponseEntity<ApiResponse<PortfolioSummaryResponse>> {
         val auth = AuthContext.current()
         val data = reportDataService.getPortfolioSummary(auth.tenantId)
@@ -72,6 +77,7 @@ class ReportController(
     }
 
     @GetMapping("/repayment-schedule")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getRepaymentScheduleReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
@@ -84,6 +90,7 @@ class ReportController(
     }
 
     @GetMapping("/collections")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getCollectionsReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
@@ -96,6 +103,7 @@ class ReportController(
     }
 
     @GetMapping("/overdue-aging")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getOverdueAgingReport(): ResponseEntity<ApiResponse<OverdueAgingReportResponse>> {
         val auth = AuthContext.current()
         val data = reportDataService.getOverdueAgingReport(auth.tenantId)
@@ -103,6 +111,7 @@ class ReportController(
     }
 
     @GetMapping("/loan-book")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getLoanBookReport(
         @RequestParam(required = false) status: String?
     ): ResponseEntity<ApiResponse<LoanBookReportResponse>> {
@@ -113,6 +122,7 @@ class ReportController(
     }
 
     @GetMapping("/payment-history")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getPaymentHistoryReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
@@ -125,6 +135,7 @@ class ReportController(
     }
 
     @GetMapping("/task-performance")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getTaskPerformanceReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
@@ -137,6 +148,7 @@ class ReportController(
     }
 
     @GetMapping("/disbursements")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getDisbursementReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?
@@ -149,6 +161,7 @@ class ReportController(
     }
 
     @GetMapping("/audit-trail")
+    @RequiresPermission(resource = "reports", action = "read")
     fun getAuditTrailReport(
         @RequestParam(required = false) entityType: String?,
         @RequestParam(required = false) action: String?

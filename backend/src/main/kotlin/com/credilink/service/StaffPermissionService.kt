@@ -3,24 +3,31 @@ package com.credilink.service
 import com.credilink.dto.response.EntityAccessResponse
 import com.credilink.dto.response.UserPermissionsResponse
 import com.credilink.exception.ForbiddenException
+import com.credilink.iam.PortfolioScopeManager
 import com.credilink.permission.PermissionRegistry
 import com.credilink.repository.UserRepository
 import com.credilink.permission.ResponseShaper
+import dev.mpofusindie.iam.service.PermissionResolverService
+import dev.mpofusindie.iam.service.ScopeService
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import java.util.UUID
 
 /**
- * Manages permission lookups for staff users.
+ * Resolves permissions for the current user using IAM scoped RBAC.
  *
- * TODO: StaffGroup-based permissions were removed during the Investor→Lender migration.
- *       STAFF permission resolution is stubbed to return no-access defaults until
- *       portfolio roles are wired up.
+ * Builds a ResponseShaper from the user's resolved IAM permissions
+ * within the current portfolio scope (from X-Portfolio-Id header).
+ * If no scope is available, falls back to tenant-wide permissions.
  */
 @Service
 class StaffPermissionService(
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val permissionResolverService: PermissionResolverService,
+    private val scopeService: ScopeService
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -80,10 +87,32 @@ class StaffPermissionService(
      */
     @Transactional(readOnly = true)
     fun getResponseShaper(userId: UUID, tenantId: UUID, role: String): ResponseShaper {
-        // TODO: When IAM scoped RBAC is ready, resolve the user's portfolio role
-        // and build a shaper from their field visibility permissions.
-        // Until then, all authenticated users get full access.
-        return ResponseShaper.OWNER_BYPASS
+        // Resolve scope from current request's X-Portfolio-Id header
+        val scopeId = resolveScopeFromRequest(tenantId)
+
+        return try {
+            val resolved = permissionResolverService.resolve(userId, tenantId, scopeId)
+
+            // Build visibility map: if user has feature access → "full", otherwise → "none"
+            val visibility = PermissionRegistry.ENTITIES.keys.associateWith { entity ->
+                val feature = resolved.features[entity]
+                if (feature?.access == true) "full" else "none"
+            }
+            ResponseShaper(visibility)
+        } catch (e: Exception) {
+            log.warn("Failed to resolve IAM permissions for user {} — falling back to full access: {}", userId, e.message)
+            ResponseShaper.OWNER_BYPASS
+        }
+    }
+
+    private fun resolveScopeFromRequest(tenantId: UUID): UUID? {
+        val request = try {
+            (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request
+        } catch (_: Exception) { null } ?: return null
+
+        val portfolioId = request.getHeader("X-Portfolio-Id") ?: return null
+        val scope = scopeService.findByExternalId(tenantId, PortfolioScopeManager.SCOPE_TYPE, portfolioId)
+        return scope?.id
     }
 
     @Deprecated("Use getResponseShaper instead", replaceWith = ReplaceWith("getResponseShaper(userId, tenantId, role)"))

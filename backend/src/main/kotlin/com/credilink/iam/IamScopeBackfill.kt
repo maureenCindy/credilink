@@ -1,60 +1,105 @@
 package com.credilink.iam
 
-import com.credilink.repository.PortfolioMemberRepository
 import com.credilink.repository.PortfolioRepository
+import jakarta.persistence.EntityManager
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
+import org.springframework.transaction.support.TransactionTemplate
+import java.util.UUID
 
 /**
  * One-time backfill: creates IAM scopes and scoped role assignments
  * for existing portfolios that were created before IAM v1.3.0.
  *
- * Runs on application startup. Idempotent — safe to run multiple times.
+ * Uses TransactionTemplate for programmatic transactions to avoid
+ * Spring proxy self-call issues with @Transactional.
  */
 @Component
 class IamScopeBackfill(
     private val portfolioRepository: PortfolioRepository,
-    private val portfolioMemberRepository: PortfolioMemberRepository,
-    private val scopeManager: PortfolioScopeManager
+    private val scopeManager: PortfolioScopeManager,
+    private val entityManager: EntityManager,
+    private val txTemplate: TransactionTemplate
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @EventListener(ApplicationReadyEvent::class)
     fun backfill() {
         try {
-            val portfolios = portfolioRepository.findAll()
-            if (portfolios.isEmpty()) return
+            // Load portfolio + member data in one transaction with eager joins
+            val portfolioData = txTemplate.execute {
+                @Suppress("SqlResolve")
+                val results = entityManager.createNativeQuery(
+                    """
+                    SELECT p.id, p.tenant_id, p.name, pm.user_id, pr.name as role_name
+                    FROM portfolios p
+                    JOIN portfolio_members pm ON pm.portfolio_id = p.id
+                    JOIN portfolio_roles pr ON pr.id = pm.portfolio_role_id
+                    """
+                ).resultList
 
-            log.info("IAM scope backfill: checking {} portfolios", portfolios.size)
+                results.map { row ->
+                    val r = row as Array<*>
+                    PortfolioMemberRow(
+                        portfolioId = r[0] as UUID,
+                        tenantId = r[1] as UUID,
+                        portfolioName = r[2] as? String ?: "Portfolio",
+                        userId = r[3] as UUID,
+                        roleName = r[4] as? String ?: "Viewer"
+                    )
+                }
+            } ?: return
 
-            for (portfolio in portfolios) {
-                val tenantId = portfolio.tenantId ?: continue
-                val portfolioId = portfolio.id ?: continue
+            if (portfolioData.isEmpty()) return
 
-                // Ensure IAM roles exist for this tenant
-                scopeManager.ensureRoles(tenantId)
+            val tenants = portfolioData.map { it.tenantId }.distinct()
+            val portfolios = portfolioData.map { Triple(it.tenantId, it.portfolioId, it.portfolioName) }.distinct()
 
-                // Ensure IAM scope exists for this portfolio
-                scopeManager.ensureScope(tenantId, portfolioId, portfolio.name ?: "Portfolio")
+            log.info("IAM scope backfill: {} tenants, {} portfolios, {} members",
+                tenants.size, portfolios.size, portfolioData.size)
 
-                // Ensure all existing members have scoped role assignments
-                val members = portfolioMemberRepository.findByPortfolioId(portfolioId)
-                for (member in members) {
-                    val roleName = member.portfolioRole?.name ?: continue
-                    val userId = member.userId ?: continue
-                    try {
-                        scopeManager.assignScopedRole(tenantId, portfolioId, userId, roleName)
-                    } catch (e: Exception) {
-                        log.debug("Backfill: skipping member {} role {} — {}", userId, roleName, e.message)
-                    }
+            // Ensure roles per tenant
+            for (tenantId in tenants) {
+                try {
+                    txTemplate.execute { scopeManager.ensureRoles(tenantId) }
+                } catch (e: Exception) {
+                    log.warn("Backfill: roles for tenant {} failed — {}", tenantId, e.message)
                 }
             }
 
-            log.info("IAM scope backfill complete: {} portfolios processed", portfolios.size)
+            // Ensure scopes per portfolio
+            for ((tenantId, portfolioId, name) in portfolios) {
+                try {
+                    txTemplate.execute { scopeManager.ensureScope(tenantId, portfolioId, name) }
+                } catch (e: Exception) {
+                    log.debug("Backfill: scope for portfolio {} — {}", portfolioId, e.message)
+                }
+            }
+
+            // Assign scoped roles per member
+            for (row in portfolioData) {
+                try {
+                    txTemplate.execute {
+                        scopeManager.assignScopedRole(row.tenantId, row.portfolioId, row.userId, row.roleName)
+                    }
+                } catch (e: Exception) {
+                    log.warn("Backfill: member {} role {} failed — {}", row.userId, row.roleName, e.message)
+                }
+            }
+
+            log.info("IAM scope backfill complete")
         } catch (e: Exception) {
             log.warn("IAM scope backfill failed — will retry on next restart: {}", e.message)
         }
     }
+
+    private data class PortfolioMemberRow(
+        val portfolioId: UUID,
+        val tenantId: UUID,
+        val portfolioName: String,
+        val userId: UUID,
+        val roleName: String
+    )
 }

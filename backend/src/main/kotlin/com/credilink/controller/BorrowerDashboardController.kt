@@ -103,7 +103,8 @@ class BorrowerDashboardController(
     private val lenderRepository: LenderRepository,
     private val repaymentScheduleRepository: RepaymentScheduleRepository,
     private val taskRepository: TaskRepository,
-    private val auditLogRepository: AuditLogRepository
+    private val auditLogRepository: AuditLogRepository,
+    private val userRepository: UserRepository
 ) {
 
     @GetMapping("/borrower")
@@ -197,7 +198,12 @@ class BorrowerDashboardController(
         return ResponseEntity.ok(ApiResponse(
             data = DashboardResponse(
                 role = auth.role.ifBlank { "ADMIN" },
-                userName = auth.email.substringBefore("@").replaceFirstChar { it.uppercase() },
+                userName = try {
+                    val user = userRepository.findById(auth.userId).orElse(null)
+                    "${user?.firstName ?: ""} ${user?.lastName ?: ""}".trim().ifBlank {
+                        auth.email.substringBefore("@").replaceFirstChar { it.uppercase() }
+                    }
+                } catch (_: Exception) { auth.email.substringBefore("@").replaceFirstChar { it.uppercase() } },
                 summary = DashboardSummary(totalOwed, dueThisMonth, overdueAmount, overdueSchedules.size,
                     activeLoans.count { it.status == LoanStatus.ACTIVE }, lenders.size, collectedThisMonth, tasks.size, repaymentRate),
                 upcomingPayments = upcomingPayments, lenders = lenders, recentPayments = recentPayments,

@@ -76,3 +76,7 @@ iam:
   audit:
     enabled: true
     retention-days: 90
+
+logging:
+  level:
+    "[com.credilink.iam]": DEBUG

@@ -52,9 +52,9 @@ export interface InvestorPaymentMethod {
 }
 
 export interface PaymentInstructions {
-  investorName: string
-  investorEmail?: string
-  investorPhone?: string
+  lenderName: string
+  lenderEmail?: string
+  lenderPhone?: string
   paymentMethods: InvestorPaymentMethod[]
 }
 

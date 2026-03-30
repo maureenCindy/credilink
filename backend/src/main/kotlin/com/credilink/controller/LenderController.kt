@@ -10,6 +10,7 @@ import com.credilink.enums.LenderStatus
 import com.credilink.iam.AuthContext
 import com.credilink.service.LenderService
 import com.credilink.service.StaffPermissionService
+import dev.mpofusindie.iam.security.RequiresPermission
 import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
@@ -28,6 +29,7 @@ class LenderController(
         staffPermissionService.getResponseShaper(auth.userId, auth.tenantId, auth.role)
 
     @GetMapping("/status-counts")
+    @RequiresPermission(resource = "lenders", action = "read")
     fun getStatusCounts(): ResponseEntity<ApiResponse<Map<String, Long>>> {
         val auth = AuthContext.current()
         val counts = lenderService.getStatusCounts(auth.tenantId)
@@ -35,6 +37,7 @@ class LenderController(
     }
 
     @GetMapping
+    @RequiresPermission(resource = "lenders", action = "read")
     fun getLenders(
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) status: LenderStatus?,
@@ -46,6 +49,7 @@ class LenderController(
     }
 
     @GetMapping("/{id}")
+    @RequiresPermission(resource = "lenders", action = "read")
     fun getLender(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LenderResponse>> {
@@ -55,6 +59,7 @@ class LenderController(
     }
 
     @PostMapping
+    @RequiresPermission(resource = "lenders", action = "create")
     fun createLender(
         @Valid @RequestBody request: CreateLenderRequest
     ): ResponseEntity<ApiResponse<LenderResponse>> {
@@ -65,6 +70,7 @@ class LenderController(
     }
 
     @PutMapping("/{id}")
+    @RequiresPermission(resource = "lenders", action = "update")
     fun updateLender(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateLenderRequest
@@ -75,6 +81,7 @@ class LenderController(
     }
 
     @PatchMapping("/batch/status")
+    @RequiresPermission(resource = "lenders", action = "update")
     fun batchUpdateStatus(
         @Valid @RequestBody request: BatchUpdateStatusRequest
     ): ResponseEntity<ApiResponse<Nothing>> {
@@ -84,6 +91,7 @@ class LenderController(
     }
 
     @DeleteMapping("/{id}")
+    @RequiresPermission(resource = "lenders", action = "delete")
     fun deleteLender(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {
@@ -93,6 +101,7 @@ class LenderController(
     }
 
     @DeleteMapping("/batch")
+    @RequiresPermission(resource = "lenders", action = "delete")
     fun batchDeleteLenders(
         @Valid @RequestBody request: BatchDeleteRequest
     ): ResponseEntity<ApiResponse<Nothing>> {
@@ -102,6 +111,7 @@ class LenderController(
     }
 
     @GetMapping("/{id}/next-of-kin")
+    @RequiresPermission(resource = "lenders", action = "read")
     fun getNextOfKin(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<NextOfKinResponse>> {
@@ -111,6 +121,7 @@ class LenderController(
     }
 
     @PutMapping("/{id}/next-of-kin")
+    @RequiresPermission(resource = "lenders", action = "update")
     fun updateNextOfKin(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateNextOfKinRequest

@@ -76,18 +76,18 @@ export function PaymentInstructions({ data }: PaymentInstructionsProps) {
         <div className="flex flex-wrap gap-4 text-sm">
           <span className="flex items-center gap-1.5">
             <User className="h-3.5 w-3.5 text-muted-foreground" />
-            {data.investorName}
+            {data.lenderName}
           </span>
-          {data.investorPhone && (
-            <a href={`tel:${data.investorPhone}`} className="flex items-center gap-1.5 text-primary hover:underline">
+          {data.lenderPhone && (
+            <a href={`tel:${data.lenderPhone}`} className="flex items-center gap-1.5 text-primary hover:underline">
               <Phone className="h-3.5 w-3.5" />
-              {data.investorPhone}
+              {data.lenderPhone}
             </a>
           )}
-          {data.investorEmail && (
-            <a href={`mailto:${data.investorEmail}`} className="flex items-center gap-1.5 text-primary hover:underline">
+          {data.lenderEmail && (
+            <a href={`mailto:${data.lenderEmail}`} className="flex items-center gap-1.5 text-primary hover:underline">
               <Mail className="h-3.5 w-3.5" />
-              {data.investorEmail}
+              {data.lenderEmail}
             </a>
           )}
         </div>

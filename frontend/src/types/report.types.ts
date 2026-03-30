@@ -20,7 +20,7 @@ export interface GenerateReportRequest {
 // ── Investor Statement ──
 
 export interface InvestorStatementResponse {
-  investorName: string
+  lenderName: string
   investorCode: string
   periodFrom: string
   periodTo: string
@@ -62,7 +62,7 @@ export interface PortfolioSummaryResponse {
 }
 
 export interface PortfolioLenderRow {
-  investorName: string
+  lenderName: string
   investorCode: string
   activeLoans: number
   totalExposure: number
@@ -83,7 +83,7 @@ export interface RepaymentScheduleReportResponse {
 
 export interface RepaymentScheduleReportRow {
   loanCode: string
-  investorName: string
+  lenderName: string
   periodNumber: number
   dueDate: string
   currency: string
@@ -107,7 +107,7 @@ export interface CollectionsReportResponse {
 
 export interface CollectionsReportRow {
   loanCode: string
-  investorName: string
+  lenderName: string
   currency: string
   periodNumber: number
   dueDate: string
@@ -134,7 +134,7 @@ export interface AgingBucket {
 
 export interface OverdueAgingRow {
   loanCode: string
-  investorName: string
+  lenderName: string
   currency: string
   dueDate: string
   expectedAmount: number
@@ -160,7 +160,7 @@ export interface LoanBookStatusGroup {
 
 export interface LoanBookRow {
   loanCode: string
-  investorName: string
+  lenderName: string
   status: string
   currency: string
   principal: number
@@ -191,7 +191,7 @@ export interface PaymentMethodBreakdown {
 export interface PaymentHistoryRow {
   paymentDate: string
   loanCode: string
-  investorName: string
+  lenderName: string
   amount: number
   currency: string
   method: string
@@ -247,7 +247,7 @@ export interface DisbursementReportResponse {
 
 export interface DisbursementRow {
   loanCode: string
-  investorName: string
+  lenderName: string
   currency: string
   principal: number
   interestRate: number

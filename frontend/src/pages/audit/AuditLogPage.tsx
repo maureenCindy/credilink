@@ -16,7 +16,7 @@ const formatJson = (value: string | null | undefined): string => {
 const ENTITY_TYPES = [
   { value: '', label: 'All Entity Types' },
   { value: 'Loan', label: 'Loan' },
-  { value: 'Investor', label: 'Investor' },
+  { value: 'Lender', label: 'Lender' },
   { value: 'Payment', label: 'Payment' },
   { value: 'User', label: 'User' },
   { value: 'Tenant', label: 'Tenant' },

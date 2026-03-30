@@ -8,6 +8,7 @@ import com.credilink.dto.response.PaymentResponse
 import com.credilink.enums.PaymentStatus
 import com.credilink.iam.AuthContext
 import com.credilink.service.PaymentService
+import dev.mpofusindie.iam.security.RequiresPermission
 import jakarta.validation.Valid
 import org.springframework.core.io.Resource
 import org.springframework.data.domain.Pageable
@@ -27,6 +28,7 @@ class PaymentController(
 ) {
 
     @GetMapping
+    @RequiresPermission(resource = "payments", action = "read")
     fun getPayments(
         @RequestParam(required = false) status: PaymentStatus?,
         @PageableDefault(size = 20) pageable: Pageable
@@ -39,6 +41,7 @@ class PaymentController(
     }
 
     @GetMapping("/{id}")
+    @RequiresPermission(resource = "payments", action = "read")
     fun getPayment(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
@@ -48,6 +51,7 @@ class PaymentController(
     }
 
     @GetMapping("/loan/{loanId}")
+    @RequiresPermission(resource = "payments", action = "read")
     fun getPaymentsByLoan(
         @PathVariable loanId: UUID
     ): ResponseEntity<ApiResponse<List<PaymentResponse>>> {
@@ -56,6 +60,7 @@ class PaymentController(
     }
 
     @PostMapping
+    @RequiresPermission(resource = "payments", action = "create")
     fun recordPayment(
         @Valid @RequestBody request: RecordPaymentRequest
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
@@ -66,6 +71,7 @@ class PaymentController(
     }
 
     @PatchMapping("/{id}/approve")
+    @RequiresPermission(resource = "payments", action = "approve")
     fun approvePayment(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
@@ -75,6 +81,7 @@ class PaymentController(
     }
 
     @PatchMapping("/{id}/reject")
+    @RequiresPermission(resource = "payments", action = "reject")
     fun rejectPayment(
         @PathVariable id: UUID,
         @Valid @RequestBody request: RejectPaymentRequest
@@ -85,6 +92,7 @@ class PaymentController(
     }
 
     @PostMapping("/upload-proof")
+    @RequiresPermission(resource = "payments", action = "create")
     fun uploadProof(
         @RequestParam("file") file: MultipartFile
     ): ResponseEntity<ApiResponse<Map<String, String>>> {
@@ -96,6 +104,7 @@ class PaymentController(
     }
 
     @GetMapping("/{id}/proof/download")
+    @RequiresPermission(resource = "payments", action = "read")
     fun downloadProof(
         @PathVariable id: UUID
     ): ResponseEntity<Resource> {
@@ -108,6 +117,7 @@ class PaymentController(
     }
 
     @GetMapping("/dashboard")
+    @RequiresPermission(resource = "payments", action = "read")
     fun getFinanceDashboard(): ResponseEntity<ApiResponse<FinanceDashboardResponse>> {
         val auth = AuthContext.current()
         val dashboard = paymentService.getFinanceDashboard(auth.tenantId)

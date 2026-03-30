@@ -236,9 +236,9 @@ export default function BorrowerDashboardPage() {
     {!['AUDITOR', 'LENDER'].includes(role) && <div className="rounded-lg border border-border bg-card p-5">
       <h2 className="mb-3 text-sm font-semibold">Quick Actions</h2>
       <div className="flex flex-wrap gap-3">
-        {['ADMIN','OWNER',''].includes(role) && <><Btn icon={<CreditCard className="h-4 w-4" />} label="Record Payment" onClick={() => nav('/loans')} /><Btn icon={<Users className="h-4 w-4" />} label="Add Lender" onClick={() => nav('/lenders/new')} /><Btn icon={<Plus className="h-4 w-4" />} label="New Loan" onClick={() => nav('/loans/new')} /></>}
+        {['ADMIN','OWNER',''].includes(role) && <><Btn icon={<CreditCard className="h-4 w-4" />} label="Record Payment" onClick={() => nav('/loans')} /><Btn icon={<Users className="h-4 w-4" />} label="Add Lender" onClick={() => nav('/lenders/new')} /><Btn icon={<Plus className="h-4 w-4" />} label="New Loan" onClick={() => nav('/loans')} /></>}
         {role === 'FINANCE' && <><Btn icon={<CreditCard className="h-4 w-4" />} label="Record Payment" onClick={() => nav('/loans')} /><Btn icon={<FileText className="h-4 w-4" />} label="Export Report" onClick={() => nav('/reports')} /></>}
-        {role === 'LOAN_OFFICER' && <><Btn icon={<Plus className="h-4 w-4" />} label="New Loan" onClick={() => nav('/loans/new')} /><Btn icon={<Users className="h-4 w-4" />} label="Add Lender" onClick={() => nav('/lenders/new')} /><Btn icon={<CheckSquare className="h-4 w-4" />} label="My Tasks" onClick={() => nav('/tasks')} /></>}
+        {role === 'LOAN_OFFICER' && <><Btn icon={<Plus className="h-4 w-4" />} label="New Loan" onClick={() => nav('/loans')} /><Btn icon={<Users className="h-4 w-4" />} label="Add Lender" onClick={() => nav('/lenders/new')} /><Btn icon={<CheckSquare className="h-4 w-4" />} label="My Tasks" onClick={() => nav('/tasks')} /></>}
       </div>
     </div>}
 
