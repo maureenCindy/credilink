@@ -11,9 +11,13 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
 import { usersApi } from '@/api/users.api'
 import { ROLE_LABELS } from '@/lib/constants'
-import { Pencil, X, Sun, Moon, Monitor } from 'lucide-react'
+import { Pencil, X, Sun, Moon, Monitor, ChevronRight, Shield } from 'lucide-react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import apiClient from '@/api/client'
+import type { ApiResponse } from '@/types/api.types'
+import { useActivePortfolio } from '@/stores/portfolio.store'
 
-const ALL_TABS = ['Profile', 'Email & SMS', 'Billing', 'Plan Usage'] as const
+const ALL_TABS = ['Profile', 'Roles', 'Email & SMS', 'Billing', 'Plan Usage'] as const
 type Tab = (typeof ALL_TABS)[number]
 
 export default function SettingsPage() {
@@ -79,6 +83,7 @@ export default function SettingsPage() {
 
       {/* Tab content */}
       {activeTab === 'Profile' && <ProfileSubTab />}
+      {activeTab === 'Roles' && <AccountRolesTab />}
       {activeTab === 'Email & SMS' && <CommsConfigTab />}
       {activeTab === 'Billing' && <BillingTab />}
       {activeTab === 'Plan Usage' && <PlanUsageTab />}
@@ -373,6 +378,200 @@ function FieldDisplay({ label, value }: { label: string; value: string }) {
     <div>
       <p className="text-sm text-muted-foreground">{label}</p>
       <p className="mt-1 text-sm font-medium">{value}</p>
+    </div>
+  )
+}
+
+/* ─── Account Roles Tab ─── */
+
+interface IamRole {
+  id: string
+  name: string
+  description: string | null
+  isSystem: boolean
+  permissions: Record<string, any>
+}
+
+interface ResourceSchema {
+  key: string
+  label: string
+  actions: { key: string; label: string; description: string }[]
+  fields: { key: string; label: string; description: string; defaultTier: string }[]
+}
+
+const ROLE_DESCRIPTIONS: Record<string, string> = {
+  'portfolio-admin': 'Full control over all portfolio resources, settings, and members.',
+  'portfolio-finance': 'View/edit loans, record payments, view reports, export data.',
+  'portfolio-loan-officer': 'Create and manage loans, onboard lenders, manage tasks.',
+  'portfolio-auditor': 'Read-only access to all data, reports, analytics, and audit trail.',
+  'portfolio-viewer': 'Read-only access to loan list and lender list.',
+}
+
+const ROLE_DISPLAY_NAMES: Record<string, string> = {
+  'portfolio-admin': 'Admin',
+  'portfolio-finance': 'Finance',
+  'portfolio-loan-officer': 'Loan Officer',
+  'portfolio-auditor': 'Auditor',
+  'portfolio-viewer': 'Viewer',
+}
+
+function AccountRolesTab() {
+  const portfolio = useActivePortfolio()
+  const queryClient = useQueryClient()
+  const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
+  const [expandedResource, setExpandedResource] = useState<string | null>(null)
+  const [initialized, setInitialized] = useState(false)
+
+  const rolesQuery = useQuery({
+    queryKey: ['account-iam-roles', portfolio?.id],
+    queryFn: () => apiClient.get<ApiResponse<IamRole[]>>(`/portfolios/${portfolio!.id}/roles`).then((r) => r.data.data),
+    enabled: !!portfolio?.id,
+  })
+
+  const schemaQuery = useQuery({
+    queryKey: ['account-roles-schema', portfolio?.id],
+    queryFn: () => apiClient.get<ApiResponse<ResourceSchema[]>>(`/portfolios/${portfolio!.id}/roles/schema`).then((r) => r.data.data),
+    enabled: !!portfolio?.id,
+  })
+
+  const roles = (rolesQuery.data ?? []).filter((r) => r.name.startsWith('portfolio-'))
+  const schema = schemaQuery.data ?? []
+
+  useEffect(() => {
+    if (roles.length > 0 && !initialized) {
+      setSelectedRoleId(roles[0].id)
+      setInitialized(true)
+    }
+  }, [roles, initialized])
+
+  const selectedRole = roles.find((r) => r.id === selectedRoleId)
+
+  if (!portfolio) {
+    return <p className="text-sm text-muted-foreground">Select a portfolio to manage role defaults.</p>
+  }
+
+  if (rolesQuery.isLoading || schemaQuery.isLoading) {
+    return <p className="text-sm text-muted-foreground">Loading roles...</p>
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-base font-semibold">Role Defaults</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Configure the default permissions for each role. These apply across all your portfolios. Changes take effect immediately.
+        </p>
+      </div>
+
+      {/* Role selector */}
+      <div className="flex flex-wrap gap-2">
+        {roles.map((role) => (
+          <button
+            key={role.id}
+            onClick={() => { setSelectedRoleId(role.id); setExpandedResource(null) }}
+            className={cn(
+              'rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
+              selectedRoleId === role.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {ROLE_DISPLAY_NAMES[role.name] ?? role.name}
+          </button>
+        ))}
+      </div>
+
+      {selectedRole && (
+        <>
+          {/* Role info */}
+          <div className="rounded-lg border bg-card px-4 py-3">
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-muted-foreground" />
+              <p className="text-sm font-medium">{ROLE_DISPLAY_NAMES[selectedRole.name] ?? selectedRole.name}</p>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {ROLE_DESCRIPTIONS[selectedRole.name] ?? selectedRole.description ?? 'No description'}
+            </p>
+          </div>
+
+          {/* Permission matrix */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Resources & Actions</p>
+            {schema.map((resource) => {
+              const perms = selectedRole.permissions[resource.key] as any
+              const isEnabled = perms?.enabled ?? false
+              const actions: string[] = perms?.actions ?? []
+              const isExpanded = expandedResource === resource.key
+
+              return (
+                <div key={resource.key} className={cn('rounded-lg border bg-card transition-opacity', !isEnabled && 'opacity-40')}>
+                  <button
+                    onClick={() => setExpandedResource(isExpanded ? null : resource.key)}
+                    className="flex w-full items-center justify-between px-4 py-3 text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <ChevronRight className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', isExpanded && 'rotate-90')} />
+                      <p className="text-sm font-medium">{resource.label}</p>
+                      <span className="text-[10px] text-muted-foreground">
+                        {isEnabled ? `${actions.length}/${resource.actions.length} actions` : 'off'}
+                      </span>
+                    </div>
+                    <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium', isEnabled ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-muted text-muted-foreground')}>
+                      {isEnabled ? 'Enabled' : 'Disabled'}
+                    </span>
+                  </button>
+
+                  {isExpanded && (
+                    <div className="border-t border-border px-4 py-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {resource.actions.map((action) => {
+                          const active = actions.includes(action.key)
+                          return (
+                            <span
+                              key={action.key}
+                              title={action.description}
+                              className={cn(
+                                'rounded-md border px-2 py-1 text-xs font-medium',
+                                active
+                                  ? 'border-primary bg-primary/10 text-primary'
+                                  : 'border-border text-muted-foreground/50'
+                              )}
+                            >
+                              {action.label}
+                            </span>
+                          )
+                        })}
+                      </div>
+                      {resource.fields.length > 0 && (
+                        <div className="mt-3">
+                          <p className="mb-2 text-[10px] font-medium text-muted-foreground uppercase">Field Visibility</p>
+                          <div className="space-y-1">
+                            {resource.fields.map((field) => {
+                              const fv = (perms?.fieldVisibility ?? {})[field.key] ?? field.defaultTier
+                              return (
+                                <div key={field.key} className="flex items-center justify-between text-xs">
+                                  <span>{field.label}</span>
+                                  <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', fv === 'hidden' ? 'bg-red-100 text-red-700' : fv === 'full' ? 'bg-green-100 text-green-700' : 'bg-muted text-muted-foreground')}>
+                                    {fv}
+                                  </span>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="rounded-md border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/10 px-4 py-3">
+            <p className="text-xs text-blue-700 dark:text-blue-400">
+              To edit role permissions, go to <a href="/portfolio-settings" className="font-medium underline">Portfolio Settings → Roles</a>. Changes apply to all portfolios that use account defaults.
+            </p>
+          </div>
+        </>
+      )}
     </div>
   )
 }

@@ -2,8 +2,11 @@ package com.credilink.service
 
 import com.credilink.entity.PortfolioRole
 import com.credilink.exception.ResourceNotFoundException
+import com.credilink.iam.PortfolioScopeManager
 import com.credilink.repository.PortfolioRepository
 import com.credilink.repository.PortfolioRoleRepository
+import jakarta.persistence.EntityManager
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -63,10 +66,40 @@ data class FieldMetadata(
 @Service
 class PortfolioRoleService(
     private val roleRepository: PortfolioRoleRepository,
-    private val portfolioRepository: PortfolioRepository
+    private val portfolioRepository: PortfolioRepository,
+    private val entityManager: EntityManager
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
 
     companion object {
+        /**
+         * Maps Roles tab UI action names → IAM action codes.
+         * The UI uses display names from the schema; IAM uses short codes.
+         */
+        private val ACTION_NAME_TO_IAM_CODE = mapOf(
+            // Lenders
+            "View List" to "read", "View Profile" to "read",
+            "Create" to "create", "Edit" to "update",
+            "Export" to "export",
+            "View Documents" to "read", "Upload Documents" to "create",
+            // Loans
+            "View Detail" to "read",
+            "Change Status" to "change_status",
+            "Delete Documents" to "delete",
+            // Repayments
+            "View Schedule" to "read", "Record Payment" to "create",
+            "Upload Proof" to "create",
+            // Payments
+            "View" to "read", "Approve" to "approve", "Reject" to "reject",
+            // Tasks
+            "View Own" to "read", "View All" to "read",
+            "Mark Complete" to "update",
+            // Reports
+            "Export CSV" to "export", "Export PDF" to "export",
+            // Members
+            "Invite" to "invite", "Remove" to "delete", "Change Role" to "change_role",
+        )
+
         val RESOURCE_SCHEMA: List<ResourceMetadata> = listOf(
             ResourceMetadata(
                 key = "lenders",
@@ -225,8 +258,92 @@ class PortfolioRoleService(
             ResourceNotFoundException("Role not found")
         }
 
+        // 1. Save to JSONB (for the UI to read back)
         role.permissions = request.permissions
-        return roleRepository.save(role).toResponse()
+        val saved = roleRepository.save(role)
+
+        // 2. Sync to IAM role permissions
+        syncToIam(tenantId, role.name ?: "", request.permissions)
+
+        return saved.toResponse()
+    }
+
+    /**
+     * Syncs JSONB permissions to IAM's role_permissions table.
+     * Rebuilds the IAM role's permission set from scratch based on the JSONB.
+     */
+    private fun syncToIam(tenantId: UUID, portfolioRoleName: String, permissions: Map<String, Any>) {
+        val iamRoleName = PortfolioScopeManager.ROLE_MAP[portfolioRoleName] ?: return
+
+        // Find the IAM role
+        @Suppress("UNCHECKED_CAST")
+        val iamRoleId = (entityManager.createNativeQuery(
+            "SELECT id FROM iam_roles WHERE tenant_id = :tid AND name = :name"
+        ).setParameter("tid", tenantId).setParameter("name", iamRoleName).resultList as List<UUID>).firstOrNull() ?: run {
+            log.warn("IAM role '{}' not found for tenant {} — skipping sync", iamRoleName, tenantId)
+            return
+        }
+
+        // Clear existing permissions for this role
+        entityManager.createNativeQuery(
+            "DELETE FROM iam_role_permissions WHERE role_id = :rid"
+        ).setParameter("rid", iamRoleId).executeUpdate()
+
+        // Build new permission set from JSONB
+        for ((resourceCode, resourcePerms) in permissions) {
+            val rp = resourcePerms as? Map<*, *> ?: continue
+            val enabled = rp["enabled"] as? Boolean ?: false
+            if (!enabled) continue
+
+            val actions = (rp["actions"] as? List<*>)?.filterIsInstance<String>() ?: continue
+
+            // Resolve IAM resource ID
+            @Suppress("UNCHECKED_CAST")
+            val resourceId = (entityManager.createNativeQuery(
+                "SELECT id FROM iam_resources WHERE tenant_id = :tid AND code = :code"
+            ).setParameter("tid", tenantId).setParameter("code", resourceCode).resultList as List<UUID>).firstOrNull() ?: continue
+
+            // Map UI action names to IAM action codes, deduplicate
+            val iamActionCodes = actions.mapNotNull { ACTION_NAME_TO_IAM_CODE[it] }.distinct()
+
+            for (actionCode in iamActionCodes) {
+                @Suppress("UNCHECKED_CAST")
+                val actionId = (entityManager.createNativeQuery(
+                    "SELECT id FROM iam_actions WHERE code = :code"
+                ).setParameter("code", actionCode).resultList as List<UUID>).firstOrNull() ?: continue
+
+                // Find or create the permission
+                @Suppress("UNCHECKED_CAST")
+                var permId = (entityManager.createNativeQuery(
+                    "SELECT id FROM iam_permissions WHERE tenant_id = :tid AND resource_id = :rid AND action_id = :aid"
+                ).setParameter("tid", tenantId).setParameter("rid", resourceId).setParameter("aid", actionId)
+                    .resultList as List<UUID>).firstOrNull()
+
+                if (permId == null) {
+                    permId = UUID.randomUUID()
+                    entityManager.createNativeQuery(
+                        "INSERT INTO iam_permissions (id, tenant_id, resource_id, action_id, effect, version, created_at, updated_at) " +
+                        "VALUES (:id, :tid, :rid, :aid, 'ALLOW', 0, now(), now()) ON CONFLICT DO NOTHING"
+                    ).setParameter("id", permId).setParameter("tid", tenantId)
+                     .setParameter("rid", resourceId).setParameter("aid", actionId).executeUpdate()
+
+                    // Re-fetch in case ON CONFLICT hit
+                    @Suppress("UNCHECKED_CAST")
+                    permId = (entityManager.createNativeQuery(
+                        "SELECT id FROM iam_permissions WHERE tenant_id = :tid AND resource_id = :rid AND action_id = :aid"
+                    ).setParameter("tid", tenantId).setParameter("rid", resourceId).setParameter("aid", actionId)
+                        .resultList as List<UUID>).firstOrNull() ?: continue
+                }
+
+                // Assign permission to role
+                entityManager.createNativeQuery(
+                    "INSERT INTO iam_role_permissions (role_id, permission_id, assigned_at) " +
+                    "VALUES (:rid, :pid, now()) ON CONFLICT DO NOTHING"
+                ).setParameter("rid", iamRoleId).setParameter("pid", permId).executeUpdate()
+            }
+        }
+
+        log.info("Synced JSONB permissions to IAM for role '{}' (tenant={})", iamRoleName, tenantId)
     }
 
     private fun PortfolioRole.toResponse() = RoleResponse(

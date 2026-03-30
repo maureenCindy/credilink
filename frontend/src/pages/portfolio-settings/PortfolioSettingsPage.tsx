@@ -1145,6 +1145,7 @@ function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
         <h3 className="text-sm font-semibold text-foreground">Roles & Permissions</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           Configure what each role can access. Select a role, then toggle resources, actions, and field visibility.
+          These are your account-level defaults — changes apply to all portfolios.
         </p>
       </div>
 
