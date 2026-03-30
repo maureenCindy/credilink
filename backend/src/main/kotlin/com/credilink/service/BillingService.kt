@@ -50,9 +50,14 @@ class BillingService(
                 maxLenders = plan.maxLenders ?: throw IllegalStateException("Plan maxLenders must not be null"),
                 maxLoans = plan.maxLoans ?: throw IllegalStateException("Plan maxLoans must not be null"),
                 maxUsers = plan.maxUsers ?: throw IllegalStateException("Plan maxUsers must not be null"),
-                features = plan.features?.split(",")?.map { it.trim() } ?: emptyList(),
-                monthlyPrice = plan.monthlyPrice ?: throw IllegalStateException("Plan monthlyPrice must not be null"),
-                monthlyPriceZar = plan.monthlyPriceZar ?: throw IllegalStateException("Plan monthlyPriceZar must not be null")
+                maxPortfolios = plan.maxPortfolios,
+                maxTaskRules = plan.maxTaskRules,
+                maxReminderRules = plan.maxReminderRules,
+                maxStorageMb = plan.maxStorageMb,
+                auditRetentionDays = plan.auditRetentionDays,
+                exportFormats = plan.exportFormats,
+                features = plan.features,
+                monthlyPrice = plan.monthlyPrice ?: throw IllegalStateException("Plan monthlyPrice must not be null")
             )
         }.sortedBy { tierOrder(it.tier) }
     }
@@ -72,11 +77,7 @@ class BillingService(
             ?: throw IllegalStateException("No plan found for tier $targetTier")
 
         val currency = request.currency.uppercase()
-        val amount = when (currency) {
-            "USD" -> plan.monthlyPrice ?: throw IllegalStateException("Plan monthlyPrice must not be null")
-            "ZAR" -> plan.monthlyPriceZar ?: throw IllegalStateException("Plan monthlyPriceZar must not be null")
-            else -> throw IllegalArgumentException("Unsupported currency: $currency")
-        }
+        val amount = plan.monthlyPrice ?: throw IllegalStateException("Plan monthlyPrice must not be null")
 
         // Amount in cents for YOCO
         val amountInCents = amount.multiply(BigDecimal(100)).toLong()

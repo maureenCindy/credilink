@@ -16,8 +16,7 @@ import java.util.UUID
  * RepayIntel-specific data so controllers don't need extra DB lookups:
  *
  * - crediUserId: RepayIntel User.id (linked via IAM User.externalId)
- * - crediRole: RepayIntel role (OWNER, STAFF, LENDER)
- * - lenderId: if user is a LENDER, their lender profile ID
+ * - crediRole: hardcoded to MEMBER (role now resolved via portfolio membership)
  * - subscriptionTier: tenant's subscription tier (STARTER, PROFESSIONAL, ENTERPRISE)
  */
 @Component
@@ -44,8 +43,7 @@ class RepayIntelClaimsEnricher(
         }
 
         claims["crediUserId"] = crediUser.id.toString()
-        claims["crediRole"] = crediUser.role?.name ?: "STAFF"
-        crediUser.lenderId?.let { claims["lenderId"] = it.toString() }
+        claims["crediRole"] = "MEMBER"
 
         val crediTenant = tenantRepository.findById(tenant.id!!).orElse(null)
         crediTenant?.let {

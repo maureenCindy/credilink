@@ -17,25 +17,24 @@ export interface NavItem {
   label: string
   path: string
   icon: string
-  roles: Role[]
   group?: string
-  /** Permission entity to check. If set, staff must have access to this entity. */
+  /** IAM resource — item hidden if user can't access this resource */
   entity?: PermissionEntity
-  /** If true, only OWNER can see this item (no entity check for staff). */
-  ownerOnly?: boolean
+  /** Subscription feature key — item hidden if plan doesn't include this */
+  feature?: string
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  // Main
-  { label: 'Dashboard', path: '/dashboard', icon: 'LayoutDashboard', roles: ['OWNER', 'STAFF', 'LENDER'] },
-  { label: 'Loans', path: '/loans', icon: 'Landmark', roles: ['OWNER', 'STAFF'], entity: 'loans' },
-  { label: 'Lenders', path: '/lenders', icon: 'Users', roles: ['OWNER', 'STAFF'], entity: 'lenders' },
+  // Main — visible to all authenticated users with resource access
+  { label: 'Dashboard', path: '/dashboard', icon: 'LayoutDashboard', entity: 'dashboard' },
+  { label: 'Loans', path: '/loans', icon: 'Landmark', entity: 'loans' },
+  { label: 'Lenders', path: '/lenders', icon: 'Users', entity: 'lenders' },
   // Manage
-  { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', roles: ['OWNER', 'STAFF'], entity: 'tasks', group: 'Manage' },
-  { label: 'Reports', path: '/reports', icon: 'BarChart3', roles: ['OWNER', 'STAFF'], entity: 'reports', group: 'Manage' },
-  { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', roles: ['OWNER', 'STAFF'], entity: 'analytics', group: 'Manage' },
-  { label: 'New Loan Calculator', path: '/loan-preview', icon: 'Calculator', roles: ['OWNER', 'STAFF'], group: 'Manage' },
-  { label: 'Portfolio Settings', path: '/portfolio-settings', icon: 'SlidersHorizontal', roles: ['OWNER', 'STAFF'], group: 'Manage' },
+  { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', entity: 'tasks', group: 'Manage' },
+  { label: 'Reports', path: '/reports', icon: 'BarChart3', entity: 'reports', group: 'Manage' },
+  { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', entity: 'analytics', group: 'Manage' },
+  { label: 'New Loan Calculator', path: '/loan-preview', icon: 'Calculator', entity: 'calculator', group: 'Manage' },
+  { label: 'Portfolio Settings', path: '/portfolio-settings', icon: 'SlidersHorizontal', entity: 'settings', group: 'Manage' },
 ]
 
 export const EXCHANGE_CURRENCIES = ['USD', 'ZAR', 'GBP', 'EUR', 'ZWG'] as const

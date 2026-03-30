@@ -26,7 +26,6 @@ class RepayIntelUserLifecycleListener(
         val appUser = findAppUser(user) ?: return
         appUser.isActive = false
         appUser.status = "Suspended"
-        appUser.statusReason = "Deactivated via IAM"
         userRepository.save(appUser)
         log.info("RepayIntel user {} deactivated (synced from IAM)", appUser.email)
     }
@@ -35,7 +34,6 @@ class RepayIntelUserLifecycleListener(
         val appUser = findAppUser(user) ?: return
         appUser.isActive = false
         appUser.status = "Deleted"
-        appUser.statusReason = "Deleted via IAM"
         userRepository.save(appUser)
         log.info("RepayIntel user {} soft-deleted (synced from IAM)", appUser.email)
     }

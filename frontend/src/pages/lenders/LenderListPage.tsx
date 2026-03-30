@@ -4,9 +4,19 @@ import { useLenders, useLenderStatusCounts, useDeleteLender } from '@/hooks/useL
 import { useTenantStore } from '@/stores/tenant.store'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { ConfirmDeleteModal } from '@/components/common/ConfirmDeleteModal'
-import { Can } from '@/providers/PermissionProvider'
+import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
 import { Plus, Search, Users, Eye, Trash2 } from 'lucide-react'
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@')
+  if (!domain) return '•••@•••'
+  return `${local[0]}${'•'.repeat(Math.min(local.length - 1, 4))}@${domain}`
+}
+
+function maskPhone(phone: string): string {
+  return '•'.repeat(Math.max(phone.length - 4, 3)) + phone.slice(-4)
+}
 
 const STATUS_OPTIONS = [
   { label: 'All', value: '' },
@@ -36,6 +46,7 @@ export default function LenderListPage() {
   const deleteLender = useDeleteLender()
   const canCreateLender = useTenantStore((s) => s.canCreateLender)
   const usage = useTenantStore((s) => s.usage)
+  const { isFieldVisible, getFieldVisibility } = usePermissions()
 
   const lenders = data?.data ?? []
   const pagination = data?.pagination
@@ -153,8 +164,19 @@ export default function LenderListPage() {
       ) : (
         <div className="space-y-2">
           {lenders.map((lender: any) => {
-            const name = `${lender.firstName || ''} ${lender.surname || ''}`.trim() || 'Unnamed'
-            const initials = name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)
+            const showFirst = isFieldVisible('lenders', 'firstName')
+            const showSurname = isFieldVisible('lenders', 'surname')
+            const emailVis = getFieldVisibility('lenders', 'email')
+            const phoneVis = getFieldVisibility('lenders', 'phone')
+
+            const nameVisible = showFirst || showSurname
+            const firstName = showFirst ? (lender.firstName || '') : ''
+            const surname = showSurname ? (lender.surname || '') : ''
+            const fullName = `${firstName} ${surname}`.trim()
+            const name = nameVisible ? (fullName || 'Unnamed') : (lender.lenderCode || 'Lender')
+            const initials = nameVisible && fullName
+              ? fullName.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)
+              : (lender.lenderCode?.slice(0, 2)?.toUpperCase() ?? '??')
 
             return (
               <div
@@ -175,8 +197,16 @@ export default function LenderListPage() {
                   </div>
                   <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
                     {lender.lenderCode && <span className="font-mono">{lender.lenderCode}</span>}
-                    {lender.email && <span>{lender.email}</span>}
-                    {lender.phone && <span>{lender.phone}</span>}
+                    {emailVis !== 'hidden' && lender.email && (
+                      <span className={emailVis === 'masked' ? 'font-mono' : ''}>
+                        {emailVis === 'masked' ? maskEmail(lender.email) : lender.email}
+                      </span>
+                    )}
+                    {phoneVis !== 'hidden' && lender.phone && (
+                      <span className={phoneVis === 'masked' ? 'font-mono' : ''}>
+                        {phoneVis === 'masked' ? maskPhone(lender.phone) : lender.phone}
+                      </span>
+                    )}
                   </div>
                 </div>
 

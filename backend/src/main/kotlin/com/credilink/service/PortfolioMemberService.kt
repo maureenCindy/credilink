@@ -3,7 +3,6 @@ package com.credilink.service
 import com.credilink.dto.response.PaginationInfo
 import com.credilink.entity.PortfolioMember
 import com.credilink.entity.User
-import com.credilink.enums.Role
 import com.credilink.repository.PortfolioMemberRepository
 import com.credilink.repository.PortfolioRoleRepository
 import com.credilink.repository.TenantRepository
@@ -46,6 +45,18 @@ class PortfolioMemberService(
     @Value("\${app.invite-token.expiry-seconds:604800}") private val inviteExpirySeconds: Long
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    @Transactional(readOnly = true)
+    fun getMyMembership(portfolioId: UUID, userId: UUID): Map<String, Any?> {
+        val member = portfolioMemberRepository.findByPortfolioIdAndUserId(portfolioId, userId)
+            ?: return mapOf("role" to null, "isMember" to false)
+
+        return mapOf(
+            "isMember" to true,
+            "role" to (member.portfolioRole?.name ?: "Unknown"),
+            "status" to member.status,
+        )
+    }
 
     /**
      * Returns a paginated list of portfolio members.
@@ -100,12 +111,12 @@ class PortfolioMemberService(
     /**
      * Invites a user to the portfolio.
      *
-     * Two paths:
-     * 1. User already in tenant → adds as portfolio member immediately (status: Active).
-     * 2. New user → creates with status Pending, sends invite email with a 7-day token.
+     * Three paths (global user identity model):
+     * 1. User already exists globally AND already a member → error (duplicate).
+     * 2. User already exists globally but NOT a member → add to portfolio.
+     * 3. User doesn't exist → create globally with pending status, send invite email.
      *
-     * The invite token is a UUID stored on the user record. The frontend route
-     * /invite/:token renders InviteAcceptPage where the user completes their profile.
+     * Key: we look up by email GLOBALLY, not per-tenant. One email = one user.
      */
     @Transactional
     fun inviteMember(
@@ -119,22 +130,25 @@ class PortfolioMemberService(
         val portfolioRole = portfolioRoleRepository.findByPortfolioIdAndName(portfolioId, request.role)
             ?: throw IllegalArgumentException("Role '${request.role}' not found in this portfolio")
 
-        val existingUser = userRepository.findByEmailAndTenantId(email, tenantId)
+        // Global lookup — one user per email
+        val existingUser = userRepository.findByEmail(email)
         if (existingUser != null && portfolioMemberRepository.existsByPortfolioIdAndUserId(portfolioId, existingUser.id!!)) {
             throw IllegalStateException("This user is already a member of this portfolio")
         }
 
         val user: User
         if (existingUser != null) {
+            // User exists globally — just add them to this portfolio
             user = existingUser
         } else {
+            // Create new global user — home tenant is the inviter's tenant for now
+            // (will be reassigned if they sign up independently later)
             val nameParts = email.substringBefore("@").split(".")
             user = User().apply {
                 this.tenantId = tenantId
                 this.email = email
                 this.firstName = nameParts.getOrElse(0) { "User" }.replaceFirstChar { it.uppercase() }
                 this.lastName = nameParts.getOrElse(1) { "" }.replaceFirstChar { it.uppercase() }
-                this.role = Role.STAFF
                 this.inviteToken = UUID.randomUUID().toString()
                 this.inviteTokenExpiresAt = Instant.now().plusSeconds(inviteExpirySeconds)
                 this.status = "Pending"

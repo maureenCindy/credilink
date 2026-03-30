@@ -62,9 +62,10 @@ class DashboardService(
     }
 
     @Transactional(readOnly = true)
-    fun getAdminDashboard(tenantId: UUID): AdminDashboardResponse {
+    fun getAdminDashboard(tenantId: UUID, portfolioId: UUID? = null): AdminDashboardResponse {
         val today = LocalDate.now()
-        val allLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, METRIC_STATUSES)
+        val fetchedLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, METRIC_STATUSES)
+        val allLoans = if (portfolioId != null) fetchedLoans.filter { it.portfolio?.id == portfolioId } else fetchedLoans
 
         return AdminDashboardResponse(
             kpis = buildKpis(tenantId, allLoans, today),
@@ -360,7 +361,7 @@ class DashboardService(
                     priority = null,
                     status = schedule.status.name,
                     loanCode = loan?.loanCode,
-                    amount = (schedule.expectedAmount ?: BigDecimal.ZERO).subtract(schedule.actualAmountPaid ?: BigDecimal.ZERO),
+                    amount = schedule.expectedAmount ?: BigDecimal.ZERO,
                     currency = loan?.currency,
                     isOverdue = true,
                     alertAge = daysOverdue
@@ -564,7 +565,7 @@ class DashboardService(
                 val loan = loanMap[loanId] ?: return@mapNotNull null
                 val oldestDue = schedules.mapNotNull { it.dueDate }.min()
                 val daysOverdue = ChronoUnit.DAYS.between(oldestDue, today).toInt()
-                val totalOutstanding = schedules.sumOf { (it.expectedAmount ?: BigDecimal.ZERO).subtract(it.actualAmountPaid ?: BigDecimal.ZERO) }
+                val totalOutstanding = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
                 OverdueLoan(
                     loanCode = loan.loanCode ?: "",
                     interestModel = loan.interestModel?.name ?: "UNKNOWN",
@@ -733,7 +734,7 @@ class DashboardService(
         } else emptyList()
         val dueSchedules = allSchedules.filter { it.dueDate?.let { d -> !d.isAfter(today) } ?: false }
         val totalDueAmount = dueSchedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
-        val totalCollectedAmount = dueSchedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+        val totalCollectedAmount = dueSchedules.filter { it.status == RepaymentStatus.PAID }.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
         val collectionRateScore = if (totalDueAmount > BigDecimal.ZERO) {
             minOf(totalCollectedAmount.multiply(BigDecimal(100)).divide(totalDueAmount, 2, RoundingMode.HALF_UP).toDouble(), 100.0)
         } else 100.0 // nothing due yet = perfect score
@@ -741,7 +742,7 @@ class DashboardService(
         // 2. Overdue Repayments (35%) — % of due amount NOT overdue
         val overdueAmount = dueSchedules
             .filter { (it.dueDate?.isBefore(today) ?: false) && it.status != RepaymentStatus.PAID && it.status != RepaymentStatus.WAIVED }
-            .sumOf { (it.expectedAmount ?: BigDecimal.ZERO).subtract(it.actualAmountPaid ?: BigDecimal.ZERO) }
+            .sumOf { it.expectedAmount ?: BigDecimal.ZERO }
         val overdueRepaymentScore = if (totalDueAmount > BigDecimal.ZERO) {
             (BigDecimal.ONE.subtract(overdueAmount.divide(totalDueAmount, 6, RoundingMode.HALF_UP))).toDouble() * 100.0
         } else 100.0

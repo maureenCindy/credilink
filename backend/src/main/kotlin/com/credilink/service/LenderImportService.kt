@@ -211,16 +211,12 @@ class LenderImportService(
             this.lenderCode = code
             this.surname = surname
             this.firstName = firstName
-            this.nationalId = fieldValues["nationalId"]
+            this.idNumber = fieldValues["idNumber"]
             this.email = fieldValues["email"]
             this.phone = fieldValues["phone"]
-            this.physicalAddress = fieldValues["physicalAddress"]
-            this.bankName = fieldValues["bankName"]
-            this.bankAccountNumber = fieldValues["bankAccountNumber"]
-            this.bankBranchCode = fieldValues["bankBranchCode"]
-            this.taxId = fieldValues["taxId"]
-            this.preferredCurrencies = fieldValues["preferredCurrencies"] ?: "KES"
-            this.preferredChannels = fieldValues["preferredChannels"] ?: "EMAIL"
+            this.address = fieldValues["address"]
+            this.preferredCurrency = fieldValues["preferredCurrency"] ?: "USD"
+            this.notificationChannel = fieldValues["notificationChannel"] ?: "email"
             this.createdBy = createdBy
         }
     }

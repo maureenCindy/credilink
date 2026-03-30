@@ -142,7 +142,7 @@ class RuleBasedScheduler(
         } else {
             val status = if (triggerType == "REPAYMENT_AFTER_DUE") RepaymentStatus.OVERDUE else RepaymentStatus.PENDING
             repaymentScheduleRepository.findByDueDateAndStatus(targetDate, status)
-                .filter { it.tenantId == tenantId }
+                .filter { it.loan?.tenantId == tenantId }
         }
 
         var sent = 0
@@ -192,7 +192,7 @@ class RuleBasedScheduler(
     ): Int {
         val targetDate = today.plusDays(rule.daysOffset.toLong())
         val repayments = repaymentScheduleRepository.findByDueDateAndStatus(targetDate, RepaymentStatus.PENDING)
-            .filter { it.tenantId == tenantId && it.loan?.portfolio?.id == portfolioId }
+            .filter { it.loan?.tenantId == tenantId && it.loan?.portfolio?.id == portfolioId }
 
         var created = 0
         for (rep in repayments) {

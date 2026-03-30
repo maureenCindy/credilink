@@ -44,9 +44,10 @@ class LenderService(
         search: String?,
         status: LenderStatus?,
         pageable: Pageable,
-        masker: ResponseShaper = ResponseShaper.OWNER_BYPASS
+        masker: ResponseShaper = ResponseShaper.OWNER_BYPASS,
+        portfolioId: UUID? = null
     ): Pair<List<LenderResponse>, PaginationInfo> {
-        val spec = LenderSearchSpecification(tenantId, search, status).toSpec()
+        val spec = LenderSearchSpecification(tenantId, search, status, portfolioId = portfolioId).toSpec()
         val page = lenderRepository.findAll(spec, pageable)
         return Pair(
             page.content.map { it.toResponse(masker) },
@@ -76,16 +77,12 @@ class LenderService(
             lenderCode = code
             surname = request.surname
             firstName = request.firstName
-            nationalId = request.nationalId
+            idNumber = request.idNumber
             email = request.email
             phone = request.phone
-            physicalAddress = request.physicalAddress
-            preferredCurrencies = request.preferredCurrencies.joinToString(",")
-            preferredChannels = request.preferredChannels.joinToString(",")
-            bankName = request.bankName
-            bankAccountNumber = request.bankAccountNumber
-            bankBranchCode = request.bankBranchCode
-            taxId = request.taxId
+            address = request.address
+            preferredCurrency = request.preferredCurrency
+            notificationChannel = request.notificationChannel
             this.createdBy = createdBy
         }
         val savedLender = lenderRepository.save(lender)
@@ -140,13 +137,9 @@ class LenderService(
 
         lender.email = request.email
         lender.phone = request.phone
-        lender.physicalAddress = request.physicalAddress
-        lender.preferredCurrencies = request.preferredCurrencies.joinToString(",")
-        lender.preferredChannels = request.preferredChannels.joinToString(",")
-        lender.bankName = request.bankName
-        lender.bankAccountNumber = request.bankAccountNumber
-        lender.bankBranchCode = request.bankBranchCode
-        lender.taxId = request.taxId
+        lender.address = request.address
+        lender.preferredCurrency = request.preferredCurrency
+        lender.notificationChannel = request.notificationChannel
 
         val saved = lenderRepository.save(lender)
 

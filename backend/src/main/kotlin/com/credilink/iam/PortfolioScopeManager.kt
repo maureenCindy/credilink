@@ -34,7 +34,8 @@ class PortfolioScopeManager(
     private val actionService: ActionService,
     private val permissionService: PermissionService,
     private val txTemplate: TransactionTemplate,
-    private val entityManager: EntityManager
+    private val entityManager: EntityManager,
+    private val spiUserResolver: dev.mpofusindie.iam.service.SpiUserResolver
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -60,6 +61,36 @@ class PortfolioScopeManager(
             "auditlogs" to "Audit Logs",
             "settings" to "Portfolio Settings",
             "members" to "Members"
+        )
+
+        /** Fields per resource: code → (displayName, isSensitive) */
+        val RESOURCE_FIELDS: Map<String, List<Triple<String, String, Boolean>>> = mapOf(
+            "lenders" to listOf(
+                Triple("firstName", "First Name", false),
+                Triple("surname", "Surname", false),
+                Triple("email", "Email", true),
+                Triple("phone", "Phone", true),
+                Triple("idNumber", "ID Number", true),
+                Triple("bankAccount", "Bank Account", true),
+                Triple("address", "Address", true),
+                Triple("notes", "Notes", false),
+            ),
+            "loans" to listOf(
+                Triple("lenderName", "Lender Name", false),
+                Triple("principalAmount", "Principal Amount", false),
+                Triple("interestRate", "Interest Rate", false),
+                Triple("maturityAmount", "Maturity Amount", false),
+                Triple("monthlyRepayment", "Monthly Repayment", false),
+                Triple("disbursementDate", "Disbursement Date", false),
+                Triple("maturityDate", "Maturity Date", false),
+                Triple("notes", "Notes", false),
+            ),
+            "repayments" to listOf(
+                Triple("expectedAmount", "Expected Amount", false),
+                Triple("actualAmountPaid", "Actual Amount Paid", false),
+                Triple("paymentDate", "Payment Date", false),
+                Triple("outstandingBalance", "Outstanding Balance", false),
+            ),
         )
 
         val ACTIONS = mapOf(
@@ -132,9 +163,24 @@ class PortfolioScopeManager(
      * Each create runs in its own transaction so duplicates don't poison the batch.
      */
     fun ensureRoles(tenantId: UUID) {
+        // Ensure IAM tenant shadow exists before creating resources/roles
+        try {
+            spiUserResolver.resolveTenantById(tenantId)
+        } catch (e: Exception) {
+            log.debug("IAM tenant shadow creation: {}", e.message)
+        }
+
         val resourceIds = mutableMapOf<String, UUID>()
         for ((code, displayName) in RESOURCES) {
             ensureInTx { ensureResource(tenantId, code, displayName) }?.let { resourceIds[code] = it }
+        }
+
+        // Register fields on resources
+        for ((resourceCode, fields) in RESOURCE_FIELDS) {
+            val resourceId = resourceIds[resourceCode] ?: continue
+            for ((fieldCode, fieldName, isSensitive) in fields) {
+                ensureInTx { ensureResourceField(resourceId, fieldCode, fieldName, isSensitive) }
+            }
         }
 
         val actionIds = mutableMapOf<String, UUID>()
@@ -216,6 +262,23 @@ class PortfolioScopeManager(
         val result = entityManager.createNativeQuery(
             "SELECT id FROM iam_resources WHERE tenant_id = :tid AND code = :code"
         ).setParameter("tid", tenantId).setParameter("code", code).resultList as List<UUID>
+        return result.firstOrNull()
+    }
+
+    private fun ensureResourceField(resourceId: UUID, code: String, displayName: String, isSensitive: Boolean): UUID? {
+        val id = UUID.randomUUID()
+        entityManager.createNativeQuery(
+            "INSERT INTO iam_resource_fields (id, resource_id, code, display_name, is_sensitive, created_at) " +
+            "VALUES (:id, :rid, :code, :name, :sensitive, now()) ON CONFLICT (resource_id, code) DO NOTHING"
+        ).setParameter("id", id).setParameter("rid", resourceId)
+         .setParameter("code", code).setParameter("name", displayName)
+         .setParameter("sensitive", isSensitive)
+         .executeUpdate()
+
+        @Suppress("UNCHECKED_CAST")
+        val result = entityManager.createNativeQuery(
+            "SELECT id FROM iam_resource_fields WHERE resource_id = :rid AND code = :code"
+        ).setParameter("rid", resourceId).setParameter("code", code).resultList as List<UUID>
         return result.firstOrNull()
     }
 

@@ -26,12 +26,21 @@ export interface Tenant {
   subscriptionTier: SubscriptionTier
   status: TenantStatus
   createdAt: string
+  // Account-level defaults
+  taskReminderDaysBefore?: number
+  defaultVerdictGreenMaxRate?: string
+  defaultVerdictGreenMaxTenor?: number
+  defaultVerdictAmberMaxRate?: string
+  defaultVerdictAmberMaxTenor?: number
+  defaultQuietHoursStart?: string
+  defaultQuietHoursEnd?: string
+  defaultMaxRemindersPerLoan?: number
 }
 
 export interface SubscriptionPlan {
   id: string
   tier: SubscriptionTier
-  maxInvestors: number
+  maxLenders: number
   maxLoans: number
   maxUsers: number
   features: string[]
@@ -39,8 +48,8 @@ export interface SubscriptionPlan {
 }
 
 export interface PlanUsage {
-  currentInvestors: number
-  maxInvestors: number
+  currentLenders: number
+  maxLenders: number
   currentLoans: number
   maxLoans: number
   activeLoans: number

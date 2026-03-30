@@ -21,7 +21,7 @@ class PortfolioReminderRule {
     /**
      * BEFORE_DUE, ON_DUE, AFTER_DUE, BEFORE_MATURITY
      */
-    @Column(name = "trigger_type", nullable = false, length = 20)
+    @Column(name = "trigger_type", nullable = false, length = 50)
     var triggerType: String = "BEFORE_DUE"
 
     @Column(name = "days_offset", nullable = false)

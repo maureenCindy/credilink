@@ -52,18 +52,18 @@ class LoanService(
     private val taskStatusHistoryService: TaskStatusHistoryService
 ) {
     @Transactional(readOnly = true)
-    fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): Pair<List<LoanResponse>, PaginationInfo> {
-        val spec = LoanSearchSpecification(tenantId, search, status).toSpec()
+    fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS, portfolioId: UUID? = null): Pair<List<LoanResponse>, PaginationInfo> {
+        val spec = LoanSearchSpecification(tenantId, search, status, portfolioId = portfolioId).toSpec()
         val page = loanRepository.findAll(spec, pageable)
 
         // Resolve officer names in batch
-        val officerIds = page.content.mapNotNull { it.assignedOfficerId }.distinct()
+        val officerIds = page.content.mapNotNull { it.assignedTo }.distinct()
         val officerNames = if (officerIds.isNotEmpty()) {
             userRepository.findAllById(officerIds).associate { it.id!! to "${it.firstName ?: ""} ${it.lastName ?: ""}".trim() }
         } else emptyMap()
 
         return Pair(
-            page.content.map { it.toResponse(officerNames[it.assignedOfficerId], masker) },
+            page.content.map { it.toResponse(officerNames[it.assignedTo], masker) },
             PaginationInfo(page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast)
         )
     }
@@ -147,10 +147,8 @@ class LoanService(
             this.maturityAmount = calcResult.maturityAmount
             monthlyRepayment = calcResult.monthlyRepayment
             status = LoanStatus.DRAFT
-            assetClass = request.assetClass
-            exchangeRateAtDisburse = request.exchangeRateAtDisburse
             notes = request.notes
-            assignedOfficerId = request.assignedOfficerId?.let { UUID.fromString(it) }
+            assignedTo = request.assignedOfficerId?.let { UUID.fromString(it) }
             this.createdBy = createdBy
         }
 
@@ -305,7 +303,7 @@ class LoanService(
             description = "Updated notes for loan ${saved.loanCode}"
         )
 
-        val officerName = saved.assignedOfficerId?.let {
+        val officerName = saved.assignedTo?.let {
             userRepository.findById(it).orElse(null)?.let { u -> "${u.firstName ?: ""} ${u.lastName ?: ""}".trim() }
         }
         return saved.toResponse(officerName)
@@ -335,10 +333,10 @@ class LoanService(
         writer.write("Total Interest,${loan.totalInterest ?: "N/A"}\n")
         writer.write("\n")
         writer.write("Repayment Schedule\n")
-        writer.write("Period,Due Date,Expected Amount,Actual Paid,Status,Variance\n")
+        writer.write("Period,Due Date,Expected Amount,Status\n")
 
         for (s in schedules) {
-            writer.write("${s.periodNumber},${s.dueDate},${s.expectedAmount ?: "0"},${s.actualAmountPaid ?: "0"},${s.status},${s.variance ?: "0"}\n")
+            writer.write("${s.periodNumber},${s.dueDate},${s.expectedAmount ?: "0"},${s.status}\n")
         }
 
         writer.flush()
@@ -378,7 +376,7 @@ class LoanService(
             description = "Closed loan ${saved.loanCode}"
         )
 
-        val officerName = saved.assignedOfficerId?.let {
+        val officerName = saved.assignedTo?.let {
             userRepository.findById(it).orElse(null)?.let { u -> "${u.firstName ?: ""} ${u.lastName ?: ""}".trim() }
         }
         return saved.toResponse(officerName)
@@ -398,12 +396,12 @@ class LoanService(
             tenantId = loan.tenantId
             title = "Manage loan ${loan.loanCode}"
             description = "Parent task for all repayment tasks of loan ${loan.loanCode}"
-            assignedTo = loan.assignedOfficerId ?: createdBy
+            assignedTo = loan.assignedTo ?: createdBy
             assignedBy = createdBy
             loanId = loan.id
             priority = TaskPriority.MEDIUM
             status = TaskStatus.OPEN
-            assignedGroupId = loan.assignedGroupId
+            assignedGroupId = null
         }
         val savedParent = taskRepository.save(parentTask)
 
@@ -414,13 +412,13 @@ class LoanService(
                 tenantId = loan.tenantId
                 title = "Process repayment for ${loan.loanCode} - Period ${schedule.periodNumber}"
                 description = "Process repayment of ${schedule.expectedAmount} due on ${schedule.dueDate} for loan ${loan.loanCode}"
-                assignedTo = loan.assignedOfficerId ?: createdBy
+                assignedTo = loan.assignedTo ?: createdBy
                 assignedBy = createdBy
                 loanId = loan.id
                 dueDate = schedule.dueDate
                 priority = TaskPriority.MEDIUM
                 status = if (isDueSoon) TaskStatus.OPEN else TaskStatus.PENDING
-                assignedGroupId = loan.assignedGroupId
+                assignedGroupId = null
                 parentTaskId = savedParent.id
                 category = TaskCategory.REPAYMENT
             }

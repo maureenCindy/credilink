@@ -49,10 +49,10 @@ class AgreementGenerationService(
             // Lender tags
             put("INVESTOR_FULL_NAME", "${lender.firstName ?: ""} ${lender.surname ?: ""}".trim())
             put("INVESTOR_CODE", lender.lenderCode ?: "")
-            put("INVESTOR_ID_NUMBER", lender.nationalId ?: "")
+            put("INVESTOR_ID_NUMBER", lender.idNumber ?: "")
             put("INVESTOR_EMAIL", lender.email ?: "")
             put("INVESTOR_PHONE", lender.phone ?: "")
-            put("INVESTOR_ADDRESS", lender.physicalAddress ?: "")
+            put("INVESTOR_ADDRESS", lender.address ?: "")
             put("INVESTOR_NATIONALITY", "")
 
             // Loan tags
@@ -71,7 +71,7 @@ class AgreementGenerationService(
             put("LOAN_MONTHLY_REPAYMENT", loan.monthlyRepayment?.toPlainString() ?: "")
             put("LOAN_REPAYMENT_PERIODS", loan.repaymentPeriods?.toString() ?: "")
             put("LOAN_INTEREST_MODEL", loan.interestModel?.name ?: "")
-            put("LOAN_ASSET_CLASS", loan.assetClass ?: "")
+            put("LOAN_ASSET_CLASS", "")
 
             // Org tags
             put("ORG_NAME", tenant.name ?: "")

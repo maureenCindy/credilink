@@ -17,7 +17,8 @@ class TaskSearchSpecification(
     private val category: TaskCategory? = null,
     private val parentOnly: Boolean = false,
     private val assignedGroupIds: List<UUID>? = null,
-) : TenantSearchSpecification<Task>(tenantId, search) {
+    portfolioId: UUID? = null,
+) : TenantSearchSpecification<Task>(tenantId, search, portfolioId) {
 
     override fun searchFilter(): Specification<Task>? {
         if (search.isNullOrBlank()) return null

@@ -34,12 +34,10 @@ class RepaymentService(
         // For bullet loans, single payment at maturity
         if (loan.interestModel == InterestModel.NON_COMPOUND_BULLET) {
             val schedule = RepaymentSchedule().apply {
-                tenantId = loan.tenantId
                 this.loan = loan
                 periodNumber = 1
                 dueDate = loan.maturityDate
                 expectedAmount = maturityAmount
-                outstandingBalance = maturityAmount
                 status = RepaymentStatus.PENDING
             }
             repaymentScheduleRepository.save(schedule)
@@ -57,12 +55,10 @@ class RepaymentService(
             remainingBalance = remainingBalance.subtract(amount)
 
             val schedule = RepaymentSchedule().apply {
-                tenantId = loan.tenantId
                 this.loan = loan
                 periodNumber = i
                 this.dueDate = dueDate
                 expectedAmount = amount
-                outstandingBalance = if (remainingBalance < BigDecimal.ZERO) BigDecimal.ZERO else remainingBalance
                 status = RepaymentStatus.PENDING
             }
             repaymentScheduleRepository.save(schedule)

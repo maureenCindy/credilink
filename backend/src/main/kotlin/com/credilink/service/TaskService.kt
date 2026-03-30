@@ -62,7 +62,8 @@ class TaskService(
         parentOnly: Boolean = false,
         category: TaskCategory? = null,
         masker: ResponseShaper = ResponseShaper.OWNER_BYPASS,
-        assignedGroupIds: List<UUID>? = null
+        assignedGroupIds: List<UUID>? = null,
+        portfolioId: UUID? = null
     ): Pair<List<TaskResponse>, PaginationInfo> {
         val spec = TaskSearchSpecification(
             tenantId = tenantId,
@@ -74,6 +75,7 @@ class TaskService(
             category = category,
             parentOnly = parentOnly,
             assignedGroupIds = assignedGroupIds,
+            portfolioId = portfolioId,
         ).toSpec()
         val page = taskRepository.findAll(spec, pageable)
         val responses = enrichTaskResponses(page.content, masker)

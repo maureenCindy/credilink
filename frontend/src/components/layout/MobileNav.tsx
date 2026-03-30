@@ -19,10 +19,10 @@ export function MobileNav() {
   const userRole = useAuthStore((s) => s.user?.role)
   const user = useAuthStore((s) => s.user)
   const tenantName = useAuthStore((s) => s.tenant?.name)
-  const { isOwner } = usePermissions()
+  const { isOwner, canAccess, isLoaded } = usePermissions()
 
   const visibleItems = NAV_ITEMS.filter(
-    (item) => userRole && item.roles.includes(userRole)
+    (item) => !isLoaded || !item.entity || canAccess(item.entity)
   )
 
   useEffect(() => {

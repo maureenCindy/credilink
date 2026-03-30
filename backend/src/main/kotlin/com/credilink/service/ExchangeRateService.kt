@@ -102,10 +102,10 @@ class ExchangeRateService(
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier)
             ?: return 1
-        val features = plan.features ?: ""
+        val features = plan.features
         return when {
-            features.contains("multi_currency_unlimited") -> Int.MAX_VALUE
-            features.contains("multi_currency_3") -> 3
+            "multi_currency_unlimited" in features -> Int.MAX_VALUE
+            "multi_currency_3" in features -> 3
             else -> 1
         }
     }

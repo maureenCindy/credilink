@@ -97,7 +97,7 @@ class NotificationScheduler(
             try {
                 val loan = repayment.loan ?: continue
                 val lender = loan.lender ?: continue
-                val tenantId = repayment.tenantId ?: continue
+                val tenantId = loan.tenantId ?: continue
                 val lenderName = "${lender.firstName} ${lender.surname}"
                 val amount = formatCurrency(repayment.expectedAmount?.toDouble() ?: 0.0, loan.currency ?: "KES")
 
@@ -148,7 +148,7 @@ class NotificationScheduler(
             try {
                 val loan = repayment.loan ?: continue
                 val lender = loan.lender ?: continue
-                val tenantId = repayment.tenantId ?: continue
+                val tenantId = loan.tenantId ?: continue
                 val lenderName = "${lender.firstName} ${lender.surname}"
                 val amount = formatCurrency(repayment.expectedAmount?.toDouble() ?: 0.0, loan.currency ?: "KES")
 

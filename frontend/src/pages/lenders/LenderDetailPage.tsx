@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { Can, usePermissions } from '@/providers/PermissionProvider'
+import { Can, usePermissions, type FieldVisibilityState } from '@/providers/PermissionProvider'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -80,6 +80,100 @@ function CancelButton({ onClick }: { onClick: () => void }) {
       <X className="h-3 w-3" />
       Cancel
     </button>
+  )
+}
+
+/** Masks a value based on its type — email: j***@example.com, phone: ****5678, generic: first + dots */
+function maskValue(value: string | null | undefined, type: 'email' | 'phone' | 'generic' = 'generic'): string {
+  if (!value) return '—'
+  if (type === 'email') {
+    const [local, domain] = value.split('@')
+    if (!domain) return '•••@•••'
+    return `${local[0]}${'•'.repeat(Math.min(local.length - 1, 4))}@${domain}`
+  }
+  if (type === 'phone') {
+    return '•'.repeat(Math.max(value.length - 4, 3)) + value.slice(-4)
+  }
+  if (value.length <= 3) return '•••'
+  return value.slice(0, 2) + '•'.repeat(Math.min(value.length - 2, 6))
+}
+
+/** Returns the display value for a field based on visibility state */
+function fieldValue(value: string | null | undefined, vis: FieldVisibilityState, maskType: 'email' | 'phone' | 'generic' = 'generic'): string | null {
+  if (vis === 'hidden') return null
+  if (vis === 'masked') return maskValue(value, maskType)
+  return value || null
+}
+
+function LenderProfileHeader({ lender, getVis }: { lender: any; getVis: (entity: string, key: string) => FieldVisibilityState }) {
+  const firstVis = getVis('lenders', 'firstName')
+  const surnameVis = getVis('lenders', 'surname')
+  const emailVis = getVis('lenders', 'email')
+  const phoneVis = getVis('lenders', 'phone')
+  const idVis = getVis('lenders', 'idNumber')
+
+  const nameVisible = firstVis !== 'hidden' || surnameVis !== 'hidden'
+  const displayFirst = firstVis === 'visible' ? (lender.firstName ?? '') : firstVis === 'masked' ? maskValue(lender.firstName, 'generic') : ''
+  const displaySurname = surnameVis === 'visible' ? (lender.surname ?? '') : surnameVis === 'masked' ? maskValue(lender.surname, 'generic') : ''
+  const displayName = nameVisible
+    ? `${displayFirst} ${displaySurname}`.trim() || 'Unnamed'
+    : lender.lenderCode || 'Lender'
+  const avatarText = nameVisible && (lender.firstName || lender.surname)
+    ? `${firstVis !== 'hidden' ? lender.firstName?.charAt(0) ?? '' : ''}${surnameVis !== 'hidden' ? lender.surname?.charAt(0) ?? '' : ''}`
+    : lender.lenderCode?.slice(0, 2)?.toUpperCase() ?? '??'
+
+  const displayEmail = fieldValue(lender.email, emailVis, 'email')
+  const displayPhone = fieldValue(lender.phone, phoneVis, 'phone')
+  const displayId = fieldValue(lender.nationalId, idVis, 'generic')
+
+  return (
+    <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-6 py-6">
+      <div className="flex items-start gap-5">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-xl font-bold">
+          {avatarText}
+        </div>
+        <div>
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-bold tracking-tight">{displayName}</h1>
+            <StatusBadge status={lender.status} variant="investor" />
+            {!nameVisible && (
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Name hidden</span>
+            )}
+          </div>
+          <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
+            <span className="font-mono">{lender.lenderCode}</span>
+            {displayId && (
+              <>
+                <span className="text-border">|</span>
+                <span className={idVis === 'masked' ? 'font-mono' : ''}>ID: {displayId}</span>
+              </>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+            {displayEmail && (
+              <div className="flex items-center gap-1.5">
+                <Mail className="h-3.5 w-3.5" />
+                {emailVis === 'visible' ? (
+                  <a href={`mailto:${lender.email}`} className="text-primary hover:underline">{displayEmail}</a>
+                ) : (
+                  <span className="font-mono text-muted-foreground">{displayEmail}</span>
+                )}
+              </div>
+            )}
+            {displayPhone && (
+              <div className="flex items-center gap-1.5">
+                <Phone className="h-3.5 w-3.5" />
+                {phoneVis === 'visible' ? (
+                  <a href={`tel:${lender.phone}`} className="text-primary hover:underline">{displayPhone}</a>
+                ) : (
+                  <span className="font-mono text-muted-foreground">{displayPhone}</span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -212,7 +306,7 @@ const preferencesSchema = z.object({
 })
 
 function OverviewTab({ lender }: { lender: Lender }) {
-  const { isFieldVisible, canSeeField } = usePermissions()
+  const { isFieldVisible, canSeeField, getFieldVisibility } = usePermissions()
   const [editingContact, setEditingContact] = useState(false)
   const [editingPrefs, setEditingPrefs] = useState(false)
   const updateContact = useUpdateLender(lender.id)
@@ -252,9 +346,9 @@ function OverviewTab({ lender }: { lender: Lender }) {
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Lender Code" value={lender.lenderCode} icon={Hash} />
-          <Field label="First Name" value={lender.firstName} icon={User} />
-          <Field label="Surname" value={lender.surname} icon={User} />
-          <Field label="National ID" value={lender.nationalId} icon={BadgeCheck} />
+          {isFieldVisible('lenders', 'firstName') && <Field label="First Name" value={lender.firstName} icon={User} />}
+          {isFieldVisible('lenders', 'surname') && <Field label="Surname" value={lender.surname} icon={User} />}
+          {isFieldVisible('lenders', 'idNumber') && <Field label="National ID" value={lender.nationalId} icon={BadgeCheck} />}
         </div>
       </div>
 
@@ -293,9 +387,9 @@ function OverviewTab({ lender }: { lender: Lender }) {
           </form>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {isFieldVisible('lenders', 'email') && <Field label="Email" value={lender.email} icon={Mail} />}
-            <Field label="Phone" value={lender.phone} icon={Phone} />
-            <Field label="Physical Address" value={lender.physicalAddress} icon={MapPin} />
+            {getFieldVisibility('lenders', 'email') !== 'hidden' && <Field label="Email" value={fieldValue(lender.email, getFieldVisibility('lenders', 'email'), 'email') ?? undefined} icon={Mail} />}
+            {getFieldVisibility('lenders', 'phone') !== 'hidden' && <Field label="Phone" value={fieldValue(lender.phone, getFieldVisibility('lenders', 'phone'), 'phone') ?? undefined} icon={Phone} />}
+            {getFieldVisibility('lenders', 'address') !== 'hidden' && <Field label="Physical Address" value={fieldValue(lender.physicalAddress, getFieldVisibility('lenders', 'address'), 'generic') ?? undefined} icon={MapPin} />}
           </div>
         )}
       </div>
@@ -730,7 +824,7 @@ export default function LenderDetailPage() {
   const { data: nokData, isLoading: nokLoading } = useNextOfKin(id!)
   const { data: methodsData } = usePaymentMethods(id!)
   const [activeTab, setActiveTab] = useState<Tab>('Overview')
-  const { isFieldVisible, canSeeField } = usePermissions()
+  const { isFieldVisible, canSeeField, getFieldVisibility } = usePermissions()
 
   const lender = lenderData?.data
   const nextOfKin = nokData?.data ?? null
@@ -780,43 +874,7 @@ export default function LenderDetailPage() {
 
       {/* Profile Header Card */}
       <div className="rounded-xl border bg-card overflow-hidden shadow-sm">
-        <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-6 py-6">
-          <div className="flex items-start justify-between">
-            <div className="flex items-start gap-5">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-xl font-bold">
-{lender.firstName?.charAt(0)}{lender.surname?.charAt(0)}
-              </div>
-              <div>
-                <div className="flex items-center gap-3">
-                  <h1 className="text-2xl font-bold tracking-tight">
-{lender.firstName} {lender.surname}
-                  </h1>
-                  <StatusBadge status={lender.status} variant="investor" />
-                </div>
-                <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
-                  <span className="font-mono">{lender.lenderCode}</span>
-                  {lender.nationalId && (
-                    <>
-                      <span className="text-border">|</span>
-                      <span>ID: {lender.nationalId}</span>
-                    </>
-                  )}
-                </div>
-                {/* Quick contact info */}
-                <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-                  <div className="flex items-center gap-1.5">
-                    <Mail className="h-3.5 w-3.5" />
-                    {isFieldVisible('lenders', 'email') && <a href={`mailto:${lender.email}`} className="text-primary hover:underline">{lender.email}</a>}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Phone className="h-3.5 w-3.5" />
-                    {isFieldVisible('lenders', 'phone') && <a href={`tel:${lender.phone}`} className="text-primary hover:underline">{lender.phone}</a>}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <LenderProfileHeader lender={lender} getVis={getFieldVisibility} />
 
         {/* Quick Stats Bar */}
         <div className="grid grid-cols-2 divide-x border-t sm:grid-cols-4">

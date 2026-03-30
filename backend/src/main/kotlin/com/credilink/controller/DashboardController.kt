@@ -11,10 +11,12 @@ import com.credilink.service.StaffPermissionService
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.time.LocalDate
+import java.util.UUID
 
 @RestController
 @RequestMapping("/api/v1/dashboard")
@@ -26,14 +28,18 @@ class DashboardController(
         staffPermissionService.getResponseShaper(auth.userId, auth.tenantId, auth.role)
 
     @GetMapping("/admin")
-    fun getAdminDashboard(): ResponseEntity<ApiResponse<AdminDashboardResponse>> {
+    fun getAdminDashboard(
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<AdminDashboardResponse>> {
         val auth = AuthContext.current()
-        val dashboard = dashboardService.getAdminDashboard(auth.tenantId)
+        val dashboard = dashboardService.getAdminDashboard(auth.tenantId, portfolioId)
         return ResponseEntity.ok(ApiResponse(data = dashboard, message = "Success", status = 200))
     }
 
     @GetMapping("/loan-officer")
-    fun getLoanOfficerDashboard(): ResponseEntity<ApiResponse<LoanOfficerDashboardResponse>> {
+    fun getLoanOfficerDashboard(
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<LoanOfficerDashboardResponse>> {
         val auth = AuthContext.current()
         val dashboard = dashboardService.getLoanOfficerDashboard(auth.tenantId, auth.userId, shaperFor(auth))
         return ResponseEntity.ok(ApiResponse(data = dashboard, message = "Success", status = 200))
@@ -42,7 +48,8 @@ class DashboardController(
     @GetMapping("/calendar")
     fun getCalendarEvents(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) start: LocalDate,
-        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) end: LocalDate
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) end: LocalDate,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<CalendarResponse>> {
         val auth = AuthContext.current()
         val groupIds = staffPermissionService.getUserGroupIds(auth.userId)
@@ -58,7 +65,9 @@ class DashboardController(
     }
 
     @GetMapping("/staff")
-    fun getStaffDashboard(): ResponseEntity<ApiResponse<StaffDashboardResponse>> {
+    fun getStaffDashboard(
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<StaffDashboardResponse>> {
         val auth = AuthContext.current()
         val permissions = staffPermissionService.getUserPermissions(auth.userId, auth.tenantId, auth.role)
         val enabledEntities = permissions.featureAccess

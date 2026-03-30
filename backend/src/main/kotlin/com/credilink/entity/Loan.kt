@@ -15,7 +15,7 @@ class Loan : TenantAwareBaseEntity() {
     var loanCode: String? = null
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "investor_id", nullable = false)
+    @JoinColumn(name = "lender_id", nullable = false)
     var lender: Lender? = null
 
     @Enumerated(EnumType.STRING)
@@ -68,20 +68,11 @@ class Loan : TenantAwareBaseEntity() {
     @Column(name = "document_state", length = 30)
     var documentState: String = "NOT_REQUIRED"
 
-    @Column(name = "asset_class", length = 50)
-    var assetClass: String? = null
-
-    @Column(name = "exchange_rate_at_disburse", precision = 12, scale = 6)
-    var exchangeRateAtDisburse: BigDecimal? = null
-
     @Column(name = "notes", columnDefinition = "TEXT")
     var notes: String? = null
 
-    @Column(name = "assigned_officer_id")
-    var assignedOfficerId: UUID? = null
-
-    @Column(name = "assigned_group_id")
-    var assignedGroupId: UUID? = null
+    @Column(name = "assigned_to")
+    var assignedTo: UUID? = null
 
     @Column(name = "created_by")
     var createdBy: UUID? = null

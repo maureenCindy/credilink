@@ -40,9 +40,9 @@ fun Loan.toResponse(
         monthlyRepayment = masker.mask(e, "standard", monthlyRepayment?.toPlainString(), m),
         status = status!!.name,
         documentState = documentState,
-        assetClass = assetClass,
+        assetClass = null,
         notes = masker.hide(e, "full", notes),
-        assignedOfficerId = assignedOfficerId?.toString(),
+        assignedOfficerId = assignedTo?.toString(),
         assignedOfficerName = officerName,
         createdAt = createdAt.toString()
     )

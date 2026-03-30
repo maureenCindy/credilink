@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import axios from 'axios'
 import { toast } from 'sonner'
 import { useSearchParams } from 'react-router-dom'
 import { useTenantInfo } from '@/hooks/useTenant'
@@ -10,14 +11,18 @@ import CommsConfigTab from './CommsConfigTab'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
 import { usersApi } from '@/api/users.api'
+import { tenantApi } from '@/api/tenant.api'
 import { ROLE_LABELS } from '@/lib/constants'
-import { Pencil, X, Sun, Moon, Monitor, ChevronRight, Shield } from 'lucide-react'
+import {
+  Pencil, X, Sun, Moon, Monitor, ChevronRight, Shield, LogOut, Loader2,
+  Globe, Bell, AlertTriangle, Clock, Mail, Users as UsersIcon, Save,
+} from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/api/client'
 import type { ApiResponse } from '@/types/api.types'
 import { useActivePortfolio } from '@/stores/portfolio.store'
 
-const ALL_TABS = ['Profile', 'Roles', 'Email & SMS', 'Billing', 'Plan Usage'] as const
+const ALL_TABS = ['Profile', 'Billing', 'Plan Usage', 'Advanced Settings'] as const
 type Tab = (typeof ALL_TABS)[number]
 
 export default function SettingsPage() {
@@ -28,7 +33,6 @@ export default function SettingsPage() {
   )
   const { data: tenant } = useTenantInfo()
 
-  // Handle URL params for checkout callbacks
   useEffect(() => {
     const checkout = searchParams.get('checkout')
     const cancelled = searchParams.get('cancelled')
@@ -46,7 +50,6 @@ export default function SettingsPage() {
     }
   }, [])
 
-  // Sync tab from URL param
   useEffect(() => {
     if (tabParam && ALL_TABS.includes(tabParam as Tab) && tabParam !== activeTab) {
       setActiveTab(tabParam as Tab)
@@ -62,7 +65,6 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {/* Tab bar */}
       <div className="flex gap-1 overflow-x-auto border-b">
         {ALL_TABS.map((tab) => (
           <button
@@ -81,37 +83,516 @@ export default function SettingsPage() {
         ))}
       </div>
 
-      {/* Tab content */}
       {activeTab === 'Profile' && <ProfileSubTab />}
-      {activeTab === 'Roles' && <AccountRolesTab />}
-      {activeTab === 'Email & SMS' && <CommsConfigTab />}
       {activeTab === 'Billing' && <BillingTab />}
       {activeTab === 'Plan Usage' && <PlanUsageTab />}
+      {activeTab === 'Advanced Settings' && <AdvancedSettingsTab />}
     </div>
   )
 }
 
-/* ─── Profile Tab ─── */
+/* ═══════════════════════════════════════════════════════
+   Advanced Settings Tab — vertical sub-tabs
+   ═══════════════════════════════════════════════════════ */
+
+const ADVANCED_TABS = [
+  { key: 'roles', label: 'Role Defaults', Icon: UsersIcon },
+  { key: 'communication', label: 'Communication', Icon: Mail },
+  { key: 'localization', label: 'Localization', Icon: Globe },
+  { key: 'notifications', label: 'Notifications', Icon: Bell },
+  { key: 'risk', label: 'Risk Thresholds', Icon: AlertTriangle },
+  { key: 'reminders', label: 'Reminder Defaults', Icon: Clock },
+] as const
+
+type AdvancedTab = (typeof ADVANCED_TABS)[number]['key']
+
+function AdvancedSettingsTab() {
+  const [activeSubTab, setActiveSubTab] = useState<AdvancedTab>('roles')
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-md border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/10 px-4 py-3">
+        <p className="text-xs text-blue-700 dark:text-blue-400">
+          These settings apply as defaults across <strong>all portfolios you own</strong>. Individual portfolios can override these in their own settings.
+        </p>
+      </div>
+
+      <div className="flex gap-6">
+        {/* Vertical sidebar */}
+        <nav className="hidden w-48 shrink-0 space-y-1 md:block">
+          {ADVANCED_TABS.map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              onClick={() => setActiveSubTab(key)}
+              className={cn(
+                'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors',
+                activeSubTab === key
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {/* Mobile: horizontal scroll */}
+        <div className="flex gap-1 overflow-x-auto border-b pb-2 md:hidden">
+          {ADVANCED_TABS.map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              onClick={() => setActiveSubTab(key)}
+              className={cn(
+                'flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                activeSubTab === key
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:bg-accent'
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Content area */}
+        <div className="min-w-0 flex-1">
+          {activeSubTab === 'roles' && <AccountRolesSubTab />}
+          {activeSubTab === 'communication' && <CommsConfigTab />}
+          {activeSubTab === 'localization' && <LocalizationSubTab />}
+          {activeSubTab === 'notifications' && <NotificationsSubTab />}
+          {activeSubTab === 'risk' && <RiskThresholdsSubTab />}
+          {activeSubTab === 'reminders' && <ReminderDefaultsSubTab />}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ─── Localization Sub-tab ─── */
+
+const TIMEZONES = [
+  'Africa/Harare', 'Africa/Johannesburg', 'Africa/Lagos', 'Africa/Nairobi', 'Africa/Cairo',
+  'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+  'America/Sao_Paulo', 'Europe/London', 'Europe/Paris', 'Europe/Berlin',
+  'Asia/Dubai', 'Asia/Kolkata', 'Asia/Shanghai', 'Asia/Tokyo', 'Asia/Singapore',
+  'Australia/Sydney', 'Pacific/Auckland',
+]
+
+const CURRENCIES = [
+  'USD', 'EUR', 'GBP', 'ZAR', 'NGN', 'KES', 'TZS', 'UGX', 'GHS', 'BWP',
+  'ZMW', 'MWK', 'MZN', 'AUD', 'CAD', 'JPY', 'CNY', 'INR', 'BRL', 'AED',
+]
+
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+
+function LocalizationSubTab() {
+  const { data: tenant, refetch } = useTenantInfo()
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState({
+    timezone: tenant?.timezone ?? 'Africa/Harare',
+    preferredCurrency: tenant?.currency ?? 'USD',
+    dateFormat: tenant?.dateFormat ?? 'DD/MM/YYYY',
+    numberFormat: tenant?.numberFormat ?? '1,234.56',
+    fiscalYearStartMonth: tenant?.fiscalYearStartMonth ?? 1,
+  })
+
+  useEffect(() => {
+    if (tenant) {
+      setForm({
+        timezone: tenant.timezone ?? 'Africa/Harare',
+        preferredCurrency: tenant.currency ?? 'USD',
+        dateFormat: tenant.dateFormat ?? 'DD/MM/YYYY',
+        numberFormat: tenant.numberFormat ?? '1,234.56',
+        fiscalYearStartMonth: tenant.fiscalYearStartMonth ?? 1,
+      })
+    }
+  }, [tenant])
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await tenantApi.update(form)
+      await refetch()
+      toast.success('Localization settings saved')
+    } catch {
+      toast.error('Failed to save settings')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-base font-semibold">Localization</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Default locale settings for new portfolios. Existing portfolios keep their own settings unless reset.
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SelectField label="Timezone" value={form.timezone} onChange={(v) => setForm({ ...form, timezone: v })} options={TIMEZONES.map((tz) => ({ value: tz, label: tz }))} />
+        <SelectField label="Currency" value={form.preferredCurrency} onChange={(v) => setForm({ ...form, preferredCurrency: v })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+        <SelectField
+          label="Date Format"
+          value={form.dateFormat}
+          onChange={(v) => setForm({ ...form, dateFormat: v })}
+          options={[
+            { value: 'DD/MM/YYYY', label: 'DD/MM/YYYY' },
+            { value: 'MM/DD/YYYY', label: 'MM/DD/YYYY' },
+            { value: 'YYYY-MM-DD', label: 'YYYY-MM-DD' },
+          ]}
+        />
+        <SelectField
+          label="Number Format"
+          value={form.numberFormat}
+          onChange={(v) => setForm({ ...form, numberFormat: v })}
+          options={[
+            { value: '1,234.56', label: '1,234.56' },
+            { value: '1.234,56', label: '1.234,56' },
+            { value: '1 234.56', label: '1 234.56' },
+          ]}
+        />
+        <SelectField
+          label="Fiscal Year Start"
+          value={String(form.fiscalYearStartMonth)}
+          onChange={(v) => setForm({ ...form, fiscalYearStartMonth: parseInt(v) })}
+          options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))}
+        />
+      </div>
+
+      <SaveButton saving={saving} onClick={handleSave} />
+    </div>
+  )
+}
+
+/* ─── Notifications Sub-tab ─── */
+
+function NotificationsSubTab() {
+  const { data: tenant, refetch } = useTenantInfo()
+  const [saving, setSaving] = useState(false)
+  const [channel, setChannel] = useState(tenant?.notificationChannel ?? 'email')
+
+  useEffect(() => {
+    if (tenant) setChannel(tenant.notificationChannel ?? 'email')
+  }, [tenant])
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await tenantApi.update({ notificationChannel: channel })
+      await refetch()
+      toast.success('Notification settings saved')
+    } catch {
+      toast.error('Failed to save settings')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const channels = [
+    { value: 'email', label: 'Email', description: 'Send notifications via email' },
+    { value: 'sms', label: 'SMS', description: 'Send notifications via SMS' },
+    { value: 'both', label: 'Email + SMS', description: 'Send via both channels' },
+    { value: 'in_app', label: 'In-App Only', description: 'Only show in-app notifications' },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-base font-semibold">Notification Channels</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Default notification delivery channel for reminders, alerts, and system messages across all portfolios.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        {channels.map((ch) => (
+          <label
+            key={ch.value}
+            className={cn(
+              'flex cursor-pointer items-center gap-3 rounded-lg border p-4 transition-colors',
+              channel === ch.value
+                ? 'border-primary bg-primary/5'
+                : 'border-input hover:bg-accent/50'
+            )}
+          >
+            <input
+              type="radio"
+              name="notificationChannel"
+              value={ch.value}
+              checked={channel === ch.value}
+              onChange={() => setChannel(ch.value)}
+              className="accent-primary"
+            />
+            <div>
+              <p className="text-sm font-medium">{ch.label}</p>
+              <p className="text-xs text-muted-foreground">{ch.description}</p>
+            </div>
+          </label>
+        ))}
+      </div>
+
+      <SaveButton saving={saving} onClick={handleSave} />
+    </div>
+  )
+}
+
+/* ─── Risk Thresholds Sub-tab ─── */
+
+function RiskThresholdsSubTab() {
+  const { data: tenant, refetch } = useTenantInfo()
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState({
+    greenMaxRate: tenant?.defaultVerdictGreenMaxRate ?? '6.00',
+    greenMaxTenor: tenant?.defaultVerdictGreenMaxTenor ?? 12,
+    amberMaxRate: tenant?.defaultVerdictAmberMaxRate ?? '10.00',
+    amberMaxTenor: tenant?.defaultVerdictAmberMaxTenor ?? 24,
+  })
+
+  useEffect(() => {
+    if (tenant) {
+      setForm({
+        greenMaxRate: tenant.defaultVerdictGreenMaxRate ?? '6.00',
+        greenMaxTenor: tenant.defaultVerdictGreenMaxTenor ?? 12,
+        amberMaxRate: tenant.defaultVerdictAmberMaxRate ?? '10.00',
+        amberMaxTenor: tenant.defaultVerdictAmberMaxTenor ?? 24,
+      })
+    }
+  }, [tenant])
+
+  const handleSave = async () => {
+    const greenRate = parseFloat(form.greenMaxRate)
+    const amberRate = parseFloat(form.amberMaxRate)
+    if (isNaN(greenRate) || isNaN(amberRate)) {
+      toast.error('Interest rates must be valid numbers')
+      return
+    }
+    if (greenRate >= amberRate) {
+      toast.error('Green threshold must be lower than amber')
+      return
+    }
+    if (form.greenMaxTenor >= form.amberMaxTenor) {
+      toast.error('Green tenor must be lower than amber')
+      return
+    }
+    setSaving(true)
+    try {
+      await tenantApi.update({
+        defaultVerdictGreenMaxRate: greenRate,
+        defaultVerdictGreenMaxTenor: form.greenMaxTenor,
+        defaultVerdictAmberMaxRate: amberRate,
+        defaultVerdictAmberMaxTenor: form.amberMaxTenor,
+      })
+      await refetch()
+      toast.success('Risk thresholds saved')
+    } catch {
+      toast.error('Failed to save thresholds')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-base font-semibold">Risk Thresholds</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Default loan risk classification thresholds used in the loan calculator and portfolio analytics. Loans are classified as Green, Amber, or Red based on interest rate and tenor.
+        </p>
+      </div>
+
+      {/* Green zone */}
+      <div className="rounded-lg border border-green-200 bg-green-50/50 dark:border-green-800 dark:bg-green-900/10 p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded-full bg-green-500" />
+          <p className="text-sm font-semibold text-green-800 dark:text-green-300">Green — Low Risk</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <NumberField label="Max Interest Rate (%)" value={form.greenMaxRate} onChange={(v) => setForm({ ...form, greenMaxRate: v })} />
+          <NumberField label="Max Tenor (months)" value={String(form.greenMaxTenor)} onChange={(v) => setForm({ ...form, greenMaxTenor: parseInt(v) || 0 })} />
+        </div>
+      </div>
+
+      {/* Amber zone */}
+      <div className="rounded-lg border border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-900/10 p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded-full bg-amber-500" />
+          <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">Amber — Medium Risk</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <NumberField label="Max Interest Rate (%)" value={form.amberMaxRate} onChange={(v) => setForm({ ...form, amberMaxRate: v })} />
+          <NumberField label="Max Tenor (months)" value={String(form.amberMaxTenor)} onChange={(v) => setForm({ ...form, amberMaxTenor: parseInt(v) || 0 })} />
+        </div>
+      </div>
+
+      {/* Red zone info */}
+      <div className="rounded-lg border border-red-200 bg-red-50/50 dark:border-red-800 dark:bg-red-900/10 p-4">
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded-full bg-red-500" />
+          <p className="text-sm font-semibold text-red-800 dark:text-red-300">Red — High Risk</p>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">Anything above the amber thresholds is classified as high risk.</p>
+      </div>
+
+      <SaveButton saving={saving} onClick={handleSave} />
+    </div>
+  )
+}
+
+/* ─── Reminder Defaults Sub-tab ─── */
+
+function ReminderDefaultsSubTab() {
+  const { data: tenant, refetch } = useTenantInfo()
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState({
+    taskReminderDaysBefore: tenant?.taskReminderDaysBefore ?? 3,
+    quietHoursStart: tenant?.defaultQuietHoursStart ?? '22:00',
+    quietHoursEnd: tenant?.defaultQuietHoursEnd ?? '07:00',
+    maxRemindersPerLoan: tenant?.defaultMaxRemindersPerLoan ?? 5,
+  })
+
+  useEffect(() => {
+    if (tenant) {
+      setForm({
+        taskReminderDaysBefore: tenant.taskReminderDaysBefore ?? 3,
+        quietHoursStart: tenant.defaultQuietHoursStart ?? '22:00',
+        quietHoursEnd: tenant.defaultQuietHoursEnd ?? '07:00',
+        maxRemindersPerLoan: tenant.defaultMaxRemindersPerLoan ?? 5,
+      })
+    }
+  }, [tenant])
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await tenantApi.update({
+        taskReminderDaysBefore: form.taskReminderDaysBefore,
+        defaultQuietHoursStart: form.quietHoursStart,
+        defaultQuietHoursEnd: form.quietHoursEnd,
+        defaultMaxRemindersPerLoan: form.maxRemindersPerLoan,
+      })
+      await refetch()
+      toast.success('Reminder defaults saved')
+    } catch {
+      toast.error('Failed to save settings')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-base font-semibold">Reminder Defaults</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Default reminder timing and delivery constraints. Portfolios inherit these unless they set their own.
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-sm text-muted-foreground">Task Reminder (days before due)</label>
+          <input
+            type="number"
+            min={1}
+            max={30}
+            value={form.taskReminderDaysBefore}
+            onChange={(e) => setForm({ ...form, taskReminderDaysBefore: parseInt(e.target.value) || 3 })}
+            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-sm text-muted-foreground">Max Reminders Per Loan</label>
+          <input
+            type="number"
+            min={1}
+            max={20}
+            value={form.maxRemindersPerLoan}
+            onChange={(e) => setForm({ ...form, maxRemindersPerLoan: parseInt(e.target.value) || 5 })}
+            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
+      </div>
+
+      <div>
+        <p className="mb-3 text-sm font-medium">Quiet Hours</p>
+        <p className="mb-3 text-xs text-muted-foreground">No reminders will be sent during this window.</p>
+        <div className="flex items-center gap-3">
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">From</label>
+            <input
+              type="time"
+              value={form.quietHoursStart}
+              onChange={(e) => setForm({ ...form, quietHoursStart: e.target.value })}
+              className="flex h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
+          <span className="mt-5 text-muted-foreground">to</span>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Until</label>
+            <input
+              type="time"
+              value={form.quietHoursEnd}
+              onChange={(e) => setForm({ ...form, quietHoursEnd: e.target.value })}
+              className="flex h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
+        </div>
+      </div>
+
+      <SaveButton saving={saving} onClick={handleSave} />
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════
+   Profile Tab
+   ═══════════════════════════════════════════════════════ */
 
 function ProfileSubTab() {
   const user = useAuthStore((s) => s.user)
   const theme = useUiStore((s) => s.theme)
   const setTheme = useUiStore((s) => s.setTheme)
+  const logout = useAuthStore((s) => s.logout)
 
   const [editing, setEditing] = useState(false)
+  const [firstName, setFirstName] = useState(user?.firstName ?? '')
+  const [lastName, setLastName] = useState(user?.lastName ?? '')
   const [phone, setPhone] = useState(user?.phone ?? '')
   const [saving, setSaving] = useState(false)
+  const [revokingAll, setRevokingAll] = useState(false)
 
   if (!user) return null
 
+  const handleStartEdit = () => {
+    setFirstName(user.firstName)
+    setLastName(user.lastName)
+    setPhone(user.phone ?? '')
+    setEditing(true)
+  }
+
   const handleSaveProfile = async () => {
+    if (!firstName.trim() || !lastName.trim()) {
+      toast.error('First name and last name are required')
+      return
+    }
     setSaving(true)
     try {
-      const response = await usersApi.updateProfile({ phone: phone || undefined })
+      const response = await usersApi.updateProfile({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        phone: phone.trim() || undefined,
+      })
       const updated = response.data.data
       useAuthStore.getState().setAuth(
         useAuthStore.getState().accessToken!,
-        { ...user, phone: updated.phone },
+        { ...user, firstName: updated.firstName, lastName: updated.lastName, phone: updated.phone },
         useAuthStore.getState().tenant!
       )
       toast.success('Profile updated')
@@ -124,18 +605,36 @@ function ProfileSubTab() {
   }
 
   const handleCancelEdit = () => {
+    setFirstName(user.firstName)
+    setLastName(user.lastName)
     setPhone(user.phone ?? '')
     setEditing(false)
   }
 
+  const handleRevokeAllSessions = async () => {
+    if (!confirm('This will log you out of all devices, including this one. Continue?')) return
+    setRevokingAll(true)
+    try {
+      const token = useAuthStore.getState().accessToken
+      await axios.delete(`${import.meta.env.VITE_API_URL || ''}/api/iam/v1/users/${user.id}/sessions`, {
+        headers: { Authorization: `Bearer ${token}` },
+        withCredentials: true,
+      })
+      toast.success('All sessions revoked. Logging out...')
+      setTimeout(() => logout(), 1500)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to revoke sessions')
+      setRevokingAll(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
-      {/* Profile info */}
       <Section
         title="Profile"
         action={
           !editing ? (
-            <button onClick={() => { setPhone(user.phone ?? ''); setEditing(true) }} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit profile">
+            <button onClick={handleStartEdit} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit profile">
               <Pencil className="h-4 w-4" />
             </button>
           ) : (
@@ -157,26 +656,30 @@ function ProfileSubTab() {
 
         {!editing ? (
           <div className="grid gap-4 sm:grid-cols-2">
-            <FieldDisplay label="Full Name" value={`${user.firstName} ${user.lastName}`} />
+            <FieldDisplay label="First Name" value={user.firstName} />
+            <FieldDisplay label="Last Name" value={user.lastName} />
             <FieldDisplay label="Email" value={user.email} />
             <FieldDisplay label="Phone" value={user.phone ?? 'Not provided'} />
           </div>
         ) : (
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <FieldDisplay label="Full Name" value={`${user.firstName} ${user.lastName}`} />
-              <FieldDisplay label="Email" value={user.email} />
-            </div>
-            <div className="max-w-xs">
-              <label htmlFor="edit-phone" className="mb-1 block text-sm text-muted-foreground">Phone</label>
-              <input
-                id="edit-phone"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+1 234 567 8900"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
+              <div>
+                <label htmlFor="edit-firstName" className="mb-1 block text-sm text-muted-foreground">First Name</label>
+                <input id="edit-firstName" type="text" value={firstName} onChange={(e) => setFirstName(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              </div>
+              <div>
+                <label htmlFor="edit-lastName" className="mb-1 block text-sm text-muted-foreground">Last Name</label>
+                <input id="edit-lastName" type="text" value={lastName} onChange={(e) => setLastName(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm text-muted-foreground">Email</label>
+                <p className="flex h-10 items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground">{user.email}</p>
+              </div>
+              <div>
+                <label htmlFor="edit-phone" className="mb-1 block text-sm text-muted-foreground">Phone</label>
+                <input id="edit-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+1 234 567 8900" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              </div>
             </div>
             <div className="flex gap-3">
               <button onClick={handleSaveProfile} disabled={saving} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
@@ -188,7 +691,6 @@ function ProfileSubTab() {
         )}
       </Section>
 
-      {/* Appearance */}
       <Section title="Appearance">
         <p className="mb-4 text-sm text-muted-foreground">Choose how RepayIntel looks to you.</p>
         <div className="flex gap-3">
@@ -214,20 +716,32 @@ function ProfileSubTab() {
         </div>
       </Section>
 
-      {/* Two-Factor Authentication */}
       <TwoFactorSection />
 
-      {/* Privacy */}
+      <Section title="Sessions">
+        <p className="mb-4 text-sm text-muted-foreground">
+          Manage your active login sessions across all devices. If you suspect unauthorized access, revoke all sessions to force re-authentication everywhere.
+        </p>
+        <button
+          onClick={handleRevokeAllSessions}
+          disabled={revokingAll}
+          className="flex items-center gap-2 rounded-md border border-destructive/50 px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/5 disabled:opacity-50"
+        >
+          {revokingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
+          {revokingAll ? 'Revoking sessions...' : 'Log out all devices'}
+        </button>
+      </Section>
+
       <Section title="Privacy">
         <p className="mb-4 text-sm text-muted-foreground">Learn how your information is protected.</p>
         <div className="space-y-3">
           <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="flex items-center justify-between rounded-lg border p-4 text-sm font-medium transition-colors hover:bg-accent">
             Privacy Policy
-            <svg className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
           </a>
           <a href="/terms" target="_blank" rel="noopener noreferrer" className="flex items-center justify-between rounded-lg border p-4 text-sm font-medium transition-colors hover:bg-accent">
             Terms of Service
-            <svg className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
           </a>
         </div>
       </Section>
@@ -235,7 +749,9 @@ function ProfileSubTab() {
   )
 }
 
-/* ─── Two-Factor Authentication ─── */
+/* ═══════════════════════════════════════════════════════
+   Two-Factor Authentication
+   ═══════════════════════════════════════════════════════ */
 
 function TwoFactorSection() {
   const user = useAuthStore((s) => s.user)
@@ -359,7 +875,356 @@ function TwoFactorSection() {
   )
 }
 
-/* ─── Shared Components ─── */
+/* ═══════════════════════════════════════════════════════
+   Account Roles (moved into Advanced Settings)
+   ═══════════════════════════════════════════════════════ */
+
+interface IamRole {
+  id: string
+  name: string
+  description: string | null
+  isSystem: boolean
+  permissions: Record<string, any>
+}
+
+interface ResourceSchema {
+  key: string
+  label: string
+  actions: { key: string; label: string; description: string }[]
+  fields: { key: string; label: string; description: string; defaultTier: string }[]
+}
+
+/** Sensitive fields get 3 options (Hidden / Masked / Visible). Normal fields get 2 (Hidden / Visible). */
+const SENSITIVE_FIELDS = new Set(['idNumber', 'bankAccount', 'address', 'phone', 'email', 'notes'])
+
+/** Maps simplified UI options → backend JSONB tier values */
+const VISIBILITY_OPTIONS = {
+  hidden: { label: 'Hidden', description: 'Not shown to this role', backendValue: 'hidden' },
+  masked: { label: 'Masked', description: 'Shown partially (e.g. ****1234)', backendValue: 'reference' },
+  visible: { label: 'Visible', description: 'Fully visible to this role', backendValue: 'full' },
+} as const
+
+type VisibilityKey = keyof typeof VISIBILITY_OPTIONS
+
+/** Maps backend tier value back to UI option */
+function tierToVisibility(tier: string): VisibilityKey {
+  if (tier === 'hidden') return 'hidden'
+  if (tier === 'reference') return 'masked'
+  return 'visible' // basic, standard, full all mean visible
+}
+
+const ROLE_DESCRIPTIONS: Record<string, string> = {
+  'Admin': 'Full control over all portfolio resources, settings, and members.',
+  'Finance': 'View/edit loans, record payments, view reports, export data.',
+  'Loan Officer': 'Create and manage loans, onboard lenders, manage tasks.',
+  'Auditor': 'Read-only access to all data, reports, analytics, and audit trail.',
+  'Viewer': 'Read-only access to loan list and lender list.',
+}
+
+function AccountRolesSubTab() {
+  const portfolio = useActivePortfolio()
+  const queryClient = useQueryClient()
+  const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
+  const [expandedResource, setExpandedResource] = useState<string | null>(null)
+  const [initialized, setInitialized] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [localPerms, setLocalPerms] = useState<Record<string, any>>({})
+
+  const rolesQuery = useQuery({
+    queryKey: ['account-iam-roles', portfolio?.id],
+    queryFn: () => apiClient.get<ApiResponse<IamRole[]>>(`/portfolios/${portfolio!.id}/roles`).then((r) => r.data.data),
+    enabled: !!portfolio?.id,
+  })
+
+  const schemaQuery = useQuery({
+    queryKey: ['account-roles-schema', portfolio?.id],
+    queryFn: () => apiClient.get<ApiResponse<ResourceSchema[]>>(`/portfolios/${portfolio!.id}/roles/schema`).then((r) => r.data.data),
+    enabled: !!portfolio?.id,
+  })
+
+  const saveMutation = useMutation({
+    mutationFn: (payload: { roleId: string; permissions: Record<string, any> }) =>
+      apiClient.patch<ApiResponse<IamRole>>(`/portfolios/${portfolio!.id}/roles/${payload.roleId}/permissions`, { permissions: payload.permissions }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['account-iam-roles', portfolio?.id] })
+      toast.success('Role permissions saved')
+      setDirty(false)
+    },
+    onError: () => toast.error('Failed to save permissions'),
+  })
+
+  const roles = rolesQuery.data ?? []
+  const schema = schemaQuery.data ?? []
+
+  useEffect(() => {
+    if (roles.length > 0 && !initialized) {
+      setSelectedRoleId(roles[0].id)
+      setLocalPerms({ ...roles[0].permissions })
+      setInitialized(true)
+    }
+  }, [roles, initialized])
+
+  const selectedRole = roles.find((r) => r.id === selectedRoleId)
+
+  const selectRole = (roleId: string) => {
+    const role = roles.find((r) => r.id === roleId)
+    setSelectedRoleId(roleId)
+    setLocalPerms(role ? { ...role.permissions } : {})
+    setExpandedResource(null)
+    setDirty(false)
+  }
+
+  const toggleResource = (resourceKey: string) => {
+    const current = localPerms[resourceKey] as any
+    const isEnabled = current?.enabled ?? false
+    setLocalPerms({
+      ...localPerms,
+      [resourceKey]: { ...current, enabled: !isEnabled, actions: isEnabled ? [] : (current?.actions ?? []) },
+    })
+    setDirty(true)
+  }
+
+  const toggleAction = (resourceKey: string, actionKey: string) => {
+    const current = localPerms[resourceKey] as any ?? { enabled: true, actions: [] }
+    const actions: string[] = current.actions ?? []
+    const newActions = actions.includes(actionKey)
+      ? actions.filter((a: string) => a !== actionKey)
+      : [...actions, actionKey]
+    setLocalPerms({
+      ...localPerms,
+      [resourceKey]: { ...current, enabled: true, actions: newActions },
+    })
+    setDirty(true)
+  }
+
+  const setFieldTier = (resourceKey: string, fieldKey: string, tier: string) => {
+    const current = localPerms[resourceKey] as any ?? {}
+    const fv = current.fieldVisibility ?? {}
+    setLocalPerms({
+      ...localPerms,
+      [resourceKey]: { ...current, fieldVisibility: { ...fv, [fieldKey]: tier } },
+    })
+    setDirty(true)
+  }
+
+  const handleSave = () => {
+    if (!selectedRoleId) return
+    saveMutation.mutate({ roleId: selectedRoleId, permissions: localPerms })
+  }
+
+  const handleDiscard = () => {
+    if (selectedRole) {
+      setLocalPerms({ ...selectedRole.permissions })
+      setDirty(false)
+    }
+  }
+
+  if (!portfolio) {
+    return <p className="text-sm text-muted-foreground">Select a portfolio to manage role defaults.</p>
+  }
+
+  if (rolesQuery.isLoading || schemaQuery.isLoading) {
+    return <p className="text-sm text-muted-foreground">Loading roles...</p>
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-base font-semibold">Role Defaults</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Configure the default permissions for each role. Toggle resources and actions on or off. Changes apply across all your portfolios.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {roles.map((role) => (
+          <button
+            key={role.id}
+            onClick={() => selectRole(role.id)}
+            className={cn(
+              'rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
+              selectedRoleId === role.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {role.name}
+          </button>
+        ))}
+      </div>
+
+      {selectedRole && (
+        <>
+          <div className="rounded-lg border bg-card px-4 py-3">
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-muted-foreground" />
+              <p className="text-sm font-medium">{selectedRole.name}</p>
+              {dirty && (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                  Unsaved changes
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {ROLE_DESCRIPTIONS[selectedRole.name] ?? selectedRole.description ?? 'No description'}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Resources & Actions</p>
+            {schema.map((resource) => {
+              const perms = localPerms[resource.key] as any
+              const isEnabled = perms?.enabled ?? false
+              const actions: string[] = perms?.actions ?? []
+              const isExpanded = expandedResource === resource.key
+
+              return (
+                <div key={resource.key} className={cn('rounded-lg border bg-card transition-opacity', !isEnabled && 'opacity-50')}>
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <button
+                      onClick={() => setExpandedResource(isExpanded ? null : resource.key)}
+                      className="flex flex-1 items-center gap-2 text-left"
+                    >
+                      <ChevronRight className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', isExpanded && 'rotate-90')} />
+                      <p className="text-sm font-medium">{resource.label}</p>
+                      <span className="text-[10px] text-muted-foreground">
+                        {isEnabled ? `${actions.length}/${resource.actions.length} actions` : 'off'}
+                      </span>
+                    </button>
+                    {/* Enable/disable toggle */}
+                    <button
+                      onClick={() => toggleResource(resource.key)}
+                      className={cn(
+                        'relative h-5 w-9 rounded-full transition-colors',
+                        isEnabled ? 'bg-primary' : 'bg-muted-foreground/30'
+                      )}
+                      aria-label={`Toggle ${resource.label}`}
+                    >
+                      <span className={cn(
+                        'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
+                        isEnabled ? 'left-[18px]' : 'left-0.5'
+                      )} />
+                    </button>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="border-t border-border px-4 py-4 space-y-5">
+                      {/* Actions matrix */}
+                      <div>
+                        <p className="mb-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Actions</p>
+                        <div className="grid gap-1">
+                          {resource.actions.map((action) => {
+                            const active = actions.includes(action.key)
+                            return (
+                              <label
+                                key={action.key}
+                                className={cn(
+                                  'flex items-center gap-3 rounded-md px-3 py-2 text-xs transition-colors',
+                                  isEnabled ? 'cursor-pointer hover:bg-accent/50' : 'cursor-not-allowed opacity-50',
+                                  active && 'bg-primary/5'
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={active}
+                                  onChange={() => toggleAction(resource.key, action.key)}
+                                  disabled={!isEnabled}
+                                  className="h-3.5 w-3.5 rounded border-input accent-primary"
+                                />
+                                <span className={cn('font-medium', active ? 'text-foreground' : 'text-muted-foreground')}>{action.label}</span>
+                                <span className="text-muted-foreground/60">{action.description}</span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Field visibility */}
+                      {resource.fields.length > 0 && (
+                        <div>
+                          <p className="mb-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Field Visibility</p>
+                          <p className="mb-3 text-[10px] text-muted-foreground">
+                            Control which fields this role can see. Sensitive fields (marked with a shield) can also be masked.
+                          </p>
+                          <div className="space-y-1.5">
+                            {resource.fields.map((field) => {
+                              const rawTier = (perms?.fieldVisibility ?? {})[field.key] ?? field.defaultTier
+                              const currentVis = tierToVisibility(rawTier)
+                              const isSensitive = SENSITIVE_FIELDS.has(field.key)
+                              const options: VisibilityKey[] = isSensitive ? ['hidden', 'masked', 'visible'] : ['hidden', 'visible']
+
+                              return (
+                                <div key={field.key} className={cn('flex items-center justify-between rounded-md px-3 py-2', currentVis === 'hidden' ? 'bg-red-50/50 dark:bg-red-900/5' : '')}>
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs font-medium text-muted-foreground">{field.label}</span>
+                                    {isSensitive && (
+                                      <Shield className="h-3 w-3 text-amber-500" />
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    {options.map((optKey) => {
+                                      const opt = VISIBILITY_OPTIONS[optKey]
+                                      const isActive = currentVis === optKey
+                                      return (
+                                        <button
+                                          key={optKey}
+                                          onClick={() => setFieldTier(resource.key, field.key, opt.backendValue)}
+                                          disabled={!isEnabled}
+                                          title={opt.description}
+                                          className={cn(
+                                            'rounded-md px-2.5 py-1 text-[10px] font-medium transition-all',
+                                            isActive && optKey === 'hidden' && 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+                                            isActive && optKey === 'masked' && 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+                                            isActive && optKey === 'visible' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+                                            !isActive && 'text-muted-foreground/50 hover:bg-accent hover:text-muted-foreground',
+                                            !isEnabled && 'cursor-not-allowed opacity-40'
+                                          )}
+                                        >
+                                          {opt.label}
+                                        </button>
+                                      )
+                                    })}
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Save / Discard bar */}
+          {dirty && (
+            <div className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/10 px-4 py-3">
+              <p className="flex-1 text-xs text-amber-700 dark:text-amber-400">You have unsaved changes to <strong>{selectedRole.name}</strong> permissions.</p>
+              <button
+                onClick={handleDiscard}
+                className="rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent transition-colors"
+              >
+                Discard
+              </button>
+              <button
+                onClick={handleSave}
+                disabled={saveMutation.isPending}
+                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
+              >
+                {saveMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                {saveMutation.isPending ? 'Saving...' : 'Save changes'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════
+   Shared Components
+   ═══════════════════════════════════════════════════════ */
 
 function Section({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
@@ -382,196 +1247,52 @@ function FieldDisplay({ label, value }: { label: string; value: string }) {
   )
 }
 
-/* ─── Account Roles Tab ─── */
-
-interface IamRole {
-  id: string
-  name: string
-  description: string | null
-  isSystem: boolean
-  permissions: Record<string, any>
-}
-
-interface ResourceSchema {
-  key: string
+function SelectField({ label, value, onChange, options }: {
   label: string
-  actions: { key: string; label: string; description: string }[]
-  fields: { key: string; label: string; description: string; defaultTier: string }[]
-}
-
-const ROLE_DESCRIPTIONS: Record<string, string> = {
-  'portfolio-admin': 'Full control over all portfolio resources, settings, and members.',
-  'portfolio-finance': 'View/edit loans, record payments, view reports, export data.',
-  'portfolio-loan-officer': 'Create and manage loans, onboard lenders, manage tasks.',
-  'portfolio-auditor': 'Read-only access to all data, reports, analytics, and audit trail.',
-  'portfolio-viewer': 'Read-only access to loan list and lender list.',
-}
-
-const ROLE_DISPLAY_NAMES: Record<string, string> = {
-  'portfolio-admin': 'Admin',
-  'portfolio-finance': 'Finance',
-  'portfolio-loan-officer': 'Loan Officer',
-  'portfolio-auditor': 'Auditor',
-  'portfolio-viewer': 'Viewer',
-}
-
-function AccountRolesTab() {
-  const portfolio = useActivePortfolio()
-  const queryClient = useQueryClient()
-  const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
-  const [expandedResource, setExpandedResource] = useState<string | null>(null)
-  const [initialized, setInitialized] = useState(false)
-
-  const rolesQuery = useQuery({
-    queryKey: ['account-iam-roles', portfolio?.id],
-    queryFn: () => apiClient.get<ApiResponse<IamRole[]>>(`/portfolios/${portfolio!.id}/roles`).then((r) => r.data.data),
-    enabled: !!portfolio?.id,
-  })
-
-  const schemaQuery = useQuery({
-    queryKey: ['account-roles-schema', portfolio?.id],
-    queryFn: () => apiClient.get<ApiResponse<ResourceSchema[]>>(`/portfolios/${portfolio!.id}/roles/schema`).then((r) => r.data.data),
-    enabled: !!portfolio?.id,
-  })
-
-  const roles = (rolesQuery.data ?? []).filter((r) => r.name.startsWith('portfolio-'))
-  const schema = schemaQuery.data ?? []
-
-  useEffect(() => {
-    if (roles.length > 0 && !initialized) {
-      setSelectedRoleId(roles[0].id)
-      setInitialized(true)
-    }
-  }, [roles, initialized])
-
-  const selectedRole = roles.find((r) => r.id === selectedRoleId)
-
-  if (!portfolio) {
-    return <p className="text-sm text-muted-foreground">Select a portfolio to manage role defaults.</p>
-  }
-
-  if (rolesQuery.isLoading || schemaQuery.isLoading) {
-    return <p className="text-sm text-muted-foreground">Loading roles...</p>
-  }
-
+  value: string
+  onChange: (v: string) => void
+  options: { value: string; label: string }[]
+}) {
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold">Role Defaults</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Configure the default permissions for each role. These apply across all your portfolios. Changes take effect immediately.
-        </p>
-      </div>
-
-      {/* Role selector */}
-      <div className="flex flex-wrap gap-2">
-        {roles.map((role) => (
-          <button
-            key={role.id}
-            onClick={() => { setSelectedRoleId(role.id); setExpandedResource(null) }}
-            className={cn(
-              'rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
-              selectedRoleId === role.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {ROLE_DISPLAY_NAMES[role.name] ?? role.name}
-          </button>
+    <div>
+      <label className="mb-1 block text-sm text-muted-foreground">{label}</label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {options.map((opt) => (
+          <option key={opt.value} value={opt.value}>{opt.label}</option>
         ))}
-      </div>
-
-      {selectedRole && (
-        <>
-          {/* Role info */}
-          <div className="rounded-lg border bg-card px-4 py-3">
-            <div className="flex items-center gap-2">
-              <Shield className="h-4 w-4 text-muted-foreground" />
-              <p className="text-sm font-medium">{ROLE_DISPLAY_NAMES[selectedRole.name] ?? selectedRole.name}</p>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {ROLE_DESCRIPTIONS[selectedRole.name] ?? selectedRole.description ?? 'No description'}
-            </p>
-          </div>
-
-          {/* Permission matrix */}
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Resources & Actions</p>
-            {schema.map((resource) => {
-              const perms = selectedRole.permissions[resource.key] as any
-              const isEnabled = perms?.enabled ?? false
-              const actions: string[] = perms?.actions ?? []
-              const isExpanded = expandedResource === resource.key
-
-              return (
-                <div key={resource.key} className={cn('rounded-lg border bg-card transition-opacity', !isEnabled && 'opacity-40')}>
-                  <button
-                    onClick={() => setExpandedResource(isExpanded ? null : resource.key)}
-                    className="flex w-full items-center justify-between px-4 py-3 text-left"
-                  >
-                    <div className="flex items-center gap-2">
-                      <ChevronRight className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', isExpanded && 'rotate-90')} />
-                      <p className="text-sm font-medium">{resource.label}</p>
-                      <span className="text-[10px] text-muted-foreground">
-                        {isEnabled ? `${actions.length}/${resource.actions.length} actions` : 'off'}
-                      </span>
-                    </div>
-                    <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium', isEnabled ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-muted text-muted-foreground')}>
-                      {isEnabled ? 'Enabled' : 'Disabled'}
-                    </span>
-                  </button>
-
-                  {isExpanded && (
-                    <div className="border-t border-border px-4 py-3">
-                      <div className="flex flex-wrap gap-1.5">
-                        {resource.actions.map((action) => {
-                          const active = actions.includes(action.key)
-                          return (
-                            <span
-                              key={action.key}
-                              title={action.description}
-                              className={cn(
-                                'rounded-md border px-2 py-1 text-xs font-medium',
-                                active
-                                  ? 'border-primary bg-primary/10 text-primary'
-                                  : 'border-border text-muted-foreground/50'
-                              )}
-                            >
-                              {action.label}
-                            </span>
-                          )
-                        })}
-                      </div>
-                      {resource.fields.length > 0 && (
-                        <div className="mt-3">
-                          <p className="mb-2 text-[10px] font-medium text-muted-foreground uppercase">Field Visibility</p>
-                          <div className="space-y-1">
-                            {resource.fields.map((field) => {
-                              const fv = (perms?.fieldVisibility ?? {})[field.key] ?? field.defaultTier
-                              return (
-                                <div key={field.key} className="flex items-center justify-between text-xs">
-                                  <span>{field.label}</span>
-                                  <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', fv === 'hidden' ? 'bg-red-100 text-red-700' : fv === 'full' ? 'bg-green-100 text-green-700' : 'bg-muted text-muted-foreground')}>
-                                    {fv}
-                                  </span>
-                                </div>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-
-          <div className="rounded-md border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/10 px-4 py-3">
-            <p className="text-xs text-blue-700 dark:text-blue-400">
-              To edit role permissions, go to <a href="/portfolio-settings" className="font-medium underline">Portfolio Settings → Roles</a>. Changes apply to all portfolios that use account defaults.
-            </p>
-          </div>
-        </>
-      )}
+      </select>
     </div>
+  )
+}
+
+function NumberField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <label className="mb-1 block text-sm text-muted-foreground">{label}</label>
+      <input
+        type="text"
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
+    </div>
+  )
+}
+
+function SaveButton({ saving, onClick }: { saving: boolean; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={saving}
+      className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+    >
+      {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+      {saving ? 'Saving...' : 'Save changes'}
+    </button>
   )
 }

@@ -9,9 +9,9 @@ fun RepaymentSchedule.toResponse() = RepaymentResponse(
     periodNumber = periodNumber!!,
     dueDate = dueDate.toString(),
     expectedAmount = expectedAmount!!.toPlainString(),
-    actualAmountPaid = actualAmountPaid?.toPlainString(),
-    paymentDate = paymentDate?.toString(),
-    variance = variance?.toPlainString(),
-    outstandingBalance = outstandingBalance!!.toPlainString(),
+    actualAmountPaid = null,
+    paymentDate = null,
+    variance = null,
+    outstandingBalance = "0",
     status = status!!.name
 )

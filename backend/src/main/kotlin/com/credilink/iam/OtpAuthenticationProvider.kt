@@ -39,9 +39,8 @@ class OtpAuthenticationProvider(
         val code = request.password
             ?: throw InvalidCredentialsException()
 
-        // Look up RepayIntel user — try tenant-scoped first, fall back to global email lookup
-        val appUser = appUserRepository.findByEmailAndTenantId(request.email, tenant.id!!)
-            ?: appUserRepository.findAllByEmail(request.email).firstOrNull()
+        // Global user lookup — one email = one user (two-layer identity model)
+        val appUser = appUserRepository.findByEmail(request.email)
             ?: throw InvalidCredentialsException()
 
         if (!appUser.isActive) {

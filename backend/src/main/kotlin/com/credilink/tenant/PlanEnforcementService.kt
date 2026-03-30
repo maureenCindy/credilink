@@ -61,7 +61,8 @@ class PlanEnforcementService(
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier)
             ?: throw IllegalStateException("No plan found for tier ${tenant.subscriptionTier}")
-        val currentCount = userRepository.countByTenantIdAndRoleNot(tenantId, com.credilink.enums.Role.OWNER)
+        // Count all users minus the owner (role field removed from User entity)
+        val currentCount = (userRepository.countByTenantId(tenantId) - 1).coerceAtLeast(0)
         if (currentCount >= plan.maxUsers!!) {
             throw PlanLimitExceededException(
                 "User limit reached (${plan.maxUsers}). Upgrade your plan to invite more users."

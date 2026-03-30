@@ -13,16 +13,13 @@ export interface Portfolio {
   memberCount: number
 }
 
-export const PORTFOLIO_ROLES = ['ADMIN', 'FINANCE', 'LOAN_OFFICER', 'AUDITOR', 'VIEWER', 'LENDER'] as const
-export type PortfolioRole = (typeof PORTFOLIO_ROLES)[number]
-
 interface PortfolioStore {
   portfolios: Portfolio[]
   activePortfolioId: string | null
-  viewingAsRole: PortfolioRole | null  // null = use actual role
+  viewingAsRole: string | null  // null = use actual role, e.g. "Finance", "Auditor"
   isLoading: boolean
   setActive: (id: string | null) => void
-  setViewingAsRole: (role: PortfolioRole | null) => void
+  setViewingAsRole: (role: string | null) => void
   fetch: () => Promise<void>
   clear: () => void
 }

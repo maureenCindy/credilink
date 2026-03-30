@@ -21,6 +21,14 @@ fun Tenant.toResponse() = TenantResponse(
     brandColor = brandColor,
     logoUrl = logoUrl,
     createdAt = createdAt.toString(),
+    taskReminderDaysBefore = taskReminderDaysBefore,
+    defaultVerdictGreenMaxRate = defaultVerdictGreenMaxRate.toPlainString(),
+    defaultVerdictGreenMaxTenor = defaultVerdictGreenMaxTenor,
+    defaultVerdictAmberMaxRate = defaultVerdictAmberMaxRate.toPlainString(),
+    defaultVerdictAmberMaxTenor = defaultVerdictAmberMaxTenor,
+    defaultQuietHoursStart = defaultQuietHoursStart,
+    defaultQuietHoursEnd = defaultQuietHoursEnd,
+    defaultMaxRemindersPerLoan = defaultMaxRemindersPerLoan,
 )
 
 fun Tenant.toSummary() = TenantSummaryResponse(

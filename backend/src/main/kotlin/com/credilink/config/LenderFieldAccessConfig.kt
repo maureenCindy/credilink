@@ -20,19 +20,14 @@ class LenderFieldAccessConfig {
         FieldDefinition("lenderCode", "Lender Code", DataSection.PERSONAL_INFO),
         FieldDefinition("surname", "Surname", DataSection.PERSONAL_INFO, required = true),
         FieldDefinition("firstName", "First Name", DataSection.PERSONAL_INFO, required = true),
-        FieldDefinition("nationalId", "National ID", DataSection.PERSONAL_INFO),
+        FieldDefinition("idNumber", "ID Number", DataSection.PERSONAL_INFO),
         // CONTACT
-        FieldDefinition("email", "Email", DataSection.CONTACT, required = true),
-        FieldDefinition("phone", "Phone", DataSection.CONTACT, required = true),
-        FieldDefinition("physicalAddress", "Physical Address", DataSection.CONTACT),
-        // BANKING
-        FieldDefinition("bankName", "Bank Name", DataSection.BANKING),
-        FieldDefinition("bankAccountNumber", "Bank Account Number", DataSection.BANKING),
-        FieldDefinition("bankBranchCode", "Bank Branch Code", DataSection.BANKING),
-        FieldDefinition("taxId", "Tax ID", DataSection.BANKING),
+        FieldDefinition("email", "Email", DataSection.CONTACT),
+        FieldDefinition("phone", "Phone", DataSection.CONTACT),
+        FieldDefinition("address", "Address", DataSection.CONTACT),
         // PREFERENCES
-        FieldDefinition("preferredCurrencies", "Preferred Currencies", DataSection.PREFERENCES),
-        FieldDefinition("preferredChannels", "Preferred Channels", DataSection.PREFERENCES),
+        FieldDefinition("preferredCurrency", "Preferred Currency", DataSection.PREFERENCES),
+        FieldDefinition("notificationChannel", "Notification Channel", DataSection.PREFERENCES),
         // STATUS
         FieldDefinition("status", "Status", DataSection.STATUS),
         FieldDefinition("createdAt", "Created At", DataSection.STATUS),
@@ -81,16 +76,12 @@ class LenderFieldAccessConfig {
             "lenderCode" -> lender.lenderCode
             "surname" -> lender.surname
             "firstName" -> lender.firstName
-            "nationalId" -> lender.nationalId
+            "idNumber" -> lender.idNumber
             "email" -> lender.email
             "phone" -> lender.phone
-            "physicalAddress" -> lender.physicalAddress
-            "bankName" -> lender.bankName
-            "bankAccountNumber" -> lender.bankAccountNumber
-            "bankBranchCode" -> lender.bankBranchCode
-            "taxId" -> lender.taxId
-            "preferredCurrencies" -> lender.preferredCurrencies
-            "preferredChannels" -> lender.preferredChannels
+            "address" -> lender.address
+            "preferredCurrency" -> lender.preferredCurrency
+            "notificationChannel" -> lender.notificationChannel
             "status" -> lender.status.name
             "createdAt" -> lender.createdAt?.toString()
             else -> null

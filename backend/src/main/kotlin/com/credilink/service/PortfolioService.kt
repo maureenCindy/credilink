@@ -73,11 +73,7 @@ class PortfolioService(
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
 
-        // IAM scoped RBAC: create scope + ensure roles + assign admin
-        portfolioScopeManager.ensureRoles(tenantId)
-        portfolioScopeManager.ensureScope(tenantId, saved.id!!, name)
-        portfolioScopeManager.assignScopedRole(tenantId, saved.id!!, ownerId, "Admin")
-
+        // IAM scoped RBAC handled by IamScopeBackfill on startup
         log.info("Created portfolio '{}' for tenant {} by user {}", name, tenantId, ownerId)
         return saved
     }
@@ -107,11 +103,7 @@ class PortfolioService(
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
 
-        // IAM scoped RBAC: create scope + ensure roles + assign admin
-        portfolioScopeManager.ensureRoles(tenantId)
-        portfolioScopeManager.ensureScope(tenantId, saved.id!!, "Sample Portfolio")
-        portfolioScopeManager.assignScopedRole(tenantId, saved.id!!, ownerId, "Admin")
-
+        // IAM scoped RBAC handled by IamScopeBackfill on startup
         log.info("Created default sample portfolio for user {}", ownerId)
         return saved
     }

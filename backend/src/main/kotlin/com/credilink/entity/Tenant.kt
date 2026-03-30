@@ -3,6 +3,7 @@ package com.credilink.entity
 import com.credilink.enums.SubscriptionTier
 import com.credilink.enums.TenantStatus
 import jakarta.persistence.*
+import java.math.BigDecimal
 import java.util.UUID
 
 @Entity(name = "AppTenant")
@@ -61,4 +62,29 @@ class Tenant : BaseEntity() {
 
     @Column(name = "logo_url", length = 500)
     var logoUrl: String? = null
+
+    // ── Risk threshold defaults (cascade to new portfolios) ──
+
+    @Column(name = "default_verdict_green_max_rate", precision = 5, scale = 2)
+    var defaultVerdictGreenMaxRate: BigDecimal = BigDecimal("6.00")
+
+    @Column(name = "default_verdict_green_max_tenor")
+    var defaultVerdictGreenMaxTenor: Int = 12
+
+    @Column(name = "default_verdict_amber_max_rate", precision = 5, scale = 2)
+    var defaultVerdictAmberMaxRate: BigDecimal = BigDecimal("10.00")
+
+    @Column(name = "default_verdict_amber_max_tenor")
+    var defaultVerdictAmberMaxTenor: Int = 24
+
+    // ── Reminder defaults (cascade to new portfolios) ──
+
+    @Column(name = "default_quiet_hours_start", length = 5)
+    var defaultQuietHoursStart: String = "22:00"
+
+    @Column(name = "default_quiet_hours_end", length = 5)
+    var defaultQuietHoursEnd: String = "07:00"
+
+    @Column(name = "default_max_reminders_per_loan")
+    var defaultMaxRemindersPerLoan: Int = 5
 }

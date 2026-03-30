@@ -3,12 +3,18 @@ import type { SubscriptionTier } from './auth.types'
 export interface SubscriptionPlanDetail {
   id: string
   tier: SubscriptionTier
-  maxInvestors: number
+  maxLenders: number
   maxLoans: number
   maxUsers: number
+  maxPortfolios: number
+  maxTaskRules: number
+  maxReminderRules: number
+  maxStorageMb: number
+  auditRetentionDays: number
+  exportFormats: string[]
   features: string[]
   monthlyPrice: number
-  monthlyPriceZar: number
+  monthlyPriceZar?: number
 }
 
 export interface CheckoutResponse {

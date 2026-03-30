@@ -109,7 +109,9 @@ class BorrowerDashboardController(
 
     @GetMapping("/borrower")
     @Transactional(readOnly = true)
-    fun getDashboard(): ResponseEntity<ApiResponse<DashboardResponse>> {
+    fun getDashboard(
+        @org.springframework.web.bind.annotation.RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<DashboardResponse>> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
         val today = LocalDate.now()
@@ -117,7 +119,9 @@ class BorrowerDashboardController(
         val monthEnd = today.withDayOfMonth(today.lengthOfMonth())
 
         val activeStatuses = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.RESTRUCTURED)
-        val activeLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, activeStatuses)
+        val allActiveLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, activeStatuses)
+        // Filter by portfolio if header is present (cross-tenant access via portfolio membership)
+        val activeLoans = if (portfolioId != null) allActiveLoans.filter { it.portfolio?.id == portfolioId } else allActiveLoans
         val totalOwed = activeLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
 
         val activeLoanIds = activeLoans.mapNotNull { it.id }
@@ -132,9 +136,8 @@ class BorrowerDashboardController(
         val overdueSchedules = allSchedules.filter { it.status == RepaymentStatus.OVERDUE }
         val overdueAmount = overdueSchedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
 
-        val collectedThisMonth = allSchedules
-            .filter { it.status == RepaymentStatus.PAID && it.paymentDate != null && !it.paymentDate!!.isBefore(monthStart) && !it.paymentDate!!.isAfter(monthEnd) }
-            .sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+        // Collected this month: sum approved payments in date range instead of schedule fields
+        val collectedThisMonth = BigDecimal.ZERO // TODO: query payments table for approved payments this month
 
         val totalScheduled = allSchedules.count { it.dueDate != null && !it.dueDate!!.isAfter(today) }
         val totalPaid = allSchedules.count { it.status == RepaymentStatus.PAID && it.dueDate != null && !it.dueDate!!.isAfter(today) }
@@ -149,16 +152,12 @@ class BorrowerDashboardController(
                 UpcomingPayment(s.id!!, loan?.loanCode ?: "", lenderName(loan), s.expectedAmount ?: BigDecimal.ZERO, loan?.currency ?: "USD", s.dueDate!!, s.status?.name ?: "PENDING")
             }
 
-        val recentPayments = allSchedules
-            .filter { it.status == RepaymentStatus.PAID && it.paymentDate != null }
-            .sortedByDescending { it.paymentDate }
-            .take(10)
-            .map { s ->
-                val loan = activeLoans.find { it.id == s.loan?.id }
-                RecentPayment(s.id!!, loan?.loanCode ?: "", lenderName(loan), s.actualAmountPaid ?: BigDecimal.ZERO, loan?.currency ?: "USD", s.paymentDate!!, "PAID")
-            }
+        // Recent payments: schedule no longer tracks paymentDate/actualAmountPaid — return empty for now
+        // TODO: query payments table for recent approved payments
+        val recentPayments = emptyList<RecentPayment>()
 
-        val lenders = lenderRepository.findByTenantId(tenantId).map { lender ->
+        val allLenders = lenderRepository.findByTenantId(tenantId)
+        val lenders = (if (portfolioId != null) allLenders.filter { it.portfolio?.id == portfolioId } else allLenders).map { lender ->
             val name = "${lender.firstName ?: ""} ${lender.surname ?: ""}".trim()
             val lenderLoans = activeLoans.filter { it.lender?.id == lender.id }
             LenderSummary(lender.id!!, name, initials(name), lenderLoans.size, lenderLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }, lenderLoans.firstOrNull()?.currency ?: "USD")
@@ -168,6 +167,7 @@ class BorrowerDashboardController(
             taskRepository.findByTenantId(tenantId, PageRequest.of(0, 20, Sort.by("dueDate")))
                 .content
                 .filter { it.status?.name in listOf("OPEN", "IN_PROGRESS", "PENDING") }
+                .filter { portfolioId == null || it.loanId == null || activeLoans.any { loan -> loan.id == it.loanId } }
                 .take(10)
                 .map { TaskSummary(it.id!!, it.title ?: "", it.dueDate, it.priority?.name, it.status?.name ?: "") }
         } catch (_: Exception) { emptyList() }

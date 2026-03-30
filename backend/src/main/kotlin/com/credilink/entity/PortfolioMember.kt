@@ -29,6 +29,15 @@ class PortfolioMember {
     @Column(name = "invited_by")
     var invitedBy: UUID? = null
 
+    @Column(name = "status", nullable = false, length = 20)
+    var status: String = "PENDING"
+
+    @Column(name = "accepted_at")
+    var acceptedAt: Instant? = null
+
+    @Column(name = "suspended_at")
+    var suspendedAt: Instant? = null
+
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: Instant = Instant.now()
 }

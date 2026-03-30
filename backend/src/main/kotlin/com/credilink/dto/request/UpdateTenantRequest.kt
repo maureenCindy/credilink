@@ -37,4 +37,19 @@ data class UpdateTenantRequest(
 
     @field:Size(max = 500, message = "Logo URL must not exceed 500 characters")
     val logoUrl: String? = null,
+
+    // ── Account-level defaults (cascade to owned portfolios) ──
+
+    val taskReminderDaysBefore: Int? = null,
+
+    val defaultVerdictGreenMaxRate: java.math.BigDecimal? = null,
+    val defaultVerdictGreenMaxTenor: Int? = null,
+    val defaultVerdictAmberMaxRate: java.math.BigDecimal? = null,
+    val defaultVerdictAmberMaxTenor: Int? = null,
+
+    @field:Size(max = 5, message = "Time must be HH:MM format")
+    val defaultQuietHoursStart: String? = null,
+    @field:Size(max = 5, message = "Time must be HH:MM format")
+    val defaultQuietHoursEnd: String? = null,
+    val defaultMaxRemindersPerLoan: Int? = null,
 )

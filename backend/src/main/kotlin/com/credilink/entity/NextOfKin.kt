@@ -7,7 +7,7 @@ import jakarta.persistence.*
 class NextOfKin : TenantAwareBaseEntity() {
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "investor_id", nullable = false)
+    @JoinColumn(name = "lender_id", nullable = false)
     var lender: Lender? = null
 
     @Column(name = "full_name", nullable = false, length = 200)

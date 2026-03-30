@@ -7,7 +7,7 @@ import java.util.UUID
 @Table(name = "investor_payment_methods")
 class LenderPaymentMethod : TenantAwareBaseEntity() {
 
-    @Column(name = "investor_id", nullable = false)
+    @Column(name = "lender_id", nullable = false)
     var lenderId: UUID? = null
 
     @Column(name = "method", nullable = false, length = 20)

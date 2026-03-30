@@ -10,6 +10,7 @@ import com.credilink.enums.LenderStatus
 import com.credilink.iam.AuthContext
 import com.credilink.service.LenderService
 import com.credilink.service.StaffPermissionService
+import dev.mpofusindie.iam.security.FieldFiltered
 import dev.mpofusindie.iam.security.RequiresPermission
 import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
@@ -38,18 +39,21 @@ class LenderController(
 
     @GetMapping
     @RequiresPermission(resource = "lenders", action = "read")
+    @FieldFiltered(resource = "lenders")
     fun getLenders(
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) status: LenderStatus?,
-        @PageableDefault(size = 20) pageable: Pageable
+        @PageableDefault(size = 20) pageable: Pageable,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: java.util.UUID?
     ): ResponseEntity<ApiResponse<List<LenderResponse>>> {
         val auth = AuthContext.current()
-        val (lenders, pagination) = lenderService.getLenders(auth.tenantId, search, status, pageable, shaperFor(auth))
+        val (lenders, pagination) = lenderService.getLenders(auth.tenantId, search, status, pageable, shaperFor(auth), portfolioId)
         return ResponseEntity.ok(ApiResponse(data = lenders, message = "Success", status = 200, pagination = pagination))
     }
 
     @GetMapping("/{id}")
     @RequiresPermission(resource = "lenders", action = "read")
+    @FieldFiltered(resource = "lenders")
     fun getLender(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LenderResponse>> {

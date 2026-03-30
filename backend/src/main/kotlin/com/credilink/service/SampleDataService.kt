@@ -182,25 +182,17 @@ class SampleDataService(
             }
 
             val isPaid = status == RepaymentStatus.PAID
-            val amountPaid = if (isPaid) monthlyAmount else BigDecimal.ZERO
 
             if (isPaid) {
                 runningBalance = runningBalance.subtract(monthlyAmount)
             }
 
             val savedSchedule = repaymentScheduleRepository.save(RepaymentSchedule().apply {
-                this.tenantId = loan.tenantId
                 this.loan = loan
                 this.periodNumber = period
                 this.dueDate = dueDate
                 this.expectedAmount = monthlyAmount
-                this.actualAmountPaid = amountPaid
-                this.outstandingBalance = if (isPaid) BigDecimal.ZERO else monthlyAmount
-                this.variance = if (isPaid) BigDecimal.ZERO else monthlyAmount.negate()
                 this.status = status
-                if (isPaid) {
-                    this.paymentDate = dueDate
-                }
             })
 
             // Create payment record for paid periods
@@ -208,6 +200,7 @@ class SampleDataService(
                 val method = methods[(period - 1) % methods.size]
                 paymentRepository.save(Payment().apply {
                     this.tenantId = loan.tenantId
+                    this.portfolioId = loan.portfolio?.id
                     this.repaymentScheduleId = savedSchedule.id
                     this.loanId = loan.id
                     this.amount = monthlyAmount

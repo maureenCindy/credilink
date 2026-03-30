@@ -35,6 +35,15 @@ class PortfolioMemberController(
     private val memberService: PortfolioMemberService
 ) {
 
+    @GetMapping("/me")
+    fun getMyMembership(
+        @PathVariable portfolioId: UUID
+    ): ResponseEntity<ApiResponse<Map<String, Any?>>> {
+        val auth = AuthContext.current()
+        val member = memberService.getMyMembership(portfolioId, auth.userId)
+        return ResponseEntity.ok(ApiResponse(data = member, message = "Success", status = 200))
+    }
+
     @GetMapping
     fun listMembers(
         @PathVariable portfolioId: UUID,

@@ -51,14 +51,10 @@ object PermissionRegistry {
                 FieldDef("firstName", "First Name", "basic"),
                 FieldDef("email", "Email", "basic"),
                 FieldDef("phone", "Phone", "standard"),
-                FieldDef("physicalAddress", "Address", "standard"),
-                FieldDef("preferredCurrencies", "Currency", "standard", maskable = false),
-                FieldDef("preferredChannels", "Channels", "standard", maskable = false),
-                FieldDef("nationalId", "National ID", "full"),
-                FieldDef("bankName", "Bank Name", "full"),
-                FieldDef("bankAccountNumber", "Bank Account", "full"),
-                FieldDef("bankBranchCode", "Bank Branch Code", "full"),
-                FieldDef("taxId", "Tax ID", "full")
+                FieldDef("address", "Address", "standard"),
+                FieldDef("preferredCurrency", "Currency", "standard", maskable = false),
+                FieldDef("notificationChannel", "Channel", "standard", maskable = false),
+                FieldDef("idNumber", "ID Number", "full")
             )
         ),
 

@@ -34,6 +34,7 @@ class ReportController(
     @PostMapping("/generate")
     @RequiresPermission(resource = "reports", action = "export")
     fun generateReport(
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?,
         @Valid @RequestBody request: GenerateReportRequest
     ): ResponseEntity<ByteArray> {
         val auth = AuthContext.current()
@@ -59,7 +60,8 @@ class ReportController(
     fun getLenderStatement(
         @RequestParam(required = false) lenderId: UUID?,
         @RequestParam(required = false) dateFrom: String?,
-        @RequestParam(required = false) dateTo: String?
+        @RequestParam(required = false) dateTo: String?,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<List<LenderStatementResponse>>> {
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
@@ -70,7 +72,9 @@ class ReportController(
 
     @GetMapping("/portfolio-summary")
     @RequiresPermission(resource = "reports", action = "read")
-    fun getPortfolioSummary(): ResponseEntity<ApiResponse<PortfolioSummaryResponse>> {
+    fun getPortfolioSummary(
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<PortfolioSummaryResponse>> {
         val auth = AuthContext.current()
         val data = reportDataService.getPortfolioSummary(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
@@ -80,7 +84,8 @@ class ReportController(
     @RequiresPermission(resource = "reports", action = "read")
     fun getRepaymentScheduleReport(
         @RequestParam(required = false) dateFrom: String?,
-        @RequestParam(required = false) dateTo: String?
+        @RequestParam(required = false) dateTo: String?,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<RepaymentScheduleReportResponse>> {
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now()
@@ -93,7 +98,8 @@ class ReportController(
     @RequiresPermission(resource = "reports", action = "read")
     fun getCollectionsReport(
         @RequestParam(required = false) dateFrom: String?,
-        @RequestParam(required = false) dateTo: String?
+        @RequestParam(required = false) dateTo: String?,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<CollectionsReportResponse>> {
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().withDayOfMonth(1)
@@ -104,7 +110,9 @@ class ReportController(
 
     @GetMapping("/overdue-aging")
     @RequiresPermission(resource = "reports", action = "read")
-    fun getOverdueAgingReport(): ResponseEntity<ApiResponse<OverdueAgingReportResponse>> {
+    fun getOverdueAgingReport(
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<OverdueAgingReportResponse>> {
         val auth = AuthContext.current()
         val data = reportDataService.getOverdueAgingReport(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
@@ -113,7 +121,8 @@ class ReportController(
     @GetMapping("/loan-book")
     @RequiresPermission(resource = "reports", action = "read")
     fun getLoanBookReport(
-        @RequestParam(required = false) status: String?
+        @RequestParam(required = false) status: String?,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<LoanBookReportResponse>> {
         val auth = AuthContext.current()
         val loanStatus = status?.let { LoanStatus.valueOf(it) }
@@ -125,7 +134,8 @@ class ReportController(
     @RequiresPermission(resource = "reports", action = "read")
     fun getPaymentHistoryReport(
         @RequestParam(required = false) dateFrom: String?,
-        @RequestParam(required = false) dateTo: String?
+        @RequestParam(required = false) dateTo: String?,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<PaymentHistoryReportResponse>> {
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(3)
@@ -138,7 +148,8 @@ class ReportController(
     @RequiresPermission(resource = "reports", action = "read")
     fun getTaskPerformanceReport(
         @RequestParam(required = false) dateFrom: String?,
-        @RequestParam(required = false) dateTo: String?
+        @RequestParam(required = false) dateTo: String?,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<TaskPerformanceReportResponse>> {
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(3)
@@ -151,7 +162,8 @@ class ReportController(
     @RequiresPermission(resource = "reports", action = "read")
     fun getDisbursementReport(
         @RequestParam(required = false) dateFrom: String?,
-        @RequestParam(required = false) dateTo: String?
+        @RequestParam(required = false) dateTo: String?,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<DisbursementReportResponse>> {
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
@@ -164,7 +176,8 @@ class ReportController(
     @RequiresPermission(resource = "reports", action = "read")
     fun getAuditTrailReport(
         @RequestParam(required = false) entityType: String?,
-        @RequestParam(required = false) action: String?
+        @RequestParam(required = false) action: String?,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<AuditTrailReportResponse>> {
         val auth = AuthContext.current()
         val auditAction = action?.let { AuditAction.valueOf(it) }

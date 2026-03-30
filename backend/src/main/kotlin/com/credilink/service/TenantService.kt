@@ -36,7 +36,8 @@ class TenantService(
     private val auditService: AuditService,
     private val otpService: OtpService,
     private val portfolioService: PortfolioService,
-    private val sampleDataService: SampleDataService
+    private val sampleDataService: SampleDataService,
+    private val portfolioMemberRepository: com.credilink.repository.PortfolioMemberRepository
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -64,7 +65,6 @@ class TenantService(
             email = request.email
             firstName = request.firstName
             lastName = request.lastName
-            role = Role.OWNER
         }
 
         val savedUser = userRepository.save(user)
@@ -87,10 +87,16 @@ class TenantService(
         savedUser.authProvider = "otp"
         userRepository.save(savedUser)
 
-        // Create default portfolio with sample data
-        val ownerName = "${request.firstName} ${request.lastName}".trim()
-        val portfolio = portfolioService.createDefaultPortfolio(savedTenant.id!!, savedUser.id!!, ownerName)
-        sampleDataService.populate(portfolio)
+        // Check if user was already invited to portfolios (via email before signup)
+        val existingMemberships = portfolioMemberRepository.findByUserId(savedUser.id!!)
+        if (existingMemberships.isEmpty()) {
+            // New user with no invitations — create sample portfolio with seed data
+            val ownerName = "${request.firstName} ${request.lastName}".trim()
+            val portfolio = portfolioService.createDefaultPortfolio(savedTenant.id!!, savedUser.id!!, ownerName)
+            sampleDataService.populate(portfolio)
+        } else {
+            log.info("User {} has {} existing portfolio memberships — skipping sample portfolio", savedUser.email, existingMemberships.size)
+        }
 
         // Send OTP so user can login immediately after signup
         otpService.sendOtp(savedUser)
@@ -126,7 +132,7 @@ class TenantService(
             currentLoans = loanRepository.countByTenantId(tenantId),
             maxLoans = plan.maxLoans ?: throw IllegalStateException("Plan maxLoans must not be null"),
             activeLoans = loanRepository.countByTenantIdAndStatusIn(tenantId, activeStatuses),
-            currentUsers = userRepository.countByTenantIdAndRoleNot(tenantId, com.credilink.enums.Role.OWNER),
+            currentUsers = userRepository.countByTenantId(tenantId) - 1, // Exclude owner
             maxUsers = plan.maxUsers ?: throw IllegalStateException("Plan maxUsers must not be null")
         )
     }
@@ -147,6 +153,16 @@ class TenantService(
         request.tagline?.let { tenant.tagline = it.trim().ifBlank { null } }
         request.brandColor?.let { tenant.brandColor = it.trim() }
         request.logoUrl?.let { tenant.logoUrl = it.trim().ifBlank { null } }
+
+        // Account-level defaults
+        request.taskReminderDaysBefore?.let { tenant.taskReminderDaysBefore = it.coerceIn(1, 30) }
+        request.defaultVerdictGreenMaxRate?.let { tenant.defaultVerdictGreenMaxRate = it }
+        request.defaultVerdictGreenMaxTenor?.let { tenant.defaultVerdictGreenMaxTenor = it.coerceIn(1, 120) }
+        request.defaultVerdictAmberMaxRate?.let { tenant.defaultVerdictAmberMaxRate = it }
+        request.defaultVerdictAmberMaxTenor?.let { tenant.defaultVerdictAmberMaxTenor = it.coerceIn(1, 120) }
+        request.defaultQuietHoursStart?.let { tenant.defaultQuietHoursStart = it.trim() }
+        request.defaultQuietHoursEnd?.let { tenant.defaultQuietHoursEnd = it.trim() }
+        request.defaultMaxRemindersPerLoan?.let { tenant.defaultMaxRemindersPerLoan = it.coerceIn(1, 20) }
 
         val saved = tenantRepository.save(tenant)
 

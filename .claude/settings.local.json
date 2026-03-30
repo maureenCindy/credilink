@@ -36,7 +36,17 @@
       "Bash(grep -r \"@PostMapping\\\\|@GetMapping\\\\|@PutMapping\\\\|@PatchMapping\\\\|@DeleteMapping\" /Users/maureen/workspace/maureen-dev/projects/credilink/backend/src/main/kotlin/com/credilink/controller/*.kt)",
       "Bash(PGPASSWORD=credilink psql -h localhost -U credilink -d credilink -c \":*)",
       "Bash(pkill -f \"gradlew bootRun\")",
-      "Bash(xargs kill:*)"
+      "Bash(xargs kill:*)",
+      "Bash(PGPASSWORD=credilink psql -h localhost -U credilink -d postgres -c \":*)",
+      "Bash(PGPASSWORD=credilink psql -h localhost -U credilink -d postgres -c \"DROP DATABASE IF EXISTS credilink;\")",
+      "Bash(PGPASSWORD=credilink psql -h localhost -U credilink -d postgres -c \"CREATE DATABASE credilink OWNER credilink;\")",
+      "Bash(PGPASSWORD=credilink psql -h localhost -U credilink -d postgres -c \"SELECT pg_terminate_backend\\(pid\\) FROM pg_stat_activity WHERE datname = ''credilink'' AND pid <> pg_backend_pid\\(\\);\")",
+      "Bash(grep -r \"logout\\\\|revoke\" /Users/maureen/workspace/maureen-dev/projects/credilink/backend/src/main/kotlin --include=*.kt)",
+      "Bash(lsof -ti:8080)",
+      "Bash(lsof -ti:8081)",
+      "Bash(javap -v /tmp/dev/mpofusindie/iam/service/ResourceService.class)",
+      "Bash(javap -public /tmp/dev/mpofusindie/iam/service/ResourceService.class)",
+      "Bash(javap -v /tmp/dev/mpofusindie/iam/interceptor/FieldFilterAdvice.class)"
     ]
   }
 }

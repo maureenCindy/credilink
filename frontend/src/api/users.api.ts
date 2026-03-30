@@ -59,7 +59,7 @@ export const usersApi = {
   delete: (id: string) =>
     apiClient.delete<ApiResponse<null>>(`/users/${id}`),
 
-  updateProfile: (data: { phone?: string }) =>
+  updateProfile: (data: { firstName?: string; lastName?: string; phone?: string }) =>
     apiClient.patch<ApiResponse<User>>('/users/me', data),
 
   getMyPermissions: () =>

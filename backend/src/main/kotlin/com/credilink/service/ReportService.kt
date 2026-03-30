@@ -114,14 +114,13 @@ class ReportService(
     }
 
     private fun generateRepaymentSummary(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
-        val headers = arrayOf("Loan Code", "Period", "Due Date", "Expected Amount", "Actual Paid", "Variance", "Outstanding", "Status")
+        val headers = arrayOf("Loan Code", "Period", "Due Date", "Expected Amount", "Status")
         val schedules = repaymentScheduleRepository.findByTenantId(tenantId)
         val data = schedules.map { s ->
             val loanCode = s.loan?.loanCode ?: "—"
             arrayOf(
                 loanCode, s.periodNumber?.toString() ?: "", s.dueDate?.toString() ?: "",
-                s.expectedAmount?.toPlainString() ?: "0", s.actualAmountPaid?.toPlainString() ?: "0",
-                s.variance?.toPlainString() ?: "0", s.outstandingBalance?.toPlainString() ?: "0",
+                s.expectedAmount?.toPlainString() ?: "0",
                 s.status.name
             )
         }
@@ -314,10 +313,6 @@ class ReportService(
     private fun getAllowedFormats(tenantId: UUID): List<String> {
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier) ?: return listOf("CSV")
-        val features = plan.features ?: ""
-        val formats = mutableListOf("CSV")
-        if (features.contains("excel_reports")) formats.add("XLSX")
-        if (features.contains("pdf_reports")) formats.add("PDF")
-        return formats
+        return plan.exportFormats.ifEmpty { listOf("CSV") }
     }
 }

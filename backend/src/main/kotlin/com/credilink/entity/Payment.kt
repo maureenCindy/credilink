@@ -55,4 +55,7 @@ class Payment : TenantAwareBaseEntity() {
 
     @Column(name = "recorded_by", nullable = false)
     var recordedBy: UUID? = null
+
+    @Column(name = "portfolio_id")
+    var portfolioId: UUID? = null
 }

@@ -1,9 +1,7 @@
 package com.credilink.entity
 
-import com.credilink.enums.Role
 import jakarta.persistence.*
 import java.time.Instant
-import java.util.UUID
 
 @Entity(name = "AppUser")
 @Table(
@@ -21,10 +19,6 @@ class User : TenantAwareBaseEntity() {
     @Column(name = "last_name", nullable = false, length = 100)
     var lastName: String? = null
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false)
-    var role: Role? = null
-
     @Column(name = "phone", length = 20)
     var phone: String? = null
 
@@ -33,9 +27,6 @@ class User : TenantAwareBaseEntity() {
 
     @Column(name = "is_2fa_enabled", nullable = false)
     var is2faEnabled: Boolean = false
-
-    @Column(name = "investor_id")
-    var lenderId: UUID? = null
 
     @Column(name = "last_login_at")
     var lastLoginAt: Instant? = null
@@ -58,14 +49,8 @@ class User : TenantAwareBaseEntity() {
     @Column(name = "google_id", length = 255)
     var googleId: String? = null
 
-    @Column(name = "staff_group_id")
-    var staffGroupId: UUID? = null
-
     @Column(name = "status", length = 30)
     var status: String = "Active"
-
-    @Column(name = "status_reason", length = 255)
-    var statusReason: String? = null
 
     @Column(name = "external_id", length = 255)
     var externalId: String? = null

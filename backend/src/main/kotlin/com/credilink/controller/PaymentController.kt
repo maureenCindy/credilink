@@ -31,10 +31,11 @@ class PaymentController(
     @RequiresPermission(resource = "payments", action = "read")
     fun getPayments(
         @RequestParam(required = false) status: PaymentStatus?,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<PaymentResponse>>> {
         val auth = AuthContext.current()
-        val (payments, pagination) = paymentService.getPayments(auth.tenantId, status, pageable)
+        val (payments, pagination) = paymentService.getPayments(auth.tenantId, status, pageable, portfolioId = portfolioId)
         return ResponseEntity.ok(
             ApiResponse(data = payments, message = "Success", status = 200, pagination = pagination)
         )
@@ -118,7 +119,9 @@ class PaymentController(
 
     @GetMapping("/dashboard")
     @RequiresPermission(resource = "payments", action = "read")
-    fun getFinanceDashboard(): ResponseEntity<ApiResponse<FinanceDashboardResponse>> {
+    fun getFinanceDashboard(
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<FinanceDashboardResponse>> {
         val auth = AuthContext.current()
         val dashboard = paymentService.getFinanceDashboard(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = dashboard, message = "Success", status = 200))

@@ -17,4 +17,13 @@ data class TenantResponse(
     val brandColor: String,
     val logoUrl: String?,
     val createdAt: String,
+    // Account-level defaults
+    val taskReminderDaysBefore: Int,
+    val defaultVerdictGreenMaxRate: String,
+    val defaultVerdictGreenMaxTenor: Int,
+    val defaultVerdictAmberMaxRate: String,
+    val defaultVerdictAmberMaxTenor: Int,
+    val defaultQuietHoursStart: String,
+    val defaultQuietHoursEnd: String,
+    val defaultMaxRemindersPerLoan: Int,
 )

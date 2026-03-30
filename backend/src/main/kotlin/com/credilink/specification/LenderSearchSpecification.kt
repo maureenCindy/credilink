@@ -9,7 +9,8 @@ class LenderSearchSpecification(
     tenantId: UUID,
     search: String?,
     private val status: LenderStatus? = null,
-) : TenantSearchSpecification<Lender>(tenantId, search) {
+    portfolioId: UUID? = null,
+) : TenantSearchSpecification<Lender>(tenantId, search, portfolioId) {
 
     override fun searchFilter(): Specification<Lender>? {
         if (search.isNullOrBlank()) return null

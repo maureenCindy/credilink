@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
+import { RoleSimulationBanner } from './RoleSimulationBanner'
 import { useUiStore } from '@/stores/ui.store'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { PermissionProvider } from '@/providers/PermissionProvider'
@@ -21,6 +22,7 @@ export default function AppLayout() {
             sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
           )}
         >
+          <RoleSimulationBanner />
           <Header />
           <main className="flex-1 overflow-y-auto bg-background p-6">
             <ErrorBoundary>

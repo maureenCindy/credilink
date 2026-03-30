@@ -20,7 +20,7 @@ export const useTenantStore = create<TenantStore>()(
     canCreateLender: () => {
       const usage = get().usage
       if (!usage) return false
-      return usage.currentInvestors < usage.maxInvestors
+      return usage.currentLenders < usage.maxLenders
     },
 
     canCreateLoan: () => {

@@ -36,10 +36,11 @@ class LoanController(
     fun getLoans(
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) status: LoanStatus?,
-        @PageableDefault(size = 20) pageable: Pageable
+        @PageableDefault(size = 20) pageable: Pageable,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<List<LoanResponse>>> {
         val auth = AuthContext.current()
-        val (loans, pagination) = loanService.getLoans(auth.tenantId, search, status, pageable, shaperFor(auth))
+        val (loans, pagination) = loanService.getLoans(auth.tenantId, search, status, pageable, shaperFor(auth), portfolioId)
         return ResponseEntity.ok(ApiResponse(data = loans, message = "Success", status = 200, pagination = pagination))
     }
 

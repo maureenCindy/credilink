@@ -27,19 +27,17 @@ export function Sidebar() {
   const planTier = useAuthStore((s) => s.tenant?.subscriptionTier)
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
-  const { canAccess, isOwner } = usePermissions()
+  const { canAccess, isOwner, isLoaded } = usePermissions()
 
   const visibleItems = useMemo(() =>
     NAV_ITEMS.filter((item) => {
-      // Basic role check
-      if (!userRole || !item.roles.includes(userRole)) return false
-      // Owner-only items
-      if (item.ownerOnly && !isOwner) return false
-      // Entity permission check for staff
-      if (item.entity && !isOwner && !canAccess(item.entity)) return false
+      // While permissions are loading, show all items (avoid blank sidebar)
+      if (!isLoaded) return true
+      // Filter by IAM resource permission
+      if (item.entity && !canAccess(item.entity)) return false
       return true
     }),
-    [userRole, isOwner, canAccess]
+    [canAccess, isLoaded]
   )
 
 

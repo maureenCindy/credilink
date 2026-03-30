@@ -23,7 +23,12 @@ data class SubscriptionPlanResponse(
     val maxLenders: Int,
     val maxLoans: Int,
     val maxUsers: Int,
+    val maxPortfolios: Int,
+    val maxTaskRules: Int,
+    val maxReminderRules: Int,
+    val maxStorageMb: Int,
+    val auditRetentionDays: Int,
+    val exportFormats: List<String>,
     val features: List<String>,
-    val monthlyPrice: BigDecimal,
-    val monthlyPriceZar: BigDecimal
+    val monthlyPrice: BigDecimal
 )

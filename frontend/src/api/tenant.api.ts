@@ -18,6 +18,15 @@ export interface UpdateTenantPayload {
   tagline?: string
   brandColor?: string
   logoUrl?: string
+  // Account-level defaults
+  taskReminderDaysBefore?: number
+  defaultVerdictGreenMaxRate?: number
+  defaultVerdictGreenMaxTenor?: number
+  defaultVerdictAmberMaxRate?: number
+  defaultVerdictAmberMaxTenor?: number
+  defaultQuietHoursStart?: string
+  defaultQuietHoursEnd?: string
+  defaultMaxRemindersPerLoan?: number
 }
 
 export const tenantApi = {

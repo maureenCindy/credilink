@@ -44,7 +44,8 @@ class PaymentService(
     fun getPayments(
         tenantId: UUID,
         status: PaymentStatus?,
-        pageable: Pageable
+        pageable: Pageable,
+        portfolioId: UUID? = null
     ): Pair<List<PaymentResponse>, PaginationInfo> {
         val page = if (status != null) {
             paymentRepository.findByTenantIdAndStatus(tenantId, status, pageable)
@@ -52,7 +53,15 @@ class PaymentService(
             paymentRepository.findByTenantId(tenantId, pageable)
         }
 
-        val responses = paymentEnrichmentService.enrichPaymentResponses(page.content)
+        // Filter by portfolio: payments are linked to loans which carry a portfolio_id
+        val filtered = if (portfolioId != null) {
+            val loanIds = loanRepository.findByTenantIdAndPortfolioId(tenantId, portfolioId, Pageable.unpaged()).content.mapNotNull { it.id }.toSet()
+            page.content.filter { it.loanId in loanIds }
+        } else {
+            page.content
+        }
+
+        val responses = paymentEnrichmentService.enrichPaymentResponses(filtered)
         val pagination = PaginationInfo(
             page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
         )
@@ -80,6 +89,7 @@ class PaymentService(
 
         val payment = Payment().apply {
             this.tenantId = tenantId
+            this.portfolioId = loan.portfolio?.id
             repaymentScheduleId = scheduleId
             loanId = loan.id
             amount = request.amount
@@ -270,19 +280,12 @@ class PaymentService(
                 .filter { it.status == PaymentStatus.APPROVED }
                 .sumOf { it.amount ?: BigDecimal.ZERO }
 
-            repayment.actualAmountPaid = totalPaid
-            repayment.paymentDate = paymentDate
-            repayment.variance = (repayment.expectedAmount ?: BigDecimal.ZERO).subtract(totalPaid)
-
             val newStatus = when {
                 totalPaid >= (repayment.expectedAmount ?: BigDecimal.ZERO) -> RepaymentStatus.PAID
                 totalPaid > BigDecimal.ZERO -> RepaymentStatus.PARTIAL
                 else -> repayment.status
             }
             repayment.status = newStatus
-
-            repayment.outstandingBalance = (repayment.expectedAmount ?: BigDecimal.ZERO).subtract(totalPaid)
-                .coerceAtLeast(BigDecimal.ZERO)
 
             repaymentScheduleRepository.save(repayment)
 
@@ -305,7 +308,7 @@ class PaymentService(
                         taskStatusHistoryService.recordStatusChange(task, oldTaskStatus, TaskStatus.COMPLETED, null)
 
                         auditService.log(
-                            tenantId = repayment.tenantId ?: throw IllegalStateException("Repayment tenantId must not be null"),
+                            tenantId = loan.tenantId ?: throw IllegalStateException("Loan tenantId must not be null"),
                             userId = loan.createdBy ?: throw IllegalStateException("Loan createdBy must not be null"),
                             action = AuditAction.STATUS_CHANGE,
                             entityType = "Task",

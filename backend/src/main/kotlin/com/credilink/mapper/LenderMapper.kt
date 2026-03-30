@@ -14,20 +14,12 @@ fun Lender.toResponse(masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): Len
         lenderCode = lenderCode!!,
         surname = masker.mask(e, "basic", surname, m)!!,
         firstName = masker.mask(e, "basic", firstName, m)!!,
-        nationalId = masker.mask(e, "full", nationalId, m),
-        email = masker.mask(e, "basic", email, m)!!,
-        phone = masker.mask(e, "standard", phone, m)!!,
-        physicalAddress = masker.mask(e, "standard", physicalAddress, m),
-        preferredCurrencies = masker.hideList(e, "standard",
-            preferredCurrencies.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        ),
-        preferredChannels = masker.hideList(e, "standard",
-            preferredChannels.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        ),
-        bankName = masker.mask(e, "full", bankName, m),
-        bankAccountNumber = masker.mask(e, "full", bankAccountNumber, m),
-        bankBranchCode = masker.mask(e, "full", bankBranchCode, m),
-        taxId = masker.mask(e, "full", taxId, m),
+        idNumber = masker.mask(e, "full", idNumber, m),
+        email = masker.mask(e, "basic", email, m),
+        phone = masker.mask(e, "standard", phone, m),
+        address = masker.mask(e, "standard", address, m),
+        preferredCurrency = masker.mask(e, "standard", preferredCurrency, m),
+        notificationChannel = masker.mask(e, "standard", notificationChannel, m),
         status = status.name,
         createdAt = createdAt.toString()
     )

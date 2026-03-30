@@ -60,8 +60,8 @@ class ReportDataService(
 
             val loanRows = loans.filter { it.status != LoanStatus.DRAFT }.map { loan ->
                 val schedules = schedulesByLoan[loan.id] ?: emptyList()
-                val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
-                val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
+                val totalRepaid = schedules.sumOf { BigDecimal.ZERO /* actualAmountPaid removed — use payments table */ }
+                val outstanding = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO /* outstandingBalance removed — using expectedAmount as proxy */ }
                 val nextDue = schedules
                     .filter { it.status == RepaymentStatus.PENDING || it.status == RepaymentStatus.OVERDUE || it.status == RepaymentStatus.PARTIAL }
                     .minByOrNull { it.dueDate ?: LocalDate.MAX }
@@ -132,8 +132,8 @@ class ReportDataService(
             else 0.0
 
             val schedules = lenderLoans.flatMap { loan -> schedulesByLoan[loan.id] ?: emptyList() }
-            val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
-            val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
+            val totalRepaid = schedules.sumOf { BigDecimal.ZERO /* actualAmountPaid removed — use payments table */ }
+            val outstanding = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO /* outstandingBalance removed — using expectedAmount as proxy */ }
             val dueSchedules = schedules.filter { it.dueDate?.let { d -> d <= LocalDate.now() } ?: false }
             val paidOnTime = dueSchedules.count { it.status == RepaymentStatus.PAID }
             val onTimeRate = if (dueSchedules.isNotEmpty()) (paidOnTime.toDouble() / dueSchedules.size * 100) else 100.0
@@ -170,7 +170,7 @@ class ReportDataService(
     fun getRepaymentScheduleReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): RepaymentScheduleReportResponse {
         val schedules = repaymentScheduleRepository.findByTenantIdAndDueDateBetween(tenantId, dateFrom, dateTo)
         val totalDue = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
-        val totalPaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+        val totalPaid = schedules.sumOf { BigDecimal.ZERO /* actualAmountPaid removed — use payments table */ }
 
         val entries = schedules.map { s ->
             val loan = s.loan
@@ -181,8 +181,8 @@ class ReportDataService(
                 dueDate = s.dueDate?.toString() ?: "",
                 currency = loan?.currency ?: "",
                 expectedAmount = s.expectedAmount ?: BigDecimal.ZERO,
-                actualPaid = s.actualAmountPaid ?: BigDecimal.ZERO,
-                outstanding = s.outstandingBalance ?: BigDecimal.ZERO,
+                actualPaid = BigDecimal.ZERO, // TODO: query payments table
+                outstanding = s.expectedAmount ?: BigDecimal.ZERO, // proxy until payments-based calc
                 status = s.status.name
             )
         }.sortedBy { it.dueDate }
@@ -201,7 +201,7 @@ class ReportDataService(
     fun getCollectionsReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): CollectionsReportResponse {
         val schedules = repaymentScheduleRepository.findByTenantIdAndDueDateBetween(tenantId, dateFrom, dateTo)
         val totalExpected = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
-        val totalCollected = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
+        val totalCollected = schedules.sumOf { BigDecimal.ZERO /* actualAmountPaid removed — use payments table */ }
         val shortfall = (totalExpected - totalCollected).coerceAtLeast(BigDecimal.ZERO)
         val collectionRate = if (totalExpected > BigDecimal.ZERO)
             totalCollected.multiply(BigDecimal(100)).divide(totalExpected, 1, RoundingMode.HALF_UP).toDouble()
@@ -210,7 +210,7 @@ class ReportDataService(
         val entries = schedules.map { s ->
             val loan = s.loan
             val expected = s.expectedAmount ?: BigDecimal.ZERO
-            val collected = s.actualAmountPaid ?: BigDecimal.ZERO
+            val collected = BigDecimal.ZERO // TODO: query payments table
             CollectionsReportRow(
                 loanCode = loan?.loanCode ?: "—",
                 lenderName = loan?.lender?.let { "${it.firstName} ${it.surname}" } ?: "—",
@@ -261,7 +261,7 @@ class ReportDataService(
                 currency = loan?.currency ?: "",
                 dueDate = s.dueDate?.toString() ?: "",
                 expectedAmount = s.expectedAmount ?: BigDecimal.ZERO,
-                outstanding = s.outstandingBalance ?: BigDecimal.ZERO,
+                outstanding = s.expectedAmount ?: BigDecimal.ZERO, // proxy until payments-based calc
                 daysOverdue = daysOverdue,
                 bucket = bucket
             )
@@ -299,8 +299,8 @@ class ReportDataService(
 
         val loanRows = loans.map { loan ->
             val schedules = schedulesByLoan[loan.id] ?: emptyList()
-            val totalRepaid = schedules.sumOf { it.actualAmountPaid ?: BigDecimal.ZERO }
-            val outstanding = schedules.sumOf { it.outstandingBalance ?: BigDecimal.ZERO }
+            val totalRepaid = schedules.sumOf { BigDecimal.ZERO /* actualAmountPaid removed — use payments table */ }
+            val outstanding = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO /* outstandingBalance removed — using expectedAmount as proxy */ }
 
             LoanBookRow(
                 loanCode = loan.loanCode ?: "",

@@ -10,7 +10,7 @@ import java.util.UUID
 class KycDocument : TenantAwareBaseEntity() {
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "investor_id", nullable = false)
+    @JoinColumn(name = "lender_id", nullable = false)
     var lender: Lender? = null
 
     @Enumerated(EnumType.STRING)

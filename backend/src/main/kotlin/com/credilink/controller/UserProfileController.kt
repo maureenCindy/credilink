@@ -5,9 +5,7 @@ import com.credilink.iam.AuthContext
 import com.credilink.mapper.toResponse
 import com.credilink.repository.UserRepository
 import org.springframework.http.ResponseEntity
-import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.bind.annotation.*
 
 /**
  * User profile + legacy permission stubs.
@@ -16,13 +14,31 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/api/v1")
 class UserProfileController(
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val tenantRepository: com.credilink.repository.TenantRepository
 ) {
     @GetMapping("/users/me")
     fun getMe(): ResponseEntity<ApiResponse<Any>> {
         val auth = AuthContext.current()
         val user = userRepository.findById(auth.userId).orElseThrow()
-        return ResponseEntity.ok(ApiResponse(data = user.toResponse(), message = "Success", status = 200))
+        val tenant = tenantRepository.findById(auth.tenantId).orElseThrow()
+        val role = if (tenant.ownerUserId == user.id) "OWNER" else "STAFF"
+        return ResponseEntity.ok(ApiResponse(data = user.toResponse(role), message = "Success", status = 200))
+    }
+
+    @PatchMapping("/users/me")
+    fun updateMe(@RequestBody body: Map<String, String?>): ResponseEntity<ApiResponse<Any>> {
+        val auth = AuthContext.current()
+        val user = userRepository.findById(auth.userId).orElseThrow()
+        val tenant = tenantRepository.findById(auth.tenantId).orElseThrow()
+        val role = if (tenant.ownerUserId == user.id) "OWNER" else "STAFF"
+
+        body["firstName"]?.let { user.firstName = it }
+        body["lastName"]?.let { user.lastName = it }
+        body["phone"]?.let { user.phone = it }
+
+        val saved = userRepository.save(user)
+        return ResponseEntity.ok(ApiResponse(data = saved.toResponse(role), message = "Profile updated", status = 200))
     }
 
     /**
