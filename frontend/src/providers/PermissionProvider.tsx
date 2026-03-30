@@ -4,6 +4,7 @@ import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
 import { useAuthStore } from '@/stores/auth.store'
 import { useActivePortfolio, usePortfolioStore } from '@/stores/portfolio.store'
+import { usePermissions as useIAMPermissions } from '@mpofusindie/iam-react'
 import apiClient from '@/api/client'
 import type {
   UserPermissions,
@@ -66,31 +67,19 @@ const PermissionContext = createContext<PermissionContextValue>({
 
 // ── Provider ──
 
-/** Shape of a role's JSONB permissions from portfolio_roles */
-interface RolePermissionsJson {
-  id: string
-  name: string
-  permissions: Record<string, { enabled?: boolean; actions?: string[]; fieldVisibility?: Record<string, string> }>
-}
-
 export function PermissionProvider({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const userRole = useAuthStore((s) => s.user?.role)
+  const userId = useAuthStore((s) => s.user?.id)
+  const tenantOwnerUserId = useAuthStore((s) => s.tenant?.ownerUserId)
   const portfolio = useActivePortfolio()
   const viewingAsRole = usePortfolioStore((s) => s.viewingAsRole)
 
-  const enabled = isAuthenticated && (userRole === 'OWNER' || userRole === 'STAFF')
+  // Read IAM simulation state — this is set by the RoleSwitcher via useIAMSimulation()
+  const iam = useIAMPermissions()
 
-  // Fetch portfolio roles when simulating (cached — shared with RoleSwitcher)
-  const { data: portfolioRoles } = useQuery({
-    queryKey: ['portfolio-roles', portfolio?.id],
-    queryFn: () =>
-      apiClient.get<{ data: RolePermissionsJson[] }>(`/portfolios/${portfolio!.id}/roles`).then((r) => r.data.data),
-    enabled: !!portfolio?.id && !!viewingAsRole,
-    staleTime: 5 * 60 * 1000,
-  })
+  const enabled = isAuthenticated
 
-  // Fetch scoped permissions from IAM when a portfolio is active
   // Fetch scoped permissions via RepayIntel's endpoint (translates portfolio ID → IAM scope)
   const { data: iamPermissions } = useQuery({
     queryKey: ['iam-scoped-permissions', portfolio?.id],
@@ -123,58 +112,30 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     staleTime: 10 * 60 * 1000,
   })
 
-  // Find the simulated role's JSONB permissions (if simulating)
-  const simulatedPerms = viewingAsRole
-    ? (portfolioRoles ?? []).find((r) => r.name === viewingAsRole)?.permissions ?? null
-    : null
-
   const value = useMemo<PermissionContextValue>(() => {
-    const isOwner = userRole === 'OWNER'
+    const isOwner = userRole === 'OWNER' || (!!userId && !!tenantOwnerUserId && userId === tenantOwnerUserId)
     const hasIam = !!iamPermissions?.features
     const isLoaded = hasIam || (permissionsLoaded && metadataLoaded)
-    const isSimulating = !!viewingAsRole && !!simulatedPerms
 
     // ── Simulated role override ──
-    // When an Admin is previewing another role, use that role's JSONB permissions
-    if (isSimulating) {
-      const simCan = (entity: PermissionEntity, action: string): boolean => {
-        const rp = simulatedPerms[entity] as any
-        if (!rp?.enabled) return false
-        return (rp.actions as string[] ?? []).includes(action)
-      }
-
-      const simCanAccess = (entity: PermissionEntity): boolean => {
-        return (simulatedPerms[entity] as any)?.enabled ?? false
-      }
-
-      const simFieldTier = (entity: PermissionEntity): FieldTier => {
-        return simCanAccess(entity) ? 'full' : 'none'
-      }
-
+    // When the IAM library is simulating (via RoleSwitcher → useIAMSimulation),
+    // delegate all permission checks to the IAM context which already has the simulated data.
+    if (iam.isSimulating) {
       return {
         isLoaded: true,
         permissions: null,
         metadata: metadata ?? null,
-        can: simCan,
-        canAccess: simCanAccess,
-        fieldTier: simFieldTier,
-        canSeeField: (entity, minTier) => {
-          const t = simFieldTier(entity)
-          return TIER_ORDER.indexOf(t) >= TIER_ORDER.indexOf(minTier)
-        },
+        can: (entity, action) => iam.canDo(entity, action),
+        canAccess: (entity) => iam.canAccess(entity),
+        fieldTier: (entity) => iam.canAccess(entity) ? 'full' : 'none',
+        canSeeField: (entity, minTier) => iam.canAccess(entity),
         visibleFields: (entity) => metadata?.entities[entity]?.fields ?? [],
-        isFieldVisible: (entity, fieldKey) => {
-          const rp = simulatedPerms[entity] as any
-          if (!rp?.enabled) return false
-          const fv = rp.fieldVisibility?.[fieldKey]
-          return fv !== 'hidden'
-        },
+        isFieldVisible: (entity, fieldKey) => iam.isFieldVisible(entity, fieldKey),
         getFieldVisibility: (entity, fieldKey) => {
-          const rp = simulatedPerms[entity] as any
-          if (!rp?.enabled) return 'hidden'
-          const fv = rp.fieldVisibility?.[fieldKey]
-          if (fv === 'hidden') return 'hidden'
-          if (fv === 'reference') return 'masked'
+          if (!iam.canAccess(entity)) return 'hidden'
+          if (!iam.isFieldVisible(entity, fieldKey)) return 'hidden'
+          // Check if the field is editable — if not and it's sensitive, it's masked
+          if (!iam.isFieldEditable(entity, fieldKey)) return 'masked'
           return 'visible'
         },
         isOwner: false, // Simulating a non-owner role
@@ -215,8 +176,9 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     }
 
     const can = (entity: PermissionEntity, action: string): boolean => {
+      if (isOwner) return true
       if (hasIam) return iamCan(entity, action)
-      if (!permissions) return isOwner
+      if (!permissions) return false
       if (permissions.isFullAccess) return true
       const access = permissions.featureAccess[entity]
       if (!access?.enabled) return false
@@ -224,15 +186,17 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     }
 
     const canAccess = (entity: PermissionEntity): boolean => {
+      if (isOwner) return true
       if (hasIam) return iamCanAccess(entity)
-      if (!permissions) return isOwner
+      if (!permissions) return false
       if (permissions.isFullAccess) return true
       return permissions.featureAccess[entity]?.enabled ?? false
     }
 
     const fieldTier = (entity: PermissionEntity): FieldTier => {
+      if (isOwner) return 'full'
       if (hasIam) return iamCanAccess(entity) ? 'full' : 'none'
-      if (!permissions) return isOwner ? 'full' : 'none'
+      if (!permissions) return 'none'
       if (permissions.isFullAccess) return 'full'
       return (permissions.fieldVisibility[entity] as FieldTier) ?? 'none'
     }
@@ -280,7 +244,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       getFieldVisibility,
       isOwner,
     }
-  }, [permissions, permissionsLoaded, metadata, metadataLoaded, userRole, iamPermissions, viewingAsRole, simulatedPerms])
+  }, [permissions, permissionsLoaded, metadata, metadataLoaded, userRole, userId, tenantOwnerUserId, iamPermissions, iam.isSimulating, iam.canAccess, iam.canDo, iam.isFieldVisible, iam.isFieldEditable])
 
   return (
     <PermissionContext.Provider value={value}>

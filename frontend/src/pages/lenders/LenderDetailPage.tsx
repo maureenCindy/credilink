@@ -1,19 +1,20 @@
 import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { Can, usePermissions, type FieldVisibilityState } from '@/providers/PermissionProvider'
+import { Can, usePermissions } from '@/providers/PermissionProvider'
+import { useFieldVisibility, FieldGuard } from '@mpofusindie/iam-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
-  Pencil, X, Plus, Trash2, ChevronLeft, Check,
+  Pencil, X, Plus, Trash2, ChevronLeft, Download, FileText,
   Mail, Phone, MapPin, Building2, Smartphone, Banknote, Wallet,
   CreditCard, Bell, Shield, User, UserCircle, BadgeCheck, Hash,
 } from 'lucide-react'
 import { useLender, useNextOfKin, useUpdateLender, usePaymentMethods, useCreatePaymentMethod, useDeletePaymentMethod } from '@/hooks/useLenders'
+import { useKycDocuments, useUploadKycDocument, useDeleteKycDocument } from '@/hooks/useDocuments'
 import { EditNextOfKinModal } from '@/components/lenders/EditNextOfKinModal'
 import {
   LENDER_CURRENCIES as CURRENCIES,
-  NOTIFICATION_CHANNELS as CHANNELS,
   PAYMENT_METHODS,
   MOBILE_PROVIDERS,
 } from '@/lib/constants'
@@ -23,11 +24,12 @@ import { formatDate } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type { Lender, NextOfKin } from '@/types/lender.types'
 
-const TABS = ['Overview', 'Payment Methods', 'Next of Kin'] as const
+const TABS = ['Overview', 'Documents', 'Payment Methods', 'Next of Kin'] as const
 type Tab = (typeof TABS)[number]
 
 const TAB_ICONS: Record<Tab, typeof UserCircle> = {
   'Overview': UserCircle,
+  'Documents': BadgeCheck,
   'Payment Methods': CreditCard,
   'Next of Kin': Shield,
 }
@@ -52,6 +54,114 @@ function Field({ label, value, icon: Icon }: { label: string; value?: string | n
       <div className="min-w-0">
         <dt className="text-xs text-muted-foreground">{label}</dt>
         <dd className="text-sm font-medium truncate">{value || '-'}</dd>
+      </div>
+    </div>
+  )
+}
+
+/** Three-state field: uses useFieldVisibility to show visible/masked/hidden */
+function VisField({ resource, field, label, value, icon }: { resource: string; field: string; label: string; value?: string | null; icon?: typeof Mail }) {
+  const { state } = useFieldVisibility(resource, field)
+  if (state === 'hidden') return null
+  if (state === 'masked') {
+    const masked = value ? value.slice(0, 2) + '•'.repeat(Math.min(value.length - 2, 6)) : '•••'
+    return <Field label={label} value={masked} icon={icon} />
+  }
+  return <Field label={label} value={value} icon={icon} />
+}
+
+/** Contact fields with three-state masking for email/phone/address */
+function ContactFieldsView({ lender }: { lender: any }) {
+  const { state: emailVis } = useFieldVisibility('lenders', 'email')
+  const { state: phoneVis } = useFieldVisibility('lenders', 'phone')
+  const { state: addressVis } = useFieldVisibility('lenders', 'address')
+
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {emailVis !== 'hidden' && (
+        <Field
+          label="Email"
+          value={emailVis === 'masked' ? maskEmail(lender.email ?? '') : lender.email}
+          icon={Mail}
+        />
+      )}
+      {phoneVis !== 'hidden' && (
+        <Field
+          label="Phone"
+          value={phoneVis === 'masked' ? maskPhone(lender.phone ?? '') : lender.phone}
+          icon={Phone}
+        />
+      )}
+      {addressVis !== 'hidden' && (
+        <Field
+          label="Address"
+          value={addressVis === 'masked' ? (lender.address ? lender.address.slice(0, 5) + '•••' : '•••') : lender.address}
+          icon={MapPin}
+        />
+      )}
+    </div>
+  )
+}
+
+function NextOfKinDisplay({ nok }: { nok: NextOfKin }) {
+  const { state: nameVis } = useFieldVisibility('lenders', 'nokName')
+  const { state: phoneVis } = useFieldVisibility('lenders', 'nokPhone')
+  const { state: emailVis } = useFieldVisibility('lenders', 'nokEmail')
+  const { state: relVis } = useFieldVisibility('lenders', 'nokRelationship')
+  const { state: addrVis } = useFieldVisibility('lenders', 'nokAddress')
+
+  const maskedName = nameVis === 'masked' ? (nok.fullName?.[0] + '•••••') : nok.fullName
+  const maskedPhone = phoneVis === 'masked' ? maskPhone(nok.phone ?? '') : nok.phone
+  const maskedEmail = emailVis === 'masked' ? maskEmail(nok.email ?? '') : nok.email
+
+  return (
+    <div className="rounded-lg border p-5">
+      <div className="flex items-start gap-4">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted">
+          <User className="h-5 w-5 text-muted-foreground" />
+        </div>
+        <div className="flex-1 space-y-4">
+          <div>
+            <div className="flex items-center gap-2">
+              {nameVis !== 'hidden' && (
+                <h4 className="text-sm font-semibold">{maskedName}</h4>
+              )}
+              {relVis !== 'hidden' && (
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  {nok.relationship}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {phoneVis !== 'hidden' && nok.phone && (
+              <div className="flex items-center gap-2 text-sm">
+                <Phone className="h-3.5 w-3.5 text-muted-foreground" />
+                {phoneVis === 'visible' ? (
+                  <a href={`tel:${nok.phone}`} className="text-primary hover:underline">{nok.phone}</a>
+                ) : (
+                  <span className="font-mono text-muted-foreground">{maskedPhone}</span>
+                )}
+              </div>
+            )}
+            {emailVis !== 'hidden' && nok.email && (
+              <div className="flex items-center gap-2 text-sm">
+                <Mail className="h-3.5 w-3.5 text-muted-foreground" />
+                {emailVis === 'visible' ? (
+                  <a href={`mailto:${nok.email}`} className="text-primary hover:underline truncate">{nok.email}</a>
+                ) : (
+                  <span className="font-mono text-muted-foreground">{maskedEmail}</span>
+                )}
+              </div>
+            )}
+            {addrVis !== 'hidden' && nok.physicalAddress && (
+              <div className="flex items-start gap-2 text-sm">
+                <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
+                <span>{addrVis === 'masked' ? (nok.physicalAddress.slice(0, 5) + '•••') : nok.physicalAddress}</span>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   )
@@ -83,90 +193,105 @@ function CancelButton({ onClick }: { onClick: () => void }) {
   )
 }
 
-/** Masks a value based on its type — email: j***@example.com, phone: ****5678, generic: first + dots */
-function maskValue(value: string | null | undefined, type: 'email' | 'phone' | 'generic' = 'generic'): string {
-  if (!value) return '—'
-  if (type === 'email') {
-    const [local, domain] = value.split('@')
-    if (!domain) return '•••@•••'
-    return `${local[0]}${'•'.repeat(Math.min(local.length - 1, 4))}@${domain}`
-  }
-  if (type === 'phone') {
-    return '•'.repeat(Math.max(value.length - 4, 3)) + value.slice(-4)
-  }
-  if (value.length <= 3) return '•••'
-  return value.slice(0, 2) + '•'.repeat(Math.min(value.length - 2, 6))
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@')
+  if (!domain) return '•••@•••'
+  return `${local[0]}${'•'.repeat(Math.min(local.length - 1, 4))}@${domain}`
 }
 
-/** Returns the display value for a field based on visibility state */
-function fieldValue(value: string | null | undefined, vis: FieldVisibilityState, maskType: 'email' | 'phone' | 'generic' = 'generic'): string | null {
-  if (vis === 'hidden') return null
-  if (vis === 'masked') return maskValue(value, maskType)
-  return value || null
+function maskPhone(phone: string): string {
+  return '•'.repeat(Math.max(phone.length - 4, 3)) + phone.slice(-4)
 }
 
-function LenderProfileHeader({ lender, getVis }: { lender: any; getVis: (entity: string, key: string) => FieldVisibilityState }) {
-  const firstVis = getVis('lenders', 'firstName')
-  const surnameVis = getVis('lenders', 'surname')
-  const emailVis = getVis('lenders', 'email')
-  const phoneVis = getVis('lenders', 'phone')
-  const idVis = getVis('lenders', 'idNumber')
+function LenderProfileHeader({ lender }: { lender: any }) {
+  const { state: firstVis } = useFieldVisibility('lenders', 'firstName')
+  const { state: surnameVis } = useFieldVisibility('lenders', 'surname')
+  const { state: emailVis } = useFieldVisibility('lenders', 'email')
+  const { state: phoneVis } = useFieldVisibility('lenders', 'phone')
 
-  const nameVisible = firstVis !== 'hidden' || surnameVis !== 'hidden'
-  const displayFirst = firstVis === 'visible' ? (lender.firstName ?? '') : firstVis === 'masked' ? maskValue(lender.firstName, 'generic') : ''
-  const displaySurname = surnameVis === 'visible' ? (lender.surname ?? '') : surnameVis === 'masked' ? maskValue(lender.surname, 'generic') : ''
-  const displayName = nameVisible
-    ? `${displayFirst} ${displaySurname}`.trim() || 'Unnamed'
-    : lender.lenderCode || 'Lender'
-  const avatarText = nameVisible && (lender.firstName || lender.surname)
-    ? `${firstVis !== 'hidden' ? lender.firstName?.charAt(0) ?? '' : ''}${surnameVis !== 'hidden' ? lender.surname?.charAt(0) ?? '' : ''}`
-    : lender.lenderCode?.slice(0, 2)?.toUpperCase() ?? '??'
+  const isCorporate = lender.lenderType === 'CORPORATE'
 
-  const displayEmail = fieldValue(lender.email, emailVis, 'email')
-  const displayPhone = fieldValue(lender.phone, phoneVis, 'phone')
-  const displayId = fieldValue(lender.nationalId, idVis, 'generic')
+  // Corporate: company name is primary, contact person name is secondary
+  // Individual: first + surname is primary
+  let displayName: string
+  let secondaryName: string | null = null
+  let avatarText: string
+
+  if (isCorporate) {
+    displayName = lender.companyName || lender.lenderCode || 'Unnamed Company'
+    avatarText = lender.companyName?.slice(0, 2)?.toUpperCase() ?? lender.lenderCode?.slice(0, 2)?.toUpperCase() ?? '??'
+    // Show contact person if visible
+    const nameVisible = firstVis !== 'hidden' || surnameVis !== 'hidden'
+    if (nameVisible) {
+      const first = firstVis !== 'hidden' ? (lender.firstName ?? '') : ''
+      const last = surnameVis !== 'hidden' ? (lender.surname ?? '') : ''
+      const contactName = `${first} ${last}`.trim()
+      if (contactName) secondaryName = `Contact: ${contactName}`
+    }
+  } else {
+    const nameVisible = firstVis !== 'hidden' || surnameVis !== 'hidden'
+    const first = firstVis === 'visible' ? (lender.firstName ?? '') : firstVis === 'masked' ? (lender.firstName?.[0] + '•••') : ''
+    const last = surnameVis === 'visible' ? (lender.surname ?? '') : surnameVis === 'masked' ? (lender.surname?.[0] + '•••') : ''
+    displayName = nameVisible ? (`${first} ${last}`.trim() || 'Unnamed') : (lender.lenderCode || 'Lender')
+    avatarText = nameVisible && (lender.firstName || lender.surname)
+      ? `${firstVis !== 'hidden' ? lender.firstName?.charAt(0) ?? '' : ''}${surnameVis !== 'hidden' ? lender.surname?.charAt(0) ?? '' : ''}`
+      : lender.lenderCode?.slice(0, 2)?.toUpperCase() ?? '??'
+  }
 
   return (
     <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-6 py-6">
       <div className="flex items-start gap-5">
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-xl font-bold">
-          {avatarText}
+        <div className={cn(
+          'flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-xl font-bold',
+          isCorporate ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400' : 'bg-primary/15 text-primary'
+        )}>
+          {isCorporate ? <Building2 className="h-7 w-7" /> : avatarText}
         </div>
         <div>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight">{displayName}</h1>
             <StatusBadge status={lender.status} variant="investor" />
-            {!nameVisible && (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Name hidden</span>
-            )}
+            <span className={cn(
+              'rounded-full px-2 py-0.5 text-[10px] font-medium',
+              isCorporate
+                ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
+                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+            )}>
+              {isCorporate ? 'Corporate' : 'Individual'}
+            </span>
           </div>
+          {secondaryName && (
+            <p className="mt-0.5 text-sm text-muted-foreground">{secondaryName}</p>
+          )}
           <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
             <span className="font-mono">{lender.lenderCode}</span>
-            {displayId && (
-              <>
-                <span className="text-border">|</span>
-                <span className={idVis === 'masked' ? 'font-mono' : ''}>ID: {displayId}</span>
-              </>
-            )}
+            <FieldGuard resource="lenders" field="idNumber" fallback={null}>
+              {lender.idNumber && (
+                <>
+                  <span className="text-border">|</span>
+                  <span>{isCorporate ? 'Reg' : 'ID'}: {lender.idNumber}</span>
+                </>
+              )}
+            </FieldGuard>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-            {displayEmail && (
+            {emailVis !== 'hidden' && lender.email && (
               <div className="flex items-center gap-1.5">
                 <Mail className="h-3.5 w-3.5" />
                 {emailVis === 'visible' ? (
-                  <a href={`mailto:${lender.email}`} className="text-primary hover:underline">{displayEmail}</a>
+                  <a href={`mailto:${lender.email}`} className="text-primary hover:underline">{lender.email}</a>
                 ) : (
-                  <span className="font-mono text-muted-foreground">{displayEmail}</span>
+                  <span className="font-mono text-muted-foreground">{maskEmail(lender.email)}</span>
                 )}
               </div>
             )}
-            {displayPhone && (
+            {phoneVis !== 'hidden' && lender.phone && (
               <div className="flex items-center gap-1.5">
                 <Phone className="h-3.5 w-3.5" />
                 {phoneVis === 'visible' ? (
-                  <a href={`tel:${lender.phone}`} className="text-primary hover:underline">{displayPhone}</a>
+                  <a href={`tel:${lender.phone}`} className="text-primary hover:underline">{lender.phone}</a>
                 ) : (
-                  <span className="font-mono text-muted-foreground">{displayPhone}</span>
+                  <span className="font-mono text-muted-foreground">{maskPhone(lender.phone)}</span>
                 )}
               </div>
             )}
@@ -190,70 +315,6 @@ function SaveButton({ onClick, loading }: { onClick: () => void; loading: boolea
   )
 }
 
-function CheckboxGroup({
-  options,
-  selected,
-  onChange,
-  error,
-}: {
-  options: { value: string; label: string }[]
-  selected: string[]
-  onChange: (values: string[]) => void
-  error?: string
-}) {
-  const toggle = (value: string) => {
-    if (selected.includes(value)) {
-      onChange(selected.filter((v) => v !== value))
-    } else {
-      onChange([...selected, value])
-    }
-  }
-
-  return (
-    <div>
-      <div className="flex flex-wrap gap-2">
-        {options.map((opt) => {
-          const isChecked = selected.includes(opt.value)
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => toggle(opt.value)}
-              className={`inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
-                isChecked
-                  ? 'border-primary bg-primary/10 text-foreground'
-                  : 'border-input text-muted-foreground hover:bg-muted'
-              }`}
-            >
-              <span
-                className={`flex h-4 w-4 items-center justify-center rounded border text-xs ${
-                  isChecked
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-input'
-                }`}
-              >
-                {isChecked && <Check className="h-3 w-3" />}
-              </span>
-              {opt.label}
-            </button>
-          )
-        })}
-      </div>
-      {error && <p className="mt-1.5 text-sm text-destructive">{error}</p>}
-    </div>
-  )
-}
-
-function buildUpdatePayload(lender: Lender, overrides: Record<string, unknown>) {
-  return {
-    email: (overrides.email as string) ?? lender.email,
-    phone: (overrides.phone as string) ?? lender.phone,
-    physicalAddress: (overrides.physicalAddress as string) ?? lender.physicalAddress ?? '',
-    preferredCurrencies: (overrides.preferredCurrencies as string[]) ?? lender.preferredCurrencies ?? [],
-    preferredChannels: (overrides.preferredChannels as string[]) ?? lender.preferredChannels ?? [],
-    taxId: (overrides.taxId as string) ?? lender.taxId ?? '',
-  }
-}
 
 /* ─── Loading Skeleton ─── */
 
@@ -294,187 +355,210 @@ function DetailSkeleton() {
 
 /* ─── Tab: Overview (Personal + Contact + Preferences) ─── */
 
-const contactSchema = z.object({
-  email: z.string().email('Invalid email'),
-  phone: z.string().min(1, 'Phone is required'),
-  physicalAddress: z.string().optional(),
+const identitySchema = z.object({
+  firstName: z.string().min(1, 'First name is required'),
+  surname: z.string().min(1, 'Surname is required'),
+  companyName: z.string().optional(),
+  idNumber: z.string().optional(),
 })
 
-const preferencesSchema = z.object({
-  preferredCurrencies: z.array(z.string()).min(1, 'Select at least one currency'),
-  preferredChannels: z.array(z.string()).min(1, 'Select at least one channel'),
+const contactSchema = z.object({
+  email: z.string().email('Invalid email').optional().or(z.literal('')),
+  phone: z.string().optional(),
+  address: z.string().optional(),
+})
+
+const settingsSchema = z.object({
+  preferredCurrency: z.string().min(1),
+  notificationChannel: z.string().min(1),
 })
 
 function OverviewTab({ lender }: { lender: Lender }) {
-  const { isFieldVisible, canSeeField, getFieldVisibility } = usePermissions()
+  const [editingIdentity, setEditingIdentity] = useState(false)
   const [editingContact, setEditingContact] = useState(false)
-  const [editingPrefs, setEditingPrefs] = useState(false)
-  const updateContact = useUpdateLender(lender.id)
-  const updatePrefs = useUpdateLender(lender.id)
+  const [editingSettings, setEditingSettings] = useState(false)
+  const updateLender = useUpdateLender(lender.id)
 
-  const contactForm = useForm({
-    resolver: zodResolver(contactSchema),
-    values: { email: lender.email, phone: lender.phone, physicalAddress: lender.physicalAddress ?? '' },
-  })
+  const isCorporate = lender.lenderType === 'CORPORATE'
 
-  const prefsForm = useForm({
-    resolver: zodResolver(preferencesSchema),
+  const identityForm = useForm({
+    resolver: zodResolver(identitySchema),
     values: {
-      preferredCurrencies: lender.preferredCurrencies ?? [],
-      preferredChannels: lender.preferredChannels ?? [],
+      firstName: lender.firstName ?? '',
+      surname: lender.surname ?? '',
+      companyName: lender.companyName ?? '',
+      idNumber: lender.idNumber ?? '',
     },
   })
 
-  const selectedCurrencies = prefsForm.watch('preferredCurrencies') ?? []
-  const selectedChannels = prefsForm.watch('preferredChannels') ?? []
+  const contactForm = useForm({
+    resolver: zodResolver(contactSchema),
+    values: { email: lender.email ?? '', phone: lender.phone ?? '', address: lender.address ?? '' },
+  })
 
-  const onContactSubmit = (data: z.infer<typeof contactSchema>) => {
-    updateContact.mutate(buildUpdatePayload(lender, data), { onSuccess: () => setEditingContact(false) })
+  const settingsForm = useForm({
+    resolver: zodResolver(settingsSchema),
+    values: {
+      preferredCurrency: lender.preferredCurrency ?? 'USD',
+      notificationChannel: lender.notificationChannel ?? 'email',
+    },
+  })
+
+  const onIdentitySubmit = (data: z.infer<typeof identitySchema>) => {
+    updateLender.mutate(data as any, { onSuccess: () => setEditingIdentity(false) })
   }
 
-  const onPrefsSubmit = (data: z.infer<typeof preferencesSchema>) => {
-    updatePrefs.mutate(buildUpdatePayload(lender, data), { onSuccess: () => setEditingPrefs(false) })
+  const onContactSubmit = (data: z.infer<typeof contactSchema>) => {
+    updateLender.mutate(data as any, { onSuccess: () => setEditingContact(false) })
+  }
+
+  const onSettingsSubmit = (data: z.infer<typeof settingsSchema>) => {
+    updateLender.mutate(data as any, { onSuccess: () => setEditingSettings(false) })
   }
 
   return (
     <div className="space-y-6">
-      {/* Identity (read-only) */}
+      {/* Identity */}
       <div className="rounded-lg border p-5">
-        <div className="mb-4 flex items-center gap-2">
-          <BadgeCheck className="h-4 w-4 text-muted-foreground" />
-          <h3 className="text-sm font-semibold">Identity</h3>
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            {isCorporate ? <Building2 className="h-4 w-4 text-muted-foreground" /> : <BadgeCheck className="h-4 w-4 text-muted-foreground" />}
+            <h3 className="text-sm font-semibold">{isCorporate ? 'Company Identity' : 'Identity'}</h3>
+          </div>
+          {editingIdentity ? <CancelButton onClick={() => setEditingIdentity(false)} /> : <Can entity="lenders" action="Edit"><EditButton onClick={() => setEditingIdentity(true)} /></Can>}
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Lender Code" value={lender.lenderCode} icon={Hash} />
-          {isFieldVisible('lenders', 'firstName') && <Field label="First Name" value={lender.firstName} icon={User} />}
-          {isFieldVisible('lenders', 'surname') && <Field label="Surname" value={lender.surname} icon={User} />}
-          {isFieldVisible('lenders', 'idNumber') && <Field label="National ID" value={lender.nationalId} icon={BadgeCheck} />}
-        </div>
+
+        {editingIdentity ? (
+          <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-sm text-muted-foreground">Lender Code</label>
+                <p className="flex h-10 items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground font-mono">{lender.lenderCode}</p>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm text-muted-foreground">Type</label>
+                <p className="flex h-10 items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground">{isCorporate ? 'Corporate' : 'Individual'}</p>
+              </div>
+              {isCorporate && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Company Name</label>
+                  <input type="text" {...identityForm.register('companyName')} className={inputClassName} />
+                </div>
+              )}
+              <div className="space-y-2">
+                <label className="text-sm font-medium">{isCorporate ? 'Contact First Name' : 'First Name'} <span className="text-destructive">*</span></label>
+                <input type="text" {...identityForm.register('firstName')} className={inputClassName} />
+                {identityForm.formState.errors.firstName && <p className="text-xs text-destructive">{identityForm.formState.errors.firstName.message}</p>}
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">{isCorporate ? 'Contact Surname' : 'Surname'} <span className="text-destructive">*</span></label>
+                <input type="text" {...identityForm.register('surname')} className={inputClassName} />
+                {identityForm.formState.errors.surname && <p className="text-xs text-destructive">{identityForm.formState.errors.surname.message}</p>}
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">{isCorporate ? 'Registration Number' : 'ID Number'}</label>
+                <input type="text" {...identityForm.register('idNumber')} className={inputClassName} />
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 border-t pt-4">
+              <button type="button" onClick={() => setEditingIdentity(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
+              <SaveButton onClick={identityForm.handleSubmit(onIdentitySubmit)} loading={updateLender.isPending} />
+            </div>
+          </form>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Lender Code" value={lender.lenderCode} icon={Hash} />
+            <Field label="Type" value={isCorporate ? 'Corporate' : 'Individual'} icon={isCorporate ? Building2 : User} />
+            {isCorporate && (
+              <FieldGuard resource="lenders" field="companyName">
+                <Field label="Company Name" value={lender.companyName} icon={Building2} />
+              </FieldGuard>
+            )}
+            <VisField resource="lenders" field="firstName" label={isCorporate ? 'Contact First Name' : 'First Name'} value={lender.firstName} icon={User} />
+            <VisField resource="lenders" field="surname" label={isCorporate ? 'Contact Surname' : 'Surname'} value={lender.surname} icon={User} />
+            <VisField resource="lenders" field="idNumber" label={isCorporate ? 'Registration Number' : 'ID Number'} value={lender.idNumber} icon={BadgeCheck} />
+          </div>
+        )}
       </div>
 
-      {/* Contact (editable) */}
+      {/* Contact */}
       <div className="rounded-lg border p-5">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Mail className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold">Contact Information</h3>
           </div>
-          {editingContact ? <CancelButton onClick={() => setEditingContact(false)} /> : canSeeField('lenders', 'standard') && <Can entity="lenders" action="Edit"><EditButton onClick={() => setEditingContact(true)} /></Can>}
+          {editingContact ? <CancelButton onClick={() => setEditingContact(false)} /> : <Can entity="lenders" action="Edit"><EditButton onClick={() => setEditingContact(true)} /></Can>}
         </div>
 
         {editingContact ? (
           <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium">Email <span className="text-destructive">*</span></label>
+                <label className="text-sm font-medium">Email</label>
                 <input type="email" {...contactForm.register('email')} className={inputClassName} />
-                {contactForm.formState.errors.email && <p className="text-sm text-destructive">{contactForm.formState.errors.email.message}</p>}
+                {contactForm.formState.errors.email && <p className="text-xs text-destructive">{contactForm.formState.errors.email.message}</p>}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Phone <span className="text-destructive">*</span></label>
+                <label className="text-sm font-medium">Phone</label>
                 <input type="tel" {...contactForm.register('phone')} className={inputClassName} />
-                {contactForm.formState.errors.phone && <p className="text-sm text-destructive">{contactForm.formState.errors.phone.message}</p>}
               </div>
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">Physical Address</label>
-              <input type="text" {...contactForm.register('physicalAddress')} className={inputClassName} />
+              <label className="text-sm font-medium">Address</label>
+              <input type="text" {...contactForm.register('address')} className={inputClassName} />
             </div>
             <div className="flex justify-end gap-3 border-t pt-4">
               <button type="button" onClick={() => setEditingContact(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
-              <SaveButton onClick={contactForm.handleSubmit(onContactSubmit)} loading={updateContact.isPending} />
+              <SaveButton onClick={contactForm.handleSubmit(onContactSubmit)} loading={updateLender.isPending} />
             </div>
           </form>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {getFieldVisibility('lenders', 'email') !== 'hidden' && <Field label="Email" value={fieldValue(lender.email, getFieldVisibility('lenders', 'email'), 'email') ?? undefined} icon={Mail} />}
-            {getFieldVisibility('lenders', 'phone') !== 'hidden' && <Field label="Phone" value={fieldValue(lender.phone, getFieldVisibility('lenders', 'phone'), 'phone') ?? undefined} icon={Phone} />}
-            {getFieldVisibility('lenders', 'address') !== 'hidden' && <Field label="Physical Address" value={fieldValue(lender.physicalAddress, getFieldVisibility('lenders', 'address'), 'generic') ?? undefined} icon={MapPin} />}
-          </div>
+          <ContactFieldsView lender={lender} />
         )}
       </div>
 
-      {/* Preferences (editable) */}
+      {/* Settings */}
       <div className="rounded-lg border p-5">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Bell className="h-4 w-4 text-muted-foreground" />
-            <h3 className="text-sm font-semibold">Preferences</h3>
+            <h3 className="text-sm font-semibold">Settings</h3>
           </div>
-          {editingPrefs ? <CancelButton onClick={() => setEditingPrefs(false)} /> : <Can entity="lenders" action="Edit"><EditButton onClick={() => setEditingPrefs(true)} /></Can>}
+          {editingSettings ? <CancelButton onClick={() => setEditingSettings(false)} /> : <Can entity="lenders" action="Edit"><EditButton onClick={() => setEditingSettings(true)} /></Can>}
         </div>
 
-        {editingPrefs ? (
-          <div className="space-y-5">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Loan Currencies <span className="text-destructive">*</span></label>
-              <p className="text-xs text-muted-foreground">Currencies this lender can provide loans in.</p>
-              <CheckboxGroup
-                options={CURRENCIES}
-                selected={selectedCurrencies}
-                onChange={(vals) => prefsForm.setValue('preferredCurrencies', vals, { shouldValidate: true })}
-                error={prefsForm.formState.errors.preferredCurrencies?.message}
-              />
-            </div>
-            <div className="space-y-2 border-t pt-4">
-              <label className="text-sm font-medium">Notification Channels <span className="text-destructive">*</span></label>
-              <p className="text-xs text-muted-foreground">How this lender prefers to receive communications.</p>
-              <CheckboxGroup
-                options={CHANNELS}
-                selected={selectedChannels}
-                onChange={(vals) => prefsForm.setValue('preferredChannels', vals, { shouldValidate: true })}
-                error={prefsForm.formState.errors.preferredChannels?.message}
-              />
+        {editingSettings ? (
+          <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Preferred Currency</label>
+                <select {...settingsForm.register('preferredCurrency')} className={inputClassName}>
+                  {CURRENCIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Notification Channel</label>
+                <select {...settingsForm.register('notificationChannel')} className={inputClassName}>
+                  <option value="email">Email</option>
+                  <option value="sms">SMS</option>
+                  <option value="both">Email + SMS</option>
+                  <option value="in_app">In-App Only</option>
+                </select>
+              </div>
             </div>
             <div className="flex justify-end gap-3 border-t pt-4">
-              <button type="button" onClick={() => setEditingPrefs(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
-              <SaveButton onClick={prefsForm.handleSubmit(onPrefsSubmit)} loading={updatePrefs.isPending} />
+              <button type="button" onClick={() => setEditingSettings(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
+              <SaveButton onClick={settingsForm.handleSubmit(onSettingsSubmit)} loading={updateLender.isPending} />
             </div>
-          </div>
+          </form>
         ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <div>
-              <h4 className="mb-2 text-xs text-muted-foreground">Loan Currencies</h4>
-              <div className="flex flex-wrap gap-1.5">
-                {isFieldVisible('lenders', 'preferredCurrencies') && (
-                  lender.preferredCurrencies?.length > 0 ? (
-                    lender.preferredCurrencies.map((c) => (
-                      <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{c}</span>
-                    ))
-                  ) : (
-                    <span className="text-sm text-muted-foreground">None configured</span>
-                  )
-                )}
-              </div>
-            </div>
-            <div>
-              <h4 className="mb-2 text-xs text-muted-foreground">Notification Channels</h4>
-              <div className="flex flex-wrap gap-1.5">
-                {isFieldVisible('lenders', 'preferredChannels') && (
-                  lender.preferredChannels?.length > 0 ? (
-                    lender.preferredChannels.map((ch) => (
-                      <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-white">{ch}</span>
-                    ))
-                  ) : (
-                    <span className="text-sm text-muted-foreground">None configured</span>
-                  )
-                )}
-              </div>
-            </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Preferred Currency" value={lender.preferredCurrency ?? 'USD'} icon={Hash} />
+            <Field label="Notification Channel" value={lender.notificationChannel ?? 'email'} icon={Bell} />
           </div>
         )}
       </div>
-
-      {/* Tax ID */}
-      {lender.taxId && (
-        <div className="rounded-lg border p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <Hash className="h-4 w-4 text-muted-foreground" />
-            <h3 className="text-sm font-semibold">Tax Information</h3>
-          </div>
-          <Field label="Tax ID / KRA PIN" value={lender.taxId} icon={Hash} />
-        </div>
-      )}
     </div>
   )
 }
@@ -492,6 +576,162 @@ const addMethodSchema = z.object({
   currency: z.string().min(1, 'Currency is required'),
   isDefault: z.boolean().default(false),
 })
+
+/* ─── Tab: Documents (KYC) ─── */
+
+const KYC_DOC_TYPES = [
+  { value: 'NATIONAL_ID', label: 'National ID' },
+  { value: 'PASSPORT', label: 'Passport' },
+  { value: 'PROOF_OF_ADDRESS', label: 'Proof of Address' },
+  { value: 'OTHER', label: 'Other' },
+]
+
+function DocumentsTab({ lenderId }: { lenderId: string }) {
+  const { can } = usePermissions()
+  const { data: docsResponse } = useKycDocuments(lenderId)
+  const uploadDoc = useUploadKycDocument(lenderId)
+  const deleteDoc = useDeleteKycDocument(lenderId)
+
+  const documents = docsResponse?.data ?? []
+  const canView = can('lenders', 'View Documents')
+  const canUpload = can('lenders', 'Upload Documents')
+  const canDelete = can('lenders', 'Delete Documents')
+
+  if (!canView) {
+    return (
+      <div className="rounded-lg border border-dashed py-10 text-center">
+        <FileText className="mx-auto h-8 w-8 text-muted-foreground/40" />
+        <p className="mt-2 text-sm text-muted-foreground">You don't have permission to view documents</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-sm font-semibold">KYC Documents</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Identity verification and compliance documents. {!canUpload && 'Upload requires permission.'}
+          </p>
+        </div>
+      </div>
+
+      {/* Upload form — only if role can upload */}
+      {canUpload && (
+        <div className="space-y-4 rounded-lg border p-4">
+          <UploadForm
+            documentTypeOptions={KYC_DOC_TYPES}
+            uploading={uploadDoc.isPending}
+            onUpload={(file, documentType) => uploadDoc.mutate({ file, documentType })}
+          />
+        </div>
+      )}
+
+      {/* Document list */}
+      {documents.length === 0 ? (
+        <div className="rounded-lg border border-dashed py-10 text-center">
+          <FileText className="mx-auto h-8 w-8 text-muted-foreground/40" />
+          <p className="mt-2 text-sm text-muted-foreground">No documents uploaded yet</p>
+          {canUpload && <p className="mt-1 text-xs text-muted-foreground">Upload KYC documents above</p>}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {documents.map((doc: any) => (
+            <div key={doc.id} className="flex items-center gap-4 rounded-lg border p-3 transition-colors hover:bg-muted/50">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted">
+                <FileText className="h-5 w-5 text-muted-foreground" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{doc.fileName}</p>
+                <p className="text-xs text-muted-foreground">
+                  {KYC_DOC_TYPES.find((t) => t.value === doc.documentType)?.label ?? doc.documentType}
+                  {doc.fileSize != null && <> &middot; {(doc.fileSize / 1024).toFixed(1)} KB</>}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="text-xs text-muted-foreground">
+                  {new Date(doc.uploadedAt).toLocaleDateString()}
+                </span>
+                <button
+                  onClick={() => downloadKycDocumentHelper(lenderId, doc.id, doc.fileName)}
+                  className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  title="Download"
+                >
+                  <Download className="h-4 w-4" />
+                </button>
+                {canDelete && (
+                  <button
+                    onClick={() => deleteDoc.mutate(doc.id)}
+                    className="rounded-md p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                    title="Delete"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function UploadForm({ documentTypeOptions, uploading, onUpload }: {
+  documentTypeOptions: { value: string; label: string }[]
+  uploading: boolean
+  onUpload: (file: File, documentType: string) => void
+}) {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [selectedType, setSelectedType] = useState(documentTypeOptions[0]?.value ?? '')
+
+  return (
+    <>
+      <div>
+        <label className="mb-1 block text-sm font-medium">Document Type</label>
+        <select
+          value={selectedType}
+          onChange={(e) => setSelectedType(e.target.value)}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+        >
+          {documentTypeOptions.map((opt) => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium">File</label>
+        <input
+          type="file"
+          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+          onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+          className="block w-full text-sm text-muted-foreground file:mr-4 file:rounded-md file:border-0 file:bg-primary/10 file:px-4 file:py-2 file:text-sm file:font-medium file:text-primary hover:file:bg-primary/20"
+        />
+        <p className="mt-1 text-xs text-muted-foreground">PDF, JPG, PNG, DOC — max 10MB</p>
+      </div>
+      <button
+        onClick={() => {
+          if (selectedFile && selectedType) {
+            onUpload(selectedFile, selectedType)
+            setSelectedFile(null)
+          }
+        }}
+        disabled={!selectedFile || uploading}
+        className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+      >
+        {uploading ? 'Uploading...' : 'Upload'}
+      </button>
+    </>
+  )
+}
+
+async function downloadKycDocumentHelper(lenderId: string, documentId: string, fileName: string) {
+  const { downloadKycDocument: dl } = await import('@/hooks/useDocuments')
+  dl(lenderId, documentId, fileName)
+}
+
+/* ─── Tab: Payment Methods ─── */
 
 function PaymentMethodsTab({ lender }: { lender: Lender }) {
   const [adding, setAdding] = useState(false)
@@ -724,6 +964,21 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
 
 function NextOfKinTab({ lenderId, nextOfKin, loading }: { lenderId: string; nextOfKin: NextOfKin | null; loading: boolean }) {
   const [editOpen, setEditOpen] = useState(false)
+  const { state: nokNameVis } = useFieldVisibility('lenders', 'nokName')
+  const { state: nokPhoneVis } = useFieldVisibility('lenders', 'nokPhone')
+  const { state: nokEmailVis } = useFieldVisibility('lenders', 'nokEmail')
+  const { state: nokRelVis } = useFieldVisibility('lenders', 'nokRelationship')
+  const { state: nokAddrVis } = useFieldVisibility('lenders', 'nokAddress')
+
+  const allHidden = nokNameVis === 'hidden' && nokPhoneVis === 'hidden' && nokEmailVis === 'hidden' && nokRelVis === 'hidden' && nokAddrVis === 'hidden'
+
+  if (allHidden) {
+    return (
+      <div className="text-center py-10 text-muted-foreground">
+        You do not have permission to view next of kin details
+      </div>
+    )
+  }
 
   if (loading) {
     return (
@@ -752,41 +1007,7 @@ function NextOfKinTab({ lenderId, nextOfKin, loading }: { lenderId: string; next
       </div>
 
       {nextOfKin ? (
-        <div className="rounded-lg border p-5">
-          <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted">
-              <User className="h-5 w-5 text-muted-foreground" />
-            </div>
-            <div className="flex-1 space-y-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h4 className="text-sm font-semibold">{nextOfKin.fullName}</h4>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                    {nextOfKin.relationship}
-                  </span>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="flex items-center gap-2 text-sm">
-                  <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-                  <a href={`tel:${nextOfKin.phone}`} className="text-primary hover:underline">{nextOfKin.phone}</a>
-                </div>
-                {nextOfKin.email && (
-                  <div className="flex items-center gap-2 text-sm">
-                    <Mail className="h-3.5 w-3.5 text-muted-foreground" />
-                    <a href={`mailto:${nextOfKin.email}`} className="text-primary hover:underline truncate">{nextOfKin.email}</a>
-                  </div>
-                )}
-                {nextOfKin.physicalAddress && (
-                  <div className="flex items-start gap-2 text-sm">
-                    <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
-                    <span>{nextOfKin.physicalAddress}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <NextOfKinDisplay nok={nextOfKin} />
       ) : (
         <div className="rounded-lg border border-dashed py-12 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
@@ -824,7 +1045,6 @@ export default function LenderDetailPage() {
   const { data: nokData, isLoading: nokLoading } = useNextOfKin(id!)
   const { data: methodsData } = usePaymentMethods(id!)
   const [activeTab, setActiveTab] = useState<Tab>('Overview')
-  const { isFieldVisible, canSeeField, getFieldVisibility } = usePermissions()
 
   const lender = lenderData?.data
   const nextOfKin = nokData?.data ?? null
@@ -874,41 +1094,21 @@ export default function LenderDetailPage() {
 
       {/* Profile Header Card */}
       <div className="rounded-xl border bg-card overflow-hidden shadow-sm">
-        <LenderProfileHeader lender={lender} getVis={getFieldVisibility} />
+        <LenderProfileHeader lender={lender} />
 
         {/* Quick Stats Bar */}
         <div className="grid grid-cols-2 divide-x border-t sm:grid-cols-4">
           <div className="px-6 py-3">
-            <p className="text-xs text-muted-foreground">Currencies</p>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {isFieldVisible('lenders', 'preferredCurrencies') ? (
-                lender.preferredCurrencies?.length > 0 ? (
-                  lender.preferredCurrencies.map((c) => (
-                    <span key={c} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{c}</span>
-                  ))
-                ) : (
-                  <span className="text-xs text-muted-foreground">-</span>
-                )
-              ) : null}
-            </div>
+            <p className="text-xs text-muted-foreground">Type</p>
+            <p className="mt-1 text-sm font-medium">{lender.lenderType === 'CORPORATE' ? 'Corporate' : 'Individual'}</p>
+          </div>
+          <div className="px-6 py-3">
+            <p className="text-xs text-muted-foreground">Currency</p>
+            <p className="mt-1 text-sm font-medium">{lender.preferredCurrency ?? 'USD'}</p>
           </div>
           <div className="px-6 py-3">
             <p className="text-xs text-muted-foreground">Payment Methods</p>
             <p className="mt-1 text-lg font-semibold">{methodsCount}</p>
-          </div>
-          <div className="px-6 py-3">
-            <p className="text-xs text-muted-foreground">Notifications</p>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {isFieldVisible('lenders', 'preferredChannels') ? (
-                lender.preferredChannels?.length > 0 ? (
-                  lender.preferredChannels.map((ch) => (
-                    <span key={ch} className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-white">{ch}</span>
-                  ))
-                ) : (
-                  <span className="text-xs text-muted-foreground">-</span>
-                )
-              ) : null}
-            </div>
           </div>
           <div className="px-6 py-3">
             <p className="text-xs text-muted-foreground">Joined</p>
@@ -942,15 +1142,10 @@ export default function LenderDetailPage() {
       {/* Tab content */}
       <div className="rounded-lg border bg-card p-6 shadow-sm">
         {activeTab === 'Overview' && <OverviewTab lender={lender} />}
-        {activeTab === 'Payment Methods' && (
-          canSeeField('lenders', 'full')
-            ? <PaymentMethodsTab lender={lender} />
-            : <div className="text-center py-10 text-muted-foreground">You do not have permission to view payment method details</div>
-        )}
+        {activeTab === 'Documents' && <DocumentsTab lenderId={lender.id} />}
+        {activeTab === 'Payment Methods' && <PaymentMethodsTab lender={lender} />}
         {activeTab === 'Next of Kin' && (
-          canSeeField('lenders', 'full')
-            ? <NextOfKinTab lenderId={lender.id} nextOfKin={nextOfKin} loading={nokLoading} />
-            : <div className="text-center py-10 text-muted-foreground">You do not have permission to view next of kin details</div>
+          <NextOfKinTab lenderId={lender.id} nextOfKin={nextOfKin} loading={nokLoading} />
         )}
       </div>
     </div>

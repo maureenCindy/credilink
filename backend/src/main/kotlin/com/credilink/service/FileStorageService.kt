@@ -36,6 +36,7 @@ class FileStorageService(
     private val maxFileSize = 10 * 1024 * 1024L // 10MB
 
     private val s3: S3Client by lazy {
+        if (endpoint.isBlank()) throw IllegalStateException("R2_ENDPOINT is not configured — set app.r2.endpoint or R2_ENDPOINT env var")
         S3Client.builder()
             .endpointOverride(URI.create(endpoint))
             .credentialsProvider(

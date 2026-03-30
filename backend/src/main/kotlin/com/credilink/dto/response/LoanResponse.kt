@@ -4,6 +4,7 @@ data class LoanResponse(
     val id: String,
     val loanCode: String,
     val lenderId: String,
+    val lenderCode: String?,
     val lenderName: String,
     val lenderInitials: String?,
     val interestModel: String,

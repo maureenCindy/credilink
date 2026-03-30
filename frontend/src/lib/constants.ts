@@ -26,14 +26,14 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   // Main — visible to all authenticated users with resource access
-  { label: 'Dashboard', path: '/dashboard', icon: 'LayoutDashboard', entity: 'dashboard' },
+  { label: 'Dashboard', path: '/dashboard', icon: 'LayoutDashboard' },
   { label: 'Loans', path: '/loans', icon: 'Landmark', entity: 'loans' },
   { label: 'Lenders', path: '/lenders', icon: 'Users', entity: 'lenders' },
   // Manage
   { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', entity: 'tasks', group: 'Manage' },
   { label: 'Reports', path: '/reports', icon: 'BarChart3', entity: 'reports', group: 'Manage' },
   { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', entity: 'analytics', group: 'Manage' },
-  { label: 'New Loan Calculator', path: '/loan-preview', icon: 'Calculator', entity: 'calculator', group: 'Manage' },
+  { label: 'Loan Calculator', path: '/loan-preview', icon: 'Calculator', group: 'Manage' },
   { label: 'Portfolio Settings', path: '/portfolio-settings', icon: 'SlidersHorizontal', entity: 'settings', group: 'Manage' },
 ]
 

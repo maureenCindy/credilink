@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { ChevronDown, Check, RotateCcw, Eye } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { usePortfolioStore, useActivePortfolio } from '@/stores/portfolio.store'
+import { useActivePortfolio, usePortfolioStore } from '@/stores/portfolio.store'
 import { useAuthStore } from '@/stores/auth.store'
-import { usePermissions } from '@/providers/PermissionProvider'
+import { usePermissions as useRepayIntelPermissions } from '@/providers/PermissionProvider'
+import { useIAMSimulation } from '@mpofusindie/iam-react'
 import { cn } from '@/lib/utils'
 import apiClient from '@/api/client'
 import type { ApiResponse } from '@/types/api.types'
+import type { ResolvedPermissions } from '@mpofusindie/iam-react'
 
 interface PortfolioRoleInfo {
   id: string
@@ -16,15 +18,60 @@ interface PortfolioRoleInfo {
   permissions: Record<string, any>
 }
 
+/**
+ * Converts a role's JSONB permissions into the IAM ResolvedPermissions format
+ * so the IAM library's simulation can consume it.
+ */
+function rolePermsToResolved(rolePerms: Record<string, any>): ResolvedPermissions {
+  const features: Record<string, any> = {}
+  const fieldAccess: Record<string, Record<string, any>> = {}
+
+  for (const [resource, rp] of Object.entries(rolePerms)) {
+    const perms = rp as any
+    const actions: string[] = perms?.actions ?? []
+    // Put all action names in crud — the IAM canDo() just checks if the action is in any of the three arrays
+    features[resource] = {
+      access: perms?.enabled ?? false,
+      actions: {
+        crud: actions,
+        cross_cutting: [] as string[],
+        workflow: [] as string[],
+      },
+    }
+
+    if (perms?.fieldVisibility) {
+      fieldAccess[resource] = {}
+      for (const [fieldKey, tier] of Object.entries(perms.fieldVisibility)) {
+        fieldAccess[resource][fieldKey] = {
+          visible: tier !== 'hidden',
+          editable: tier === 'full',
+          isSensitive: tier === 'reference',
+        }
+      }
+    }
+  }
+
+  return {
+    user_id: '',
+    tenant_id: '',
+    roles: [],
+    features,
+    field_access: fieldAccess,
+    global_actions: [],
+    resolved_at: new Date().toISOString(),
+    ttl: 0,
+  }
+}
+
 export function RoleSwitcher() {
   const [isOpen, setIsOpen] = useState(false)
+  const [activeRoleName, setActiveRoleName] = useState<string | null>(null)
   const portfolio = useActivePortfolio()
-  const viewingAsRole = usePortfolioStore((s) => s.viewingAsRole)
-  const setViewingAsRole = usePortfolioStore((s) => s.setViewingAsRole)
-  const { isOwner } = usePermissions()
+  const { isOwner } = useRepayIntelPermissions()
   const userRole = useAuthStore((s) => s.user?.role)
+  const setViewingAsRole = usePortfolioStore((s) => s.setViewingAsRole)
+  const { setSimulatedRole, clearSimulation, isSimulating } = useIAMSimulation()
 
-  // Fetch available roles for this portfolio
   const { data: roles } = useQuery({
     queryKey: ['portfolio-roles', portfolio?.id],
     queryFn: () =>
@@ -33,16 +80,31 @@ export function RoleSwitcher() {
     staleTime: 5 * 60 * 1000,
   })
 
-  // Only OWNER (account owner) can use the role switcher
-  // This avoids needing the /members/me call — the account owner is always Admin
   const canSwitchRoles = isOwner || userRole === 'OWNER'
-
   if (!portfolio || !canSwitchRoles) return null
 
   const availableRoles = roles ?? []
-  const isSimulating = viewingAsRole !== null
+  const currentLabel = isSimulating ? (activeRoleName ?? 'Admin') : 'Admin'
 
-  const currentLabel = isSimulating ? viewingAsRole : 'Admin'
+  const handleSelectRole = (role: PortfolioRoleInfo) => {
+    if (role.name === 'Admin') {
+      clearSimulation()
+      setActiveRoleName(null)
+      setViewingAsRole(null)
+    } else {
+      setSimulatedRole(rolePermsToResolved(role.permissions))
+      setActiveRoleName(role.name)
+      setViewingAsRole(role.name)
+    }
+    setIsOpen(false)
+  }
+
+  const handleReset = () => {
+    clearSimulation()
+    setActiveRoleName(null)
+    setViewingAsRole(null)
+    setIsOpen(false)
+  }
 
   return (
     <div className="relative">
@@ -65,7 +127,6 @@ export function RoleSwitcher() {
 
       {isOpen && (
         <>
-          {/* Backdrop to close on outside click */}
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
 
           <div className="absolute left-0 right-0 top-full z-50 mt-1 rounded-md border border-border bg-popover py-1 shadow-lg">
@@ -75,16 +136,13 @@ export function RoleSwitcher() {
 
             {availableRoles.map((role) => {
               const isActive = isSimulating
-                ? viewingAsRole === role.name
+                ? activeRoleName === role.name
                 : role.name === 'Admin'
 
               return (
                 <button
                   key={role.id}
-                  onClick={() => {
-                    setViewingAsRole(role.name === 'Admin' ? null : role.name)
-                    setIsOpen(false)
-                  }}
+                  onClick={() => handleSelectRole(role)}
                   className={cn(
                     'flex w-full items-center gap-2 px-3 py-1.5 text-xs transition-colors hover:bg-accent',
                     isActive ? 'font-medium text-foreground' : 'text-muted-foreground'
@@ -103,7 +161,7 @@ export function RoleSwitcher() {
               <>
                 <div className="my-1 border-t border-border" />
                 <button
-                  onClick={() => { setViewingAsRole(null); setIsOpen(false) }}
+                  onClick={handleReset}
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-primary hover:bg-accent"
                 >
                   <RotateCcw className="h-3 w-3" />

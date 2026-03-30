@@ -181,7 +181,7 @@ export default function GetStartedPage({ hasLenders, hasLoans, hasActiveLoans }:
                   <LoadingSpinner size="lg" />
                 </div>
               }>
-                <LenderOnboardingPage onComplete={() => setShowLenderModal(false)} />
+                <LenderOnboardingPage />
               </Suspense>
             </div>
           </div>

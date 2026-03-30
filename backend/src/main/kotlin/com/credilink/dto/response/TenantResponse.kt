@@ -6,6 +6,7 @@ data class TenantResponse(
     val slug: String,
     val subscriptionTier: String,
     val status: String,
+    val ownerUserId: String?,
     val country: String?,
     val timezone: String,
     val currency: String,

@@ -44,6 +44,7 @@ export default function AdminDashboardPage() {
         <SampleDataBanner />
       </div>
       <DashboardCalendar />
+
       <div className="grid gap-0 border-t lg:grid-cols-12">
         <div className="lg:col-span-8 lg:border-r border-b lg:border-b-0">
           <RecentActivityFeed />

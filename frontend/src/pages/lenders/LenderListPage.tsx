@@ -4,7 +4,8 @@ import { useLenders, useLenderStatusCounts, useDeleteLender } from '@/hooks/useL
 import { useTenantStore } from '@/stores/tenant.store'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { ConfirmDeleteModal } from '@/components/common/ConfirmDeleteModal'
-import { Can, usePermissions } from '@/providers/PermissionProvider'
+import { Can } from '@/providers/PermissionProvider'
+import { useFieldVisibility } from '@mpofusindie/iam-react'
 import { cn } from '@/lib/utils'
 import { Plus, Search, Users, Eye, Trash2 } from 'lucide-react'
 
@@ -46,7 +47,6 @@ export default function LenderListPage() {
   const deleteLender = useDeleteLender()
   const canCreateLender = useTenantStore((s) => s.canCreateLender)
   const usage = useTenantStore((s) => s.usage)
-  const { isFieldVisible, getFieldVisibility } = usePermissions()
 
   const lenders = data?.data ?? []
   const pagination = data?.pagination
@@ -163,67 +163,14 @@ export default function LenderListPage() {
         </div>
       ) : (
         <div className="space-y-2">
-          {lenders.map((lender: any) => {
-            const showFirst = isFieldVisible('lenders', 'firstName')
-            const showSurname = isFieldVisible('lenders', 'surname')
-            const emailVis = getFieldVisibility('lenders', 'email')
-            const phoneVis = getFieldVisibility('lenders', 'phone')
-
-            const nameVisible = showFirst || showSurname
-            const firstName = showFirst ? (lender.firstName || '') : ''
-            const surname = showSurname ? (lender.surname || '') : ''
-            const fullName = `${firstName} ${surname}`.trim()
-            const name = nameVisible ? (fullName || 'Unnamed') : (lender.lenderCode || 'Lender')
-            const initials = nameVisible && fullName
-              ? fullName.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)
-              : (lender.lenderCode?.slice(0, 2)?.toUpperCase() ?? '??')
-
-            return (
-              <div
-                key={lender.id}
-                onClick={() => navigate(`/lenders/${lender.id}`)}
-                className="group flex cursor-pointer items-center gap-4 rounded-lg border bg-card px-4 py-3 transition-colors hover:bg-muted/30"
-              >
-                {/* Avatar */}
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
-                  {initials || '??'}
-                </div>
-
-                {/* Info */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-medium truncate">{name}</p>
-                    <StatusBadge status={lender.status} variant="lender" />
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
-                    {lender.lenderCode && <span className="font-mono">{lender.lenderCode}</span>}
-                    {emailVis !== 'hidden' && lender.email && (
-                      <span className={emailVis === 'masked' ? 'font-mono' : ''}>
-                        {emailVis === 'masked' ? maskEmail(lender.email) : lender.email}
-                      </span>
-                    )}
-                    {phoneVis !== 'hidden' && lender.phone && (
-                      <span className={phoneVis === 'masked' ? 'font-mono' : ''}>
-                        {phoneVis === 'masked' ? maskPhone(lender.phone) : lender.phone}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Actions */}
-                <div className="flex shrink-0 items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
-                  <button onClick={() => navigate(`/lenders/${lender.id}`)} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="View">
-                    <Eye className="h-4 w-4" />
-                  </button>
-                  <Can entity="lenders" action="Delete">
-                    <button onClick={() => setDeleteTarget({ id: lender.id, label: name })} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-red-600" title="Delete">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </Can>
-                </div>
-              </div>
-            )
-          })}
+          {lenders.map((lender: any) => (
+            <LenderCard
+              key={lender.id}
+              lender={lender}
+              onView={() => navigate(`/lenders/${lender.id}`)}
+              onDelete={(label) => setDeleteTarget({ id: lender.id, label })}
+            />
+          ))}
         </div>
       )}
 
@@ -237,6 +184,82 @@ export default function LenderListPage() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/* ─── Lender Card (uses IAM hooks for field visibility) ─── */
+
+function LenderCard({ lender, onView, onDelete }: { lender: any; onView: () => void; onDelete: (label: string) => void }) {
+  const { state: firstVis } = useFieldVisibility('lenders', 'firstName')
+  const { state: surnameVis } = useFieldVisibility('lenders', 'surname')
+  const { state: emailVis } = useFieldVisibility('lenders', 'email')
+  const { state: phoneVis } = useFieldVisibility('lenders', 'phone')
+
+  const isCorporate = lender.lenderType === 'CORPORATE'
+
+  let name: string
+  let initials: string
+
+  if (isCorporate) {
+    name = lender.companyName || lender.lenderCode || 'Unnamed Company'
+    initials = lender.companyName?.slice(0, 2)?.toUpperCase() ?? lender.lenderCode?.slice(0, 2)?.toUpperCase() ?? '??'
+  } else {
+    const nameVisible = firstVis !== 'hidden' || surnameVis !== 'hidden'
+    const firstName = firstVis !== 'hidden' ? (lender.firstName || '') : ''
+    const surname = surnameVis !== 'hidden' ? (lender.surname || '') : ''
+    const fullName = `${firstName} ${surname}`.trim()
+    name = nameVisible ? (fullName || 'Unnamed') : (lender.lenderCode || 'Lender')
+    initials = nameVisible && fullName
+      ? fullName.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)
+      : (lender.lenderCode?.slice(0, 2)?.toUpperCase() ?? '??')
+  }
+
+  return (
+    <div
+      onClick={onView}
+      className="group flex cursor-pointer items-center gap-4 rounded-lg border bg-card px-4 py-3 transition-colors hover:bg-muted/30"
+    >
+      <div className={cn(
+        'flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+        isCorporate ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400' : 'bg-primary/10 text-primary'
+      )}>
+        {initials || '??'}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-medium truncate">{name}</p>
+          <StatusBadge status={lender.status} variant="lender" />
+          {isCorporate && (
+            <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[9px] font-medium text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400">Corp</span>
+          )}
+        </div>
+        <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
+          {lender.lenderCode && <span className="font-mono">{lender.lenderCode}</span>}
+          {emailVis !== 'hidden' && lender.email && (
+            <span className={emailVis === 'masked' ? 'font-mono' : ''}>
+              {emailVis === 'masked' ? maskEmail(lender.email) : lender.email}
+            </span>
+          )}
+          {phoneVis !== 'hidden' && lender.phone && (
+            <span className={phoneVis === 'masked' ? 'font-mono' : ''}>
+              {phoneVis === 'masked' ? maskPhone(lender.phone) : lender.phone}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+        <button onClick={onView} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="View">
+          <Eye className="h-4 w-4" />
+        </button>
+        <Can entity="lenders" action="Delete">
+          <button onClick={() => onDelete(name)} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-red-600" title="Delete">
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </Can>
+      </div>
     </div>
   )
 }

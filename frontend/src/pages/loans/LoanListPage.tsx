@@ -233,13 +233,18 @@ export default function LoanListPage() {
               >
                 {/* Lender avatar */}
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
-                  {loan.lenderInitials || loan.lenderName?.split(' ').map((n: string) => n[0]).join('').slice(0, 2) || '??'}
+                  {loan.lenderCode?.slice(0, 2)?.toUpperCase() ?? loan.lenderInitials ?? '??'}
                 </div>
 
                 {/* Main info */}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <p className="text-sm font-medium truncate">{loan.lenderName || 'No lender'}</p>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); navigate(`/lenders/${loan.lenderId}`) }}
+                      className="text-sm font-medium truncate text-primary hover:underline"
+                    >
+                      {loan.lenderCode || loan.lenderId.slice(0, 8)}
+                    </button>
                     <StatusBadge status={loan.status} variant="loan" />
                   </div>
                   <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">

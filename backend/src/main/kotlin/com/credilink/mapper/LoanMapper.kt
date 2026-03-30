@@ -15,6 +15,7 @@ fun Loan.toResponse(
         id = id.toString(),
         loanCode = loanCode!!,
         lenderId = lender?.id.toString(),
+        lenderCode = lender?.lenderCode,
         lenderName = if (masker.canSee(inv, "basic"))
             "${lender?.firstName ?: ""} ${lender?.surname ?: ""}".trim()
         else m,

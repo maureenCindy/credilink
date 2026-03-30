@@ -41,7 +41,9 @@ data class FieldMetadata(
     val label: String,
     val description: String,
     /** Visibility tiers: hidden, reference, basic, standard, full */
-    val defaultTier: String
+    val defaultTier: String,
+    /** Whether this field contains sensitive/PII data (supports masked state) */
+    val isSensitive: Boolean = false
 )
 
 /**
@@ -112,15 +114,22 @@ class PortfolioRoleService(
                     ActionMetadata("Export", "Export", "Export lender data to CSV/PDF"),
                     ActionMetadata("View Documents", "View Documents", "See uploaded KYC and other documents"),
                     ActionMetadata("Upload Documents", "Upload Documents", "Upload documents to a lender's profile"),
+                    ActionMetadata("Delete Documents", "Delete Documents", "Remove documents from a lender's profile"),
                 ),
                 fields = listOf(
-                    FieldMetadata("firstName", "First Name", "Lender's first name", "basic"),
-                    FieldMetadata("surname", "Surname", "Lender's last name", "basic"),
-                    FieldMetadata("email", "Email", "Lender's email address", "basic"),
-                    FieldMetadata("phone", "Phone", "Phone number", "standard"),
-                    FieldMetadata("idNumber", "ID Number", "National ID or passport", "full"),
-                    FieldMetadata("bankAccount", "Bank Account", "Banking details", "full"),
-                    FieldMetadata("address", "Address", "Physical address", "standard"),
+                    FieldMetadata("firstName", "First Name", "Lender's first name (individual)", "basic", isSensitive = false),
+                    FieldMetadata("surname", "Surname", "Lender's last name (individual)", "basic", isSensitive = false),
+                    FieldMetadata("companyName", "Company Name", "Registered company name (corporate)", "basic", isSensitive = false),
+                    FieldMetadata("email", "Email", "Contact email address", "basic", isSensitive = true),
+                    FieldMetadata("phone", "Phone", "Contact phone number", "standard", isSensitive = true),
+                    FieldMetadata("idNumber", "ID / Registration No.", "National ID, passport, or company registration number", "full", isSensitive = true),
+                    FieldMetadata("bankAccount", "Bank Account", "Banking details", "full", isSensitive = true),
+                    FieldMetadata("address", "Address", "Physical or registered address", "standard", isSensitive = true),
+                    FieldMetadata("nokName", "Next of Kin — Name", "Emergency contact full name", "full", isSensitive = true),
+                    FieldMetadata("nokPhone", "Next of Kin — Phone", "Emergency contact phone number", "full", isSensitive = true),
+                    FieldMetadata("nokEmail", "Next of Kin — Email", "Emergency contact email", "full", isSensitive = true),
+                    FieldMetadata("nokRelationship", "Next of Kin — Relationship", "Relationship to lender", "full", isSensitive = false),
+                    FieldMetadata("nokAddress", "Next of Kin — Address", "Emergency contact address", "full", isSensitive = true),
                 )
             ),
             ResourceMetadata(

@@ -12,31 +12,30 @@ interface GetLendersParams {
 }
 
 export interface CreateLenderRequest {
+  lenderType?: string
   firstName: string
   surname: string
-  email: string
-  phone: string
-  nationalId: string
-  physicalAddress?: string
-  preferredCurrencies: string[]
-  preferredChannels: string[]
-  bankName?: string
-  bankAccountNumber?: string
-  bankBranchCode?: string
-  taxId?: string
-  nextOfKin: UpdateNextOfKinRequest
+  companyName?: string
+  idNumber?: string
+  email?: string
+  phone?: string
+  address?: string
+  preferredCurrency?: string
+  notificationChannel?: string
+  nextOfKin?: UpdateNextOfKinRequest
+  paymentMethods?: any[]
 }
 
 export interface UpdateLenderRequest {
-  email: string
-  phone: string
-  physicalAddress?: string
-  preferredCurrencies: string[]
-  preferredChannels: string[]
-  bankName?: string
-  bankAccountNumber?: string
-  bankBranchCode?: string
-  taxId?: string
+  firstName?: string
+  surname?: string
+  companyName?: string
+  email?: string
+  phone?: string
+  address?: string
+  idNumber?: string
+  preferredCurrency?: string
+  notificationChannel?: string
 }
 
 export interface UpdateNextOfKinRequest {

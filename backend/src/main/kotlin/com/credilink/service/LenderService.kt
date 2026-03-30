@@ -75,8 +75,10 @@ class LenderService(
         val lender = Lender().apply {
             this.tenantId = tenantId
             lenderCode = code
+            lenderType = request.lenderType
             surname = request.surname
             firstName = request.firstName
+            companyName = request.companyName
             idNumber = request.idNumber
             email = request.email
             phone = request.phone
@@ -135,11 +137,15 @@ class LenderService(
         val lender = lenderRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Lender not found")
 
-        lender.email = request.email
-        lender.phone = request.phone
-        lender.address = request.address
-        lender.preferredCurrency = request.preferredCurrency
-        lender.notificationChannel = request.notificationChannel
+        request.firstName?.let { lender.firstName = it }
+        request.surname?.let { lender.surname = it }
+        request.companyName?.let { lender.companyName = it }
+        request.email?.let { lender.email = it }
+        request.phone?.let { lender.phone = it }
+        request.address?.let { lender.address = it }
+        request.idNumber?.let { lender.idNumber = it }
+        request.preferredCurrency?.let { lender.preferredCurrency = it }
+        request.notificationChannel?.let { lender.notificationChannel = it }
 
         val saved = lenderRepository.save(lender)
 
@@ -216,10 +222,24 @@ class LenderService(
         return nok.toResponse(masker)
     }
 
+    @Transactional(readOnly = true)
+    fun getNextOfKinOrNull(lenderId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): NextOfKinResponse? {
+        val nok = nextOfKinRepository.findByLenderId(lenderId) ?: return null
+        return nok.toResponse(masker)
+    }
+
     @Transactional
     fun updateNextOfKin(lenderId: UUID, request: UpdateNextOfKinRequest): NextOfKinResponse {
+        val lender = lenderRepository.findById(lenderId).orElseThrow {
+            ResourceNotFoundException("Lender not found")
+        }
+
         val nok = nextOfKinRepository.findByLenderId(lenderId)
-            ?: throw ResourceNotFoundException("Next of kin not found")
+            ?: NextOfKin().apply {
+                this.tenantId = lender.tenantId
+                this.lender = lender
+            }
+
         nok.fullName = request.fullName
         nok.relationship = request.relationship
         nok.phone = request.phone

@@ -77,6 +77,11 @@ dependencies {
     testImplementation("org.testcontainers:junit-jupiter")
 }
 
+tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
+    // Pass all shell env vars to the forked JVM so .env values are available to Spring
+    environment(System.getenv())
+}
+
 tasks.withType<KotlinCompile> {
     kotlinOptions {
         freeCompilerArgs += "-Xjsr305=strict"

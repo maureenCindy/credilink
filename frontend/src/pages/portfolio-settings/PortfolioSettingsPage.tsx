@@ -1046,11 +1046,23 @@ interface ResourceSchema {
   key: string
   label: string
   actions: { key: string; label: string; description: string }[]
-  fields: { key: string; label: string; description: string; defaultTier: string }[]
+  fields: { key: string; label: string; description: string; defaultTier: string; isSensitive?: boolean }[]
 }
 
-const VISIBILITY_TIERS = ['hidden', 'reference', 'basic', 'standard', 'full'] as const
-const TIER_LABELS: Record<string, string> = { hidden: 'Hidden', reference: 'Ref', basic: 'Basic', standard: 'Standard', full: 'Full' }
+
+const VISIBILITY_OPTIONS = {
+  hidden: { label: 'Hidden', backendValue: 'hidden' },
+  masked: { label: 'Masked', backendValue: 'reference' },
+  visible: { label: 'Visible', backendValue: 'full' },
+} as const
+
+type VisibilityKey = keyof typeof VISIBILITY_OPTIONS
+
+function tierToVisibility(tier: string): VisibilityKey {
+  if (tier === 'hidden') return 'hidden'
+  if (tier === 'reference') return 'masked'
+  return 'visible'
+}
 
 function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
@@ -1242,26 +1254,44 @@ function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
                         <div>
                           <p className="mb-2 text-xs font-medium text-muted-foreground">Field Visibility</p>
                           <p className="mb-3 text-[11px] text-muted-foreground/70">
-                            Control which fields this role can see. Hidden fields won't appear in the UI or API responses.
+                            Control which fields this role can see. Sensitive fields (shield icon) can also be masked.
                           </p>
-                          <div className="space-y-2">
+                          <div className="space-y-1.5">
                             {resource.fields.map((field) => {
-                              const currentTier = rp.fieldVisibility[field.key] || field.defaultTier
+                              const rawTier = rp.fieldVisibility[field.key] || field.defaultTier
+                              const currentVis = tierToVisibility(rawTier)
+                              const isSensitive = field.isSensitive ?? false
+                              const options: VisibilityKey[] = isSensitive ? ['hidden', 'masked', 'visible'] : ['hidden', 'visible']
+
                               return (
-                                <div key={field.key} className="flex items-center justify-between gap-3">
-                                  <div className="min-w-0">
-                                    <p className="text-xs font-medium">{field.label}</p>
-                                    <p className="text-[10px] text-muted-foreground">{field.description}</p>
+                                <div key={field.key} className={cn('flex items-center justify-between rounded-md px-3 py-2', currentVis === 'hidden' ? 'bg-red-50/50 dark:bg-red-900/5' : '')}>
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs font-medium text-muted-foreground">{field.label}</span>
+                                    {isSensitive && (
+                                      <svg className="h-3 w-3 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                                    )}
                                   </div>
-                                  <select
-                                    value={currentTier}
-                                    onChange={(e) => setFieldTier(resource.key, field.key, e.target.value)}
-                                    className="shrink-0 rounded-md border border-input bg-background px-2 py-1 text-xs"
-                                  >
-                                    {VISIBILITY_TIERS.map((tier) => (
-                                      <option key={tier} value={tier}>{TIER_LABELS[tier]}</option>
-                                    ))}
-                                  </select>
+                                  <div className="flex items-center gap-1">
+                                    {options.map((optKey) => {
+                                      const opt = VISIBILITY_OPTIONS[optKey]
+                                      const isActive = currentVis === optKey
+                                      return (
+                                        <button
+                                          key={optKey}
+                                          onClick={() => setFieldTier(resource.key, field.key, opt.backendValue)}
+                                          className={cn(
+                                            'rounded-md px-2.5 py-1 text-[10px] font-medium transition-all',
+                                            isActive && optKey === 'hidden' && 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+                                            isActive && optKey === 'masked' && 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+                                            isActive && optKey === 'visible' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+                                            !isActive && 'text-muted-foreground/50 hover:bg-accent hover:text-muted-foreground',
+                                          )}
+                                        >
+                                          {opt.label}
+                                        </button>
+                                      )
+                                    })}
+                                  </div>
                                 </div>
                               )
                             })}

@@ -7,6 +7,7 @@ export interface Loan {
   id: string
   loanCode: string
   lenderId: string
+  lenderCode?: string
   lenderName: string
   lenderInitials?: string
   interestModel: InterestModel

@@ -118,9 +118,9 @@ class LenderController(
     @RequiresPermission(resource = "lenders", action = "read")
     fun getNextOfKin(
         @PathVariable id: UUID
-    ): ResponseEntity<ApiResponse<NextOfKinResponse>> {
+    ): ResponseEntity<ApiResponse<NextOfKinResponse?>> {
         val auth = AuthContext.current()
-        val nok = lenderService.getNextOfKin(id, shaperFor(auth))
+        val nok = lenderService.getNextOfKinOrNull(id, shaperFor(auth))
         return ResponseEntity.ok(ApiResponse(data = nok, message = "Success", status = 200))
     }
 

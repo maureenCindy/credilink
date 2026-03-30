@@ -10,6 +10,7 @@ fun Tenant.toResponse() = TenantResponse(
     slug = slug!!,
     subscriptionTier = subscriptionTier!!.name,
     status = status!!.name,
+    ownerUserId = ownerUserId?.toString(),
     country = country,
     timezone = timezone,
     currency = preferredCurrency,

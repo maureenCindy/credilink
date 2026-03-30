@@ -891,11 +891,8 @@ interface ResourceSchema {
   key: string
   label: string
   actions: { key: string; label: string; description: string }[]
-  fields: { key: string; label: string; description: string; defaultTier: string }[]
+  fields: { key: string; label: string; description: string; defaultTier: string; isSensitive?: boolean }[]
 }
-
-/** Sensitive fields get 3 options (Hidden / Masked / Visible). Normal fields get 2 (Hidden / Visible). */
-const SENSITIVE_FIELDS = new Set(['idNumber', 'bankAccount', 'address', 'phone', 'email', 'notes'])
 
 /** Maps simplified UI options → backend JSONB tier values */
 const VISIBILITY_OPTIONS = {
@@ -1148,7 +1145,7 @@ function AccountRolesSubTab() {
                             {resource.fields.map((field) => {
                               const rawTier = (perms?.fieldVisibility ?? {})[field.key] ?? field.defaultTier
                               const currentVis = tierToVisibility(rawTier)
-                              const isSensitive = SENSITIVE_FIELDS.has(field.key)
+                              const isSensitive = field.isSensitive ?? false
                               const options: VisibilityKey[] = isSensitive ? ['hidden', 'masked', 'visible'] : ['hidden', 'visible']
 
                               return (

@@ -19,19 +19,22 @@ export const useTenantStore = create<TenantStore>()(
 
     canCreateLender: () => {
       const usage = get().usage
-      if (!usage) return false
+      if (!usage) return true // allow until usage loads
+      if (usage.maxLenders < 0) return true
       return usage.currentLenders < usage.maxLenders
     },
 
     canCreateLoan: () => {
       const usage = get().usage
-      if (!usage) return false
+      if (!usage) return true // allow until usage loads
+      if (usage.maxLoans < 0) return true
       return usage.currentLoans < usage.maxLoans
     },
 
     canInviteUser: () => {
       const usage = get().usage
-      if (!usage) return false
+      if (!usage) return true // allow until usage loads
+      if (usage.maxUsers < 0) return true
       return usage.currentUsers < usage.maxUsers
     },
 

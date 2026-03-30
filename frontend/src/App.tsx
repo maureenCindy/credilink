@@ -7,6 +7,7 @@ import { Toaster } from 'sonner'
 import { queryClient } from '@/lib/query-client'
 import { router } from '@/routes'
 import { useAuthStore } from '@/stores/auth.store'
+import { usePortfolioStore } from '@/stores/portfolio.store'
 import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
@@ -15,6 +16,7 @@ const IAM_API_URL = `${import.meta.env.VITE_API_URL || ''}/api/iam/v1`
 export default function App() {
   const bootstrap = useAuthStore((s) => s.bootstrap)
   const accessToken = useAuthStore((s) => s.accessToken)
+  const activePortfolioId = usePortfolioStore((s) => s.activePortfolioId)
 
   useEffect(() => {
     bootstrap()
@@ -28,6 +30,7 @@ export default function App() {
             config={{
               apiUrl: IAM_API_URL,
               token: accessToken || '',
+              scopeId: activePortfolioId || undefined,
             }}
           >
             <RouterProvider router={router} />

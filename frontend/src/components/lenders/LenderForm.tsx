@@ -1,132 +1,7 @@
-import { useState, useRef, useEffect } from 'react'
-import { Check, ChevronDown, X } from 'lucide-react'
 import type { UseFormRegister, FieldErrors, UseFormWatch, UseFormSetValue } from 'react-hook-form'
 import type { CreateLenderFormData } from '@/schemas/lender.schema'
 import { inputClassName } from '@/lib/styles'
-import {
-  LENDER_CURRENCIES,
-  NOTIFICATION_CHANNELS,
-  PAYMENT_METHODS,
-  MOBILE_PROVIDERS,
-} from '@/lib/constants'
-
-// Re-export for backward compatibility
-export const CURRENCIES = LENDER_CURRENCIES
-export const CHANNELS = NOTIFICATION_CHANNELS
-export { PAYMENT_METHODS, MOBILE_PROVIDERS }
-
-function MultiSelect({
-  options,
-  selected,
-  onChange,
-  placeholder = 'Select...',
-  error,
-}: {
-  options: { value: string; label: string }[]
-  selected: string[]
-  onChange: (values: string[]) => void
-  placeholder?: string
-  error?: string
-}) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
-
-  const toggle = (value: string) => {
-    if (selected.includes(value)) {
-      onChange(selected.filter((v) => v !== value))
-    } else {
-      onChange([...selected, value])
-    }
-  }
-
-  const remove = (value: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    onChange(selected.filter((v) => v !== value))
-  }
-
-  const selectedLabels = selected
-    .map((v) => options.find((o) => o.value === v))
-    .filter(Boolean) as { value: string; label: string }[]
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-label={placeholder}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        className={`flex min-h-10 w-full items-center justify-between rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-          error ? 'border-destructive' : 'border-input'
-        }`}
-      >
-        <div className="flex flex-1 flex-wrap gap-1">
-          {selectedLabels.length === 0 ? (
-            <span className="text-muted-foreground">{placeholder}</span>
-          ) : (
-            selectedLabels.map((item) => (
-              <span
-                key={item.value}
-                className="inline-flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-              >
-                {item.value}
-                <button
-                  type="button"
-                  onClick={(e) => remove(item.value, e)}
-                  className="rounded-full hover:bg-primary/20"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))
-          )}
-        </div>
-        <ChevronDown className={`ml-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-
-      {open && (
-        <div role="listbox" aria-label={placeholder} className="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md border bg-popover p-1 shadow-md">
-          {options.map((opt) => {
-            const isSelected = selected.includes(opt.value)
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => toggle(opt.value)}
-                className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors ${
-                  isSelected
-                    ? 'bg-primary/10 text-foreground'
-                    : 'text-foreground hover:bg-muted'
-                }`}
-              >
-                <span
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-xs ${
-                    isSelected
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-input'
-                  }`}
-                >
-                  {isSelected && <Check className="h-3 w-3" />}
-                </span>
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
-      )}
-
-      {error && <p className="mt-1.5 text-sm text-destructive">{error}</p>}
-    </div>
-  )
-}
+import { LENDER_CURRENCIES } from '@/lib/constants'
 
 interface LenderFormProps {
   register: UseFormRegister<CreateLenderFormData>
@@ -135,70 +10,54 @@ interface LenderFormProps {
   setValue: UseFormSetValue<CreateLenderFormData>
 }
 
-function CheckboxGroup({
-  options,
-  selected,
-  onChange,
-  error,
-}: {
-  options: { value: string; label: string }[]
-  selected: string[]
-  onChange: (values: string[]) => void
-  error?: string
-}) {
-  const toggle = (value: string) => {
-    if (selected.includes(value)) {
-      onChange(selected.filter((v) => v !== value))
-    } else {
-      onChange([...selected, value])
-    }
-  }
+export function LenderForm({ register, errors, watch, setValue }: LenderFormProps) {
+  const lenderType = watch('lenderType') ?? 'INDIVIDUAL'
+  const isCorporate = lenderType === 'CORPORATE'
 
   return (
-    <div>
-      <div className="flex flex-wrap gap-2">
-        {options.map((opt) => {
-          const isChecked = selected.includes(opt.value)
-          return (
+    <div className="space-y-5">
+      {/* Lender type toggle */}
+      <div className="space-y-2">
+        <label className="text-sm font-medium">Lender Type</label>
+        <div className="flex gap-2">
+          {(['INDIVIDUAL', 'CORPORATE'] as const).map((type) => (
             <button
-              key={opt.value}
+              key={type}
               type="button"
-              onClick={() => toggle(opt.value)}
-              className={`inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
-                isChecked
-                  ? 'border-primary bg-primary/10 text-foreground'
+              onClick={() => setValue('lenderType', type)}
+              className={`rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors ${
+                lenderType === type
+                  ? 'border-primary bg-primary/10 text-primary'
                   : 'border-input text-muted-foreground hover:bg-muted'
               }`}
             >
-              <span
-                className={`flex h-4 w-4 items-center justify-center rounded border text-xs ${
-                  isChecked
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-input'
-                }`}
-              >
-                {isChecked && <Check className="h-3 w-3" />}
-              </span>
-              {opt.label}
+              {type === 'INDIVIDUAL' ? 'Individual' : 'Corporate'}
             </button>
-          )
-        })}
+          ))}
+        </div>
       </div>
-      {error && <p className="mt-1.5 text-sm text-destructive">{error}</p>}
-    </div>
-  )
-}
 
-export function LenderForm({ register, errors, watch, setValue }: LenderFormProps) {
-  const selectedCurrencies = watch('preferredCurrencies') ?? []
-  const selectedChannels = watch('preferredChannels') ?? []
+      {/* Company name — corporate only */}
+      {isCorporate && (
+        <div className="space-y-2">
+          <label htmlFor="companyName" className="text-sm font-medium">
+            Company Name <span className="text-destructive">*</span>
+          </label>
+          <input
+            id="companyName"
+            type="text"
+            {...register('companyName')}
+            className={inputClassName}
+            placeholder="Acme Holdings Ltd"
+          />
+        </div>
+      )}
 
-  return (
-    <div className="space-y-4">
+      {/* Name fields */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <label htmlFor="firstName" className="text-sm font-medium">
-            First Name <span className="text-destructive">*</span>
+            {isCorporate ? 'Contact First Name' : 'First Name'} <span className="text-destructive">*</span>
           </label>
           <input
             id="firstName"
@@ -207,14 +66,12 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
             className={inputClassName}
             placeholder="John"
           />
-          {errors.firstName && (
-            <p className="text-sm text-destructive">{errors.firstName.message}</p>
-          )}
+          {errors.firstName && <p className="text-sm text-destructive">{errors.firstName.message}</p>}
         </div>
 
         <div className="space-y-2">
           <label htmlFor="surname" className="text-sm font-medium">
-            Last Name <span className="text-destructive">*</span>
+            {isCorporate ? 'Contact Surname' : 'Surname'} <span className="text-destructive">*</span>
           </label>
           <input
             id="surname"
@@ -223,17 +80,14 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
             className={inputClassName}
             placeholder="Doe"
           />
-          {errors.surname && (
-            <p className="text-sm text-destructive">{errors.surname.message}</p>
-          )}
+          {errors.surname && <p className="text-sm text-destructive">{errors.surname.message}</p>}
         </div>
       </div>
 
+      {/* Contact */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <label htmlFor="email" className="text-sm font-medium">
-            Email <span className="text-destructive">*</span>
-          </label>
+          <label htmlFor="email" className="text-sm font-medium">Email</label>
           <input
             id="email"
             type="email"
@@ -241,15 +95,11 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
             className={inputClassName}
             placeholder="john@example.com"
           />
-          {errors.email && (
-            <p className="text-sm text-destructive">{errors.email.message}</p>
-          )}
+          {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="phone" className="text-sm font-medium">
-            Phone <span className="text-destructive">*</span>
-          </label>
+          <label htmlFor="phone" className="text-sm font-medium">Phone</label>
           <input
             id="phone"
             type="tel"
@@ -257,83 +107,57 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
             className={inputClassName}
             placeholder="+254700000000"
           />
-          {errors.phone && (
-            <p className="text-sm text-destructive">{errors.phone.message}</p>
-          )}
         </div>
       </div>
 
+      {/* ID / Registration number */}
       <div className="space-y-2">
-        <label htmlFor="nationalId" className="text-sm font-medium">
-          ID Number <span className="text-destructive">*</span>
+        <label htmlFor="idNumber" className="text-sm font-medium">
+          {isCorporate ? 'Registration Number' : 'ID Number'}
         </label>
         <input
-          id="nationalId"
+          id="idNumber"
           type="text"
-          {...register('nationalId')}
+          {...register('idNumber')}
           className={inputClassName}
-          placeholder="National ID or Passport number"
+          placeholder={isCorporate ? 'Company registration number' : 'National ID or passport number'}
         />
-        {errors.nationalId && (
-          <p className="text-sm text-destructive">{errors.nationalId.message}</p>
-        )}
       </div>
 
+      {/* Address */}
       <div className="space-y-2">
-        <label htmlFor="physicalAddress" className="text-sm font-medium">
-          Physical Address
+        <label htmlFor="address" className="text-sm font-medium">
+          {isCorporate ? 'Registered Address' : 'Address'}
         </label>
         <input
-          id="physicalAddress"
+          id="address"
           type="text"
-          {...register('physicalAddress')}
+          {...register('address')}
           className={inputClassName}
           placeholder="Street address"
         />
       </div>
 
-      <div className="space-y-2">
-        <label className="text-sm font-medium">
-          Currencies <span className="text-destructive">*</span>
-        </label>
-        <p className="text-xs text-muted-foreground">
-          Select the currencies this lender can transact in.
-        </p>
-        <MultiSelect
-          options={CURRENCIES}
-          selected={selectedCurrencies}
-          onChange={(vals) => setValue('preferredCurrencies', vals, { shouldValidate: true })}
-          placeholder="Select currencies..."
-          error={errors.preferredCurrencies?.message}
-        />
-      </div>
+      {/* Settings */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <label htmlFor="preferredCurrency" className="text-sm font-medium">Preferred Currency</label>
+          <select {...register('preferredCurrency')} className={inputClassName}>
+            {LENDER_CURRENCIES.map((c) => (
+              <option key={c.value} value={c.value}>{c.label}</option>
+            ))}
+          </select>
+        </div>
 
-      <div className="space-y-2">
-        <label className="text-sm font-medium">
-          Notification Channels <span className="text-destructive">*</span>
-        </label>
-        <p className="text-xs text-muted-foreground">
-          Select how this lender prefers to receive communications.
-        </p>
-        <CheckboxGroup
-          options={CHANNELS}
-          selected={selectedChannels}
-          onChange={(vals) => setValue('preferredChannels', vals, { shouldValidate: true })}
-          error={errors.preferredChannels?.message}
-        />
-      </div>
-
-      <div className="space-y-2">
-        <label htmlFor="taxId" className="text-sm font-medium">
-          Tax ID / KRA PIN
-        </label>
-        <input
-          id="taxId"
-          type="text"
-          {...register('taxId')}
-          className={inputClassName}
-          placeholder="Tax identification number"
-        />
+        <div className="space-y-2">
+          <label htmlFor="notificationChannel" className="text-sm font-medium">Notification Channel</label>
+          <select {...register('notificationChannel')} className={inputClassName}>
+            <option value="email">Email</option>
+            <option value="sms">SMS</option>
+            <option value="both">Email + SMS</option>
+            <option value="in_app">In-App Only</option>
+          </select>
+        </div>
       </div>
     </div>
   )

@@ -21,36 +21,21 @@ export const paymentMethodSchema = z.object({
 })
 
 export const createLenderSchema = z.object({
+  lenderType: z.enum(['INDIVIDUAL', 'CORPORATE']),
   firstName: z.string().min(1, 'First name is required'),
   surname: z.string().min(1, 'Last name is required'),
-  email: z.string().email('Invalid email address'),
-  phone: z.string().min(1, 'Phone number is required'),
-  nationalId: z.string().min(1, 'ID number is required'),
-  physicalAddress: z.string().optional(),
-  preferredCurrencies: z.array(z.string()).min(1, 'Select at least one currency'),
-  preferredChannels: z.array(z.string()).min(1, 'Select at least one channel'),
-  bankName: z.string().optional(),
-  bankAccountNumber: z.string().optional(),
-  bankBranchCode: z.string().optional(),
-  taxId: z.string().optional(),
-  nextOfKin: nextOfKinSchema,
+  companyName: z.string().optional(),
+  idNumber: z.string().optional(),
+  email: z.union([z.string().email('Invalid email'), z.literal('')]).optional(),
+  phone: z.string().optional(),
+  address: z.string().optional(),
+  preferredCurrency: z.string(),
+  notificationChannel: z.string(),
+  nextOfKin: nextOfKinSchema.optional(),
   paymentMethods: z.array(paymentMethodSchema).optional(),
-})
-
-export const updateLenderSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  phone: z.string().min(1, 'Phone number is required'),
-  physicalAddress: z.string().optional(),
-  preferredCurrencies: z.array(z.string()).min(1, 'Select at least one currency'),
-  preferredChannels: z.array(z.string()).min(1, 'Select at least one channel'),
-  bankName: z.string().optional(),
-  bankAccountNumber: z.string().optional(),
-  bankBranchCode: z.string().optional(),
-  taxId: z.string().optional(),
 })
 
 export const updateNextOfKinSchema = nextOfKinSchema
 
 export type CreateLenderFormData = z.infer<typeof createLenderSchema>
-export type UpdateLenderFormData = z.infer<typeof updateLenderSchema>
 export type UpdateNextOfKinFormData = z.infer<typeof updateNextOfKinSchema>

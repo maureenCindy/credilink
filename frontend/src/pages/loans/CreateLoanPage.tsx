@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createLoanSchema, type CreateLoanFormData } from '@/schemas/loan.schema'
 import { useCreateLoan } from '@/hooks/useLoans'
 import { useLenders } from '@/hooks/useLenders'
+import { useFieldVisibility } from '@mpofusindie/iam-react'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
 import {
@@ -257,9 +258,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                       {lendersLoading ? 'Loading lenders...' : 'Search or select lender...'}
                     </option>
                     {lenders.map((inv) => (
-                      <option key={inv.id} value={inv.id}>
-                        {inv.firstName} {inv.surname} {inv.lenderCode ? `\u2014 ${inv.lenderCode}` : ''}
-                      </option>
+                      <LenderOption key={inv.id} lender={inv} />
                     ))}
                   </select>
                   {errors.investorId && <p className="text-sm text-destructive">{errors.investorId.message}</p>}
@@ -607,5 +606,27 @@ function ReviewField({ label, value, highlight }: { label: string; value: string
         {value}
       </p>
     </div>
+  )
+}
+
+function LenderOption({ lender }: { lender: any }) {
+  const { state: firstVis } = useFieldVisibility('lenders', 'firstName')
+  const { state: surnameVis } = useFieldVisibility('lenders', 'surname')
+
+  const nameVisible = firstVis !== 'hidden' || surnameVis !== 'hidden'
+  const code = lender.lenderCode || lender.id.slice(0, 8)
+
+  if (!nameVisible) {
+    return <option value={lender.id}>{code}</option>
+  }
+
+  const first = firstVis !== 'hidden' ? (lender.firstName || '') : ''
+  const last = surnameVis !== 'hidden' ? (lender.surname || '') : ''
+  const name = `${first} ${last}`.trim()
+
+  return (
+    <option value={lender.id}>
+      {name ? `${name} — ${code}` : code}
+    </option>
   )
 }

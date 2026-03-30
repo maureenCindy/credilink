@@ -12,8 +12,10 @@ fun Lender.toResponse(masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): Len
     return LenderResponse(
         id = id.toString(),
         lenderCode = lenderCode!!,
+        lenderType = lenderType,
         surname = masker.mask(e, "basic", surname, m)!!,
         firstName = masker.mask(e, "basic", firstName, m)!!,
+        companyName = companyName,
         idNumber = masker.mask(e, "full", idNumber, m),
         email = masker.mask(e, "basic", email, m),
         phone = masker.mask(e, "standard", phone, m),

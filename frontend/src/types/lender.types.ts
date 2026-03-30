@@ -1,20 +1,20 @@
 export type NotificationChannel = 'EMAIL' | 'SMS' | 'WHATSAPP'
 
+export type LenderType = 'INDIVIDUAL' | 'CORPORATE'
+
 export interface Lender {
   id: string
   lenderCode: string
+  lenderType: LenderType
   surname: string
   firstName: string
-  nationalId?: string
-  email: string
-  phone: string
-  physicalAddress?: string
-  preferredCurrencies: string[]
-  preferredChannels: string[]
-  bankName?: string
-  bankAccountNumber?: string
-  bankBranchCode?: string
-  taxId?: string
+  companyName?: string
+  idNumber?: string
+  email?: string
+  phone?: string
+  address?: string
+  preferredCurrency?: string
+  notificationChannel?: string
   status: 'ACTIVE' | 'SUSPENDED' | 'DISABLED'
   createdAt: string
 }

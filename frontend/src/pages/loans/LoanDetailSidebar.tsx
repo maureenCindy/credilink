@@ -284,13 +284,11 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
           className="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50"
         >
           <div className="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[13px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
-            {initials(loan.lenderName)}
+            {loan.lenderCode?.slice(0, 2)?.toUpperCase() ?? '??'}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-medium">{loan.lenderName}</p>
-            <p className="truncate text-[11.5px] text-muted-foreground">
-              {lender ? `${lender.lenderCode}` : loan.lenderId}
-            </p>
+            <p className="text-[13.5px] font-medium font-mono">{loan.lenderCode || 'Unknown'}</p>
+            <p className="truncate text-[11.5px] text-muted-foreground">View lender profile</p>
           </div>
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </button>

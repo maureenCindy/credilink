@@ -10,32 +10,11 @@ import { PaymentMethodsForm } from '@/components/lenders/PaymentMethodsForm'
 import { NextOfKinForm } from '@/components/lenders/NextOfKinForm'
 
 function ReviewField({ label, value }: { label: string; value?: string | null }) {
+  if (!value) return null
   return (
     <div>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 font-medium">{value || '-'}</dd>
-    </div>
-  )
-}
-
-function ReviewTagList({ label, items }: { label: string; items?: string[] }) {
-  return (
-    <div>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="mt-1 flex flex-wrap gap-1.5">
-        {items && items.length > 0 ? (
-          items.map((item) => (
-            <span
-              key={item}
-              className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-            >
-              {item}
-            </span>
-          ))
-        ) : (
-          <span className="font-medium">-</span>
-        )}
-      </dd>
+      <dd className="mt-0.5 font-medium">{value}</dd>
     </div>
   )
 }
@@ -43,11 +22,7 @@ function ReviewTagList({ label, items }: { label: string; items?: string[] }) {
 const STEPS = ['Lender Profile', 'Payment Methods', 'Next of Kin', 'Review & Submit'] as const
 type Step = 0 | 1 | 2 | 3
 
-interface LenderOnboardingProps {
-  onComplete?: () => void
-}
-
-export default function LenderOnboardingPage({ onComplete }: LenderOnboardingProps = {}) {
+export default function LenderOnboardingPage() {
   const [step, setStep] = useState<Step>(0)
   const navigate = useNavigate()
   const createLender = useCreateLender()
@@ -63,41 +38,27 @@ export default function LenderOnboardingPage({ onComplete }: LenderOnboardingPro
   } = useForm<CreateLenderFormData>({
     resolver: zodResolver(createLenderSchema),
     defaultValues: {
-      preferredCurrencies: ['KES'],
-      preferredChannels: ['EMAIL'],
+      lenderType: 'INDIVIDUAL',
+      preferredCurrency: 'USD',
+      notificationChannel: 'email',
     },
   })
 
   const goToStep = async (target: Step) => {
     if (target > step) {
-      // Validate current step before proceeding
       let valid = false
       if (step === 0) {
-        valid = await trigger([
-          'firstName',
-          'surname',
-          'email',
-          'phone',
-          'nationalId',
-          'physicalAddress',
-          'preferredCurrencies',
-          'preferredChannels',
-          'bankName',
-          'bankAccountNumber',
-          'bankBranchCode',
-          'taxId',
-        ])
+        valid = await trigger(['firstName', 'surname', 'email', 'phone', 'idNumber', 'address', 'companyName'])
       } else if (step === 1) {
-        // Payment methods step — optional, always valid
-        valid = true
+        valid = true // payment methods optional
       } else if (step === 2) {
-        valid = await trigger([
-          'nextOfKin.fullName',
-          'nextOfKin.relationship',
-          'nextOfKin.phone',
-          'nextOfKin.email',
-          'nextOfKin.physicalAddress',
-        ])
+        // Next of kin is optional — validate only if fields were filled
+        const nok = getValues('nextOfKin')
+        if (nok?.fullName || nok?.phone) {
+          valid = await trigger(['nextOfKin.fullName', 'nextOfKin.relationship', 'nextOfKin.phone'])
+        } else {
+          valid = true
+        }
       }
       if (!valid) return
     }
@@ -105,22 +66,23 @@ export default function LenderOnboardingPage({ onComplete }: LenderOnboardingPro
   }
 
   const onSubmit = (data: CreateLenderFormData) => {
-    createLender.mutate(data, {
+    // Strip empty nextOfKin if not filled
+    const payload = { ...data }
+    if (!payload.nextOfKin?.fullName) {
+      delete (payload as any).nextOfKin
+    }
+    createLender.mutate(payload, {
       onSuccess: (response) => {
-        if (onComplete) {
-          onComplete()
-        } else {
-          navigate(`/lenders/${response.data.id}`)
-        }
+        navigate(`/lenders/${response.data.id}`)
       },
     })
   }
 
   const values = getValues()
+  const isCorporate = values.lenderType === 'CORPORATE'
 
   return (
     <div className="mx-auto w-full space-y-6">
-      {/* Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Onboard New Lender</h1>
         <p className="text-muted-foreground">
@@ -128,7 +90,7 @@ export default function LenderOnboardingPage({ onComplete }: LenderOnboardingPro
         </p>
       </div>
 
-      {/* Step Indicators */}
+      {/* Step indicators */}
       <div className="flex items-center gap-2">
         {STEPS.map((label, index) => (
           <div key={label} className="flex items-center gap-2">
@@ -145,16 +107,10 @@ export default function LenderOnboardingPage({ onComplete }: LenderOnboardingPro
             >
               {index + 1}
             </button>
-            <span
-              className={`text-sm ${
-                index === step ? 'font-medium' : 'text-muted-foreground'
-              }`}
-            >
+            <span className={`text-sm ${index === step ? 'font-medium' : 'text-muted-foreground'}`}>
               {label}
             </span>
-            {index < STEPS.length - 1 && (
-              <div className="mx-2 h-px w-8 bg-border" />
-            )}
+            {index < STEPS.length - 1 && <div className="mx-2 h-px w-8 bg-border" />}
           </div>
         ))}
       </div>
@@ -175,48 +131,38 @@ export default function LenderOnboardingPage({ onComplete }: LenderOnboardingPro
               Please review the details below before submitting. Click <strong>Edit</strong> on any section to make changes.
             </div>
 
+            {/* Lender details review */}
             <div>
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
                   Lender Details
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => setStep(0)}
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
-                >
-                  <Pencil className="h-3 w-3" />
-                  Edit
+                <button type="button" onClick={() => setStep(0)} className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors">
+                  <Pencil className="h-3 w-3" /> Edit
                 </button>
               </div>
               <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
-                <ReviewField label="Name" value={`${values.firstName} ${values.surname}`} />
+                <ReviewField label="Type" value={isCorporate ? 'Corporate' : 'Individual'} />
+                {isCorporate && <ReviewField label="Company Name" value={values.companyName} />}
+                <ReviewField label={isCorporate ? 'Contact Name' : 'Name'} value={`${values.firstName} ${values.surname}`} />
                 <ReviewField label="Email" value={values.email} />
                 <ReviewField label="Phone" value={values.phone} />
-                <ReviewField label="ID Number" value={values.nationalId} />
-                {values.physicalAddress && (
-                  <ReviewField label="Address" value={values.physicalAddress} />
-                )}
-                <ReviewTagList label="Currencies" items={values.preferredCurrencies} />
-                <ReviewTagList label="Notification Channels" items={values.preferredChannels} />
-                {values.taxId && <ReviewField label="Tax ID" value={values.taxId} />}
+                <ReviewField label={isCorporate ? 'Registration No.' : 'ID Number'} value={values.idNumber} />
+                <ReviewField label="Address" value={values.address} />
+                <ReviewField label="Currency" value={values.preferredCurrency} />
+                <ReviewField label="Notifications" value={values.notificationChannel} />
               </dl>
             </div>
 
-            {/* Payment Methods Review */}
+            {/* Payment methods review */}
             {values.paymentMethods && values.paymentMethods.length > 0 && (
               <div className="border-t pt-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
                     Payment Methods ({values.paymentMethods.length})
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setStep(1)}
-                    className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
-                  >
-                    <Pencil className="h-3 w-3" />
-                    Edit
+                  <button type="button" onClick={() => setStep(1)} className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors">
+                    <Pencil className="h-3 w-3" /> Edit
                   </button>
                 </div>
                 <div className="space-y-2">
@@ -224,17 +170,9 @@ export default function LenderOnboardingPage({ onComplete }: LenderOnboardingPro
                     <div key={i} className="rounded-lg border px-3 py-2 text-sm">
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{pm.label || pm.method}</span>
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                          {pm.method.replace('_', ' ')}
-                        </span>
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                          {pm.currency}
-                        </span>
-                        {pm.isDefault && (
-                          <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                            Default
-                          </span>
-                        )}
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{pm.method.replace('_', ' ')}</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{pm.currency}</span>
+                        {pm.isDefault && <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Default</span>}
                       </div>
                       <div className="mt-1 text-xs text-muted-foreground">
                         {pm.bankName && <span>{pm.bankName} </span>}
@@ -248,45 +186,34 @@ export default function LenderOnboardingPage({ onComplete }: LenderOnboardingPro
               </div>
             )}
 
-            <div className="border-t pt-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                  Next of Kin
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
-                >
-                  <Pencil className="h-3 w-3" />
-                  Edit
-                </button>
-              </div>
-              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
-                <ReviewField label="Full Name" value={values.nextOfKin?.fullName} />
-                <ReviewField label="Relationship" value={values.nextOfKin?.relationship} />
-                <ReviewField label="Phone" value={values.nextOfKin?.phone} />
-                {values.nextOfKin?.email && (
+            {/* Next of kin review */}
+            {values.nextOfKin?.fullName && (
+              <div className="border-t pt-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Next of Kin</h3>
+                  <button type="button" onClick={() => setStep(2)} className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors">
+                    <Pencil className="h-3 w-3" /> Edit
+                  </button>
+                </div>
+                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
+                  <ReviewField label="Full Name" value={values.nextOfKin.fullName} />
+                  <ReviewField label="Relationship" value={values.nextOfKin.relationship} />
+                  <ReviewField label="Phone" value={values.nextOfKin.phone} />
                   <ReviewField label="Email" value={values.nextOfKin.email} />
-                )}
-                {values.nextOfKin?.physicalAddress && (
                   <ReviewField label="Address" value={values.nextOfKin.physicalAddress} />
-                )}
-              </dl>
-            </div>
+                </dl>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Error message */}
         {createLender.isError && (
           <p className="mt-4 text-sm text-destructive">
-            {(createLender.error as any)?.response?.data?.message ||
-              (createLender.error as any)?.message ||
-              'Failed to create lender. Please try again.'}
+            {(createLender.error as any)?.response?.data?.message || 'Failed to create lender. Please try again.'}
           </p>
         )}
 
-        {/* Navigation Buttons */}
+        {/* Navigation */}
         <div className="mt-6 flex justify-between border-t pt-4">
           <button
             type="button"

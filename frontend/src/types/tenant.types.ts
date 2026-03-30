@@ -8,6 +8,7 @@ export interface Tenant {
   id: string
   name: string
   slug: string
+  ownerUserId?: string
   country?: string
   timezone?: string
   currency?: string
