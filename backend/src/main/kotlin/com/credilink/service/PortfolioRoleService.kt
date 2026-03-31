@@ -79,25 +79,24 @@ class PortfolioRoleService(
          * The UI uses display names from the schema; IAM uses short codes.
          */
         private val ACTION_NAME_TO_IAM_CODE = mapOf(
-            // Lenders
-            "View List" to "read", "View Profile" to "read",
-            "Create" to "create", "Edit" to "update",
-            "Export" to "export",
-            "View Documents" to "read", "Upload Documents" to "create",
-            // Loans
-            "View Detail" to "read",
-            "Change Status" to "change_status",
-            "Delete Documents" to "delete",
-            // Repayments
-            "View Schedule" to "read", "Record Payment" to "create",
-            "Upload Proof" to "create",
-            // Payments
-            "View" to "read", "Approve" to "approve", "Reject" to "reject",
-            // Tasks
+            // Common
+            "View List" to "read", "View Profile" to "read", "View Detail" to "read", "View" to "read",
             "View Own" to "read", "View All" to "read",
+            "Create" to "create", "Edit" to "update",
+            "Export" to "export", "Export CSV" to "export", "Export PDF" to "export",
+            "View Documents" to "read", "Upload Documents" to "create", "Delete Documents" to "delete",
+            // Loan lifecycle
+            "Submit for Approval" to "submit_for_approval",
+            "Approve" to "approve", "Reject" to "reject",
+            "Activate" to "activate",
+            "Mark Defaulted" to "mark_defaulted",
+            "Mark Restructured" to "mark_restructured",
+            "Write Off" to "write_off",
+            "Close" to "close",
+            // Repayments
+            "View Schedule" to "read", "Record Payment" to "create", "Upload Proof" to "create",
+            // Tasks
             "Mark Complete" to "update",
-            // Reports
-            "Export CSV" to "export", "Export PDF" to "export",
             // Members
             "Invite" to "invite", "Remove" to "delete", "Change Role" to "change_role",
         )
@@ -139,8 +138,15 @@ class PortfolioRoleService(
                     ActionMetadata("View List", "View List", "See the loan list page"),
                     ActionMetadata("View Detail", "View Detail", "Open a loan's detail page"),
                     ActionMetadata("Create", "Create", "Create new loans"),
-                    ActionMetadata("Edit", "Edit", "Update loan details"),
-                    ActionMetadata("Change Status", "Change Status", "Move loans between lifecycle stages"),
+                    ActionMetadata("Edit", "Edit", "Update loan details while in DRAFT"),
+                    ActionMetadata("Submit for Approval", "Submit for Approval", "Submit a draft loan for manager approval"),
+                    ActionMetadata("Approve", "Approve", "Approve a loan pending approval"),
+                    ActionMetadata("Reject", "Reject", "Reject a loan back to draft with a reason"),
+                    ActionMetadata("Activate", "Activate", "Activate a loan and generate repayment schedule"),
+                    ActionMetadata("Mark Defaulted", "Mark Defaulted", "Mark an active loan as defaulted"),
+                    ActionMetadata("Mark Restructured", "Mark Restructured", "Mark an active loan as restructured"),
+                    ActionMetadata("Write Off", "Write Off", "Write off a defaulted loan as unrecoverable"),
+                    ActionMetadata("Close", "Close", "Close a matured or active loan"),
                     ActionMetadata("Export", "Export", "Export loan data"),
                     ActionMetadata("View Documents", "View Documents", "See loan documents"),
                     ActionMetadata("Upload Documents", "Upload Documents", "Upload documents to loans"),

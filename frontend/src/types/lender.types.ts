@@ -41,3 +41,20 @@ export interface KycDocument {
 }
 
 export type KycDocumentType = 'NATIONAL_ID' | 'PASSPORT' | 'PROOF_OF_ADDRESS' | 'OTHER'
+
+export interface LenderLoanSummary {
+  id: string
+  loanCode: string
+  status: string
+  currency: string
+  principalAmount: string
+  interestRate: string
+  maturityDate: string
+  monthlyRepayment?: string
+  totalPeriods: number
+  periodsCompleted: number
+  periodsRemaining: number
+  totalRepaid: string
+  outstandingBalance: string
+  createdAt: string
+}

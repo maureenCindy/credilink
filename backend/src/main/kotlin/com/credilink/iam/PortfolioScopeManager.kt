@@ -105,35 +105,52 @@ class PortfolioScopeManager(
             "update" to Pair("Update", ActionCategory.CRUD),
             "delete" to Pair("Delete", ActionCategory.CRUD),
             "export" to Pair("Export", ActionCategory.CROSS_CUTTING),
-            "change_status" to Pair("Change Status", ActionCategory.WORKFLOW),
+            "submit_for_approval" to Pair("Submit for Approval", ActionCategory.WORKFLOW),
             "approve" to Pair("Approve", ActionCategory.WORKFLOW),
             "reject" to Pair("Reject", ActionCategory.WORKFLOW),
+            "activate" to Pair("Activate", ActionCategory.WORKFLOW),
+            "mark_defaulted" to Pair("Mark Defaulted", ActionCategory.WORKFLOW),
+            "mark_restructured" to Pair("Mark Restructured", ActionCategory.WORKFLOW),
+            "write_off" to Pair("Write Off", ActionCategory.WORKFLOW),
+            "close" to Pair("Close", ActionCategory.WORKFLOW),
             "invite" to Pair("Invite", ActionCategory.WORKFLOW),
             "change_role" to Pair("Change Role", ActionCategory.WORKFLOW),
         )
 
         val ROLE_PERMISSIONS = mapOf(
             "portfolio-admin" to listOf(
-                "loans:read", "loans:create", "loans:update", "loans:delete", "loans:change_status", "loans:export",
+                // Loans — full lifecycle control
+                "loans:read", "loans:create", "loans:update", "loans:delete", "loans:export",
+                "loans:submit_for_approval", "loans:approve", "loans:reject",
+                "loans:activate", "loans:mark_defaulted", "loans:mark_restructured", "loans:write_off", "loans:close",
+                // Lenders
                 "lenders:read", "lenders:create", "lenders:update", "lenders:delete", "lenders:export",
+                // Repayments & Payments
                 "repayments:read", "repayments:create", "repayments:export",
                 "payments:read", "payments:approve", "payments:reject", "payments:export",
+                // Tasks
                 "tasks:read", "tasks:create", "tasks:update", "tasks:delete",
+                // Reports & Analytics
                 "reports:read", "reports:export",
                 "analytics:read",
                 "auditlogs:read",
+                // Settings & Members
                 "settings:read", "settings:update",
                 "members:read", "members:invite", "members:delete", "members:change_role"
             ),
             "portfolio-finance" to listOf(
+                // Loans — can approve, activate, close but not create or mark defaulted
                 "loans:read", "loans:update", "loans:export",
+                "loans:approve", "loans:reject", "loans:activate", "loans:close",
                 "lenders:read",
                 "repayments:read", "repayments:create", "repayments:export",
                 "payments:read", "payments:approve", "payments:reject", "payments:export",
                 "reports:read", "reports:export"
             ),
             "portfolio-loan-officer" to listOf(
-                "loans:read", "loans:create", "loans:update", "loans:change_status",
+                // Loans — can create and submit for approval, but not approve
+                "loans:read", "loans:create", "loans:update",
+                "loans:submit_for_approval", "loans:activate",
                 "lenders:read", "lenders:create", "lenders:update",
                 "repayments:read", "repayments:create",
                 "tasks:read", "tasks:create", "tasks:update"

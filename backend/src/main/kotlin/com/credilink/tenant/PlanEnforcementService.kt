@@ -20,12 +20,16 @@ class PlanEnforcementService(
     private val userRepository: UserRepository,
     private val portfolioRepository: PortfolioRepository
 ) {
+    /** -1 means unlimited — skip the check */
+    private fun isUnlimited(limit: Int): Boolean = limit < 0
+
     fun checkCanCreatePortfolio(tenantId: UUID) {
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier)
             ?: throw IllegalStateException("No plan found for tier ${tenant.subscriptionTier}")
+        val maxPortfolios = plan.maxPortfolios
+        if (isUnlimited(maxPortfolios)) return
         val currentCount = portfolioRepository.countByTenantIdAndStatusNot(tenantId, PortfolioStatus.ARCHIVED)
-        val maxPortfolios = plan.maxPortfolios ?: 1
         if (currentCount >= maxPortfolios) {
             throw PlanLimitExceededException(
                 "Portfolio limit reached ($maxPortfolios). Upgrade your plan to create more portfolios."
@@ -37,10 +41,12 @@ class PlanEnforcementService(
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier)
             ?: throw IllegalStateException("No plan found for tier ${tenant.subscriptionTier}")
+        val max = plan.maxLenders!!
+        if (isUnlimited(max)) return
         val currentCount = lenderRepository.countByTenantId(tenantId)
-        if (currentCount >= plan.maxLenders!!) {
+        if (currentCount >= max) {
             throw PlanLimitExceededException(
-                "Lender limit reached (${plan.maxLenders}). Upgrade your plan to add more lenders."
+                "Lender limit reached ($max). Upgrade your plan to add more lenders."
             )
         }
     }
@@ -49,10 +55,12 @@ class PlanEnforcementService(
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier)
             ?: throw IllegalStateException("No plan found for tier ${tenant.subscriptionTier}")
+        val max = plan.maxLoans!!
+        if (isUnlimited(max)) return
         val currentCount = loanRepository.countByTenantIdAndStatusNot(tenantId, com.credilink.enums.LoanStatus.CLOSED)
-        if (currentCount >= plan.maxLoans!!) {
+        if (currentCount >= max) {
             throw PlanLimitExceededException(
-                "Active loan limit reached (${plan.maxLoans}). Upgrade your plan to add more loans."
+                "Active loan limit reached ($max). Upgrade your plan to add more loans."
             )
         }
     }
@@ -61,11 +69,12 @@ class PlanEnforcementService(
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier)
             ?: throw IllegalStateException("No plan found for tier ${tenant.subscriptionTier}")
-        // Count all users minus the owner (role field removed from User entity)
+        val max = plan.maxUsers!!
+        if (isUnlimited(max)) return
         val currentCount = (userRepository.countByTenantId(tenantId) - 1).coerceAtLeast(0)
-        if (currentCount >= plan.maxUsers!!) {
+        if (currentCount >= max) {
             throw PlanLimitExceededException(
-                "User limit reached (${plan.maxUsers}). Upgrade your plan to invite more users."
+                "User limit reached ($max). Upgrade your plan to invite more users."
             )
         }
     }

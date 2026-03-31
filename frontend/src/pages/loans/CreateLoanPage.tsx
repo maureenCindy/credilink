@@ -1,4 +1,5 @@
 import { useState, useMemo, useDeferredValue } from 'react'
+import { toast } from 'sonner'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from 'react-router-dom'
@@ -104,42 +105,39 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   const watchAll = watch()
   const deferredWatch = useDeferredValue(watchAll)
 
-  // ── Live calculator ──
+  // ── Live calculator (estimates using periods as tenor proxy — real dates set on activation) ──
   const preview = useMemo<LoanPreviewResult | null>(() => {
-    const { interestModel, principalAmount, interestRate, rateFrequency, disbursementDate, maturityDate, repaymentPeriods } = deferredWatch
-    if (!interestModel || !principalAmount || !interestRate || !disbursementDate || !maturityDate || !repaymentPeriods) return null
+    const { interestModel, principalAmount, interestRate, rateFrequency, repaymentPeriods } = deferredWatch
+    if (!interestModel || !principalAmount || !interestRate || !repaymentPeriods) return null
+    // Simulate dates based on periods for preview
+    const today = new Date().toISOString().split('T')[0]
+    const futureDate = new Date()
+    futureDate.setMonth(futureDate.getMonth() + repaymentPeriods)
+    const maturityEst = futureDate.toISOString().split('T')[0]
     try {
       return calculateLoanPreview({
         interestModel: interestModel as InterestModel,
         principal: principalAmount,
         rate: interestRate / 100,
         rateFrequency: (rateFrequency ?? 'PA') as RateFrequency,
-        disbursementDate,
-        maturityDate,
+        disbursementDate: today,
+        maturityDate: maturityEst,
         repaymentPeriods,
       })
     } catch {
       return null
     }
-  }, [deferredWatch.interestModel, deferredWatch.principalAmount, deferredWatch.interestRate, deferredWatch.rateFrequency, deferredWatch.disbursementDate, deferredWatch.maturityDate, deferredWatch.repaymentPeriods])
+  }, [deferredWatch.interestModel, deferredWatch.principalAmount, deferredWatch.interestRate, deferredWatch.rateFrequency, deferredWatch.repaymentPeriods])
 
-  const tenorDays = useMemo(() => {
-    if (!watchAll.disbursementDate || !watchAll.maturityDate) return null
-    const d1 = new Date(watchAll.disbursementDate)
-    const d2 = new Date(watchAll.maturityDate)
-    const days = Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24))
-    return days > 0 ? days : null
-  }, [watchAll.disbursementDate, watchAll.maturityDate])
-
-  const tenorMonths = tenorDays ? (tenorDays / 30.4375).toFixed(2) : null
+  const tenorMonths = watchAll.repaymentPeriods ? String(watchAll.repaymentPeriods) : null
 
   // ── Step validation ──
   async function goNext() {
     if (step === 1) {
-      const valid = await trigger(['investorId', 'interestModel', 'currency'])
+      const valid = await trigger(['lenderId', 'interestModel', 'currency'])
       if (!valid) return
     } else if (step === 2) {
-      const valid = await trigger(['principalAmount', 'interestRate', 'disbursementDate', 'maturityDate', 'repaymentPeriods'])
+      const valid = await trigger(['principalAmount', 'interestRate', 'repaymentPeriods'])
       if (!valid) return
     }
     setStep((s) => Math.min(s + 1, 3))
@@ -151,18 +149,20 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
 
   // ── Submit ──
   const onSubmit = (data: CreateLoanFormData) => {
+    if (isNaN(data.principalAmount) || isNaN(data.interestRate) || isNaN(data.repaymentPeriods)) {
+      toast.error('Please enter valid numbers for all required fields')
+      return
+    }
     const annualRate = convertRateToAnnual(data.interestRate / 100, (data.rateFrequency ?? 'PA') as RateFrequency)
     createLoan.mutate(
       {
-        investorId: data.investorId,
+        lenderId: data.lenderId,
         principalAmount: data.principalAmount,
         proceeds: data.principalAmount,
         currency: data.currency,
         interestRate: annualRate * 100,
         interestModel: data.interestModel,
         repaymentPeriods: data.repaymentPeriods,
-        disbursementDate: data.disbursementDate,
-        maturityDate: data.maturityDate,
         assignedOfficerId: data.assignedOfficerId || undefined,
         notes: data.notes || undefined,
       },
@@ -179,7 +179,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   }
 
   // ── Lookup helpers ──
-  const selectedLender = lenders.find((i) => i.id === watchAll.investorId)
+  const selectedLender = lenders.find((i) => i.id === watchAll.lenderId)
   const selectedOfficer = staffUsers.find((u) => u.id === watchAll.assignedOfficerId)
   const selectedModelConfig = INTEREST_MODELS.find((m) => m.value === watchAll.interestModel)
   const currency = watchAll.currency || 'USD'
@@ -253,7 +253,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   <label className="text-[13px] font-medium text-muted-foreground">
                     Lender <span className="text-destructive">*</span>
                   </label>
-                  <select {...register('investorId')} className={inputClass} disabled={lendersLoading}>
+                  <select {...register('lenderId')} className={inputClass} disabled={lendersLoading}>
                     <option value="">
                       {lendersLoading ? 'Loading lenders...' : 'Search or select lender...'}
                     </option>
@@ -261,7 +261,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                       <LenderOption key={inv.id} lender={inv} />
                     ))}
                   </select>
-                  {errors.investorId && <p className="text-sm text-destructive">{errors.investorId.message}</p>}
+                  {errors.lenderId && <p className="text-sm text-destructive">{errors.lenderId.message}</p>}
                 </div>
 
                 {/* Interest model cards */}
@@ -360,25 +360,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   {errors.interestRate && <p className="text-sm text-destructive">{errors.interestRate.message}</p>}
                 </div>
 
-                {/* Dates */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-[13px] font-medium text-muted-foreground">
-                      Disbursement date <span className="text-destructive">*</span>
-                    </label>
-                    <input type="date" {...register('disbursementDate')} className={inputClass} />
-                    {errors.disbursementDate && <p className="text-sm text-destructive">{errors.disbursementDate.message}</p>}
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[13px] font-medium text-muted-foreground">
-                      Maturity date <span className="text-destructive">*</span>
-                    </label>
-                    <input type="date" {...register('maturityDate')} className={inputClass} />
-                    {errors.maturityDate && <p className="text-sm text-destructive">{errors.maturityDate.message}</p>}
-                  </div>
-                </div>
-
-                {/* Periods & Tenor */}
+                {/* Periods */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div className="space-y-1.5">
                     <label className="text-[13px] font-medium text-muted-foreground">
@@ -400,9 +382,9 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[13px] font-medium text-muted-foreground">
-                      Tenor (days) <span className="text-[11px] text-muted-foreground">auto</span>
+                      Tenor (months) <span className="text-[11px] text-muted-foreground">auto</span>
                     </label>
-                    <input type="text" readOnly value={tenorDays ?? '\u2014'} className={`${inputClass} cursor-default text-muted-foreground`} />
+                    <input type="text" readOnly value={tenorMonths ?? '\u2014'} className={`${inputClass} cursor-default text-muted-foreground`} />
                   </div>
                 </div>
 
@@ -492,8 +474,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                     value={preview ? formatCurrency(preview.loanCost.maturityAmount, currency) : '\u2014'}
                     highlight
                   />
-                  <ReviewField label="Disbursement date" value={formatDate(watchAll.disbursementDate)} />
-                  <ReviewField label="Maturity date" value={formatDate(watchAll.maturityDate)} />
+                  <ReviewField label="Tenor" value={tenorMonths ? `${tenorMonths} months` : '—'} />
                   <ReviewField label="Repayment periods" value={watchAll.repaymentPeriods?.toString() ?? '\u2014'} />
                   <ReviewField label="Assigned officer" value={selectedOfficer ? `${selectedOfficer.firstName} ${selectedOfficer.lastName}` : 'Unassigned'} />
                 </div>

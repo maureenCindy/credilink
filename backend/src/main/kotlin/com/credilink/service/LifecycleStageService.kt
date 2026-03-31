@@ -122,6 +122,30 @@ class LifecycleStageService(
     }
 
     /**
+     * Check if a lifecycle stage is enabled for a portfolio.
+     * Returns true if no stage record exists (falls back to the default).
+     */
+    fun isStageEnabled(portfolioId: UUID, stage: String): Boolean {
+        val saved = stageRepository.findByPortfolioIdAndStage(portfolioId, stage)
+        if (saved != null) return saved.isEnabled
+        val def = STAGE_DEFINITIONS.find { it.stage == stage } ?: return false
+        return def.defaultEnabled
+    }
+
+    /**
+     * Get the next enabled stage after the given stage for a portfolio.
+     * Skips disabled stages. Returns null if no next stage exists.
+     */
+    fun nextEnabledStage(portfolioId: UUID, afterStage: String): String? {
+        val currentOrder = STAGE_DEFINITIONS.find { it.stage == afterStage }?.order ?: return null
+        return STAGE_DEFINITIONS
+            .filter { it.order > currentOrder }
+            .sortedBy { it.order }
+            .firstOrNull { isStageEnabled(portfolioId, it.stage) }
+            ?.stage
+    }
+
+    /**
      * Seeds default lifecycle stages for a new portfolio.
      */
     fun seedDefaults(portfolio: com.credilink.entity.Portfolio) {

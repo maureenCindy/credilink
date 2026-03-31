@@ -65,10 +65,11 @@ class LenderController(
     @PostMapping
     @RequiresPermission(resource = "lenders", action = "create")
     fun createLender(
-        @Valid @RequestBody request: CreateLenderRequest
+        @Valid @RequestBody request: CreateLenderRequest,
+        @RequestHeader("X-Portfolio-Id") portfolioId: java.util.UUID
     ): ResponseEntity<ApiResponse<LenderResponse>> {
         val auth = AuthContext.current()
-        val lender = lenderService.createLender(auth.tenantId, request, auth.userId)
+        val lender = lenderService.createLender(auth.tenantId, request, auth.userId, portfolioId)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = lender, message = "Lender onboarded successfully", status = 201))
     }
@@ -112,6 +113,17 @@ class LenderController(
         val auth = AuthContext.current()
         val count = lenderService.batchDeleteLenders(auth.tenantId, request.ids, auth.userId)
         return ResponseEntity.ok(ApiResponse(data = null, message = "$count lender(s) deleted", status = 200))
+    }
+
+    @GetMapping("/{id}/loans")
+    @RequiresPermission(resource = "loans", action = "read")
+    fun getLenderLoans(
+        @PathVariable id: UUID,
+        @PageableDefault(size = 10, sort = ["createdAt"], direction = org.springframework.data.domain.Sort.Direction.DESC) pageable: Pageable
+    ): ResponseEntity<ApiResponse<List<LenderLoanSummaryResponse>>> {
+        val auth = AuthContext.current()
+        val (loans, pagination) = lenderService.getLenderLoans(id, auth.tenantId, pageable)
+        return ResponseEntity.ok(ApiResponse(data = loans, message = "Success", status = 200, pagination = pagination))
     }
 
     @GetMapping("/{id}/next-of-kin")

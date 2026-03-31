@@ -31,10 +31,10 @@ class Loan : TenantAwareBaseEntity() {
     @Column(name = "principal_amount", nullable = false, precision = 18, scale = 2)
     var principalAmount: BigDecimal? = null
 
-    @Column(name = "interest_rate", nullable = false, precision = 8, scale = 6)
+    @Column(name = "interest_rate", nullable = false, precision = 12, scale = 6)
     var interestRate: BigDecimal? = null
 
-    @Column(name = "effective_rate", precision = 8, scale = 6)
+    @Column(name = "effective_rate", precision = 12, scale = 6)
     var effectiveRate: BigDecimal? = null
 
     @Column(name = "disbursement_date", nullable = false)

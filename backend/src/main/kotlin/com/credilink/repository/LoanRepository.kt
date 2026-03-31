@@ -16,6 +16,7 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
     fun findByTenantId(tenantId: UUID, pageable: Pageable): Page<Loan>
     fun findByIdAndTenantId(id: UUID, tenantId: UUID): Loan?
     fun findByLenderIdAndTenantId(lenderId: UUID, tenantId: UUID): List<Loan>
+    fun findByLenderIdAndTenantId(lenderId: UUID, tenantId: UUID, pageable: Pageable): Page<Loan>
     fun findByLenderIdInAndTenantId(lenderIds: Collection<UUID>, tenantId: UUID): List<Loan>
     fun countByTenantId(tenantId: UUID): Long
     fun countByTenantIdAndStatusNot(tenantId: UUID, status: LoanStatus): Long

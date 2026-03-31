@@ -27,6 +27,7 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     fun countByParentTaskIdAndTenantIdAndStatus(parentTaskId: UUID, tenantId: UUID, status: TaskStatus): Long
     fun findByParentTaskIdAndTenantId(parentTaskId: UUID, tenantId: UUID): List<Task>
     fun findByLoanIdAndTenantIdAndParentTaskIdIsNull(loanId: UUID, tenantId: UUID): Task?
+    fun findByLoanIdAndTenantIdAndCategoryAndStatusIn(loanId: UUID, tenantId: UUID, category: TaskCategory, statuses: List<TaskStatus>): List<Task>
     fun findByLoanIdAndDueDateAndCategory(loanId: UUID, dueDate: LocalDate, category: TaskCategory): Task?
     fun findByTenantIdAndDueDate(tenantId: UUID, dueDate: LocalDate): List<Task>
     fun findByLoanIdAndAutomationRuleName(loanId: UUID, automationRuleName: String): List<Task>
@@ -181,15 +182,20 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     ): Array<Any>
 
     // Portfolio-scoped queries (Task -> Loan -> Portfolio via loanId join)
-    @Query("SELECT t FROM Task t JOIN Loan l ON t.loanId = l.id WHERE t.tenantId = :tenantId AND l.portfolio.id = :portfolioId")
-    fun findByTenantIdAndPortfolioId(tenantId: UUID, portfolioId: UUID, pageable: Pageable): Page<Task>
+    @Query(value = "SELECT t.* FROM tasks t INNER JOIN loans l ON t.loan_id = l.id WHERE t.tenant_id = :tenantId AND l.portfolio_id = :portfolioId ORDER BY t.created_at DESC",
+           countQuery = "SELECT COUNT(t.id) FROM tasks t INNER JOIN loans l ON t.loan_id = l.id WHERE t.tenant_id = :tenantId AND l.portfolio_id = :portfolioId",
+           nativeQuery = true)
+    fun findTasksForPortfolio(tenantId: UUID, portfolioId: UUID, pageable: Pageable): Page<Task>
 
-    @Query("SELECT t FROM Task t JOIN Loan l ON t.loanId = l.id WHERE t.id = :id AND t.tenantId = :tenantId AND l.portfolio.id = :portfolioId")
-    fun findByIdAndTenantIdAndPortfolioId(id: UUID, tenantId: UUID, portfolioId: UUID): Task?
+    @Query(value = "SELECT t.* FROM tasks t INNER JOIN loans l ON t.loan_id = l.id WHERE t.id = :id AND t.tenant_id = :tenantId AND l.portfolio_id = :portfolioId",
+           nativeQuery = true)
+    fun findTaskForPortfolio(id: UUID, tenantId: UUID, portfolioId: UUID): Task?
 
-    @Query("SELECT COUNT(t) FROM Task t JOIN Loan l ON t.loanId = l.id WHERE l.portfolio.id = :portfolioId")
-    fun countByPortfolioId(portfolioId: UUID): Long
+    @Query(value = "SELECT COUNT(t.id) FROM tasks t INNER JOIN loans l ON t.loan_id = l.id WHERE l.portfolio_id = :portfolioId",
+           nativeQuery = true)
+    fun countTasksForPortfolio(portfolioId: UUID): Long
 
-    @Query("SELECT COUNT(t) FROM Task t JOIN Loan l ON t.loanId = l.id WHERE l.portfolio.id = :portfolioId AND t.status = :status")
-    fun countByPortfolioIdAndStatus(portfolioId: UUID, status: TaskStatus): Long
+    @Query(value = "SELECT COUNT(t.id) FROM tasks t INNER JOIN loans l ON t.loan_id = l.id WHERE l.portfolio_id = :portfolioId AND t.status = :status",
+           nativeQuery = true)
+    fun countTasksForPortfolioByStatus(portfolioId: UUID, status: String): Long
 }

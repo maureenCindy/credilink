@@ -102,6 +102,14 @@ export function useUpdateNextOfKin(lenderId: string) {
   })
 }
 
+export function useLenderLoans(lenderId: string, page = 0) {
+  return useQuery({
+    queryKey: [...queryKeys.lenders.detail(lenderId), 'loans', page],
+    queryFn: () => lendersApi.getLenderLoans(lenderId, { page, size: 10 }).then((res) => res.data),
+    enabled: !!lenderId,
+  })
+}
+
 export function useDeleteLender() {
   const queryClient = useQueryClient()
 

@@ -2,14 +2,13 @@ import { useState, useDeferredValue, useCallback, useMemo, lazy, Suspense } from
 import { useNavigate } from 'react-router-dom'
 import { Can } from '@/providers/PermissionProvider'
 import { useLoans, useLoanStatusCounts, useDeleteLoan } from '@/hooks/useLoans'
-import { useGenerateReport } from '@/hooks/useReports'
 import { useTenantStore } from '@/stores/tenant.store'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { ConfirmDeleteModal } from '@/components/common/ConfirmDeleteModal'
 import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import {
-  Eye, Trash2, Download, Plus, X, Landmark, Search, ChevronDown,
+  Eye, Trash2, Plus, X, Landmark, Search, ChevronDown,
 } from 'lucide-react'
 import type { Loan } from '@/types/loan.types'
 
@@ -66,7 +65,6 @@ export default function LoanListPage() {
   const { data: statusCountsData } = useLoanStatusCounts()
   const statusCounts = statusCountsData?.data ?? {}
   const deleteLoan = useDeleteLoan()
-  const generateReport = useGenerateReport()
   const canCreateLoan = useTenantStore((s) => s.canCreateLoan)
   const usage = useTenantStore((s) => s.usage)
 
@@ -113,16 +111,6 @@ export default function LoanListPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Can entity="loans" action="Export">
-            <button
-              onClick={() => generateReport.mutate({ type: 'LOAN_PORTFOLIO', format: 'CSV' })}
-              disabled={generateReport.isPending}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Export
-            </button>
-          </Can>
           <Can entity="loans" action="Create">
             <button
               onClick={() => setShowCreateModal(true)}

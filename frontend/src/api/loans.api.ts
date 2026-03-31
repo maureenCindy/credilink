@@ -3,17 +3,20 @@ import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
 import type { Loan, RepaymentScheduleEntry } from '@/types/loan.types'
 
 export interface CreateLoanRequest {
-  investorId: string
+  lenderId: string
   principalAmount: number
   proceeds: number
   currency: string
   interestRate: number
   interestModel: string
   repaymentPeriods: number
-  disbursementDate: string
-  maturityDate: string
   assignedOfficerId?: string
   notes?: string
+}
+
+export interface ActivateLoanRequest {
+  disbursementDate: string
+  maturityDate: string
 }
 
 interface LoanListParams {
@@ -75,8 +78,8 @@ export const loansApi = {
   create: (data: CreateLoanRequest) =>
     apiClient.post<ApiResponse<Loan>>('/loans', data),
 
-  activate: (id: string) =>
-    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/activate`),
+  activate: (id: string, dates?: ActivateLoanRequest) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/activate`, dates),
 
   confirmAgreement: (id: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/confirm-agreement`),
@@ -86,6 +89,24 @@ export const loansApi = {
 
   close: (id: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/close`),
+
+  submitForApproval: (id: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/submit-for-approval`),
+
+  approve: (id: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/approve`),
+
+  reject: (id: string, reason?: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/reject`, { reason }),
+
+  markDefaulted: (id: string, reason?: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/mark-defaulted`, { reason }),
+
+  markRestructured: (id: string, reason?: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/mark-restructured`, { reason }),
+
+  writeOff: (id: string, reason?: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/write-off`, { reason }),
 
   getStatement: (id: string) =>
     apiClient.get<Blob>(`/loans/${id}/statement`, { responseType: 'blob' }),

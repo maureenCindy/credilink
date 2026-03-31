@@ -1,9 +1,11 @@
 package com.credilink.specification
 
+import com.credilink.entity.Loan
 import com.credilink.entity.Task
 import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
+import jakarta.persistence.criteria.Subquery
 import org.springframework.data.jpa.domain.Specification
 import java.util.UUID
 
@@ -19,6 +21,20 @@ class TaskSearchSpecification(
     private val assignedGroupIds: List<UUID>? = null,
     portfolioId: UUID? = null,
 ) : TenantSearchSpecification<Task>(tenantId, search, portfolioId) {
+
+    /** Task has no direct portfolio FK — filter via loanId → Loan.portfolio.id */
+    override fun portfolioFilter(portfolioId: UUID): Specification<Task> {
+        return Specification { root, query, cb ->
+            val subquery: Subquery<UUID> = query!!.subquery(UUID::class.java)
+            val loan = subquery.from(Loan::class.java)
+            subquery.select(loan.get("id"))
+            subquery.where(cb.equal(loan.get<Any>("portfolio").get<UUID>("id"), portfolioId))
+            cb.and(
+                root.get<UUID>("loanId").`in`(subquery),
+                cb.equal(root.get<UUID>("tenantId"), tenantId)
+            )
+        }
+    }
 
     override fun searchFilter(): Specification<Task>? {
         if (search.isNullOrBlank()) return null

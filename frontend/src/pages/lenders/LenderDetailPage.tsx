@@ -1,16 +1,16 @@
 import { useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useNavigate } from 'react-router-dom'
 import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { useFieldVisibility, FieldGuard } from '@mpofusindie/iam-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
-  Pencil, X, Plus, Trash2, ChevronLeft, Download, FileText,
+  Pencil, X, Plus, Trash2, ChevronLeft, Download, FileText, Landmark,
   Mail, Phone, MapPin, Building2, Smartphone, Banknote, Wallet,
-  CreditCard, Bell, Shield, User, UserCircle, BadgeCheck, Hash,
+  CreditCard, Bell, Shield, User, UserCircle, BadgeCheck, Hash, ChevronRight,
 } from 'lucide-react'
-import { useLender, useNextOfKin, useUpdateLender, usePaymentMethods, useCreatePaymentMethod, useDeletePaymentMethod } from '@/hooks/useLenders'
+import { useLender, useNextOfKin, useUpdateLender, usePaymentMethods, useCreatePaymentMethod, useDeletePaymentMethod, useLenderLoans } from '@/hooks/useLenders'
 import { useKycDocuments, useUploadKycDocument, useDeleteKycDocument } from '@/hooks/useDocuments'
 import { EditNextOfKinModal } from '@/components/lenders/EditNextOfKinModal'
 import {
@@ -24,11 +24,12 @@ import { formatDate } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type { Lender, NextOfKin } from '@/types/lender.types'
 
-const TABS = ['Overview', 'Documents', 'Payment Methods', 'Next of Kin'] as const
+const TABS = ['Overview', 'Loans', 'Documents', 'Payment Methods', 'Next of Kin'] as const
 type Tab = (typeof TABS)[number]
 
 const TAB_ICONS: Record<Tab, typeof UserCircle> = {
   'Overview': UserCircle,
+  'Loans': Landmark,
   'Documents': BadgeCheck,
   'Payment Methods': CreditCard,
   'Next of Kin': Shield,
@@ -586,6 +587,127 @@ const KYC_DOC_TYPES = [
   { value: 'OTHER', label: 'Other' },
 ]
 
+/* ─── Tab: Loans ─── */
+
+function LoansTab({ lenderId, currency }: { lenderId: string; currency: string }) {
+  const [page, setPage] = useState(0)
+  const navigate = useNavigate()
+  const { data, isLoading } = useLenderLoans(lenderId, page)
+
+  const loans = data?.data ?? []
+  const pagination = data?.pagination
+
+  const fmt = (val: string) => {
+    const num = parseFloat(val)
+    return isNaN(num) ? val : num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3">
+        {[1, 2, 3].map((i) => <div key={i} className="h-20 animate-pulse rounded-lg border bg-muted/30" />)}
+      </div>
+    )
+  }
+
+  if (loans.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed py-12 text-center">
+        <Landmark className="mx-auto h-8 w-8 text-muted-foreground/40" />
+        <p className="mt-3 text-sm font-medium">No loans</p>
+        <p className="mt-1 text-xs text-muted-foreground">This lender has no loans in this portfolio yet.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold">Loans ({pagination?.totalElements ?? loans.length})</h3>
+      </div>
+
+      <div className="space-y-2">
+        {loans.map((loan) => (
+          <button
+            key={loan.id}
+            onClick={() => navigate(`/loans/${loan.id}`)}
+            className="flex w-full items-center gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-muted/30"
+          >
+            {/* Left: code + status */}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-sm font-medium text-primary">{loan.loanCode}</span>
+                <span className={cn(
+                  'rounded-full px-2 py-0.5 text-[10px] font-medium',
+                  loan.status === 'ACTIVE' && 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+                  loan.status === 'MATURED' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
+                  loan.status === 'DEFAULTED' && 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
+                  loan.status === 'CLOSED' && 'bg-muted text-muted-foreground',
+                  loan.status === 'DRAFT' && 'bg-muted text-muted-foreground',
+                  !['ACTIVE', 'MATURED', 'DEFAULTED', 'CLOSED', 'DRAFT'].includes(loan.status) && 'bg-yellow-100 text-yellow-800',
+                )}>
+                  {loan.status.replace(/_/g, ' ')}
+                </span>
+              </div>
+              <div className="mt-1 flex items-center gap-4 text-xs text-muted-foreground">
+                <span>{loan.interestRate}% · {loan.totalPeriods}mo</span>
+                <span>Matures {new Date(loan.maturityDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+              </div>
+            </div>
+
+            {/* Middle: financial summary */}
+            <div className="hidden gap-6 text-right sm:flex">
+              <div>
+                <p className="text-[10px] text-muted-foreground">Principal</p>
+                <p className="text-sm font-semibold">{currency} {fmt(loan.principalAmount)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground">Repaid</p>
+                <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">{currency} {fmt(loan.totalRepaid)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground">Balance</p>
+                <p className="text-sm font-medium">{currency} {fmt(loan.outstandingBalance)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground">Periods Left</p>
+                <p className="text-sm font-medium">{loan.periodsRemaining}/{loan.totalPeriods}</p>
+              </div>
+            </div>
+
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </button>
+        ))}
+      </div>
+
+      {/* Mobile summary cards */}
+      <div className="sm:hidden space-y-2">
+        {loans.map((loan) => (
+          <div key={`mobile-${loan.id}`} className="grid grid-cols-2 gap-2 rounded-lg border p-3 text-xs">
+            <div><span className="text-muted-foreground">Repaid</span><p className="font-medium text-emerald-600">{currency} {fmt(loan.totalRepaid)}</p></div>
+            <div><span className="text-muted-foreground">Balance</span><p className="font-medium">{currency} {fmt(loan.outstandingBalance)}</p></div>
+            <div><span className="text-muted-foreground">Periods Left</span><p className="font-medium">{loan.periodsRemaining}/{loan.totalPeriods}</p></div>
+            <div><span className="text-muted-foreground">Monthly</span><p className="font-medium">{loan.monthlyRepayment ? `${currency} ${fmt(loan.monthlyRepayment)}` : '-'}</p></div>
+          </div>
+        ))}
+      </div>
+
+      {/* Pagination */}
+      {pagination && pagination.totalPages > 1 && (
+        <div className="flex items-center justify-between border-t pt-3">
+          <p className="text-xs text-muted-foreground">Page {pagination.page + 1} of {pagination.totalPages}</p>
+          <div className="flex gap-2">
+            <button disabled={pagination.isFirst} onClick={() => setPage((p) => Math.max(0, p - 1))} className="inline-flex h-8 items-center rounded-md border px-3 text-xs font-medium hover:bg-muted disabled:opacity-50">Previous</button>
+            <button disabled={pagination.isLast} onClick={() => setPage((p) => p + 1)} className="inline-flex h-8 items-center rounded-md border px-3 text-xs font-medium hover:bg-muted disabled:opacity-50">Next</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ─── Tab: Documents ─── */
+
 function DocumentsTab({ lenderId }: { lenderId: string }) {
   const { can } = usePermissions()
   const { data: docsResponse } = useKycDocuments(lenderId)
@@ -1044,11 +1166,15 @@ export default function LenderDetailPage() {
   const { data: lenderData, isLoading: lenderLoading } = useLender(id!)
   const { data: nokData, isLoading: nokLoading } = useNextOfKin(id!)
   const { data: methodsData } = usePaymentMethods(id!)
+  const { data: loansData } = useLenderLoans(id!, 0)
+  const { data: docsData } = useKycDocuments(id!)
   const [activeTab, setActiveTab] = useState<Tab>('Overview')
 
   const lender = lenderData?.data
   const nextOfKin = nokData?.data ?? null
   const methodsCount = methodsData?.data?.length ?? 0
+  const loansCount = loansData?.pagination?.totalElements ?? 0
+  const docsCount = docsData?.data?.length ?? 0
 
   if (lenderLoading) {
     return (
@@ -1121,6 +1247,7 @@ export default function LenderDetailPage() {
       <div className="flex gap-1 overflow-x-auto border-b">
         {TABS.map((tab) => {
           const Icon = TAB_ICONS[tab]
+          const count = tab === 'Loans' ? loansCount : tab === 'Documents' ? docsCount : tab === 'Payment Methods' ? methodsCount : null
           return (
             <button
               key={tab}
@@ -1134,6 +1261,16 @@ export default function LenderDetailPage() {
             >
               <Icon className="h-4 w-4" />
               {tab}
+              {count != null && count > 0 && (
+                <span className={cn(
+                  'rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none',
+                  activeTab === tab
+                    ? 'bg-primary/15 text-primary'
+                    : 'bg-muted text-muted-foreground'
+                )}>
+                  {count}
+                </span>
+              )}
             </button>
           )
         })}
@@ -1142,6 +1279,7 @@ export default function LenderDetailPage() {
       {/* Tab content */}
       <div className="rounded-lg border bg-card p-6 shadow-sm">
         {activeTab === 'Overview' && <OverviewTab lender={lender} />}
+        {activeTab === 'Loans' && <LoansTab lenderId={lender.id} currency={lender.preferredCurrency ?? 'USD'} />}
         {activeTab === 'Documents' && <DocumentsTab lenderId={lender.id} />}
         {activeTab === 'Payment Methods' && <PaymentMethodsTab lender={lender} />}
         {activeTab === 'Next of Kin' && (

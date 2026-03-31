@@ -8,6 +8,7 @@ import { paymentsApi } from '@/api/payments.api'
 import { queryKeys } from '@/lib/query-keys'
 import { LoanDetailSidebar } from './LoanDetailSidebar'
 import { LoanActionBar } from './LoanActionBar'
+import { ActivateLoanModal } from './ActivateLoanModal'
 import { ScheduleTab } from './tabs/ScheduleTab'
 import { PaymentHistoryTab } from './tabs/PaymentHistoryTab'
 import { DocumentsTab } from './tabs/DocumentsTab'
@@ -105,6 +106,7 @@ export default function LoanDetailPage() {
   // Record payment modal
   // Mobile sidebar toggle
   const [showSidebar, setShowSidebar] = useState(false)
+  const [showActivateModal, setShowActivateModal] = useState(false)
 
   const { data: loanData, isLoading, isError } = useLoan(id!)
   const { data: repaymentsData, isLoading: repaymentsLoading } = useRepayments(id!)
@@ -192,8 +194,14 @@ export default function LoanDetailPage() {
         <LoanActionBar
           loanId={id!}
           loanStatus={loan.status}
+          repaymentPeriods={loan.repaymentPeriods}
           onToggleSidebar={() => setShowSidebar(!showSidebar)}
+          onActivate={() => setShowActivateModal(true)}
         />
+
+        {showActivateModal && loan && (
+          <ActivateLoanModal loan={loan} onClose={() => setShowActivateModal(false)} />
+        )}
 
         {/* Agreement workflow banner */}
         {loan.status === 'AWAITING_AGREEMENT' && (

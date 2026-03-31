@@ -46,7 +46,8 @@
       "Bash(lsof -ti:8081)",
       "Bash(javap -v /tmp/dev/mpofusindie/iam/service/ResourceService.class)",
       "Bash(javap -public /tmp/dev/mpofusindie/iam/service/ResourceService.class)",
-      "Bash(javap -v /tmp/dev/mpofusindie/iam/interceptor/FieldFilterAdvice.class)"
+      "Bash(javap -v /tmp/dev/mpofusindie/iam/interceptor/FieldFilterAdvice.class)",
+      "Bash(PGPASSWORD=credilink psql -h localhost -U credilink -d credilink -c \"\\\\d loans\")"
     ]
   },
   "enabledPlugins": {

@@ -1,6 +1,6 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
-import type { Lender, NextOfKin } from '@/types/lender.types'
+import type { Lender, NextOfKin, LenderLoanSummary } from '@/types/lender.types'
 import type { InvestorPaymentMethod } from '@/types/task.types'
 
 interface GetLendersParams {
@@ -64,6 +64,9 @@ export const lendersApi = {
 
   updateNextOfKin: (lenderId: string, data: UpdateNextOfKinRequest) =>
     apiClient.put<ApiResponse<NextOfKin>>(`/lenders/${lenderId}/next-of-kin`, data),
+
+  getLenderLoans: (lenderId: string, params?: { page?: number; size?: number }) =>
+    apiClient.get<PaginatedResponse<LenderLoanSummary>>(`/lenders/${lenderId}/loans`, { params }),
 
   delete: (id: string) =>
     apiClient.delete<ApiResponse<void>>(`/lenders/${id}`),

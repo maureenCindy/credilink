@@ -3,6 +3,7 @@ package com.credilink.controller
 import com.credilink.dto.request.CreateLoanRequest
 import com.credilink.dto.request.LoanPreviewRequest
 import com.credilink.dto.response.*
+import com.credilink.entity.LoanStatusHistory
 import com.credilink.iam.AuthContext
 import dev.mpofusindie.iam.security.RequiresPermission
 import com.credilink.enums.LoanStatus
@@ -65,32 +66,117 @@ class LoanController(
     @PostMapping
     @RequiresPermission(resource = "loans", action = "create")
     fun createLoan(
-        @Valid @RequestBody request: CreateLoanRequest
+        @Valid @RequestBody request: CreateLoanRequest,
+        @RequestHeader("X-Portfolio-Id") portfolioId: java.util.UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val auth = AuthContext.current()
-        val loan = loanService.createLoan(auth.tenantId, request, auth.userId)
+        val loan = loanService.createLoan(auth.tenantId, request, auth.userId, portfolioId)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = loan, message = "Loan agreement created", status = 201))
     }
 
     @PatchMapping("/{id}/activate")
-    @RequiresPermission(resource = "loans", action = "change_status")
+    @RequiresPermission(resource = "loans", action = "activate")
     fun activateLoan(
-        @PathVariable id: UUID
+        @PathVariable id: UUID,
+        @Valid @RequestBody(required = false) request: com.credilink.dto.request.ActivateLoanRequest?
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val auth = AuthContext.current()
-        val loan = loanService.activateLoan(id, auth.tenantId)
-        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan activated and repayment schedule generated", status = 200))
+        val loan = loanService.activateLoan(id, auth.tenantId, request)
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan activated", status = 200))
     }
 
     @PatchMapping("/{id}/confirm-agreement")
-    @RequiresPermission(resource = "loans", action = "change_status")
+    @RequiresPermission(resource = "loans", action = "activate")
     fun confirmAgreement(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val auth = AuthContext.current()
         val loan = loanService.confirmAgreement(id, auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Agreement confirmed and loan activated", status = 200))
+    }
+
+    @PatchMapping("/{id}/submit-for-approval")
+    @RequiresPermission(resource = "loans", action = "submit_for_approval")
+    fun submitForApproval(
+        @PathVariable id: UUID
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val auth = AuthContext.current()
+        val loan = loanService.submitForApproval(id, auth.tenantId, auth.userId)
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan submitted for approval", status = 200))
+    }
+
+    @PatchMapping("/{id}/approve")
+    @RequiresPermission(resource = "loans", action = "approve")
+    fun approveLoan(
+        @PathVariable id: UUID
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val auth = AuthContext.current()
+        val loan = loanService.approveLoan(id, auth.tenantId, auth.userId)
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan approved", status = 200))
+    }
+
+    @PatchMapping("/{id}/reject")
+    @RequiresPermission(resource = "loans", action = "reject")
+    fun rejectLoan(
+        @PathVariable id: UUID,
+        @RequestBody(required = false) body: Map<String, String?>?
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val auth = AuthContext.current()
+        val loan = loanService.rejectLoan(id, auth.tenantId, auth.userId, body?.get("reason"))
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan rejected", status = 200))
+    }
+
+    @PatchMapping("/{id}/mark-defaulted")
+    @RequiresPermission(resource = "loans", action = "mark_defaulted")
+    fun markDefaulted(
+        @PathVariable id: UUID,
+        @RequestBody(required = false) body: Map<String, String?>?
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val auth = AuthContext.current()
+        val loan = loanService.markDefaulted(id, auth.tenantId, auth.userId, body?.get("reason"))
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan marked as defaulted", status = 200))
+    }
+
+    @PatchMapping("/{id}/mark-restructured")
+    @RequiresPermission(resource = "loans", action = "mark_restructured")
+    fun markRestructured(
+        @PathVariable id: UUID,
+        @RequestBody(required = false) body: Map<String, String?>?
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val auth = AuthContext.current()
+        val loan = loanService.markRestructured(id, auth.tenantId, auth.userId, body?.get("reason"))
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan restructured", status = 200))
+    }
+
+    @PatchMapping("/{id}/write-off")
+    @RequiresPermission(resource = "loans", action = "write_off")
+    fun writeOff(
+        @PathVariable id: UUID,
+        @RequestBody(required = false) body: Map<String, String?>?
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val auth = AuthContext.current()
+        val loan = loanService.writeOff(id, auth.tenantId, auth.userId, body?.get("reason"))
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan written off", status = 200))
+    }
+
+    @PatchMapping("/{id}/close")
+    @RequiresPermission(resource = "loans", action = "close")
+    fun closeLoan(
+        @PathVariable id: UUID
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val auth = AuthContext.current()
+        val loan = loanService.closeLoan(id, auth.tenantId, auth.userId)
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan closed", status = 200))
+    }
+
+    @GetMapping("/{id}/status-history")
+    @RequiresPermission(resource = "loans", action = "read")
+    fun getStatusHistory(
+        @PathVariable id: UUID
+    ): ResponseEntity<ApiResponse<List<LoanStatusHistory>>> {
+        val history = loanService.getLoanStatusHistory(id)
+        return ResponseEntity.ok(ApiResponse(data = history, message = "Success", status = 200))
     }
 
     @PatchMapping("/{id}/notes")
@@ -102,16 +188,6 @@ class LoanController(
         val auth = AuthContext.current()
         val loan = loanService.updateNotes(id, auth.tenantId, body["notes"], auth.userId)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Notes updated", status = 200))
-    }
-
-    @PatchMapping("/{id}/close")
-    @RequiresPermission(resource = "loans", action = "change_status")
-    fun closeLoan(
-        @PathVariable id: UUID
-    ): ResponseEntity<ApiResponse<LoanResponse>> {
-        val auth = AuthContext.current()
-        val loan = loanService.closeLoan(id, auth.tenantId, auth.userId)
-        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan closed", status = 200))
     }
 
     @DeleteMapping("/{id}")

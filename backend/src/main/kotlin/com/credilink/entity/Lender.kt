@@ -7,6 +7,7 @@ import java.util.UUID
 
 @Entity
 @Table(name = "lenders")
+@org.hibernate.annotations.SQLRestriction("deleted_at IS NULL")
 class Lender : TenantAwareBaseEntity() {
 
     @ManyToOne(fetch = FetchType.LAZY)

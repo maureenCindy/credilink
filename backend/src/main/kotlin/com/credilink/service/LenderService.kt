@@ -4,6 +4,7 @@ import com.credilink.dto.request.CreateLenderRequest
 import com.credilink.dto.request.UpdateLenderRequest
 import com.credilink.dto.request.UpdateNextOfKinRequest
 import com.credilink.dto.response.*
+import com.credilink.dto.response.PaginationInfo
 import com.credilink.entity.Lender
 import com.credilink.entity.LenderPaymentMethod
 import com.credilink.entity.NextOfKin
@@ -13,7 +14,12 @@ import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
 import com.credilink.repository.LenderPaymentMethodRepository
 import com.credilink.repository.LenderRepository
+import com.credilink.repository.LoanRepository
 import com.credilink.repository.NextOfKinRepository
+import com.credilink.repository.PaymentRepository
+import com.credilink.enums.PaymentStatus
+import com.credilink.enums.RepaymentStatus
+import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.iam.AuthContext
 import com.credilink.specification.LenderSearchSpecification
 import com.credilink.tenant.PlanEnforcementService
@@ -28,6 +34,10 @@ class LenderService(
     private val lenderRepository: LenderRepository,
     private val nextOfKinRepository: NextOfKinRepository,
     private val paymentMethodRepository: LenderPaymentMethodRepository,
+    private val portfolioRepository: com.credilink.repository.PortfolioRepository,
+    private val loanRepository: LoanRepository,
+    private val paymentRepository: PaymentRepository,
+    private val repaymentScheduleRepository: RepaymentScheduleRepository,
     private val planEnforcementService: PlanEnforcementService,
     private val auditService: AuditService
 ) {
@@ -63,7 +73,7 @@ class LenderService(
     }
 
     @Transactional
-    fun createLender(tenantId: UUID, request: CreateLenderRequest, createdBy: UUID): LenderResponse {
+    fun createLender(tenantId: UUID, request: CreateLenderRequest, createdBy: UUID, portfolioId: UUID? = null): LenderResponse {
         planEnforcementService.checkCanCreateLender(tenantId)
 
         var code = com.credilink.util.LenderCodeGenerator.generate(request.firstName, request.surname)
@@ -72,8 +82,11 @@ class LenderService(
             code = "${code}${counter++}"
         }
 
+        val portfolio = portfolioId?.let { portfolioRepository.findById(it).orElse(null) }
+
         val lender = Lender().apply {
             this.tenantId = tenantId
+            this.portfolio = portfolio
             lenderCode = code
             lenderType = request.lenderType
             surname = request.surname
@@ -186,7 +199,18 @@ class LenderService(
     fun deleteLender(id: UUID, tenantId: UUID, userId: UUID) {
         val lender = lenderRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Lender not found")
-        lenderRepository.delete(lender)
+
+        // Prevent deletion if lender has loans
+        val loanCount = loanRepository.findByLenderIdAndTenantId(id, tenantId).size
+        if (loanCount > 0) {
+            throw com.credilink.exception.BadRequestException(
+                "Cannot delete a lender with $loanCount active loan${if (loanCount > 1) "s" else ""}. Archive or reassign the loans first."
+            )
+        }
+
+        // Soft delete
+        lender.deletedAt = java.time.Instant.now()
+        lenderRepository.save(lender)
 
         auditService.log(
             tenantId = tenantId,
@@ -260,5 +284,56 @@ class LenderService(
         } catch (_: IllegalStateException) { /* no auth context available */ }
 
         return savedNok.toResponse()
+    }
+
+    @Transactional(readOnly = true)
+    fun getLenderLoans(lenderId: UUID, tenantId: UUID, pageable: Pageable): Pair<List<LenderLoanSummaryResponse>, PaginationInfo> {
+        val page = loanRepository.findByLenderIdAndTenantId(lenderId, tenantId, pageable)
+
+        val summaries = page.content.map { loan ->
+            val loanId = loan.id!!
+            val totalPeriods = loan.repaymentPeriods ?: 0
+
+            // Count completed periods (PAID status in repayment schedule)
+            val periodsCompleted = repaymentScheduleRepository.countByLoanIdAndStatus(loanId, RepaymentStatus.PAID).toInt()
+
+            // Sum approved/confirmed payments for this loan
+            val payments = paymentRepository.findByLoanId(loanId)
+            val totalRepaid = payments
+                .filter { it.status == PaymentStatus.APPROVED }
+                .sumOf { it.amount ?: java.math.BigDecimal.ZERO }
+
+            // Outstanding = maturityAmount - totalRepaid (or principal + totalInterest - totalRepaid)
+            val maturityAmount = loan.maturityAmount ?: loan.principalAmount ?: java.math.BigDecimal.ZERO
+            val outstanding = (maturityAmount - totalRepaid).coerceAtLeast(java.math.BigDecimal.ZERO)
+
+            LenderLoanSummaryResponse(
+                id = loanId.toString(),
+                loanCode = loan.loanCode!!,
+                status = loan.status!!.name,
+                currency = loan.currency!!,
+                principalAmount = loan.principalAmount!!.toPlainString(),
+                interestRate = loan.interestRate!!.toPlainString(),
+                maturityDate = loan.maturityDate.toString(),
+                monthlyRepayment = loan.monthlyRepayment?.toPlainString(),
+                totalPeriods = totalPeriods,
+                periodsCompleted = periodsCompleted,
+                periodsRemaining = (totalPeriods - periodsCompleted).coerceAtLeast(0),
+                totalRepaid = totalRepaid.toPlainString(),
+                outstandingBalance = outstanding.toPlainString(),
+                createdAt = loan.createdAt.toString()
+            )
+        }
+
+        val pagination = PaginationInfo(
+            page = page.number,
+            size = page.size,
+            totalElements = page.totalElements,
+            totalPages = page.totalPages,
+            isFirst = page.isFirst,
+            isLast = page.isLast
+        )
+
+        return Pair(summaries, pagination)
     }
 }

@@ -10,12 +10,8 @@ abstract class TenantSearchSpecification<T>(
 ) {
     fun toSpec(): Specification<T> {
         var spec: Specification<T> = if (portfolioId != null) {
-            // Portfolio-scoped: filter by portfolio.id (cross-tenant access)
-            Specification { root, _, cb ->
-                cb.equal(root.get<Any>("portfolio").get<UUID>("id"), portfolioId)
-            }
+            portfolioFilter(portfolioId)
         } else {
-            // Tenant-scoped fallback
             Specification { root, _, cb ->
                 cb.equal(root.get<UUID>("tenantId"), tenantId)
             }
@@ -23,6 +19,13 @@ abstract class TenantSearchSpecification<T>(
         searchFilter()?.let { spec = spec.and(it) }
         additionalFilters()?.let { spec = spec.and(it) }
         return spec
+    }
+
+    /** Override in subclasses whose entity doesn't have a direct portfolio relationship */
+    protected open fun portfolioFilter(portfolioId: UUID): Specification<T> {
+        return Specification { root, _, cb ->
+            cb.equal(root.get<Any>("portfolio").get<UUID>("id"), portfolioId)
+        }
     }
 
     protected abstract fun searchFilter(): Specification<T>?
