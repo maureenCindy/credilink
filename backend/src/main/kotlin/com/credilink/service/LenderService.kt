@@ -300,7 +300,7 @@ class LenderService(
             // Sum approved/confirmed payments for this loan
             val payments = paymentRepository.findByLoanId(loanId)
             val totalRepaid = payments
-                .filter { it.status == PaymentStatus.APPROVED }
+                .filter { it.status == PaymentStatus.VERIFIED }
                 .sumOf { it.amount ?: java.math.BigDecimal.ZERO }
 
             // Outstanding = maturityAmount - totalRepaid (or principal + totalInterest - totalRepaid)

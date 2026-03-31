@@ -132,7 +132,11 @@ data class OverdueAgingRow(
 
 data class LoanBookReportResponse(
     val totalLoans: Int,
-    val totalPrincipal: BigDecimal,
+    val totalBorrowed: BigDecimal,
+    val totalRepaid: BigDecimal,
+    val totalOutstanding: BigDecimal,
+    val activeLoans: Int,
+    val overduePayments: Int,
     val statusBreakdown: List<LoanBookStatusGroup>,
     val loans: List<LoanBookRow>
 )
@@ -145,17 +149,21 @@ data class LoanBookStatusGroup(
 
 data class LoanBookRow(
     val loanCode: String,
-    val lenderName: String,
+    val lenderCode: String,
     val status: String,
     val currency: String,
     val principal: BigDecimal,
     val interestRate: BigDecimal,
-    val interestModel: String,
-    val disbursementDate: String?,
-    val maturityDate: String?,
+    val monthlyRepayment: BigDecimal?,
     val totalRepaid: BigDecimal,
     val outstanding: BigDecimal,
-    val repaymentPeriods: Int
+    val disbursementDate: String?,
+    val maturityDate: String?,
+    val totalPeriods: Int,
+    val completedPeriods: Int,
+    val remainingPeriods: Int,
+    val nextDueDate: String?,
+    val nextDueAmount: BigDecimal?
 )
 
 // ── Payment History Report ──

@@ -20,6 +20,7 @@ class TaskSearchSpecification(
     private val parentOnly: Boolean = false,
     private val assignedGroupIds: List<UUID>? = null,
     portfolioId: UUID? = null,
+    private val includeUnassigned: Boolean = false,
 ) : TenantSearchSpecification<Task>(tenantId, search, portfolioId) {
 
     /** Task has no direct portfolio FK — filter via loanId → Loan.portfolio.id */
@@ -57,8 +58,16 @@ class TaskSearchSpecification(
             specs.add(Specification { root, _, cb -> cb.equal(root.get<TaskPriority>("priority"), p) })
         }
 
-        // If both assignedTo and assignedGroupIds are set, use OR (user's own tasks + group tasks)
-        if (assignedTo != null && !assignedGroupIds.isNullOrEmpty()) {
+        // Assignment scoping: user's own tasks, group tasks, and optionally unassigned
+        if (assignedTo != null && includeUnassigned) {
+            // Show tasks assigned to this user OR unassigned (workflow tasks anyone can claim)
+            specs.add(Specification { root, _, cb ->
+                cb.or(
+                    cb.equal(root.get<UUID>("assignedTo"), assignedTo),
+                    cb.isNull(root.get<UUID>("assignedTo"))
+                )
+            })
+        } else if (assignedTo != null && !assignedGroupIds.isNullOrEmpty()) {
             specs.add(Specification { root, _, cb ->
                 cb.or(
                     cb.equal(root.get<UUID>("assignedTo"), assignedTo),
@@ -67,6 +76,9 @@ class TaskSearchSpecification(
             })
         } else if (assignedTo != null) {
             specs.add(Specification { root, _, cb -> cb.equal(root.get<UUID>("assignedTo"), assignedTo) })
+        } else if (includeUnassigned) {
+            // No specific user but include unassigned
+            specs.add(Specification { root, _, cb -> cb.isNull(root.get<UUID>("assignedTo")) })
         } else if (!assignedGroupIds.isNullOrEmpty()) {
             specs.add(Specification { root, _, cb ->
                 root.get<UUID>("assignedGroupId").`in`(assignedGroupIds)

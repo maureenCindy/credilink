@@ -10,9 +10,7 @@ import type {
   OverdueAgingReportResponse,
   LoanBookReportResponse,
   PaymentHistoryReportResponse,
-  TaskPerformanceReportResponse,
   DisbursementReportResponse,
-  AuditTrailReportResponse,
 } from '@/types/report.types'
 
 interface DateRangeParams {
@@ -27,13 +25,16 @@ export const reportsApi = {
   generate: (data: GenerateReportRequest) =>
     apiClient.post<Blob>('/reports/generate', data, { responseType: 'blob' }),
 
+  getFields: (reportType: string) =>
+    apiClient.get<ApiResponse<string[]>>(`/reports/fields/${reportType}`),
+
   // ── Data endpoints ──
 
   investorStatement: (params?: DateRangeParams & { investorId?: string }) =>
-    apiClient.get<ApiResponse<InvestorStatementResponse[]>>('/reports/investor-statement', { params }),
+    apiClient.get<ApiResponse<InvestorStatementResponse[]>>('/reports/lender-statement', { params }),
 
-  portfolioSummary: () =>
-    apiClient.get<ApiResponse<PortfolioSummaryResponse>>('/reports/portfolio-summary'),
+  portfolioSummary: (params?: DateRangeParams) =>
+    apiClient.get<ApiResponse<PortfolioSummaryResponse>>('/reports/portfolio-summary', { params }),
 
   repaymentSchedule: (params?: DateRangeParams) =>
     apiClient.get<ApiResponse<RepaymentScheduleReportResponse>>('/reports/repayment-schedule', { params }),
@@ -41,21 +42,15 @@ export const reportsApi = {
   collections: (params?: DateRangeParams) =>
     apiClient.get<ApiResponse<CollectionsReportResponse>>('/reports/collections', { params }),
 
-  overdueAging: () =>
-    apiClient.get<ApiResponse<OverdueAgingReportResponse>>('/reports/overdue-aging'),
+  overdueAging: (params?: DateRangeParams) =>
+    apiClient.get<ApiResponse<OverdueAgingReportResponse>>('/reports/overdue-aging', { params }),
 
-  loanBook: (params?: { status?: string }) =>
+  loanBook: (params?: DateRangeParams & { status?: string }) =>
     apiClient.get<ApiResponse<LoanBookReportResponse>>('/reports/loan-book', { params }),
 
   paymentHistory: (params?: DateRangeParams) =>
     apiClient.get<ApiResponse<PaymentHistoryReportResponse>>('/reports/payment-history', { params }),
 
-  taskPerformance: (params?: DateRangeParams) =>
-    apiClient.get<ApiResponse<TaskPerformanceReportResponse>>('/reports/task-performance', { params }),
-
   disbursements: (params?: DateRangeParams) =>
     apiClient.get<ApiResponse<DisbursementReportResponse>>('/reports/disbursements', { params }),
-
-  auditTrail: (params?: { entityType?: string; action?: string }) =>
-    apiClient.get<ApiResponse<AuditTrailReportResponse>>('/reports/audit-trail', { params }),
 }

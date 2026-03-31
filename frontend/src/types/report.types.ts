@@ -15,13 +15,14 @@ export interface GenerateReportRequest {
   dateFrom?: string
   dateTo?: string
   currency?: string
+  fields?: string[]
 }
 
 // ── Investor Statement ──
 
 export interface InvestorStatementResponse {
   lenderName: string
-  investorCode: string
+  lenderCode: string
   periodFrom: string
   periodTo: string
   summary: InvestorStatementSummary
@@ -55,7 +56,7 @@ export interface InvestorStatementLoan {
 
 export interface PortfolioSummaryResponse {
   totalExposure: number
-  totalInvestors: number
+  totalLenders: number
   activeLoans: number
   overallOnTimeRate: number
   lenders: PortfolioLenderRow[]
@@ -63,7 +64,7 @@ export interface PortfolioSummaryResponse {
 
 export interface PortfolioLenderRow {
   lenderName: string
-  investorCode: string
+  lenderCode: string
   activeLoans: number
   totalExposure: number
   exposurePercent: number
@@ -147,7 +148,11 @@ export interface OverdueAgingRow {
 
 export interface LoanBookReportResponse {
   totalLoans: number
-  totalPrincipal: number
+  totalBorrowed: number
+  totalRepaid: number
+  totalOutstanding: number
+  activeLoans: number
+  overduePayments: number
   statusBreakdown: LoanBookStatusGroup[]
   loans: LoanBookRow[]
 }
@@ -160,17 +165,21 @@ export interface LoanBookStatusGroup {
 
 export interface LoanBookRow {
   loanCode: string
-  lenderName: string
+  lenderCode: string
   status: string
   currency: string
   principal: number
   interestRate: number
-  interestModel: string
-  disbursementDate?: string
-  maturityDate?: string
+  monthlyRepayment?: number
   totalRepaid: number
   outstanding: number
-  repaymentPeriods: number
+  disbursementDate?: string
+  maturityDate?: string
+  totalPeriods: number
+  completedPeriods: number
+  remainingPeriods: number
+  nextDueDate?: string
+  nextDueAmount?: number
 }
 
 // ── Payment History Report ──

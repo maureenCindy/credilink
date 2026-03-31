@@ -27,9 +27,9 @@ export function PaymentHistoryTab({ loanId, currency }: PaymentHistoryTabProps) 
   const payments = paymentsData?.data ?? []
   const totalRecorded = payments.reduce((s, p) => s + Number(p.amount), 0)
   const approvedTotal = payments
-    .filter((p) => p.status === 'APPROVED')
+    .filter((p) => p.status === 'VERIFIED')
     .reduce((s, p) => s + Number(p.amount), 0)
-  const pendingCount = payments.filter((p) => p.status === 'PENDING_APPROVAL').length
+  const pendingCount = payments.filter((p) => p.status === 'PENDING_VERIFICATION').length
 
   const fmtDate = (dateStr: string) =>
     new Date(dateStr).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -191,12 +191,12 @@ export function PaymentHistoryTab({ loanId, currency }: PaymentHistoryTabProps) 
                     <span
                       className={cn(
                         'inline-block rounded-full px-2 py-px text-[10px] font-medium',
-                        payment.status === 'APPROVED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-                        payment.status === 'PENDING_APPROVAL' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-                        payment.status === 'REJECTED' && 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
+                        payment.status === 'VERIFIED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+                        payment.status === 'PENDING_VERIFICATION' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
+                        payment.status === 'DISPUTED' && 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
                       )}
                     >
-                      {payment.status === 'PENDING_APPROVAL' ? 'Pending' : payment.status === 'APPROVED' ? 'Approved' : 'Rejected'}
+                      {payment.status === 'PENDING_VERIFICATION' ? 'Pending' : payment.status === 'VERIFIED' ? 'Approved' : 'Rejected'}
                     </span>
                   </td>
                   <td className="px-3.5 py-2.5 text-muted-foreground">

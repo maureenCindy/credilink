@@ -85,13 +85,13 @@ class PaymentService(
         val loan = loanRepository.findByIdAndTenantId(UUID.fromString(request.loanId), tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
-        val scheduleId = UUID.fromString(request.repaymentScheduleId)
+        val scheduleId = request.repaymentScheduleId?.let { UUID.fromString(it) }
 
         val payment = Payment().apply {
             this.tenantId = tenantId
             this.portfolioId = loan.portfolio?.id
-            repaymentScheduleId = scheduleId
-            loanId = loan.id
+            this.repaymentScheduleId = scheduleId
+            this.loanId = loan.id
             amount = request.amount
             currency = request.currency
             exchangeRate = request.exchangeRate
@@ -99,18 +99,13 @@ class PaymentService(
             paymentReference = request.paymentReference
             paymentDate = LocalDate.parse(request.paymentDate)
             proofOfPaymentPath = request.proofOfPaymentPath
-            status = PaymentStatus.APPROVED
-            approvedBy = recordedBy
-            approvedAt = Instant.now()
+            status = PaymentStatus.PENDING_VERIFICATION
             this.recordedBy = recordedBy
         }
         val saved = paymentRepository.save(payment)
 
-        log.info("Payment recorded: id={}, amount={} {}, loan={}, recordedBy={}, tenant={}",
+        log.info("Payment recorded (pending verification): id={}, amount={} {}, loan={}, recordedBy={}, tenant={}",
             saved.id, saved.amount, saved.currency, loan.loanCode, recordedBy, tenantId)
-
-        // Update repayment schedule immediately since recording means payment was made
-        updateRepaymentSchedule(scheduleId, saved.paymentDate ?: throw IllegalStateException("Payment date must not be null"))
 
         auditService.log(
             tenantId = tenantId,
@@ -129,11 +124,11 @@ class PaymentService(
         val payment = paymentRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Payment not found")
 
-        if (payment.status != PaymentStatus.PENDING_APPROVAL) {
+        if (payment.status != PaymentStatus.PENDING_VERIFICATION) {
             throw IllegalStateException("Payment is not pending approval")
         }
 
-        payment.status = PaymentStatus.APPROVED
+        payment.status = PaymentStatus.VERIFIED
         payment.approvedBy = approvedBy
         payment.approvedAt = Instant.now()
         val saved = paymentRepository.save(payment)
@@ -171,6 +166,9 @@ class PaymentService(
             description = "Approved payment of ${saved.amount} ${saved.currency}"
         )
 
+        // Auto-complete the linked repayment task
+        autoCompleteRepaymentTask(saved.loanId, saved.repaymentScheduleId, tenantId, approvedBy)
+
         return paymentEnrichmentService.enrichPaymentResponse(saved)
     }
 
@@ -179,11 +177,11 @@ class PaymentService(
         val payment = paymentRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Payment not found")
 
-        if (payment.status != PaymentStatus.PENDING_APPROVAL) {
+        if (payment.status != PaymentStatus.PENDING_VERIFICATION) {
             throw IllegalStateException("Payment is not pending approval")
         }
 
-        payment.status = PaymentStatus.REJECTED
+        payment.status = PaymentStatus.DISPUTED
         payment.approvedBy = rejectedBy
         payment.approvedAt = Instant.now()
         payment.rejectionReason = reason
@@ -216,7 +214,58 @@ class PaymentService(
             description = "Rejected payment of ${saved.amount} ${saved.currency}: $reason"
         )
 
+        // Auto-reopen the linked repayment task
+        autoReopenRepaymentTask(saved.loanId, saved.repaymentScheduleId, tenantId, rejectedBy, reason)
+
         return paymentEnrichmentService.enrichPaymentResponse(saved)
+    }
+
+    /** Auto-complete the repayment task when cumulative verified payments >= expected amount */
+    private fun autoCompleteRepaymentTask(loanId: UUID?, scheduleId: UUID?, tenantId: UUID, userId: UUID) {
+        if (loanId == null) return
+
+        // If payment is linked to a specific schedule entry, check that entry
+        if (scheduleId != null) {
+            val schedule = repaymentScheduleRepository.findById(scheduleId).orElse(null) ?: return
+            val expectedAmount = schedule.expectedAmount ?: return
+            val dueDate = schedule.dueDate ?: return
+
+            // Sum all verified payments for this schedule entry
+            val verifiedPayments = paymentRepository.findByLoanId(loanId)
+                .filter { it.repaymentScheduleId == scheduleId && it.status == PaymentStatus.VERIFIED }
+            val totalPaid = verifiedPayments.sumOf { it.amount ?: BigDecimal.ZERO }
+
+            if (totalPaid >= expectedAmount) {
+                val task = taskRepository.findByLoanIdAndDueDateAndCategory(loanId, dueDate, TaskCategory.REPAYMENT) ?: return
+                if (task.status == TaskStatus.COMPLETED) return
+
+                val oldStatus = task.status
+                task.status = TaskStatus.COMPLETED
+                task.completedAt = Instant.now()
+                task.completedBy = userId
+                taskRepository.save(task)
+                taskStatusHistoryService.recordStatusChange(task, oldStatus, TaskStatus.COMPLETED, userId)
+                log.info("Auto-completed repayment task {} — cumulative verified payments ({}) >= expected ({})", task.id, totalPaid, expectedAmount)
+            }
+        }
+    }
+
+    /** Auto-reopen the repayment task when payment is rejected */
+    private fun autoReopenRepaymentTask(loanId: UUID?, scheduleId: UUID?, tenantId: UUID, userId: UUID, reason: String) {
+        if (loanId == null || scheduleId == null) return
+        val schedule = repaymentScheduleRepository.findById(scheduleId).orElse(null) ?: return
+        val dueDate = schedule.dueDate ?: return
+
+        val task = taskRepository.findByLoanIdAndDueDateAndCategory(loanId, dueDate, TaskCategory.REPAYMENT) ?: return
+        if (task.status == TaskStatus.OPEN || task.status == TaskStatus.PENDING) return
+
+        val oldStatus = task.status
+        task.status = TaskStatus.OPEN
+        task.completedAt = null
+        task.completedBy = null
+        taskRepository.save(task)
+        taskStatusHistoryService.recordStatusChange(task, oldStatus, TaskStatus.OPEN, userId)
+        log.info("Auto-reopened repayment task {} after payment rejection: {}", task.id, reason)
     }
 
     @Transactional(readOnly = true)
@@ -224,15 +273,15 @@ class PaymentService(
         val now = YearMonth.now()
         val monthStart = now.atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC)
 
-        val pendingApprovals = paymentRepository.countByTenantIdAndStatus(tenantId, PaymentStatus.PENDING_APPROVAL)
+        val pendingApprovals = paymentRepository.countByTenantIdAndStatus(tenantId, PaymentStatus.PENDING_VERIFICATION)
         val approvedThisMonth = paymentRepository.countByTenantIdAndStatusAndApprovedAtAfter(
-            tenantId, PaymentStatus.APPROVED, monthStart
+            tenantId, PaymentStatus.VERIFIED, monthStart
         )
         val rejectedThisMonth = paymentRepository.countByTenantIdAndStatusAndApprovedAtAfter(
-            tenantId, PaymentStatus.REJECTED, monthStart
+            tenantId, PaymentStatus.DISPUTED, monthStart
         )
         val totalCollected = paymentRepository.sumAmountByTenantIdAndStatusAndApprovedAtAfter(
-            tenantId, PaymentStatus.APPROVED, monthStart
+            tenantId, PaymentStatus.VERIFIED, monthStart
         )
 
         // Calculate total outstanding from pending repayments
@@ -277,7 +326,7 @@ class PaymentService(
         if (schedule.isPresent) {
             val repayment = schedule.get()
             val totalPaid = paymentRepository.findByRepaymentScheduleId(repayment.id!!)
-                .filter { it.status == PaymentStatus.APPROVED }
+                .filter { it.status == PaymentStatus.VERIFIED }
                 .sumOf { it.amount ?: BigDecimal.ZERO }
 
             val newStatus = when {

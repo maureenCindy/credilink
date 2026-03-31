@@ -73,15 +73,15 @@ class TaskController(
         val auth = AuthContext.current()
         val masker = shaperFor(auth)
 
-        // If user has "View All", show everything. Otherwise scope to own + group tasks.
+        // If user has "View All", show everything. Otherwise scope to own tasks + unassigned tasks.
         val canViewAll = staffPermissionService.hasAccess(auth.userId, auth.tenantId, auth.role, "tasks", "View All")
         val scopedAssignedTo = if (canViewAll) assignedTo else (assignedTo ?: auth.userId)
-        val scopedGroupIds = if (canViewAll) null else userGroupIds(auth)
+        val includeUnassigned = !canViewAll && assignedTo == null
 
         val (tasks, pagination) = taskService.getTasks(
             auth.tenantId, search, status, priority, scopedAssignedTo, loanId, pageable,
             parentOnly = parentOnly, category = category, masker = masker,
-            assignedGroupIds = scopedGroupIds, portfolioId = portfolioId
+            assignedGroupIds = null, portfolioId = portfolioId, includeUnassigned = includeUnassigned
         )
         return ResponseEntity.ok(
             ApiResponse(data = tasks, message = "Success", status = 200, pagination = pagination)

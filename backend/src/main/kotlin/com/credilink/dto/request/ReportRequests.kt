@@ -17,5 +17,8 @@ data class GenerateReportRequest(
     @field:Size(max = 30, message = "Date to must be at most 30 characters")
     val dateTo: String? = null,
     @field:Size(max = 10, message = "Currency must be at most 10 characters")
-    val currency: String? = null
+    val currency: String? = null,
+
+    /** Optional field selection — only these columns are exported. Uses header names. */
+    val fields: List<String>? = null
 )

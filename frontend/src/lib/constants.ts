@@ -31,6 +31,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Lenders', path: '/lenders', icon: 'Users', entity: 'lenders' },
   // Manage
   { label: 'Tasks', path: '/tasks', icon: 'CheckSquare', entity: 'tasks', group: 'Manage' },
+  { label: 'Payments', path: '/payments', icon: 'CreditCard', entity: 'payments', group: 'Manage' },
   { label: 'Reports', path: '/reports', icon: 'BarChart3', entity: 'reports', group: 'Manage' },
   { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', entity: 'analytics', group: 'Manage' },
   { label: 'Loan Calculator', path: '/loan-preview', icon: 'Calculator', group: 'Manage' },

@@ -44,6 +44,25 @@ class ReportService(
             ReportTypeInfo("DISBURSEMENTS", "Disbursement Report", "Loan activations with amounts and dates"),
             ReportTypeInfo("AUDIT_TRAIL", "Audit Trail", "System activity log for compliance"),
         )
+
+        /** Available columns per report type — must match the headers in each generate* method */
+        val REPORT_FIELDS: Map<String, List<String>> = mapOf(
+            "LOAN_PORTFOLIO" to listOf("Loan Code", "Lender", "Status", "Currency", "Principal", "Interest Rate", "Interest Model", "Disbursement Date", "Maturity Date", "Repayment Periods"),
+            "LENDER_STATEMENT" to listOf("Lender", "Code", "Loan Code", "Currency", "Principal", "Interest Rate", "Status", "Period", "Due Date", "Expected", "Paid", "Payment Date"),
+            "PORTFOLIO_SUMMARY" to listOf("Lender", "Code", "Active Loans", "Total Exposure", "Exposure %", "Total Repaid", "Outstanding", "On-Time %"),
+            "REPAYMENT_SCHEDULE" to listOf("Loan Code", "Lender", "Currency", "Period", "Due Date", "Expected Amount", "Status"),
+            "COLLECTIONS" to listOf("Loan Code", "Lender", "Currency", "Period", "Due Date", "Expected", "Collected", "Shortfall", "Status"),
+            "OVERDUE_AGING" to listOf("Loan Code", "Lender", "Currency", "Period", "Due Date", "Expected", "Days Overdue", "Aging Bucket", "Status"),
+            "LOAN_BOOK" to listOf("Loan Code", "Lender", "Status", "Currency", "Principal", "Interest Rate", "Monthly Repayment", "Repaid", "Outstanding", "Disbursement", "Maturity", "Periods", "Completed", "Remaining", "Next Due", "Next Amount"),
+            "PAYMENT_HISTORY" to listOf("Loan Code", "Period", "Amount", "Currency", "Method", "Reference", "Payment Date", "Status", "Recorded By"),
+            "DISBURSEMENTS" to listOf("Loan Code", "Lender", "Currency", "Principal", "Interest Rate", "Model", "Disbursement Date", "Maturity Date", "Periods", "Status"),
+            "TASK_PERFORMANCE" to listOf("Title", "Category", "Assigned To", "Status", "Priority", "Due Date", "Days to Complete"),
+            "AUDIT_TRAIL" to listOf("Timestamp", "User", "Action", "Entity Type", "Description"),
+        )
+    }
+
+    fun getAvailableFields(@Suppress("UNUSED_PARAMETER") tenantId: UUID, reportType: String): List<String> {
+        return REPORT_FIELDS[reportType] ?: throw IllegalArgumentException("Unknown report type: $reportType")
     }
 
     fun getReportTypes(tenantId: UUID): ReportTypesResponse {
@@ -83,17 +102,27 @@ class ReportService(
             else -> throw IllegalArgumentException("Unknown report type: ${request.type}")
         }
 
+        // Filter columns by selected fields (if specified)
+        val (filteredHeaders, filteredData) = if (!request.fields.isNullOrEmpty()) {
+            val selectedIndices = headers.mapIndexedNotNull { idx, h -> if (request.fields.contains(h)) idx else null }
+            val fHeaders = selectedIndices.map { headers[it] }.toTypedArray()
+            val fData = data.map { row -> selectedIndices.map { row.getOrElse(it) { "" } }.toTypedArray() }
+            Pair(fHeaders, fData)
+        } else {
+            Pair(headers, data)
+        }
+
         auditService.log(
             tenantId = tenantId,
             userId = userId,
             action = AuditAction.EXPORT,
             entityType = "Report",
-            description = "Generated ${request.type} report in $format format (${data.size} rows)"
+            description = "Generated ${request.type} report in $format format (${filteredData.size} rows, ${filteredHeaders.size} columns)"
         )
 
         return when (format) {
-            "CSV" -> Pair(generateCsv(headers, data), "text/csv")
-            "XLSX" -> Pair(generateXlsx(headers, data, request.type), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            "CSV" -> Pair(generateCsv(filteredHeaders, filteredData), "text/csv")
+            "XLSX" -> Pair(generateXlsx(filteredHeaders, filteredData, request.type), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
             else -> throw IllegalArgumentException("Unsupported format: $format")
         }
     }
@@ -214,9 +243,16 @@ class ReportService(
 
     private fun generateLoanBookExport(tenantId: UUID): Pair<List<Array<String>>, Array<String>> {
         val report = reportDataService.getLoanBookReport(tenantId, null)
-        val headers = arrayOf("Loan Code", "Lender", "Status", "Currency", "Principal", "Interest Rate", "Interest Model", "Disbursement Date", "Maturity Date", "Total Repaid", "Outstanding", "Periods")
+        val headers = arrayOf("Loan Code", "Lender", "Status", "Currency", "Principal", "Interest Rate", "Monthly Repayment", "Repaid", "Outstanding", "Disbursement", "Maturity", "Periods", "Completed", "Remaining", "Next Due", "Next Amount")
         val data = report.loans.map { r ->
-            arrayOf(r.loanCode, r.lenderName, r.status, r.currency, r.principal.toPlainString(), r.interestRate.toPlainString(), r.interestModel, r.disbursementDate ?: "", r.maturityDate ?: "", r.totalRepaid.toPlainString(), r.outstanding.toPlainString(), r.repaymentPeriods.toString())
+            arrayOf(
+                r.loanCode, r.lenderCode, r.status, r.currency,
+                r.principal.toPlainString(), r.interestRate.toPlainString(),
+                r.monthlyRepayment?.toPlainString() ?: "", r.totalRepaid.toPlainString(), r.outstanding.toPlainString(),
+                r.disbursementDate ?: "", r.maturityDate ?: "",
+                r.totalPeriods.toString(), r.completedPeriods.toString(), r.remainingPeriods.toString(),
+                r.nextDueDate ?: "", r.nextDueAmount?.toPlainString() ?: ""
+            )
         }
         return Pair(data, headers)
     }

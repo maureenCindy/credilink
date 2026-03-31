@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import {
   Users, Paintbrush, FileText, Shield, Plus, Copy, Trash2,
   MoreVertical, UserMinus, SlidersHorizontal, RefreshCw, ShieldCheck,
-  Bell, X, Power, Zap, Radio, ChevronRight, ListChecks, Gauge, GitBranch, Lock, Pencil,
+  Bell, X, Power, Zap, Radio, ChevronRight, ListChecks, Gauge, GitBranch, Lock, Pencil, Download,
 } from 'lucide-react'
 import { useActivePortfolio } from '@/stores/portfolio.store'
 import { BrandingTab } from '@/pages/settings/tabs/BrandingTab'
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import apiClient from '@/api/client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
 
-type SettingsTab = 'identity' | 'preferences' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'thresholds' | 'tasks' | 'reminders' | 'events' | 'documents'
+type SettingsTab = 'identity' | 'preferences' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'thresholds' | 'tasks' | 'reminders' | 'events' | 'documents' | 'exports'
 
 const TABS: { key: SettingsTab; label: string; icon: React.ReactNode }[] = [
   { key: 'identity', label: 'Identity', icon: <Paintbrush className="h-4 w-4" /> },
@@ -30,6 +30,7 @@ const TABS: { key: SettingsTab; label: string; icon: React.ReactNode }[] = [
   { key: 'reminders', label: 'Reminders', icon: <Bell className="h-4 w-4" /> },
   { key: 'events', label: 'Event Alerts', icon: <Zap className="h-4 w-4" /> },
   { key: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
+  { key: 'exports', label: 'Export Config', icon: <Download className="h-4 w-4" /> },
 ]
 
 interface Member {
@@ -107,6 +108,7 @@ export default function PortfolioSettingsPage() {
           {activeTab === 'lifecycle' && portfolio && <LoanLifecycleTab portfolioId={portfolio.id} />}
           {activeTab === 'thresholds' && portfolio && <VerdictThresholdsSection portfolioId={portfolio.id} />}
           {activeTab === 'documents' && portfolio && <DocumentTemplatesTab portfolioId={portfolio.id} />}
+          {activeTab === 'exports' && portfolio && <ExportConfigTab portfolioId={portfolio.id} />}
         </div>
       </div>
     </div>
@@ -2050,6 +2052,117 @@ function MemberRow({ member, portfolioId, onSuspend, onRemove, onResendInvite, o
             )}
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════
+   Export Configuration Tab
+   ═══════════════════════════════════════════════════════ */
+
+const REPORT_LABELS: Record<string, string> = {
+  LOAN_BOOK: 'Loan Book',
+  INVESTOR_STATEMENT: 'Lender Statement',
+  PAYMENT_HISTORY: 'Payment History',
+  REPAYMENT_SCHEDULE: 'Repayment Schedule',
+}
+
+function ExportConfigTab({ portfolioId }: { portfolioId: string }) {
+  const [expandedReport, setExpandedReport] = useState<string | null>(null)
+
+  const { data: configsData, isLoading, refetch } = useQuery({
+    queryKey: ['export-configs', portfolioId],
+    queryFn: () => apiClient.get<ApiResponse<any[]>>('/reports/export-config').then((r) => r.data.data),
+    enabled: !!portfolioId,
+  })
+
+  const updateConfig = useMutation({
+    mutationFn: ({ reportType, disabledFields }: { reportType: string; disabledFields: string[] }) =>
+      apiClient.patch(`/reports/export-config/${reportType}`, { disabledFields }),
+    onSuccess: () => {
+      refetch()
+      toast.success('Export configuration updated')
+    },
+    onError: () => toast.error('Failed to update export config'),
+  })
+
+  const configs = configsData ?? []
+
+  if (isLoading) return <p className="text-sm text-muted-foreground">Loading export configuration...</p>
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-base font-semibold">Export Configuration</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Control which fields are available for export in each report. Disabled fields won't appear in the export field selector for portfolio members.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        {configs.map((config: any) => {
+          const label = REPORT_LABELS[config.reportType] ?? config.reportType
+          const isExpanded = expandedReport === config.reportType
+          const disabledCount = (config.disabledFields ?? []).length
+          const totalCount = (config.allFields ?? []).length
+
+          return (
+            <div key={config.reportType} className="rounded-lg border bg-card">
+              <button
+                onClick={() => setExpandedReport(isExpanded ? null : config.reportType)}
+                className="flex w-full items-center justify-between px-4 py-3 text-left"
+              >
+                <div className="flex items-center gap-2">
+                  <ChevronRight className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', isExpanded && 'rotate-90')} />
+                  <span className="text-sm font-medium">{label}</span>
+                  <span className="text-[10px] text-muted-foreground">
+                    {disabledCount > 0 ? `${totalCount - disabledCount}/${totalCount} fields enabled` : `${totalCount} fields`}
+                  </span>
+                </div>
+                {disabledCount > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                    {disabledCount} hidden
+                  </span>
+                )}
+              </button>
+
+              {isExpanded && (
+                <div className="border-t px-4 py-3">
+                  <p className="mb-2 text-[10px] text-muted-foreground">Toggle fields on/off. Disabled fields won't be available in exports.</p>
+                  <div className="space-y-1">
+                    {(config.allFields ?? []).map((field: string) => {
+                      const isDisabled = (config.disabledFields ?? []).includes(field)
+                      return (
+                        <div key={field} className="flex items-center justify-between rounded-md px-3 py-1.5 text-xs hover:bg-accent/50">
+                          <span className={isDisabled ? 'text-muted-foreground line-through' : 'font-medium'}>{field}</span>
+                          <button
+                            onClick={() => {
+                              const currentDisabled: string[] = config.disabledFields ?? []
+                              const newDisabled = isDisabled
+                                ? currentDisabled.filter((f: string) => f !== field)
+                                : [...currentDisabled, field]
+                              updateConfig.mutate({ reportType: config.reportType, disabledFields: newDisabled })
+                            }}
+                            className={cn(
+                              'relative h-5 w-9 rounded-full transition-colors',
+                              isDisabled ? 'bg-muted-foreground/30' : 'bg-primary'
+                            )}
+                          >
+                            <span className={cn(
+                              'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
+                              isDisabled ? 'left-0.5' : 'left-[18px]'
+                            )} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
       </div>
     </div>
   )

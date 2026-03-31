@@ -42,7 +42,7 @@ class Payment : TenantAwareBaseEntity() {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    var status: PaymentStatus = PaymentStatus.PENDING_APPROVAL
+    var status: PaymentStatus = PaymentStatus.PENDING_VERIFICATION
 
     @Column(name = "approved_by")
     var approvedBy: UUID? = null

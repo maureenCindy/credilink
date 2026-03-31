@@ -47,7 +47,10 @@
       "Bash(javap -v /tmp/dev/mpofusindie/iam/service/ResourceService.class)",
       "Bash(javap -public /tmp/dev/mpofusindie/iam/service/ResourceService.class)",
       "Bash(javap -v /tmp/dev/mpofusindie/iam/interceptor/FieldFilterAdvice.class)",
-      "Bash(PGPASSWORD=credilink psql -h localhost -U credilink -d credilink -c \"\\\\d loans\")"
+      "Bash(PGPASSWORD=credilink psql -h localhost -U credilink -d credilink -c \"\\\\d loans\")",
+      "Bash(sed -i '' \"s/''PENDING_APPROVAL''/''PENDING_VERIFICATION''/g\" src/pages/tasks/TaskDetailPage.tsx)",
+      "Bash(sed -i '' \"s/''APPROVED''/''VERIFIED''/g\" src/pages/tasks/TaskDetailPage.tsx)",
+      "Bash(sed -i '' \"s/''REJECTED''/''DISPUTED''/g\" src/pages/tasks/TaskDetailPage.tsx)"
     ]
   },
   "enabledPlugins": {

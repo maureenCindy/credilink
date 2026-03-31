@@ -54,16 +54,30 @@ class ReportDataService(
         } else emptyList()
         val schedulesByLoan = allSchedules.groupBy { it.loan?.id }
 
+        // Batch-fetch all verified payments for these loans
+        val allPayments = if (allLoanIds.isNotEmpty()) {
+            paymentRepository.findByLoanIdIn(allLoanIds)
+                .filter { it.status == com.credilink.enums.PaymentStatus.VERIFIED }
+        } else emptyList()
+        val paymentsByLoan = allPayments.groupBy { it.loanId }
+
         return lenders.map { lender ->
             val loans = loansByLender[lender.id] ?: emptyList()
             val activeLoans = loans.filter { it.status != LoanStatus.DRAFT && it.status != LoanStatus.CLOSED }
 
             val loanRows = loans.filter { it.status != LoanStatus.DRAFT }.map { loan ->
                 val schedules = schedulesByLoan[loan.id] ?: emptyList()
-                val totalRepaid = schedules.sumOf { BigDecimal.ZERO /* actualAmountPaid removed — use payments table */ }
-                val outstanding = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO /* outstandingBalance removed — using expectedAmount as proxy */ }
+                val payments = paymentsByLoan[loan.id] ?: emptyList()
+
+                // Sum verified payments for this loan
+                val totalRepaid = payments.sumOf { it.amount ?: BigDecimal.ZERO }
+                // Outstanding = maturity amount (or total expected) - repaid
+                val totalExpected = loan.maturityAmount ?: schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
+                val outstanding = (totalExpected - totalRepaid).coerceAtLeast(BigDecimal.ZERO)
+
                 val nextDue = schedules
                     .filter { it.status == RepaymentStatus.PENDING || it.status == RepaymentStatus.OVERDUE || it.status == RepaymentStatus.PARTIAL }
+                    .filter { it.dueDate != null && !it.dueDate!!.isBefore(dateFrom) }
                     .minByOrNull { it.dueDate ?: LocalDate.MAX }
 
                 LenderStatementLoan(
@@ -86,11 +100,11 @@ class ReportDataService(
             val totalRepaid = loanRows.sumOf { it.totalRepaid }
             val totalOutstanding = loanRows.sumOf { it.outstanding }
 
-            // On-time rate: paid schedules that were paid on or before due date
+            // Repayment rate: % of due schedules that are PAID
             val lenderSchedules = loans.flatMap { loan -> schedulesByLoan[loan.id] ?: emptyList() }
-            val dueSchedules = lenderSchedules.filter { it.dueDate?.let { d -> d <= dateTo } ?: false }
-            val paidOnTime = dueSchedules.count { it.status == RepaymentStatus.PAID }
-            val onTimeRate = if (dueSchedules.isNotEmpty()) (paidOnTime.toDouble() / dueSchedules.size * 100) else 100.0
+            val dueSchedules = lenderSchedules.filter { it.dueDate?.let { d -> !d.isAfter(dateTo) } ?: false }
+            val paidCount = dueSchedules.count { it.status == RepaymentStatus.PAID }
+            val repaymentRate = if (dueSchedules.isNotEmpty()) (paidCount.toDouble() / dueSchedules.size * 100) else 0.0
 
             LenderStatementResponse(
                 lenderName = "${lender.firstName} ${lender.surname}",
@@ -102,7 +116,7 @@ class ReportDataService(
                     totalRepaid = totalRepaid,
                     totalOutstanding = totalOutstanding,
                     activeLoans = activeLoans.size,
-                    onTimeRate = onTimeRate.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble()
+                    onTimeRate = repaymentRate.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble()
                 ),
                 loans = loanRows
             )
@@ -290,31 +304,55 @@ class ReportDataService(
             loanRepository.findByTenantIdAndStatusNotWithLender(tenantId, LoanStatus.DRAFT)
         }
 
-        // Batch-fetch all schedules
         val allLoanIds = loans.mapNotNull { it.id }
-        val allSchedules = if (allLoanIds.isNotEmpty()) {
-            repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(allLoanIds)
-        } else emptyList()
+
+        // Batch-fetch schedules and payments
+        val allSchedules = if (allLoanIds.isNotEmpty())
+            repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(allLoanIds) else emptyList()
         val schedulesByLoan = allSchedules.groupBy { it.loan?.id }
+
+        val allPayments = if (allLoanIds.isNotEmpty())
+            paymentRepository.findByLoanIdIn(allLoanIds).filter { it.status == PaymentStatus.VERIFIED } else emptyList()
+        val paymentsByLoan = allPayments.groupBy { it.loanId }
+
+        var totalOverdue = 0
 
         val loanRows = loans.map { loan ->
             val schedules = schedulesByLoan[loan.id] ?: emptyList()
-            val totalRepaid = schedules.sumOf { BigDecimal.ZERO /* actualAmountPaid removed — use payments table */ }
-            val outstanding = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO /* outstandingBalance removed — using expectedAmount as proxy */ }
+            val payments = paymentsByLoan[loan.id] ?: emptyList()
+
+            val totalRepaid = payments.sumOf { it.amount ?: BigDecimal.ZERO }
+            val totalExpected = loan.maturityAmount ?: schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
+            val outstanding = (totalExpected - totalRepaid).coerceAtLeast(BigDecimal.ZERO)
+
+            val completedPeriods = schedules.count { it.status == RepaymentStatus.PAID }
+            val totalPeriods = loan.repaymentPeriods ?: schedules.size
+            val remainingPeriods = (totalPeriods - completedPeriods).coerceAtLeast(0)
+
+            val overdueCount = schedules.count { it.status == RepaymentStatus.OVERDUE }
+            totalOverdue += overdueCount
+
+            val nextDue = schedules
+                .filter { it.status == RepaymentStatus.PENDING || it.status == RepaymentStatus.OVERDUE || it.status == RepaymentStatus.PARTIAL }
+                .minByOrNull { it.dueDate ?: LocalDate.MAX }
 
             LoanBookRow(
                 loanCode = loan.loanCode ?: "",
-                lenderName = loan.lender?.let { "${it.firstName} ${it.surname}" } ?: "—",
+                lenderCode = loan.lender?.lenderCode ?: "—",
                 status = loan.status.name,
                 currency = loan.currency ?: "",
                 principal = loan.principalAmount ?: BigDecimal.ZERO,
                 interestRate = loan.interestRate ?: BigDecimal.ZERO,
-                interestModel = loan.interestModel?.name ?: "",
-                disbursementDate = loan.disbursementDate?.toString(),
-                maturityDate = loan.maturityDate?.toString(),
+                monthlyRepayment = loan.monthlyRepayment,
                 totalRepaid = totalRepaid,
                 outstanding = outstanding,
-                repaymentPeriods = loan.repaymentPeriods ?: 0
+                disbursementDate = loan.disbursementDate?.toString(),
+                maturityDate = loan.maturityDate?.toString(),
+                totalPeriods = totalPeriods,
+                completedPeriods = completedPeriods,
+                remainingPeriods = remainingPeriods,
+                nextDueDate = nextDue?.dueDate?.toString(),
+                nextDueAmount = nextDue?.expectedAmount
             )
         }
 
@@ -322,9 +360,15 @@ class ReportDataService(
             LoanBookStatusGroup(s, rows.size, rows.sumOf { it.principal })
         }
 
+        val activeCount = loans.count { it.status == LoanStatus.ACTIVE }
+
         return LoanBookReportResponse(
             totalLoans = loanRows.size,
-            totalPrincipal = loanRows.sumOf { it.principal },
+            totalBorrowed = loanRows.sumOf { it.principal },
+            totalRepaid = loanRows.sumOf { it.totalRepaid },
+            totalOutstanding = loanRows.sumOf { it.outstanding },
+            activeLoans = activeCount,
+            overduePayments = totalOverdue,
             statusBreakdown = statusBreakdown,
             loans = loanRows
         )

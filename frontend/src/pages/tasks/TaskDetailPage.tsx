@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useQuery } from '@tanstack/react-query'
-import { useTask, useSubTasks, useCreateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask, useTaskReminders, useAddReminder, useDeleteReminder, useTaskActivity } from '@/hooks/useTasks'
+import { useTask, useSubTasks, useCreateTask, useUpdateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask, useTaskReminders, useAddReminder, useDeleteReminder, useTaskActivity } from '@/hooks/useTasks'
 import { useRepayments } from '@/hooks/useLoans'
 import { loansApi } from '@/api/loans.api'
 import { usersApi } from '@/api/users.api'
@@ -18,7 +18,7 @@ import { paymentsApi } from '@/api/payments.api'
 import { formatCurrency } from '@/lib/format'
 import { formatDate, formatDateTime } from '@/lib/date'
 import {
-  ChevronLeft, Play, CheckCircle2, XCircle, Trash2, Hand, RotateCcw,
+  ChevronLeft, Play, CheckCircle2, XCircle, Trash2, Hand, RotateCcw, Pencil,
   User, Users, Calendar, Flag, ListTree, MessageSquare, Link as LinkIcon, Paperclip, Banknote, CreditCard,
   Receipt, FileText, Download, UserRoundCog, Plus, Bell, AlertTriangle, Activity,
 } from 'lucide-react'
@@ -45,9 +45,15 @@ function isDueSoon(task: Task): boolean {
 export default function TaskDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { isOwner, can, isFieldVisible } = usePermissions()
+  const { can, isFieldVisible } = usePermissions()
   const canCreate = can('tasks', 'Create')
-  const canDelete = isOwner
+  const canEdit = can('tasks', 'Edit')
+  const canStart = can('tasks', 'Start')
+  const canClaim = can('tasks', 'Claim')
+  const canComplete = can('tasks', 'Complete')
+  const canCancel = can('tasks', 'Cancel')
+  const canReassign = can('tasks', 'Reassign')
+  const canDelete = can('tasks', 'Delete')
 
   const { data: taskData, isLoading } = useTask(id!)
   const task = taskData?.data
@@ -59,6 +65,10 @@ export default function TaskDetailPage() {
   const claimTask = useClaimTask()
   const reassignTask = useReassignTask()
   const createTask = useCreateTask()
+  const updateTask = useUpdateTask()
+  const [editingTask, setEditingTask] = useState(false)
+  const [editTitle, setEditTitle] = useState('')
+  const [editDescription, setEditDescription] = useState('')
   const [recordPaymentTask, setRecordPaymentTask] = useState<Task | null>(null)
   const [reassigningTask, setReassigningTask] = useState<Task | null>(null)
   const [reassignTab, setReassignTab] = useState<'individual' | 'group'>('individual')
@@ -159,9 +169,9 @@ export default function TaskDetailPage() {
   const style = STATUS_STYLES[task.status] ?? STATUS_STYLES.OPEN
   const priority = PRIORITY_STYLES[task.priority] ?? PRIORITY_STYLES.MEDIUM
   const isDone = task.status === 'COMPLETED' || task.status === 'CANCELLED'
-  const canStart = task.status === 'OPEN'
-  const canComplete = task.status === 'IN_PROGRESS'
-  const canClaim = task.assignedGroupId && !task.claimedBy && task.status === 'OPEN'
+  const showStart = canStart && task.status === 'OPEN'
+  const showComplete = canComplete && task.status === 'IN_PROGRESS'
+  const showClaim = canClaim && (!task.assignedTo || task.assignedTo === '') && (task.status === 'OPEN' || task.status === 'PENDING')
 
   return (
     <div className="space-y-6">
@@ -179,7 +189,17 @@ export default function TaskDetailPage() {
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight">{task.title}</h1>
+              {editingTask ? (
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="text-xl font-bold tracking-tight bg-transparent border-b border-primary outline-none w-full"
+                  autoFocus
+                />
+              ) : (
+                <h1 className="text-xl font-bold tracking-tight">{task.title}</h1>
+              )}
               <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', style.bg, style.text)}>
                 {style.label}
               </span>
@@ -200,14 +220,53 @@ export default function TaskDetailPage() {
                 </Link>
               )}
             </div>
-            {isFieldVisible('tasks', 'description') && task.description && (
-              <p className="mt-2 text-sm text-muted-foreground">{task.description}</p>
+            {isFieldVisible('tasks', 'description') && (editingTask || task.description) && (
+              editingTask ? (
+                <textarea
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  rows={3}
+                  className="mt-2 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  placeholder="Task description (optional)"
+                />
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">{task.description}</p>
+              )
             )}
           </div>
 
-          {/* Status actions */}
-          <div className="flex shrink-0 items-center gap-2">
-            {canClaim && (
+          {/* Status actions — each gated by permission + status */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {/* Edit toggle */}
+            {canEdit && !isDone && !editingTask && (
+              <button
+                onClick={() => { setEditTitle(task.title); setEditDescription(task.description ?? ''); setEditingTask(true) }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
+              >
+                <Pencil className="h-4 w-4" /> Edit
+              </button>
+            )}
+            {editingTask && (
+              <>
+                <button
+                  onClick={() => {
+                    updateTask.mutate({ id: task.id, data: { title: editTitle, description: editDescription || undefined } as any })
+                    setEditingTask(false)
+                  }}
+                  disabled={!editTitle.trim() || updateTask.isPending}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {updateTask.isPending ? 'Saving...' : 'Save'}
+                </button>
+                <button
+                  onClick={() => setEditingTask(false)}
+                  className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+            {showClaim && (
               <button
                 onClick={() => claimTask.mutate(task.id)}
                 disabled={claimTask.isPending}
@@ -216,7 +275,7 @@ export default function TaskDetailPage() {
                 <Hand className="h-4 w-4" /> Claim
               </button>
             )}
-            {canStart && (
+            {showStart && (
               <button
                 onClick={() => updateStatus.mutate({ id: task.id, status: 'IN_PROGRESS' })}
                 disabled={updateStatus.isPending}
@@ -225,7 +284,7 @@ export default function TaskDetailPage() {
                 <Play className="h-4 w-4" /> Start
               </button>
             )}
-            {canComplete && isRepaymentTask && loan && can('repayments', 'Record Payment') && (
+            {showComplete && isRepaymentTask && loan && can('repayments', 'Record Payment') && (
               <button
                 onClick={() => setRecordPaymentTask(task)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-200 px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
@@ -233,7 +292,7 @@ export default function TaskDetailPage() {
                 <CreditCard className="h-4 w-4" /> Record Payment
               </button>
             )}
-            {canComplete && (
+            {showComplete && (
               <button
                 onClick={() => updateStatus.mutate({ id: task.id, status: 'COMPLETED' })}
                 disabled={updateStatus.isPending}
@@ -242,7 +301,7 @@ export default function TaskDetailPage() {
                 <CheckCircle2 className="h-4 w-4" /> Complete
               </button>
             )}
-            {!isDone && canCreate && (
+            {!isDone && canReassign && (
               <button
                 onClick={() => openReassign(task)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
@@ -250,7 +309,7 @@ export default function TaskDetailPage() {
                 <UserRoundCog className="h-4 w-4" /> Reassign
               </button>
             )}
-            {!isDone && (
+            {!isDone && canCancel && (
               <button
                 onClick={() => updateStatus.mutate({ id: task.id, status: 'CANCELLED' })}
                 disabled={updateStatus.isPending}
@@ -259,7 +318,7 @@ export default function TaskDetailPage() {
                 <XCircle className="h-4 w-4" /> Cancel
               </button>
             )}
-            {isDone && (
+            {isDone && canStart && (
               <button
                 onClick={() => updateStatus.mutate({ id: task.id, status: 'OPEN' })}
                 disabled={updateStatus.isPending}
@@ -522,7 +581,7 @@ export default function TaskDetailPage() {
                   <p className="text-[11px] text-muted-foreground">Approved</p>
                   <p className="mt-0.5 text-[14px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                     {formatCurrency(
-                      taskPayments.filter((p) => p.status === 'APPROVED').reduce((s, p) => s + Number(p.amount), 0),
+                      taskPayments.filter((p) => p.status === 'VERIFIED').reduce((s, p) => s + Number(p.amount), 0),
                       loan.currency,
                     )}
                   </p>
@@ -530,7 +589,7 @@ export default function TaskDetailPage() {
                 <div className="rounded-lg border bg-card px-4 py-3">
                   <p className="text-[11px] text-muted-foreground">Pending</p>
                   <p className="mt-0.5 text-[14px] font-semibold tabular-nums text-amber-600 dark:text-amber-400">
-                    {taskPayments.filter((p) => p.status === 'PENDING_APPROVAL').length}
+                    {taskPayments.filter((p) => p.status === 'PENDING_VERIFICATION').length}
                   </p>
                 </div>
               </div>
@@ -599,12 +658,12 @@ export default function TaskDetailPage() {
                           <span
                             className={cn(
                               'inline-block rounded-full px-2 py-px text-[10px] font-medium',
-                              payment.status === 'APPROVED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-                              payment.status === 'PENDING_APPROVAL' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-                              payment.status === 'REJECTED' && 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
+                              payment.status === 'VERIFIED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+                              payment.status === 'PENDING_VERIFICATION' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
+                              payment.status === 'DISPUTED' && 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
                             )}
                           >
-                            {payment.status === 'PENDING_APPROVAL' ? 'Pending' : payment.status === 'APPROVED' ? 'Approved' : 'Rejected'}
+                            {payment.status === 'PENDING_VERIFICATION' ? 'Pending' : payment.status === 'VERIFIED' ? 'Approved' : 'Rejected'}
                           </span>
                         </td>
                         <td className="px-3.5 py-2.5 text-muted-foreground">{payment.recordedByName ?? '—'}</td>
@@ -787,17 +846,18 @@ export default function TaskDetailPage() {
       </div>
 
       {/* Record Payment Modal */}
-      {recordPaymentTask && loan && loanId && (() => {
+      {recordPaymentTask && loanId && (() => {
+        // Find matching schedule entry if available (optional — for pre-filling amount)
         const entry = repaymentSchedule.find(
           (e) => e.dueDate?.slice(0, 10) === recordPaymentTask.dueDate?.slice(0, 10),
         )
-        if (!entry) return null
         return (
           <RecordRepaymentModal
-            task={recordPaymentTask}
-            entry={entry}
             loanId={loanId}
-            currency={loan.currency}
+            currency={loan?.currency ?? 'USD'}
+            expectedAmount={entry?.expectedAmount}
+            periodNumber={entry?.periodNumber}
+            scheduleEntryId={entry?.id}
             onClose={() => setRecordPaymentTask(null)}
           />
         )

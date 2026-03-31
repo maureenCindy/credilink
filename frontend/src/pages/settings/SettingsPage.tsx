@@ -102,6 +102,7 @@ const ADVANCED_TABS = [
   { key: 'notifications', label: 'Notifications', Icon: Bell },
   { key: 'risk', label: 'Risk Thresholds', Icon: AlertTriangle },
   { key: 'reminders', label: 'Reminder Defaults', Icon: Clock },
+  { key: 'exports', label: 'Export Defaults', Icon: Save },
 ] as const
 
 type AdvancedTab = (typeof ADVANCED_TABS)[number]['key']
@@ -164,6 +165,7 @@ function AdvancedSettingsTab() {
           {activeSubTab === 'notifications' && <NotificationsSubTab />}
           {activeSubTab === 'risk' && <RiskThresholdsSubTab />}
           {activeSubTab === 'reminders' && <ReminderDefaultsSubTab />}
+          {activeSubTab === 'exports' && <ExportDefaultsSubTab />}
         </div>
       </div>
     </div>
@@ -554,6 +556,50 @@ function ReminderDefaultsSubTab() {
 /* ═══════════════════════════════════════════════════════
    Profile Tab
    ═══════════════════════════════════════════════════════ */
+
+/* ─── Export Defaults Sub-tab ─── */
+
+function ExportDefaultsSubTab() {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-base font-semibold">Export Defaults</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Configure which fields are available for export across all your portfolios. Individual portfolios can further restrict these in their own Export Config settings.
+        </p>
+      </div>
+
+      <div className="rounded-md border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/10 px-4 py-3">
+        <p className="text-xs text-blue-700 dark:text-blue-400">
+          Export field configuration is managed per portfolio in <a href="/portfolio-settings" className="font-medium underline">Portfolio Settings → Export Config</a>.
+          Account-level defaults coming soon — for now, configure each portfolio individually.
+        </p>
+      </div>
+
+      <div className="rounded-lg border bg-card p-5">
+        <h4 className="text-sm font-semibold mb-3">Available Report Types</h4>
+        <div className="space-y-2 text-sm">
+          {[
+            { label: 'Loan Book', desc: 'All loans — status, terms, balances, repaid, outstanding' },
+            { label: 'Lender Statement', desc: 'Per-lender breakdown of borrowing and repayments' },
+            { label: 'Payment History', desc: 'All recorded payments with verification status' },
+            { label: 'Repayment Schedule', desc: 'Upcoming repayments by date, filterable by lender and status' },
+          ].map((r) => (
+            <div key={r.label} className="flex items-center justify-between rounded-md px-3 py-2 hover:bg-muted/30">
+              <div>
+                <p className="font-medium">{r.label}</p>
+                <p className="text-xs text-muted-foreground">{r.desc}</p>
+              </div>
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+                Enabled
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function ProfileSubTab() {
   const user = useAuthStore((s) => s.user)

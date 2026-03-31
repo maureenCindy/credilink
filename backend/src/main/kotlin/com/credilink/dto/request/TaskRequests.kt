@@ -31,9 +31,8 @@ data class CreateTaskRequest(
 )
 
 data class UpdateTaskRequest(
-    @field:NotBlank(message = "Title is required")
     @field:Size(max = 255, message = "Title must be at most 255 characters")
-    val title: String,
+    val title: String? = null,
 
     @field:Size(max = 2000, message = "Description must be at most 2000 characters")
     val description: String? = null,
@@ -47,9 +46,8 @@ data class UpdateTaskRequest(
     @field:Size(max = 30, message = "Due date must be at most 30 characters")
     val dueDate: String? = null,
 
-    @field:NotBlank(message = "Priority is required")
     @field:Size(max = 50, message = "Priority must be at most 50 characters")
-    val priority: String,
+    val priority: String? = null,
 
     @field:Size(max = 50, message = "Category must be at most 50 characters")
     val category: String? = null

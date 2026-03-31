@@ -7,17 +7,14 @@ import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/date'
 import {
   Download, Loader2, FileSpreadsheet, FileText,
-  Users, Briefcase, CalendarDays, TrendingDown, AlertTriangle,
-  BookOpen, CreditCard, ListChecks, Landmark, ScrollText,
+  Users, CalendarDays, BookOpen, CreditCard,
 } from 'lucide-react'
 
 // ── Report registry ──
 
 type ReportId =
-  | 'investor-statement' | 'portfolio-summary'
-  | 'repayment-schedule' | 'collections' | 'overdue-aging'
-  | 'loan-book' | 'payment-history' | 'task-performance'
-  | 'disbursements' | 'audit-trail'
+  | 'loan-book' | 'lender-statement'
+  | 'payment-history' | 'repayment-schedule'
 
 interface ReportDef {
   id: ReportId
@@ -30,22 +27,15 @@ interface ReportDef {
 }
 
 const REPORTS: ReportDef[] = [
-  // Portfolio
-  { id: 'portfolio-summary', exportType: 'PORTFOLIO_SUMMARY', label: 'Portfolio Overview', description: 'Active loans grouped by lender with exposure metrics', icon: Briefcase, category: 'Portfolio', needsDateRange: false },
-  { id: 'investor-statement', exportType: 'INVESTOR_STATEMENT', label: 'Lender Statement', description: 'Per-lender loan and repayment breakdown', icon: Users, category: 'Portfolio', needsDateRange: true },
-  { id: 'loan-book', exportType: 'LOAN_BOOK', label: 'Loan Book', description: 'Full loan portfolio snapshot', icon: BookOpen, category: 'Portfolio', needsDateRange: false },
-  // Financial
-  { id: 'repayment-schedule', exportType: 'REPAYMENT_SCHEDULE', label: 'Repayment Schedule', description: 'Upcoming repayments across all loans', icon: CalendarDays, category: 'Financial', needsDateRange: true },
-  { id: 'collections', exportType: 'COLLECTIONS', label: 'Collections', description: 'Expected vs actual collections', icon: TrendingDown, category: 'Financial', needsDateRange: true },
-  { id: 'overdue-aging', exportType: 'OVERDUE_AGING', label: 'Overdue & Aging', description: 'Overdue repayments categorised by days overdue', icon: AlertTriangle, category: 'Financial', needsDateRange: false },
-  { id: 'payment-history', exportType: 'PAYMENT_HISTORY', label: 'Payment History', description: 'All recorded payments with method breakdown', icon: CreditCard, category: 'Financial', needsDateRange: true },
-  { id: 'disbursements', exportType: 'DISBURSEMENTS', label: 'Disbursements', description: 'Loan activations with amounts and terms', icon: Landmark, category: 'Financial', needsDateRange: true },
-  // Operations
-  { id: 'task-performance', exportType: 'TASK_PERFORMANCE', label: 'Task Performance', description: 'Task completion rates and resolution times', icon: ListChecks, category: 'Operations', needsDateRange: true },
-  { id: 'audit-trail', exportType: 'AUDIT_TRAIL', label: 'Audit Trail', description: 'System activity log', icon: ScrollText, category: 'Operations', needsDateRange: false },
+  // My Loans
+  { id: 'loan-book', exportType: 'LOAN_BOOK', label: 'Loan Book', description: 'All your loans at a glance — status, terms, and balances', icon: BookOpen, category: 'My Loans', needsDateRange: true },
+  { id: 'lender-statement', exportType: 'INVESTOR_STATEMENT', label: 'Lender Statement', description: 'Per-lender breakdown of what you owe and what you\'ve paid', icon: Users, category: 'My Loans', needsDateRange: true },
+  // Payments
+  { id: 'payment-history', exportType: 'PAYMENT_HISTORY', label: 'Payment History', description: 'All recorded payments — amounts, dates, methods, and verification status', icon: CreditCard, category: 'Payments', needsDateRange: true },
+  { id: 'repayment-schedule', exportType: 'REPAYMENT_SCHEDULE', label: 'Repayment Schedule', description: 'Upcoming repayments across all loans for a date range', icon: CalendarDays, category: 'Payments', needsDateRange: true },
 ]
 
-const CATEGORIES = ['Portfolio', 'Financial', 'Operations']
+const CATEGORIES = ['My Loans', 'Payments']
 
 // ── Date presets ──
 
@@ -99,7 +89,7 @@ function monthsAgo(n: number) {
 // ── Main component ──
 
 export default function ReportsPage() {
-  const [activeReport, setActiveReport] = useState<ReportId>('portfolio-summary')
+  const [activeReport, setActiveReport] = useState<ReportId>('loan-book')
   const [datePreset, setDatePreset] = useState<DatePreset>('this-month')
   const [dateFrom, setDateFrom] = useState(() => getPresetDates('this-month').from)
   const [dateTo, setDateTo] = useState(() => getPresetDates('this-month').to)
@@ -113,21 +103,13 @@ export default function ReportsPage() {
     }
   }
 
-  const { can } = usePermissions()
+  usePermissions() // ensure permissions loaded
   const { data: typesData } = useReportTypes()
   const generateReport = useGenerateReport()
   const allowedFormats = typesData?.data?.allowedFormats ?? ['CSV']
+  const [showExportModal, setShowExportModal] = useState(false)
 
   const report = REPORTS.find((r) => r.id === activeReport)!
-
-  function handleExport(format: string) {
-    generateReport.mutate({
-      type: report.exportType,
-      format,
-      dateFrom: report.needsDateRange ? dateFrom : undefined,
-      dateTo: report.needsDateRange ? dateTo : undefined,
-    })
-  }
 
   return (
     <div className="space-y-4 lg:space-y-0 lg:flex lg:gap-6">
@@ -213,29 +195,39 @@ export default function ReportsPage() {
                 )}
               </div>
             )}
-            {allowedFormats.map((fmt) => {
-              const exportAction = fmt === 'PDF' ? 'Export PDF' : 'Export CSV'
-              if (!can('reports', exportAction)) return null
-              const info = FORMAT_LABELS[fmt]
-              return (
-                <button
-                  key={fmt}
-                  onClick={() => handleExport(fmt)}
-                  disabled={generateReport.isPending}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted disabled:opacity-50"
-                  title={`Export as ${info?.label ?? fmt}`}
-                >
-                  {generateReport.isPending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Download className="h-3.5 w-3.5" />
-                  )}
-                  {info?.label ?? fmt}
-                </button>
-              )
-            })}
+            <button
+              onClick={() => setShowExportModal(true)}
+              disabled={generateReport.isPending}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {generateReport.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+              Export
+            </button>
           </div>
         </div>
+
+        {/* Export modal */}
+        {showExportModal && (
+          <ExportModal
+            reportType={report.exportType}
+            reportLabel={report.label}
+            allowedFormats={allowedFormats}
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            isPending={generateReport.isPending}
+            onExport={(format, fields) => {
+              generateReport.mutate({
+                type: report.exportType,
+                format,
+                dateFrom,
+                dateTo,
+                fields: fields.length > 0 ? fields : undefined,
+              })
+              setShowExportModal(false)
+            }}
+            onClose={() => setShowExportModal(false)}
+          />
+        )}
 
         {/* Report content */}
         <ReportContent
@@ -252,18 +244,147 @@ export default function ReportsPage() {
 
 function ReportContent({ reportId, dateFrom, dateTo }: { reportId: ReportId; dateFrom: string; dateTo: string }) {
   switch (reportId) {
-    case 'investor-statement': return <LenderStatementView dateFrom={dateFrom} dateTo={dateTo} />
-    case 'portfolio-summary': return <PortfolioSummaryView />
-    case 'repayment-schedule': return <RepaymentScheduleView dateFrom={dateFrom} dateTo={dateTo} />
-    case 'collections': return <CollectionsView dateFrom={dateFrom} dateTo={dateTo} />
-    case 'overdue-aging': return <OverdueAgingView />
-    case 'loan-book': return <LoanBookView />
+    case 'loan-book': return <LoanBookView dateFrom={dateFrom} dateTo={dateTo} />
+    case 'lender-statement': return <LenderStatementView dateFrom={dateFrom} dateTo={dateTo} />
     case 'payment-history': return <PaymentHistoryView dateFrom={dateFrom} dateTo={dateTo} />
-    case 'task-performance': return <TaskPerformanceView dateFrom={dateFrom} dateTo={dateTo} />
-    case 'disbursements': return <DisbursementsView dateFrom={dateFrom} dateTo={dateTo} />
-    case 'audit-trail': return <AuditTrailView />
+    case 'repayment-schedule': return <RepaymentScheduleView dateFrom={dateFrom} dateTo={dateTo} />
     default: return null
   }
+}
+
+// ── Export Modal ──
+
+function ExportModal({ reportType, reportLabel, allowedFormats, dateFrom, dateTo, isPending, onExport, onClose }: {
+  reportType: string
+  reportLabel: string
+  allowedFormats: string[]
+  dateFrom: string
+  dateTo: string
+  isPending: boolean
+  onExport: (format: string, fields: string[]) => void
+  onClose: () => void
+}) {
+  const [format, setFormat] = useState(allowedFormats[0] ?? 'CSV')
+  const [selectedFields, setSelectedFields] = useState<string[]>([])
+  const [allSelected, setAllSelected] = useState(true)
+
+  const { data: fieldsData, isLoading } = useQuery({
+    queryKey: ['report-fields', reportType],
+    queryFn: () => reportsApi.getFields(reportType).then((r) => r.data.data),
+    enabled: !!reportType,
+  })
+
+  const availableFields = fieldsData ?? []
+
+  // Initialize with all fields selected
+  useState(() => {
+    if (availableFields.length > 0 && selectedFields.length === 0) {
+      setSelectedFields([...availableFields])
+    }
+  })
+
+  // Sync when fields load
+  if (availableFields.length > 0 && selectedFields.length === 0 && allSelected) {
+    setSelectedFields([...availableFields])
+  }
+
+  const toggleField = (field: string) => {
+    setSelectedFields((prev) => {
+      const next = prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]
+      setAllSelected(next.length === availableFields.length)
+      return next
+    })
+  }
+
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelectedFields([])
+      setAllSelected(false)
+    } else {
+      setSelectedFields([...availableFields])
+      setAllSelected(true)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
+      <div className="w-full max-w-md rounded-xl border bg-card shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b px-5 py-4">
+          <div>
+            <p className="text-[15px] font-semibold">Export {reportLabel}</p>
+            <p className="text-xs text-muted-foreground">{dateFrom} to {dateTo}</p>
+          </div>
+          <button onClick={onClose} className="rounded-md p-1 text-muted-foreground hover:bg-accent">
+            <FileText className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-4 px-5 py-4">
+          {/* Format selection */}
+          <div>
+            <label className="mb-1.5 block text-xs font-medium">Format</label>
+            <div className="flex gap-2">
+              {allowedFormats.map((fmt) => (
+                <button
+                  key={fmt}
+                  onClick={() => setFormat(fmt)}
+                  className={cn(
+                    'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
+                    format === fmt ? 'border-primary bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
+                  )}
+                >
+                  {FORMAT_LABELS[fmt]?.label ?? fmt}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Field selection */}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-medium">Fields to export</label>
+              <button onClick={toggleAll} className="text-[10px] font-medium text-primary hover:underline">
+                {allSelected ? 'Deselect all' : 'Select all'}
+              </button>
+            </div>
+            {isLoading ? (
+              <div className="space-y-1.5">
+                {[1, 2, 3, 4].map((i) => <div key={i} className="h-6 animate-pulse rounded bg-muted" />)}
+              </div>
+            ) : (
+              <div className="max-h-60 space-y-1 overflow-y-auto rounded-lg border p-2">
+                {availableFields.map((field) => (
+                  <label key={field} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-accent/50">
+                    <input
+                      type="checkbox"
+                      checked={selectedFields.includes(field)}
+                      onChange={() => toggleField(field)}
+                      className="h-3.5 w-3.5 rounded border-input accent-primary"
+                    />
+                    {field}
+                  </label>
+                ))}
+              </div>
+            )}
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              {selectedFields.length} of {availableFields.length} fields selected
+            </p>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t px-5 py-3">
+          <button onClick={onClose} className="h-9 rounded-md border px-4 text-sm font-medium hover:bg-muted">Cancel</button>
+          <button
+            onClick={() => onExport(format, allSelected ? [] : selectedFields)}
+            disabled={isPending || selectedFields.length === 0}
+            className="h-9 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          >
+            {isPending ? 'Exporting...' : `Export ${FORMAT_LABELS[format]?.label ?? format}`}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 // ── Shared components ──
@@ -303,24 +424,48 @@ const TD = 'px-3 py-2.5 text-[13px]'
 // ── Individual report views ──
 
 function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ['reports', 'investor-statement', { dateFrom, dateTo }],
+  const [selectedLender, setSelectedLender] = useState<string>('')
+
+  const { data: allData, isLoading: allLoading } = useQuery({
+    queryKey: ['reports', 'lender-statement', { dateFrom, dateTo }],
     queryFn: () => reportsApi.investorStatement({ dateFrom, dateTo }).then((r) => r.data),
   })
-  const statements = data?.data ?? []
 
-  if (isLoading) return <ReportSkeleton />
-  if (statements.length === 0) return <EmptyReport message="No investor data found for this period." />
+  const allStatements = allData?.data ?? []
+  const statements = selectedLender
+    ? allStatements.filter((s) => s.lenderCode === selectedLender)
+    : allStatements
+
+  if (allLoading) return <ReportSkeleton />
 
   return (
     <div className="space-y-6">
-      {statements.map((stmt) => (
-        <div key={stmt.investorCode} className="rounded-lg border bg-card shadow-sm">
+      {/* Lender selector */}
+      <div className="flex items-center gap-3">
+        <label className="text-xs font-medium text-muted-foreground">Lender:</label>
+        <select
+          value={selectedLender}
+          onChange={(e) => setSelectedLender(e.target.value)}
+          className="h-8 rounded-md border border-input bg-background px-3 text-xs"
+        >
+          <option value="">Select a lender...</option>
+          {allStatements.map((s) => (
+            <option key={s.lenderCode} value={s.lenderCode}>{s.lenderName} — {s.lenderCode}</option>
+          ))}
+        </select>
+      </div>
+
+      {!selectedLender ? (
+        <EmptyReport message="Select a lender to view their statement." />
+      ) : statements.length === 0 ? (
+        <EmptyReport message="No data found for this lender in this period." />
+      ) : statements.map((stmt) => (
+        <div key={stmt.lenderCode} className="rounded-lg border bg-card shadow-sm">
           <div className="border-b px-5 py-3">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-semibold">{stmt.lenderName}</p>
-                <p className="text-[11px] text-muted-foreground">{stmt.investorCode}</p>
+                <p className="text-[11px] text-muted-foreground">{stmt.lenderCode}</p>
               </div>
               <div className="text-right text-[11px] text-muted-foreground">
                 {formatDate(stmt.periodFrom)} — {formatDate(stmt.periodTo)}
@@ -328,11 +473,11 @@ function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 px-5 py-3 sm:grid-cols-3 lg:grid-cols-5">
-            <SummaryCard label="Total Funded" value={Number(stmt.summary.totalFunded).toLocaleString()} />
+            <SummaryCard label="Total Borrowed" value={Number(stmt.summary.totalFunded).toLocaleString()} />
             <SummaryCard label="Total Repaid" value={Number(stmt.summary.totalRepaid).toLocaleString()} />
             <SummaryCard label="Outstanding" value={Number(stmt.summary.totalOutstanding).toLocaleString()} />
             <SummaryCard label="Active Loans" value={String(stmt.summary.activeLoans)} />
-            <SummaryCard label="On-Time Rate" value={`${stmt.summary.onTimeRate}%`} />
+            <SummaryCard label="Repayment Rate" value={`${stmt.summary.onTimeRate}%`} />
           </div>
           {stmt.loans.length > 0 && (
             <div className="overflow-auto border-t">
@@ -364,440 +509,350 @@ function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
   )
 }
 
-function PortfolioSummaryView() {
-  const { data, isLoading } = useQuery({
-    queryKey: ['reports', 'portfolio-summary'],
-    queryFn: () => reportsApi.portfolioSummary().then((r) => r.data),
-  })
-  const report = data?.data
-
-  if (isLoading) return <ReportSkeleton />
-  if (!report) return <EmptyReport message="No portfolio data." />
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <SummaryCard label="Total Exposure" value={Number(report.totalExposure).toLocaleString()} />
-        <SummaryCard label="Total Lenders" value={String(report.totalInvestors)} />
-        <SummaryCard label="Active Loans" value={String(report.activeLoans)} />
-        <SummaryCard label="On-Time Rate" value={`${report.overallOnTimeRate}%`} />
-      </div>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-[13px]">
-          <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Lender</th><th className={TH}>Code</th><th className={cn(TH, 'text-right')}>Active Loans</th>
-            <th className={cn(TH, 'text-right')}>Exposure</th><th className={cn(TH, 'text-right')}>Exposure %</th>
-            <th className={cn(TH, 'text-right')}>Repaid</th><th className={cn(TH, 'text-right')}>Outstanding</th>
-            <th className={cn(TH, 'text-right')}>On-Time %</th>
-          </tr></thead>
-          <tbody>
-            {report.lenders.map((r) => (
-              <tr key={r.investorCode} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={cn(TD, 'font-medium')}>{r.lenderName}</td>
-                <td className={cn(TD, 'text-muted-foreground')}>{r.investorCode}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{r.activeLoans}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.totalExposure).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{r.exposurePercent}%</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.totalRepaid).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.outstanding).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{r.onTimeRate}%</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
 
 function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
+  const [filterLender, setFilterLender] = useState('')
+  const [filterStatus, setFilterStatus] = useState('')
+
   const { data, isLoading } = useQuery({
     queryKey: ['reports', 'repayment-schedule', { dateFrom, dateTo }],
     queryFn: () => reportsApi.repaymentSchedule({ dateFrom, dateTo }).then((r) => r.data),
   })
   const report = data?.data
+  const allEntries = report?.entries ?? []
 
-  if (isLoading) return <ReportSkeleton />
-  if (!report || report.entries.length === 0) return <EmptyReport message="No repayments due in this period." />
+  // Unique lenders and statuses for filters
+  const lenders = [...new Set(allEntries.map((e) => e.lenderName))].sort()
+  const statuses = [...new Set(allEntries.map((e) => e.status))].sort()
 
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <SummaryCard label="Total Due" value={Number(report.totalDue).toLocaleString()} />
-        <SummaryCard label="Total Paid" value={Number(report.totalPaid).toLocaleString()} />
-        <SummaryCard label="Outstanding" value={Number(report.totalOutstanding).toLocaleString()} />
-      </div>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-[13px]">
-          <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Period</th>
-            <th className={TH}>Due Date</th><th className={TH}>Currency</th>
-            <th className={cn(TH, 'text-right')}>Expected</th><th className={cn(TH, 'text-right')}>Paid</th>
-            <th className={cn(TH, 'text-right')}>Outstanding</th><th className={TH}>Status</th>
-          </tr></thead>
-          <tbody>
-            {report.entries.map((r, i) => (
-              <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={cn(TD, 'font-medium')}>{r.loanCode}</td>
-                <td className={TD}>{r.lenderName}</td>
-                <td className={cn(TD, 'text-center')}>{r.periodNumber}</td>
-                <td className={TD}>{formatDate(r.dueDate)}</td>
-                <td className={TD}>{r.currency}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.expectedAmount).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.actualPaid).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.outstanding).toLocaleString()}</td>
-                <td className={TD}><StatusBadge status={r.status} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
-
-function CollectionsView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ['reports', 'collections', { dateFrom, dateTo }],
-    queryFn: () => reportsApi.collections({ dateFrom, dateTo }).then((r) => r.data),
+  // Apply filters
+  const entries = allEntries.filter((e) => {
+    if (filterLender && e.lenderName !== filterLender) return false
+    if (filterStatus && e.status !== filterStatus) return false
+    return true
   })
-  const report = data?.data
+
+  // Recalculate summary for filtered entries
+  const totalDue = entries.reduce((s, e) => s + Number(e.expectedAmount), 0)
+  const totalPaid = entries.reduce((s, e) => s + Number(e.actualPaid ?? 0), 0)
+  const totalOutstanding = entries.reduce((s, e) => s + Number(e.outstanding ?? 0), 0)
 
   if (isLoading) return <ReportSkeleton />
-  if (!report || report.entries.length === 0) return <EmptyReport message="No collections data for this period." />
+  if (!report || allEntries.length === 0) return <EmptyReport message="No repayments due in this period." />
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <SummaryCard label="Expected" value={Number(report.totalExpected).toLocaleString()} />
-        <SummaryCard label="Collected" value={Number(report.totalCollected).toLocaleString()} />
-        <SummaryCard label="Shortfall" value={Number(report.shortfall).toLocaleString()} />
-        <SummaryCard label="Collection Rate" value={`${report.collectionRate}%`} />
-      </div>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-[13px]">
-          <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Currency</th>
-            <th className={TH}>Period</th><th className={TH}>Due Date</th>
-            <th className={cn(TH, 'text-right')}>Expected</th><th className={cn(TH, 'text-right')}>Collected</th>
-            <th className={cn(TH, 'text-right')}>Shortfall</th><th className={TH}>Status</th>
-          </tr></thead>
-          <tbody>
-            {report.entries.map((r, i) => (
-              <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={cn(TD, 'font-medium')}>{r.loanCode}</td>
-                <td className={TD}>{r.lenderName}</td>
-                <td className={TD}>{r.currency}</td>
-                <td className={cn(TD, 'text-center')}>{r.periodNumber}</td>
-                <td className={TD}>{formatDate(r.dueDate)}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.expected).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.collected).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums', Number(r.shortfall) > 0 && 'text-red-600 font-medium')}>
-                  {Number(r.shortfall).toLocaleString()}
-                </td>
-                <td className={TD}><StatusBadge status={r.status} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
-
-function OverdueAgingView() {
-  const { data, isLoading } = useQuery({
-    queryKey: ['reports', 'overdue-aging'],
-    queryFn: () => reportsApi.overdueAging().then((r) => r.data),
-  })
-  const report = data?.data
-
-  if (isLoading) return <ReportSkeleton />
-  if (!report || report.entries.length === 0) return <EmptyReport message="No overdue repayments. Great job!" />
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {report.buckets.map((b) => (
-          <SummaryCard key={b.label} label={b.label} value={String(b.count)} sub={`${Number(b.amount).toLocaleString()} outstanding`} />
-        ))}
-      </div>
-      <div className="flex items-center gap-3 rounded-lg border bg-red-50 px-4 py-3 dark:bg-red-950/20">
-        <AlertTriangle className="h-4 w-4 text-red-600" />
-        <div>
-          <p className="text-sm font-medium text-red-700 dark:text-red-400">
-            {report.overdueCount} overdue repayment{report.overdueCount !== 1 ? 's' : ''} totaling {Number(report.totalOverdue).toLocaleString()}
-          </p>
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Lender:</label>
+          <select value={filterLender} onChange={(e) => setFilterLender(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+            <option value="">All ({lenders.length})</option>
+            {lenders.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
         </div>
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Status:</label>
+          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+            <option value="">All</option>
+            {statuses.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
+          </select>
+        </div>
+        {(filterLender || filterStatus) && (
+          <button onClick={() => { setFilterLender(''); setFilterStatus('') }} className="text-xs text-primary hover:underline">
+            Clear filters
+          </button>
+        )}
       </div>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-[13px]">
-          <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Currency</th>
-            <th className={TH}>Due Date</th><th className={cn(TH, 'text-right')}>Expected</th>
-            <th className={cn(TH, 'text-right')}>Outstanding</th><th className={cn(TH, 'text-right')}>Days Overdue</th>
-            <th className={TH}>Bucket</th>
-          </tr></thead>
-          <tbody>
-            {report.entries.map((r, i) => (
-              <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={cn(TD, 'font-medium')}>{r.loanCode}</td>
-                <td className={TD}>{r.lenderName}</td>
-                <td className={TD}>{r.currency}</td>
-                <td className={TD}>{formatDate(r.dueDate)}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.expectedAmount).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums text-red-600 font-medium')}>{Number(r.outstanding).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums font-medium')}>{r.daysOverdue}</td>
-                <td className={TD}>
-                  <span className={cn(
-                    'rounded-full px-2 py-px text-[10px] font-medium',
-                    r.bucket === '90+ days' ? 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300' :
-                    r.bucket === '61-90 days' ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300' :
-                    r.bucket === '31-60 days' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300' :
-                    'bg-yellow-100 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-300'
-                  )}>{r.bucket}</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+
+      {/* Summary */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <SummaryCard label="Total Due" value={totalDue.toLocaleString()} />
+        <SummaryCard label="Total Paid" value={totalPaid.toLocaleString()} />
+        <SummaryCard label="Outstanding" value={totalOutstanding.toLocaleString()} />
       </div>
+
+      {entries.length === 0 ? (
+        <EmptyReport message="No entries match the current filters." />
+      ) : (
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-[13px]">
+            <thead><tr className="border-b bg-muted/50">
+              <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Period</th>
+              <th className={TH}>Due Date</th><th className={TH}>Currency</th>
+              <th className={cn(TH, 'text-right')}>Expected</th><th className={cn(TH, 'text-right')}>Paid</th>
+              <th className={cn(TH, 'text-right')}>Outstanding</th><th className={TH}>Status</th>
+            </tr></thead>
+            <tbody>
+              {entries.map((r, i) => (
+                <tr key={i} className={cn('border-b last:border-0 hover:bg-muted/30', r.status === 'OVERDUE' && 'bg-red-50/50 dark:bg-red-950/10')}>
+                  <td className={cn(TD, 'font-medium font-mono')}>{r.loanCode}</td>
+                  <td className={TD}>{r.lenderName}</td>
+                  <td className={cn(TD, 'text-center')}>{r.periodNumber}</td>
+                  <td className={cn(TD, r.status === 'OVERDUE' && 'text-red-600 font-medium')}>{formatDate(r.dueDate)}</td>
+                  <td className={TD}>{r.currency}</td>
+                  <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.expectedAmount).toLocaleString()}</td>
+                  <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.actualPaid).toLocaleString()}</td>
+                  <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.outstanding).toLocaleString()}</td>
+                  <td className={TD}><StatusBadge status={r.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }
 
-function LoanBookView() {
+
+
+function LoanBookView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
+  const [filterStatus, setFilterStatus] = useState('')
+  const [filterLender, setFilterLender] = useState('')
+  const [filterCurrency, setFilterCurrency] = useState('')
+
   const { data, isLoading } = useQuery({
-    queryKey: ['reports', 'loan-book'],
-    queryFn: () => reportsApi.loanBook().then((r) => r.data),
+    queryKey: ['reports', 'loan-book', { dateFrom, dateTo }],
+    queryFn: () => reportsApi.loanBook({ dateFrom, dateTo }).then((r) => r.data),
   })
   const report = data?.data
+  const allLoans = report?.loans ?? []
+
+  const statuses = [...new Set(allLoans.map((l) => l.status).filter(Boolean))].sort()
+  const lenders = [...new Set(allLoans.map((l) => l.lenderCode).filter(Boolean))].sort()
+  const currencies = [...new Set(allLoans.map((l) => l.currency).filter(Boolean))].sort()
+
+  const loans = allLoans.filter((l) => {
+    if (filterStatus && l.status !== filterStatus) return false
+    if (filterLender && l.lenderCode !== filterLender) return false
+    if (filterCurrency && l.currency !== filterCurrency) return false
+    return true
+  })
+
+  const hasFilters = filterStatus || filterLender || filterCurrency
+  const clearFilters = () => { setFilterStatus(''); setFilterLender(''); setFilterCurrency('') }
+
+  // Recalculate summaries from filtered loans
+  const totalLoans = loans.length
+  const totalBorrowed = loans.reduce((s, l) => s + Number(l.principal), 0)
+  const totalRepaid = loans.reduce((s, l) => s + Number(l.totalRepaid), 0)
+  const totalOutstanding = loans.reduce((s, l) => s + Number(l.outstanding), 0)
+  const activeLoans = loans.filter((l) => l.status === 'ACTIVE').length
+  const overdueCount = loans.reduce((s, l) => s + (l.status === 'DEFAULTED' || l.status === 'RESTRUCTURED' ? 1 : 0), 0)
+
+  // Status breakdown from filtered loans
+  const statusMap = new Map<string, { count: number; principal: number }>()
+  loans.forEach((l) => {
+    const entry = statusMap.get(l.status) ?? { count: 0, principal: 0 }
+    entry.count++
+    entry.principal += Number(l.principal)
+    statusMap.set(l.status, entry)
+  })
+  const statusBreakdown = [...statusMap.entries()].map(([status, v]) => ({ status, ...v }))
 
   if (isLoading) return <ReportSkeleton />
-  if (!report || report.loans.length === 0) return <EmptyReport message="No loans in the portfolio." />
+  if (!report || allLoans.length === 0) return <EmptyReport message="No loans in the portfolio." />
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <SummaryCard label="Total Loans" value={String(report.totalLoans)} />
-        <SummaryCard label="Total Principal" value={Number(report.totalPrincipal).toLocaleString()} />
-        {report.statusBreakdown.map((s) => (
-          <SummaryCard key={s.status} label={s.status} value={String(s.count)} sub={`${Number(s.principal).toLocaleString()} principal`} />
-        ))}
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Status:</label>
+          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+            <option value="">All</option>
+            {statuses.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
+          </select>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Lender:</label>
+          <select value={filterLender} onChange={(e) => setFilterLender(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+            <option value="">All</option>
+            {lenders.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Currency:</label>
+          <select value={filterCurrency} onChange={(e) => setFilterCurrency(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+            <option value="">All</option>
+            {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+        {hasFilters && (
+          <button onClick={clearFilters} className="text-xs text-primary hover:underline">Clear filters</button>
+        )}
       </div>
+
+      {/* Summary cards */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <SummaryCard label="Total Loans" value={String(totalLoans)} />
+        <SummaryCard label="Total Borrowed" value={totalBorrowed.toLocaleString()} />
+        <SummaryCard label="Total Repaid" value={totalRepaid.toLocaleString()} />
+        <SummaryCard label="Outstanding" value={totalOutstanding.toLocaleString()} />
+        <SummaryCard label="Active Loans" value={String(activeLoans)} />
+        <SummaryCard label="Overdue Payments" value={String(overdueCount)} sub={overdueCount > 0 ? 'action needed' : 'none'} />
+      </div>
+
+      {/* Status breakdown pills */}
+      {statusBreakdown.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {statusBreakdown.map((s) => (
+            <span key={s.status} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium">
+              <StatusBadge status={s.status} />
+              <span className="text-muted-foreground">{s.count} loans · {s.principal.toLocaleString()} principal</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {loans.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">No loans match the selected filters.</div>
+      ) : (
+      /* Loan table */
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-[13px]">
           <thead><tr className="border-b bg-muted/50">
             <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Status</th>
             <th className={TH}>Currency</th><th className={cn(TH, 'text-right')}>Principal</th>
-            <th className={cn(TH, 'text-right')}>Rate</th><th className={TH}>Model</th>
-            <th className={TH}>Disbursed</th><th className={TH}>Maturity</th>
+            <th className={cn(TH, 'text-right')}>Rate</th><th className={cn(TH, 'text-right')}>Monthly</th>
             <th className={cn(TH, 'text-right')}>Repaid</th><th className={cn(TH, 'text-right')}>Outstanding</th>
+            <th className={TH}>Periods</th><th className={TH}>Next Due</th>
           </tr></thead>
           <tbody>
-            {report.loans.map((l) => (
+            {loans.map((l) => (
               <tr key={l.loanCode} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={cn(TD, 'font-medium')}>{l.loanCode}</td>
-                <td className={TD}>{l.lenderName}</td>
+                <td className={cn(TD, 'font-medium font-mono')}>{l.loanCode}</td>
+                <td className={cn(TD, 'font-mono text-muted-foreground')}>{l.lenderCode}</td>
                 <td className={TD}><StatusBadge status={l.status} /></td>
                 <td className={TD}>{l.currency}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.principal).toLocaleString()}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.interestRate)}%</td>
-                <td className={cn(TD, 'text-[11px] text-muted-foreground')}>{l.interestModel.replace(/_/g, ' ')}</td>
-                <td className={TD}>{formatDate(l.disbursementDate)}</td>
-                <td className={TD}>{formatDate(l.maturityDate)}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.totalRepaid).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.outstanding).toLocaleString()}</td>
+                <td className={cn(TD, 'text-right tabular-nums')}>{l.monthlyRepayment ? Number(l.monthlyRepayment).toLocaleString() : '—'}</td>
+                <td className={cn(TD, 'text-right tabular-nums text-emerald-600 dark:text-emerald-400')}>{Number(l.totalRepaid).toLocaleString()}</td>
+                <td className={cn(TD, 'text-right tabular-nums font-medium')}>{Number(l.outstanding).toLocaleString()}</td>
+                <td className={cn(TD, 'text-center text-muted-foreground')}>{l.completedPeriods}/{l.totalPeriods}</td>
+                <td className={TD}>{l.nextDueDate ? `${formatDate(l.nextDueDate)} (${Number(l.nextDueAmount).toLocaleString()})` : '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      )}
     </div>
   )
 }
 
 function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
+  const [filterLender, setFilterLender] = useState('')
+  const [filterMethod, setFilterMethod] = useState('')
+  const [filterStatus, setFilterStatus] = useState('')
+  const [filterLoan, setFilterLoan] = useState('')
+
   const { data, isLoading } = useQuery({
     queryKey: ['reports', 'payment-history', { dateFrom, dateTo }],
     queryFn: () => reportsApi.paymentHistory({ dateFrom, dateTo }).then((r) => r.data),
   })
   const report = data?.data
+  const allPayments = report?.payments ?? []
 
-  if (isLoading) return <ReportSkeleton />
-  if (!report || report.payments.length === 0) return <EmptyReport message="No payments recorded in this period." />
+  const lenders = [...new Set(allPayments.map((p) => p.lenderName).filter(Boolean))].sort()
+  const methods = [...new Set(allPayments.map((p) => p.method).filter(Boolean))].sort()
+  const statuses = [...new Set(allPayments.map((p) => p.status).filter(Boolean))].sort()
+  const loans = [...new Set(allPayments.map((p) => p.loanCode).filter(Boolean))].sort()
 
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <SummaryCard label="Total Amount" value={Number(report.totalAmount).toLocaleString()} />
-        <SummaryCard label="Payment Count" value={String(report.paymentCount)} />
-        {report.methodBreakdown.map((m) => (
-          <SummaryCard key={m.method} label={m.method || 'Unknown'} value={String(m.count)} sub={Number(m.amount).toLocaleString()} />
-        ))}
-      </div>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-[13px]">
-          <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Date</th><th className={TH}>Loan</th><th className={TH}>Lender</th>
-            <th className={cn(TH, 'text-right')}>Amount</th><th className={TH}>Currency</th>
-            <th className={TH}>Method</th><th className={TH}>Reference</th><th className={TH}>Status</th>
-            <th className={TH}>Recorded By</th>
-          </tr></thead>
-          <tbody>
-            {report.payments.map((p, i) => (
-              <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={TD}>{formatDate(p.paymentDate)}</td>
-                <td className={cn(TD, 'font-medium')}>{p.loanCode}</td>
-                <td className={TD}>{p.lenderName}</td>
-                <td className={cn(TD, 'text-right tabular-nums font-medium')}>{Number(p.amount).toLocaleString()}</td>
-                <td className={TD}>{p.currency}</td>
-                <td className={TD}>{p.method}</td>
-                <td className={cn(TD, 'font-mono text-[11px]')}>{p.reference || '—'}</td>
-                <td className={TD}><StatusBadge status={p.status} /></td>
-                <td className={cn(TD, 'text-muted-foreground')}>{p.recordedBy || '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
-
-function TaskPerformanceView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ['reports', 'task-performance', { dateFrom, dateTo }],
-    queryFn: () => reportsApi.taskPerformance({ dateFrom, dateTo }).then((r) => r.data),
+  const payments = allPayments.filter((p) => {
+    if (filterLender && p.lenderName !== filterLender) return false
+    if (filterMethod && p.method !== filterMethod) return false
+    if (filterStatus && p.status !== filterStatus) return false
+    if (filterLoan && p.loanCode !== filterLoan) return false
+    return true
   })
-  const report = data?.data
+
+  const totalAmount = payments.reduce((s, p) => s + Number(p.amount), 0)
 
   if (isLoading) return <ReportSkeleton />
-  if (!report || report.tasks.length === 0) return <EmptyReport message="No tasks created in this period." />
+  if (!report || allPayments.length === 0) return <EmptyReport message="No payments recorded in this period." />
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <SummaryCard label="Total Tasks" value={String(report.totalTasks)} />
-        <SummaryCard label="Completed" value={String(report.completedCount)} />
-        <SummaryCard label="Overdue" value={String(report.overdueCount)} />
-        <SummaryCard label="Completion Rate" value={`${report.completionRate}%`} />
-        <SummaryCard label="Avg Resolution" value={report.avgResolutionDays != null ? `${report.avgResolutionDays} days` : '—'} />
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Lender:</label>
+          <select value={filterLender} onChange={(e) => setFilterLender(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+            <option value="">All</option>
+            {lenders.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Loan:</label>
+          <select value={filterLoan} onChange={(e) => setFilterLoan(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+            <option value="">All</option>
+            {loans.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Method:</label>
+          <select value={filterMethod} onChange={(e) => setFilterMethod(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+            <option value="">All</option>
+            {methods.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Status:</label>
+          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+            <option value="">All</option>
+            {statuses.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
+          </select>
+        </div>
+        {(filterLender || filterMethod || filterStatus || filterLoan) && (
+          <button onClick={() => { setFilterLender(''); setFilterMethod(''); setFilterStatus(''); setFilterLoan('') }} className="text-xs text-primary hover:underline">
+            Clear filters
+          </button>
+        )}
       </div>
-      {report.categoryBreakdown.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {report.categoryBreakdown.map((c) => (
-            <SummaryCard key={c.category} label={c.category} value={String(c.count)} sub={`${c.completedCount} completed`} />
-          ))}
+
+      {/* Summary */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <SummaryCard label="Total Amount" value={totalAmount.toLocaleString()} />
+        <SummaryCard label="Payments" value={String(payments.length)} />
+        <SummaryCard label="Showing" value={`${payments.length} of ${allPayments.length}`} />
+      </div>
+
+      {payments.length === 0 ? (
+        <EmptyReport message="No payments match the current filters." />
+      ) : (
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-[13px]">
+            <thead><tr className="border-b bg-muted/50">
+              <th className={TH}>Date</th><th className={TH}>Loan</th><th className={TH}>Lender</th>
+              <th className={cn(TH, 'text-right')}>Amount</th><th className={TH}>Currency</th>
+              <th className={TH}>Method</th><th className={TH}>Reference</th><th className={TH}>Status</th>
+              <th className={TH}>Recorded By</th>
+            </tr></thead>
+            <tbody>
+              {payments.map((p, i) => (
+                <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
+                  <td className={TD}>{formatDate(p.paymentDate)}</td>
+                  <td className={cn(TD, 'font-medium font-mono')}>{p.loanCode}</td>
+                  <td className={TD}>{p.lenderName}</td>
+                  <td className={cn(TD, 'text-right tabular-nums font-medium')}>{Number(p.amount).toLocaleString()}</td>
+                  <td className={TD}>{p.currency}</td>
+                  <td className={TD}>{p.method}</td>
+                  <td className={cn(TD, 'font-mono text-[11px]')}>{p.reference || '—'}</td>
+                  <td className={TD}><StatusBadge status={p.status} /></td>
+                  <td className={cn(TD, 'text-muted-foreground')}>{p.recordedBy || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-[13px]">
-          <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Title</th><th className={TH}>Category</th><th className={TH}>Assigned To</th>
-            <th className={TH}>Status</th><th className={TH}>Priority</th><th className={TH}>Due Date</th>
-            <th className={cn(TH, 'text-right')}>Days to Complete</th>
-          </tr></thead>
-          <tbody>
-            {report.tasks.map((t, i) => (
-              <tr key={i} className={cn('border-b last:border-0 hover:bg-muted/30', t.isOverdue && 'bg-red-50/50 dark:bg-red-950/10')}>
-                <td className={cn(TD, 'font-medium')}>{t.title}</td>
-                <td className={cn(TD, 'text-muted-foreground')}>{t.category || '—'}</td>
-                <td className={TD}>{t.assignedTo || '—'}</td>
-                <td className={TD}><StatusBadge status={t.status} /></td>
-                <td className={TD}><PriorityBadge priority={t.priority} /></td>
-                <td className={cn(TD, t.isOverdue && 'text-red-600 font-medium')}>{formatDate(t.dueDate)}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{t.daysToComplete ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </div>
   )
 }
 
-function DisbursementsView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ['reports', 'disbursements', { dateFrom, dateTo }],
-    queryFn: () => reportsApi.disbursements({ dateFrom, dateTo }).then((r) => r.data),
-  })
-  const report = data?.data
-
-  if (isLoading) return <ReportSkeleton />
-  if (!report || report.disbursements.length === 0) return <EmptyReport message="No disbursements in this period." />
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
-        <SummaryCard label="Total Disbursed" value={Number(report.totalDisbursed).toLocaleString()} />
-        <SummaryCard label="Disbursement Count" value={String(report.disbursementCount)} />
-      </div>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-[13px]">
-          <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Loan</th><th className={TH}>Lender</th><th className={TH}>Currency</th>
-            <th className={cn(TH, 'text-right')}>Principal</th><th className={cn(TH, 'text-right')}>Rate</th>
-            <th className={TH}>Model</th><th className={TH}>Disbursement</th><th className={TH}>Maturity</th>
-            <th className={TH}>Periods</th><th className={TH}>Status</th>
-          </tr></thead>
-          <tbody>
-            {report.disbursements.map((d, i) => (
-              <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={cn(TD, 'font-medium')}>{d.loanCode}</td>
-                <td className={TD}>{d.lenderName}</td>
-                <td className={TD}>{d.currency}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(d.principal).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(d.interestRate)}%</td>
-                <td className={cn(TD, 'text-[11px] text-muted-foreground')}>{d.interestModel.replace(/_/g, ' ')}</td>
-                <td className={TD}>{formatDate(d.disbursementDate)}</td>
-                <td className={TD}>{formatDate(d.maturityDate)}</td>
-                <td className={cn(TD, 'text-center')}>{d.repaymentPeriods}</td>
-                <td className={TD}><StatusBadge status={d.status} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
-
-function AuditTrailView() {
-  const { data, isLoading } = useQuery({
-    queryKey: ['reports', 'audit-trail'],
-    queryFn: () => reportsApi.auditTrail().then((r) => r.data),
-  })
-  const report = data?.data
-
-  if (isLoading) return <ReportSkeleton />
-  if (!report || report.entries.length === 0) return <EmptyReport message="No audit entries." />
-
-  return (
-    <div className="space-y-4">
-      <SummaryCard label="Total Entries" value={String(report.totalEntries)} />
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-[13px]">
-          <thead><tr className="border-b bg-muted/50">
-            <th className={TH}>Timestamp</th><th className={TH}>User</th><th className={TH}>Action</th>
-            <th className={TH}>Entity Type</th><th className={TH}>Description</th>
-          </tr></thead>
-          <tbody>
-            {report.entries.map((e, i) => (
-              <tr key={i} className="border-b last:border-0 hover:bg-muted/30">
-                <td className={cn(TD, 'text-muted-foreground whitespace-nowrap')}>{formatDate(e.timestamp)}</td>
-                <td className={TD}>{e.userEmail || '—'}</td>
-                <td className={TD}><StatusBadge status={e.action} /></td>
-                <td className={TD}>{e.entityType}</td>
-                <td className={cn(TD, 'text-muted-foreground max-w-xs truncate')}>{e.description || '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
 
 // ── Badges ──
 
@@ -836,18 +891,3 @@ function StatusBadge({ status }: { status: string }) {
   )
 }
 
-const PRIORITY_BADGE_COLORS: Record<string, string> = {
-  LOW: 'bg-muted text-muted-foreground',
-  MEDIUM: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
-  HIGH: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-  URGENT: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
-}
-
-function PriorityBadge({ priority }: { priority: string }) {
-  const color = PRIORITY_BADGE_COLORS[priority] ?? 'bg-muted text-muted-foreground'
-  return (
-    <span className={cn('inline-block rounded-full px-2 py-px text-[10px] font-medium', color)}>
-      {priority}
-    </span>
-  )
-}

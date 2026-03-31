@@ -7,9 +7,8 @@ import jakarta.validation.constraints.Size
 import java.math.BigDecimal
 
 data class RecordPaymentRequest(
-    @field:NotBlank(message = "Repayment schedule ID is required")
     @field:Size(max = 255, message = "Repayment schedule ID must be at most 255 characters")
-    val repaymentScheduleId: String,
+    val repaymentScheduleId: String? = null,
 
     @field:NotBlank(message = "Loan ID is required")
     @field:Size(max = 255, message = "Loan ID must be at most 255 characters")

@@ -1,4 +1,4 @@
-export type PaymentStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
+export type PaymentStatus = 'PENDING_VERIFICATION' | 'VERIFIED' | 'DISPUTED'
 export type PaymentMethod = 'BANK_TRANSFER' | 'CASH' | 'MOBILE_MONEY' | 'OTHER'
 
 export interface Payment {
@@ -25,7 +25,7 @@ export interface Payment {
 }
 
 export interface RecordPaymentRequest {
-  repaymentScheduleId: string
+  repaymentScheduleId?: string
   loanId: string
   amount: number
   currency: string

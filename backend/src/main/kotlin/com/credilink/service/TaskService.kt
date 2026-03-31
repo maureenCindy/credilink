@@ -63,7 +63,8 @@ class TaskService(
         category: TaskCategory? = null,
         masker: ResponseShaper = ResponseShaper.OWNER_BYPASS,
         assignedGroupIds: List<UUID>? = null,
-        portfolioId: UUID? = null
+        portfolioId: UUID? = null,
+        includeUnassigned: Boolean = false
     ): Pair<List<TaskResponse>, PaginationInfo> {
         val spec = TaskSearchSpecification(
             tenantId = tenantId,
@@ -76,6 +77,7 @@ class TaskService(
             parentOnly = parentOnly,
             assignedGroupIds = assignedGroupIds,
             portfolioId = portfolioId,
+            includeUnassigned = includeUnassigned,
         ).toSpec()
         val page = taskRepository.findAll(spec, pageable)
         val responses = enrichTaskResponses(page.content, masker)
@@ -169,19 +171,17 @@ class TaskService(
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
 
-        if (request.assignedTo == null && request.assignedGroupId == null) {
-            throw BadRequestException("Task must be assigned to a user or a group")
-        }
-
         val previousAssignee = task.assignedTo
         val previousGroupId = task.assignedGroupId
-        task.title = request.title
-        task.description = request.description
-        task.assignedTo = request.assignedTo?.let { UUID.fromString(it) }
-        task.assignedGroupId = request.assignedGroupId?.let { UUID.fromString(it) }
-        task.loanId = request.loanId?.let { UUID.fromString(it) }
-        task.dueDate = request.dueDate?.let { LocalDate.parse(it) }
-        task.priority = TaskPriority.valueOf(request.priority)
+
+        // Selective update — only update fields that are provided
+        request.title?.let { task.title = it }
+        request.description?.let { task.description = it }
+        request.assignedTo?.let { task.assignedTo = UUID.fromString(it) }
+        request.assignedGroupId?.let { task.assignedGroupId = UUID.fromString(it) }
+        request.loanId?.let { task.loanId = UUID.fromString(it) }
+        request.dueDate?.let { task.dueDate = LocalDate.parse(it) }
+        request.priority?.let { task.priority = TaskPriority.valueOf(it) }
         request.category?.let { task.category = if (it.isBlank()) null else TaskCategory.valueOf(it) }
 
         // Reset claim if assignment changed
@@ -385,29 +385,23 @@ class TaskService(
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
 
-        val groupId = task.assignedGroupId
-            ?: throw BadRequestException("This task is not a group task")
-
-        if (task.claimedBy != null) {
-            throw BadRequestException("This task has already been claimed")
+        if (task.assignedTo != null && task.assignedTo != userId) {
+            throw BadRequestException("This task is already assigned to someone else")
         }
 
-        if (task.status != TaskStatus.OPEN) {
-            throw BadRequestException("Only OPEN tasks can be claimed")
+        if (task.status != TaskStatus.OPEN && task.status != TaskStatus.PENDING) {
+            throw BadRequestException("Only OPEN or PENDING tasks can be claimed")
         }
 
-        // Verify user is a member of the assigned group
-        if (!false) {
-            throw BadRequestException("You are not a member of the assigned group")
-        }
-
+        val oldStatus = task.status
+        task.assignedTo = userId
         task.claimedBy = userId
         task.claimedAt = Instant.now()
         task.status = TaskStatus.IN_PROGRESS
 
         val saved = taskRepository.save(task)
 
-        taskStatusHistoryService.recordStatusChange(saved, TaskStatus.OPEN, TaskStatus.IN_PROGRESS, userId)
+        taskStatusHistoryService.recordStatusChange(saved, oldStatus, TaskStatus.IN_PROGRESS, userId)
 
         auditService.log(
             tenantId = tenantId,

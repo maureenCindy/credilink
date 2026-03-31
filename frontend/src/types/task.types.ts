@@ -1,6 +1,6 @@
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
 export type TaskStatus = 'PENDING' | 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
-export type TaskCategory = 'DOCUMENT' | 'REPAYMENT' | 'CUSTOM'
+export type TaskCategory = 'DOCUMENT' | 'REPAYMENT' | 'WORKFLOW' | 'CUSTOM'
 
 export interface Task {
   id: string

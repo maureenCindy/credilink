@@ -185,8 +185,9 @@ class PortfolioRoleService(
                 label = "Payments",
                 actions = listOf(
                     ActionMetadata("View", "View", "See payment records"),
-                    ActionMetadata("Approve", "Approve", "Approve pending payments"),
-                    ActionMetadata("Reject", "Reject", "Reject pending payments"),
+                    ActionMetadata("Record Payment", "Record Payment", "Record a repayment made by the borrower"),
+                    ActionMetadata("Verify", "Verify", "Verify that a recorded payment was received"),
+                    ActionMetadata("Dispute", "Dispute", "Dispute a payment record — returns task to open"),
                     ActionMetadata("Export", "Export", "Export payment data"),
                 ),
                 fields = emptyList()
@@ -198,7 +199,13 @@ class PortfolioRoleService(
                     ActionMetadata("View Own", "View Own", "See tasks assigned to you"),
                     ActionMetadata("View All", "View All", "See all portfolio tasks"),
                     ActionMetadata("Create", "Create", "Create new tasks"),
-                    ActionMetadata("Mark Complete", "Mark Complete", "Complete tasks"),
+                    ActionMetadata("Edit", "Edit", "Edit task title and description"),
+                    ActionMetadata("Start", "Start", "Start working on a task"),
+                    ActionMetadata("Claim", "Claim", "Claim an unassigned task"),
+                    ActionMetadata("Complete", "Complete", "Mark a task as completed"),
+                    ActionMetadata("Cancel", "Cancel", "Cancel a task"),
+                    ActionMetadata("Reassign", "Reassign", "Reassign a task to another user"),
+                    ActionMetadata("Delete", "Delete", "Delete a task"),
                 ),
                 fields = emptyList()
             ),

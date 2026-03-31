@@ -18,6 +18,7 @@ const LoanDetailPage = lazy(() => import('@/pages/loans/LoanDetailPage'))
 // StaffDashboardPage removed — single dashboard per portfolio
 const TaskListPage = lazy(() => import('@/pages/tasks/TaskListPage'))
 const TaskDetailPage = lazy(() => import('@/pages/tasks/TaskDetailPage'))
+const PaymentListPage = lazy(() => import('@/pages/payments/PaymentListPage'))
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'))
 const ExchangeRatesPage = lazy(() => import('@/pages/settings/ExchangeRatesPage'))
 const AnalyticsPage = lazy(() => import('@/pages/analytics/AnalyticsPage'))
@@ -77,6 +78,7 @@ export const router = createBrowserRouter([
           { path: '/loans/:id', element: <SuspenseWrapper><LoanDetailPage /></SuspenseWrapper> },
           { path: '/tasks', element: <SuspenseWrapper><TaskListPage /></SuspenseWrapper> },
           { path: '/tasks/:id', element: <SuspenseWrapper><TaskDetailPage /></SuspenseWrapper> },
+          { path: '/payments', element: <SuspenseWrapper><PaymentListPage /></SuspenseWrapper> },
           { path: '/profile', element: <Navigate to="/settings" replace /> },
           { path: '/settings', element: <SuspenseWrapper><SettingsPage /></SuspenseWrapper> },
           { path: '/exchange-rates', element: <SuspenseWrapper><ExchangeRatesPage /></SuspenseWrapper> },

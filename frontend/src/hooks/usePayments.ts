@@ -50,38 +50,38 @@ export function useRecordPayment() {
   })
 }
 
-export function useApprovePayment() {
+export function useVerifyPayment() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (id: string) => paymentsApi.approve(id),
+    mutationFn: (id: string) => paymentsApi.verify(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.payments.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.finance })
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all })
-      toast.success('Payment approved')
+      toast.success('Payment verified')
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to approve payment'))
+      toast.error(getErrorMessage(error, 'Failed to verify payment'))
     },
   })
 }
 
-export function useRejectPayment() {
+export function useDisputePayment() {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      paymentsApi.reject(id, reason),
+      paymentsApi.dispute(id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.payments.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.finance })
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all })
-      toast.success('Payment rejected')
+      toast.success('Payment disputed')
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to reject payment'))
+      toast.error(getErrorMessage(error, 'Failed to dispute payment'))
     },
   })
 }

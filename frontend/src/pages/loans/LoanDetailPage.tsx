@@ -1,6 +1,8 @@
 import { useState, useMemo, useCallback, useRef } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import apiClient from '@/api/client'
+import type { ApiResponse } from '@/types/api.types'
 import { useLoan, useRepayments, useUpdateNotes } from '@/hooks/useLoans'
 import { useTasks } from '@/hooks/useTasks'
 import { documentsApi } from '@/api/documents.api'
@@ -137,6 +139,14 @@ export default function LoanDetailPage() {
     enabled: !!id,
   })
   const paymentCount = loanPaymentsData?.data?.length ?? 0
+
+  // Status history count for activity badge
+  const { data: statusHistoryData } = useQuery({
+    queryKey: ['loan-status-history', id],
+    queryFn: () => apiClient.get<ApiResponse<any[]>>(`/loans/${id}/status-history`).then((r) => r.data.data),
+    enabled: !!id,
+  })
+  const activityCount = (statusHistoryData?.length ?? 0) + paymentCount
 
   // Task count for badge
   const { data: tasksData } = useTasks({ loanId: id!, size: 1 })
@@ -285,6 +295,7 @@ export default function LoanDetailPage() {
                 if (tab.id === 'documents' && docCount > 0) badge = String(docCount)
                 if (tab.id === 'tasks' && taskCount > 0) badge = String(taskCount)
                 if (tab.id === 'comments' && loan.notes) badge = '1'
+                if (tab.id === 'activity' && activityCount > 0) badge = String(activityCount)
 
                 return (
                   <button

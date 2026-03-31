@@ -71,25 +71,25 @@ class PaymentController(
             .body(ApiResponse(data = payment, message = "Payment recorded successfully", status = 201))
     }
 
-    @PatchMapping("/{id}/approve")
+    @PatchMapping("/{id}/verify")
     @RequiresPermission(resource = "payments", action = "approve")
-    fun approvePayment(
+    fun verifyPayment(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
         val auth = AuthContext.current()
         val payment = paymentService.approvePayment(id, auth.tenantId, auth.userId)
-        return ResponseEntity.ok(ApiResponse(data = payment, message = "Payment approved", status = 200))
+        return ResponseEntity.ok(ApiResponse(data = payment, message = "Payment verified", status = 200))
     }
 
-    @PatchMapping("/{id}/reject")
+    @PatchMapping("/{id}/dispute")
     @RequiresPermission(resource = "payments", action = "reject")
-    fun rejectPayment(
+    fun disputePayment(
         @PathVariable id: UUID,
         @Valid @RequestBody request: RejectPaymentRequest
     ): ResponseEntity<ApiResponse<PaymentResponse>> {
         val auth = AuthContext.current()
         val payment = paymentService.rejectPayment(id, auth.tenantId, auth.userId, request.reason)
-        return ResponseEntity.ok(ApiResponse(data = payment, message = "Payment rejected", status = 200))
+        return ResponseEntity.ok(ApiResponse(data = payment, message = "Payment disputed", status = 200))
     }
 
     @PostMapping("/upload-proof")

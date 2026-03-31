@@ -208,7 +208,7 @@ class SampleDataService(
                     this.paymentMethod = method
                     this.paymentReference = "SAM-${loan.loanCode}-P$period"
                     this.paymentDate = dueDate
-                    this.status = PaymentStatus.APPROVED
+                    this.status = PaymentStatus.VERIFIED
                     this.approvedBy = ownerId
                     this.approvedAt = dueDate.atStartOfDay().toInstant(java.time.ZoneOffset.UTC)
                     this.recordedBy = ownerId

@@ -16,6 +16,7 @@ interface PaymentRepository : JpaRepository<Payment, UUID> {
     fun findByTenantIdAndStatus(tenantId: UUID, status: PaymentStatus, pageable: Pageable): Page<Payment>
     fun findByRepaymentScheduleId(repaymentScheduleId: UUID): List<Payment>
     fun findByLoanId(loanId: UUID): List<Payment>
+    fun findByLoanIdIn(loanIds: Collection<UUID>): List<Payment>
     fun findByIdAndTenantId(id: UUID, tenantId: UUID): Payment?
 
     fun countByTenantIdAndStatus(tenantId: UUID, status: PaymentStatus): Long

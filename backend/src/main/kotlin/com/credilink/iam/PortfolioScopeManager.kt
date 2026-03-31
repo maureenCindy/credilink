@@ -127,7 +127,7 @@ class PortfolioScopeManager(
                 "lenders:read", "lenders:create", "lenders:update", "lenders:delete", "lenders:export",
                 // Repayments & Payments
                 "repayments:read", "repayments:create", "repayments:export",
-                "payments:read", "payments:approve", "payments:reject", "payments:export",
+                "payments:read", "payments:create", "payments:approve", "payments:reject", "payments:export",
                 // Tasks
                 "tasks:read", "tasks:create", "tasks:update", "tasks:delete",
                 // Reports & Analytics
@@ -144,7 +144,7 @@ class PortfolioScopeManager(
                 "loans:approve", "loans:reject", "loans:activate", "loans:close",
                 "lenders:read",
                 "repayments:read", "repayments:create", "repayments:export",
-                "payments:read", "payments:approve", "payments:reject", "payments:export",
+                "payments:read", "payments:create", "payments:approve", "payments:reject", "payments:export",
                 "reports:read", "reports:export"
             ),
             "portfolio-loan-officer" to listOf(
@@ -153,6 +153,7 @@ class PortfolioScopeManager(
                 "loans:submit_for_approval", "loans:activate",
                 "lenders:read", "lenders:create", "lenders:update",
                 "repayments:read", "repayments:create",
+                "payments:read", "payments:create",
                 "tasks:read", "tasks:create", "tasks:update"
             ),
             "portfolio-auditor" to listOf(

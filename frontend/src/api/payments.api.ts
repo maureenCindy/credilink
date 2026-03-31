@@ -21,11 +21,11 @@ export const paymentsApi = {
   record: (data: RecordPaymentRequest) =>
     apiClient.post<ApiResponse<Payment>>('/payments', data),
 
-  approve: (id: string) =>
-    apiClient.patch<ApiResponse<Payment>>(`/payments/${id}/approve`),
+  verify: (id: string) =>
+    apiClient.patch<ApiResponse<Payment>>(`/payments/${id}/verify`),
 
-  reject: (id: string, reason: string) =>
-    apiClient.patch<ApiResponse<Payment>>(`/payments/${id}/reject`, { reason }),
+  dispute: (id: string, reason: string) =>
+    apiClient.patch<ApiResponse<Payment>>(`/payments/${id}/dispute`, { reason }),
 
   uploadProof: (file: File) => {
     const formData = new FormData()

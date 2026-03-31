@@ -20,7 +20,8 @@ import java.util.UUID
 @RequestMapping("/api/v1/reports")
 class ReportController(
     private val reportService: ReportService,
-    private val reportDataService: ReportDataService
+    private val reportDataService: ReportDataService,
+    private val exportConfigService: com.credilink.service.ExportConfigService
 ) {
 
     @GetMapping("/types")
@@ -29,6 +30,52 @@ class ReportController(
         val auth = AuthContext.current()
         val types = reportService.getReportTypes(auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = types, message = "Success", status = 200))
+    }
+
+    @GetMapping("/fields/{reportType}")
+    @RequiresPermission(resource = "reports", action = "read")
+    fun getReportFields(
+        @PathVariable reportType: String,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<List<String>>> {
+        val auth = AuthContext.current()
+        val fields = exportConfigService.getExportableFields(portfolioId, auth.tenantId, reportType)
+        return ResponseEntity.ok(ApiResponse(data = fields, message = "Success", status = 200))
+    }
+
+    // ── Admin export config endpoints ──
+
+    @GetMapping("/export-config")
+    @RequiresPermission(resource = "settings", action = "read")
+    fun getAllExportConfigs(
+        @RequestHeader("X-Portfolio-Id") portfolioId: UUID
+    ): ResponseEntity<ApiResponse<List<com.credilink.service.ExportConfigResponse>>> {
+        val auth = AuthContext.current()
+        val configs = exportConfigService.getAllConfigs(portfolioId, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = configs, message = "Success", status = 200))
+    }
+
+    @GetMapping("/export-config/{reportType}")
+    @RequiresPermission(resource = "settings", action = "read")
+    fun getExportConfig(
+        @RequestHeader("X-Portfolio-Id") portfolioId: UUID,
+        @PathVariable reportType: String
+    ): ResponseEntity<ApiResponse<com.credilink.service.ExportConfigResponse>> {
+        val auth = AuthContext.current()
+        val config = exportConfigService.getConfig(portfolioId, auth.tenantId, reportType)
+        return ResponseEntity.ok(ApiResponse(data = config, message = "Success", status = 200))
+    }
+
+    @PatchMapping("/export-config/{reportType}")
+    @RequiresPermission(resource = "settings", action = "update")
+    fun updateExportConfig(
+        @RequestHeader("X-Portfolio-Id") portfolioId: UUID,
+        @PathVariable reportType: String,
+        @RequestBody request: com.credilink.service.UpdateExportConfigRequest
+    ): ResponseEntity<ApiResponse<com.credilink.service.ExportConfigResponse>> {
+        val auth = AuthContext.current()
+        val config = exportConfigService.updateConfig(portfolioId, auth.tenantId, reportType, request, auth.userId)
+        return ResponseEntity.ok(ApiResponse(data = config, message = "Export config updated", status = 200))
     }
 
     @PostMapping("/generate")
