@@ -1,0 +1,544 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useMutation } from '@tanstack/react-query'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { toast } from 'sonner'
+import {
+  FolderPlus, Palette, GitBranch, Shield, UserPlus,
+  Users, Landmark, CheckCircle2, ArrowRight, ArrowLeft,
+  Loader2, SkipForward
+} from 'lucide-react'
+import apiClient from '@/api/client'
+import { usePortfolioStore } from '@/stores/portfolio.store'
+import { useAuthStore } from '@/stores/auth.store'
+import { useCreateLender } from '@/hooks/useLenders'
+import { cn } from '@/lib/utils'
+import { createLenderSchema, type CreateLenderFormData } from '@/schemas/lender.schema'
+import { LenderForm } from '@/components/lenders/LenderForm'
+import { RolesPermissionsTab } from '@/pages/portfolio-settings/PortfolioSettingsPage'
+import CreateLoanPage from '@/pages/loans/CreateLoanPage'
+
+// ── Constants ──
+
+const CURRENCIES = [
+  'USD', 'KES', 'ZAR', 'GBP', 'EUR', 'UGX', 'TZS', 'ZWG', 'BWP', 'NGN',
+]
+
+const PORTFOLIO_TYPES = [
+  { value: 'PERSONAL', label: 'Personal', desc: 'Personal lending relationships' },
+  { value: 'BUSINESS', label: 'Business', desc: 'A company or business entity' },
+  { value: 'INVESTMENT_CLUB', label: 'Investment Club', desc: 'A group pooling funds' },
+  { value: 'REAL_ESTATE', label: 'Real Estate', desc: 'Property-related loans' },
+  { value: 'OTHER', label: 'Other', desc: 'Something else' },
+]
+
+const LIFECYCLE_STAGES = [
+  { stage: 'DRAFT', label: 'Draft', desc: 'Loan is created but not yet submitted', fixed: true, defaultOn: true },
+  { stage: 'PENDING_APPROVAL', label: 'Approval', desc: 'Loan must be reviewed and approved before proceeding', fixed: false, defaultOn: true },
+  { stage: 'AWAITING_AGREEMENT', label: 'Agreement', desc: 'Signed agreement required before activation', fixed: false, defaultOn: false },
+  { stage: 'ACTIVE', label: 'Active', desc: 'Loan is disbursed and repayments are being tracked', fixed: true, defaultOn: true },
+  { stage: 'DEFAULTED', label: 'Defaulted', desc: 'Borrower has missed payments beyond grace period', fixed: false, defaultOn: true },
+  { stage: 'RESTRUCTURED', label: 'Restructured', desc: 'Loan terms have been renegotiated', fixed: false, defaultOn: true },
+  { stage: 'WRITTEN_OFF', label: 'Written Off', desc: 'Loan is deemed unrecoverable', fixed: false, defaultOn: true },
+  { stage: 'MATURED', label: 'Matured', desc: 'All repayments completed, loan has reached its end date', fixed: true, defaultOn: true },
+  { stage: 'CLOSED', label: 'Closed', desc: 'Loan is fully settled and archived', fixed: true, defaultOn: true },
+]
+
+const STEPS = [
+  { id: 'portfolio', label: 'Portfolio', icon: FolderPlus, required: true },
+  { id: 'branding', label: 'Branding', icon: Palette, required: false },
+  { id: 'lifecycle', label: 'Lifecycle', icon: GitBranch, required: false },
+  { id: 'roles', label: 'Roles', icon: Shield, required: false },
+  { id: 'invite', label: 'Invite', icon: UserPlus, required: false },
+  { id: 'lender', label: 'Lender', icon: Users, required: true },
+  { id: 'loan', label: 'Loan', icon: Landmark, required: true },
+  { id: 'done', label: 'Done', icon: CheckCircle2, required: false },
+]
+
+// ── Main Component ──
+
+export default function GettingStartedPage() {
+  const nav = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const fetchPortfolios = usePortfolioStore((s) => s.fetch)
+  const setActivePortfolio = usePortfolioStore((s) => s.setActive)
+
+  const savedStep = usePortfolioStore((s) => s.onboardingStep)
+  const [step, setStepLocal] = useState(savedStep)
+  const [portfolioId, setPortfolioId] = useState<string | null>(
+    usePortfolioStore.getState().activePortfolioId
+  )
+
+  // Persist step on every change
+  const setStep = (s: number) => {
+    setStepLocal(s)
+    usePortfolioStore.getState().setOnboardingStep(s)
+  }
+  const [lenderId, setLenderId] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // ── Step 1: Portfolio ──
+  const [pName, setPName] = useState('')
+  const [pCurrency, setPCurrency] = useState('USD')
+  const [pType, setPType] = useState('PERSONAL')
+  const [pDesc, setPDesc] = useState('')
+
+  // ── Step 2: Branding ──
+  const [brandColor, setBrandColor] = useState('#18181b')
+  const [tagline, setTagline] = useState('')
+
+  // ── Step 3: Lifecycle ──
+  const [stageToggles, setStageToggles] = useState<Record<string, boolean>>(
+    Object.fromEntries(LIFECYCLE_STAGES.map((s) => [s.stage, s.defaultOn]))
+  )
+
+  // ── Step 5: Invite ──
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteRole, setInviteRole] = useState('Loan Officer')
+
+  // ── Step 6: Lender (profile only — payment methods & next of kin added later via task) ──
+  const createLender = useCreateLender()
+  const lenderForm = useForm<CreateLenderFormData>({
+    resolver: zodResolver(createLenderSchema),
+    defaultValues: {
+      lenderType: 'INDIVIDUAL',
+      preferredCurrency: pCurrency || 'USD',
+      notificationChannel: 'email',
+    },
+  })
+
+
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+
+  // ── Handlers ──
+
+  async function handleCreatePortfolio() {
+    setIsSubmitting(true)
+    try {
+      const { data } = await apiClient.post('/portfolios', {
+        name: pName.trim(),
+        defaultCurrency: pCurrency,
+        portfolioType: pType,
+        description: pDesc.trim() || null,
+      })
+      const id = data.data.id
+      setPortfolioId(id)
+      await fetchPortfolios()
+      setActivePortfolio(id)
+      toast.success('Portfolio created!')
+      setStep(1)
+    } catch {
+      toast.error('Failed to create portfolio.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleSaveBranding() {
+    if (!portfolioId) return
+    setIsSubmitting(true)
+    try {
+      await apiClient.put(`/portfolios/${portfolioId}`, {
+        name: pName, defaultCurrency: pCurrency, portfolioType: pType,
+        brandColor, tagline: tagline.trim() || null,
+      })
+      toast.success('Branding saved!')
+      setStep(2)
+    } catch {
+      toast.error('Failed to save branding.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleSaveLifecycle() {
+    if (!portfolioId) return
+    setIsSubmitting(true)
+    try {
+      const toggleable = LIFECYCLE_STAGES.filter((s) => !s.fixed)
+      for (const s of toggleable) {
+        await apiClient.patch(`/portfolios/${portfolioId}/lifecycle-stages/${s.stage}`, {
+          isEnabled: stageToggles[s.stage] ?? s.defaultOn,
+        })
+      }
+      toast.success('Lifecycle stages saved!')
+      setStep(3)
+    } catch {
+      toast.error('Failed to save lifecycle stages.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleInviteMember() {
+    if (!inviteEmail.trim()) { setStep(5); return }
+    setIsSubmitting(true)
+    try {
+      await apiClient.post(`/portfolios/${portfolioId}/members/invite`, {
+        email: inviteEmail.trim(),
+        role: inviteRole,
+      })
+      toast.success(`Invitation sent to ${inviteEmail}`)
+      setInviteEmail('')
+      setStep(5)
+    } catch {
+      toast.error('Failed to send invitation.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleCreateLender() {
+    const valid = await lenderForm.trigger(['firstName', 'surname'])
+    if (!valid) return
+    const data = lenderForm.getValues()
+    // Strip optional sections — will be completed via task later
+    delete (data as any).nextOfKin
+    delete (data as any).paymentMethods
+    setIsSubmitting(true)
+    createLender.mutate(data, {
+      onSuccess: (response) => {
+        setLenderId(response.data.id)
+        toast.success('Lender added!')
+        setStep(6)
+        setIsSubmitting(false)
+      },
+      onError: () => {
+        toast.error('Failed to add lender.')
+        setIsSubmitting(false)
+      },
+    })
+  }
+
+  function saveAndExit() {
+    // Step is already persisted — just navigate away. Next visit resumes here.
+    toast.info('Progress saved. You can continue setup anytime from the dashboard.')
+    nav('/dashboard')
+  }
+
+  function goToDashboard() {
+    usePortfolioStore.getState().setOnboardingComplete(true)
+    nav('/dashboard')
+  }
+
+  // ── Render ──
+
+  return (
+    <div className="min-h-[80vh] p-6">
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="text-center">
+          <h1 className="text-2xl font-bold tracking-tight">{step === 0 ? `${greeting}, ${user?.firstName || 'there'}` : 'Set up your portfolio'}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {step === 0 ? 'Let\'s set up your workspace in a few steps.' : `Step ${step + 1} of ${STEPS.length}`}
+          </p>
+        </div>
+
+        {/* Stepper */}
+        <div className="flex items-center justify-center gap-1">
+          {STEPS.map((s, i) => {
+            const Icon = s.icon
+            const isComplete = i < step
+            const isActive = i === step
+            return (
+              <div key={s.id} className="flex items-center">
+                <div
+                  className={cn(
+                    'flex h-8 w-8 items-center justify-center rounded-full border-2 transition-colors',
+                    isComplete ? 'border-green-500 bg-green-500 text-white' :
+                    isActive ? 'border-primary bg-primary text-primary-foreground' :
+                    'border-muted bg-muted text-muted-foreground'
+                  )}
+                  title={s.label}
+                >
+                  {isComplete ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-3.5 w-3.5" />}
+                </div>
+                {i < STEPS.length - 1 && (
+                  <div className={cn('mx-1 h-0.5 w-6', i < step ? 'bg-green-500' : 'bg-muted')} />
+                )}
+              </div>
+            )
+          })}
+        </div>
+
+        {/* Step content */}
+        <div className="rounded-lg border border-border bg-card p-6">
+
+          {/* Step 1: Portfolio Details */}
+          {step === 0 && (
+            <div className="space-y-4">
+              <StepHeader title="Create your portfolio" desc="A portfolio groups your loans, lenders, and repayment schedules." />
+              <Field label="Portfolio Name" required>
+                <input type="text" value={pName} onChange={(e) => setPName(e.target.value)} placeholder="e.g. My Personal Loans" className={INPUT} autoFocus />
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Default Currency" required>
+                  <select value={pCurrency} onChange={(e) => setPCurrency(e.target.value)} className={INPUT}>
+                    {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </Field>
+                <Field label="Portfolio Type">
+                  <select value={pType} onChange={(e) => setPType(e.target.value)} className={INPUT}>
+                    {PORTFOLIO_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <Field label="Description" hint="optional">
+                <textarea value={pDesc} onChange={(e) => setPDesc(e.target.value)} rows={2} placeholder="Brief description..." className={INPUT} />
+              </Field>
+              <StepActions
+                onNext={handleCreatePortfolio}
+                nextLabel="Create Portfolio"
+                nextDisabled={!pName.trim()}
+                isSubmitting={isSubmitting}
+              />
+            </div>
+          )}
+
+          {/* Step 2: Branding */}
+          {step === 1 && (
+            <div className="space-y-4">
+              <StepHeader title="Branding & Settings" desc="Customize how your portfolio looks. You can change these later." />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Brand Color">
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={brandColor} onChange={(e) => setBrandColor(e.target.value)} className="h-9 w-12 cursor-pointer rounded border p-0.5" />
+                    <input type="text" value={brandColor} onChange={(e) => setBrandColor(e.target.value)} className={cn(INPUT, 'flex-1')} />
+                  </div>
+                </Field>
+                <Field label="Tagline" hint="optional">
+                  <input type="text" value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="e.g. Managing my obligations" className={INPUT} />
+                </Field>
+              </div>
+              <StepActions onNext={handleSaveBranding} onBack={() => setStep(0)} onSkip={() => setStep(2)} onSaveExit={saveAndExit} isSubmitting={isSubmitting} />
+            </div>
+          )}
+
+          {/* Step 3: Lifecycle Stages */}
+          {step === 2 && (
+            <div className="space-y-4">
+              <StepHeader title="Loan Lifecycle" desc="This is the journey every loan goes through. Toggle optional stages on or off." />
+              <div className="space-y-2">
+                {LIFECYCLE_STAGES.map((s, i) => {
+                  const enabled = stageToggles[s.stage] ?? s.defaultOn
+                  return (
+                    <div key={s.stage}>
+                      {/* Connector line */}
+                      {i > 0 && (
+                        <div className="flex justify-center py-1">
+                          <div className={cn('h-4 w-0.5', enabled ? 'bg-primary' : 'bg-muted')} />
+                        </div>
+                      )}
+                      <div
+                        className={cn(
+                          'flex items-center gap-3 rounded-lg border p-3 transition-colors',
+                          s.fixed ? 'border-border bg-muted/30' : enabled ? 'border-primary/30 bg-primary/5' : 'border-border opacity-50'
+                        )}
+                      >
+                        {/* Step number */}
+                        <div className={cn(
+                          'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+                          enabled ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+                        )}>
+                          {i + 1}
+                        </div>
+                        {/* Info */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-medium">{s.label}</p>
+                            {s.fixed && <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">Required</span>}
+                          </div>
+                          <p className="text-xs text-muted-foreground">{s.desc}</p>
+                        </div>
+                        {/* Toggle */}
+                        {!s.fixed ? (
+                          <button
+                            onClick={() => setStageToggles((prev) => ({ ...prev, [s.stage]: !enabled }))}
+                            className={cn(
+                              'relative h-5 w-9 shrink-0 rounded-full transition-colors',
+                              enabled ? 'bg-primary' : 'bg-muted'
+                            )}
+                          >
+                            <span className={cn(
+                              'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
+                              enabled ? 'translate-x-4' : 'translate-x-0.5'
+                            )} />
+                          </button>
+                        ) : (
+                          <div className="h-5 w-9 shrink-0" />
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+              <StepActions onNext={handleSaveLifecycle} onBack={() => setStep(1)} onSkip={() => setStep(3)} onSaveExit={saveAndExit} isSubmitting={isSubmitting} />
+            </div>
+          )}
+
+          {/* Step 4: Roles & Permissions */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <StepHeader title="Roles & Permissions" desc="Review and customize what each role can access. Select a role, then toggle permissions." />
+              {portfolioId && <RolesPermissionsTab portfolioId={portfolioId} />}
+              <StepActions onNext={() => setStep(4)} onBack={() => setStep(2)} onSaveExit={saveAndExit} nextLabel="Continue" />
+            </div>
+          )}
+
+          {/* Step 5: Invite Members */}
+          {step === 4 && (
+            <div className="space-y-4">
+              <StepHeader title="Invite Team Members" desc="Invite people to help manage your portfolio. You can do this later too." />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Email Address">
+                  <input type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="colleague@example.com" className={INPUT} />
+                </Field>
+                <Field label="Role">
+                  <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className={INPUT}>
+                    <option value="Admin">Admin</option>
+                    <option value="Finance">Finance</option>
+                    <option value="Loan Officer">Loan Officer</option>
+                  </select>
+                </Field>
+              </div>
+              <StepActions
+                onNext={handleInviteMember}
+                onBack={() => setStep(3)}
+                onSkip={() => setStep(5)}
+                onSaveExit={saveAndExit}
+                nextLabel={inviteEmail.trim() ? 'Send Invite & Continue' : 'Continue'}
+                isSubmitting={isSubmitting}
+              />
+            </div>
+          )}
+
+          {/* Step 6: Add Lender (profile only — payment methods & next of kin via task later) */}
+          {step === 5 && (
+            <div className="space-y-4">
+              <StepHeader
+                title="Add your first lender"
+                desc="Enter the lender's details — the person or institution who gave you the loan. You can add payment methods and next of kin later."
+              />
+              <LenderForm register={lenderForm.register} errors={lenderForm.formState.errors} watch={lenderForm.watch} setValue={lenderForm.setValue} />
+              <StepActions
+                onNext={handleCreateLender}
+                onBack={() => setStep(4)}
+                onSaveExit={saveAndExit}
+                nextLabel="Add Lender & Continue"
+                isSubmitting={isSubmitting}
+              />
+            </div>
+          )}
+
+          {/* Step 7: Create Loan */}
+          {step === 6 && (
+            <div className="space-y-4">
+              <CreateLoanPage onComplete={() => {
+                setStep(7)
+                usePortfolioStore.getState().setOnboardingComplete(true)
+              }} />
+            </div>
+          )}
+
+          {/* Step 8: Done */}
+          {step === 7 && (
+            <div className="space-y-6 text-center py-6">
+              <div className="flex justify-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-950">
+                  <CheckCircle2 className="h-8 w-8 text-green-600 dark:text-green-400" />
+                </div>
+              </div>
+              <div>
+                <h2 className="text-xl font-bold">You're all set!</h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Your portfolio is ready. You can now manage your loans, track repayments, and stay on top of your obligations.
+                </p>
+              </div>
+              <button
+                onClick={goToDashboard}
+                className="inline-flex items-center gap-2 rounded-md bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                Go to Dashboard
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Shared Sub-components ──
+
+const INPUT = 'mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring'
+
+function StepHeader({ title, desc }: { title: string; desc: string }) {
+  return (
+    <div className="mb-2">
+      <h2 className="text-base font-semibold">{title}</h2>
+      <p className="text-xs text-muted-foreground">{desc}</p>
+    </div>
+  )
+}
+
+function Field({ label, hint, required, children }: { label: string; hint?: string; required?: boolean; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="text-xs font-medium text-muted-foreground">
+        {label}
+        {required && <span className="text-red-500 ml-0.5">*</span>}
+        {hint && <span className="ml-1 text-muted-foreground/50">({hint})</span>}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+function StepActions({ onNext, onBack, onSkip, onSaveExit, nextLabel, nextDisabled, isSubmitting }: {
+  onNext: () => void
+  onBack?: () => void
+  onSkip?: () => void
+  onSaveExit?: () => void
+  nextLabel?: string
+  nextDisabled?: boolean
+  isSubmitting?: boolean
+}) {
+  return (
+    <div className="flex items-center justify-between pt-4 border-t border-border">
+      <div className="flex items-center gap-3">
+        {onBack && (
+          <button onClick={onBack} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+            <ArrowLeft className="h-3.5 w-3.5" /> Back
+          </button>
+        )}
+      </div>
+      <div className="flex items-center gap-3">
+        {onSaveExit && (
+          <button
+            onClick={onSaveExit}
+            disabled={isSubmitting}
+            className="flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
+          >
+            Save & Exit
+          </button>
+        )}
+        {onSkip && (
+          <button onClick={onSkip} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+            <SkipForward className="h-3.5 w-3.5" /> Skip
+          </button>
+        )}
+        <button
+          onClick={onNext}
+          disabled={nextDisabled || isSubmitting}
+          className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
+        >
+          {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+          {nextLabel || 'Save & Continue'}
+        </button>
+      </div>
+    </div>
+  )
+}

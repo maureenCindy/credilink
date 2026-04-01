@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { reportsApi } from '@/api/reports.api'
-import { useReportTypes, useGenerateReport } from '@/hooks/useReports'
+import { useReportTypes, useGenerateReportAsync, useReportJobs, useDownloadReport } from '@/hooks/useReports'
 import { usePermissions } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/date'
 import {
   Download, Loader2, FileSpreadsheet, FileText,
   Users, CalendarDays, BookOpen, CreditCard,
+  CheckCircle2, XCircle, Clock,
 } from 'lucide-react'
 
 // ── Report registry ──
@@ -105,7 +106,7 @@ export default function ReportsPage() {
 
   usePermissions() // ensure permissions loaded
   const { data: typesData } = useReportTypes()
-  const generateReport = useGenerateReport()
+  const generateReport = useGenerateReportAsync()
   const allowedFormats = typesData?.data?.allowedFormats ?? ['CSV']
   const [showExportModal, setShowExportModal] = useState(false)
 
@@ -235,6 +236,97 @@ export default function ReportsPage() {
           dateFrom={dateFrom}
           dateTo={dateTo}
         />
+
+        {/* Recent Exports */}
+        <RecentExportsPanel />
+      </div>
+    </div>
+  )
+}
+
+// ── Recent Exports Panel ──
+
+const REPORT_TYPE_LABELS: Record<string, string> = {
+  LOAN_BOOK: 'Loan Book', LENDER_STATEMENT: 'Lender Statement',
+  PAYMENT_HISTORY: 'Payment History', REPAYMENT_SCHEDULE: 'Repayment Schedule',
+  LOAN_PORTFOLIO: 'Loan Portfolio', REPAYMENT_SUMMARY: 'Repayment Summary',
+  LENDER_SUMMARY: 'Lender Summary',
+}
+
+function RecentExportsPanel() {
+  const { data: jobsData } = useReportJobs()
+  const download = useDownloadReport()
+  const jobs = jobsData?.data ?? []
+
+  if (jobs.length === 0) return null
+
+  const fmtSize = (bytes: number | null) => {
+    if (!bytes) return ''
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  }
+
+  const fmtTime = (ts: string) => {
+    try {
+      const d = new Date(ts)
+      return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    } catch { return ts }
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-5 py-3">
+        <h3 className="text-sm font-semibold">Recent Exports</h3>
+      </div>
+      <div className="divide-y divide-border">
+        {jobs.slice(0, 10).map((job) => (
+          <div key={job.id} className="flex items-center gap-3 px-5 py-3">
+            {/* Status icon */}
+            <div className="shrink-0">
+              {job.status === 'COMPLETED' && <CheckCircle2 className="h-4 w-4 text-green-500" />}
+              {job.status === 'FAILED' && <XCircle className="h-4 w-4 text-red-500" />}
+              {job.status === 'PROCESSING' && <Loader2 className="h-4 w-4 animate-spin text-blue-500" />}
+              {job.status === 'QUEUED' && <Clock className="h-4 w-4 text-muted-foreground" />}
+            </div>
+
+            {/* Info */}
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium">
+                {REPORT_TYPE_LABELS[job.reportType] || job.reportType}
+                <span className="ml-1.5 text-xs font-normal text-muted-foreground">{job.format}</span>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {fmtTime(job.queuedAt)}
+                {job.fileSize != null && ` · ${fmtSize(job.fileSize)}`}
+              </p>
+            </div>
+
+            {/* Status badge + action */}
+            <div className="shrink-0 flex items-center gap-2">
+              {(job.status === 'QUEUED' || job.status === 'PROCESSING') && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                  {job.status === 'QUEUED' ? 'Queued' : 'Generating...'}
+                </span>
+              )}
+              {job.status === 'COMPLETED' && (
+                <button
+                  onClick={() => download.mutate({ id: job.id, fileName: job.fileName })}
+                  disabled={download.isPending}
+                  className="inline-flex items-center gap-1 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+                >
+                  <Download className="h-3 w-3" />
+                  Download
+                </button>
+              )}
+              {job.status === 'FAILED' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
+                  Failed
+                </span>
+              )}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )

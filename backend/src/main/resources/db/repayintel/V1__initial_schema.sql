@@ -1,7 +1,7 @@
 -- ============================================================================
--- RepayIntel — Clean Schema v2
+-- RepayIntel — Consolidated Schema
 -- Two-layer identity: Global users + Portfolio-scoped data
--- Generated: 2026-03-30
+-- Generated: 2026-04-01
 -- ============================================================================
 
 -- ── 1. IDENTITY & TENANCY ──────────────────────────────────────────────────
@@ -12,7 +12,7 @@ CREATE TABLE tenants (
     slug                    VARCHAR(100) NOT NULL UNIQUE,
     subscription_tier       VARCHAR(20) NOT NULL DEFAULT 'STARTER',
     status                  VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-    owner_user_id           UUID,  -- FK added after users table created
+    owner_user_id           UUID,
     preferred_currency      VARCHAR(3) NOT NULL DEFAULT 'USD',
     country                 VARCHAR(50),
     timezone                VARCHAR(50) NOT NULL DEFAULT 'Africa/Harare',
@@ -31,11 +31,11 @@ CREATE TABLE tenants (
 
 CREATE TABLE users (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email                   VARCHAR(255) NOT NULL UNIQUE,  -- Global uniqueness
+    email                   VARCHAR(255) NOT NULL UNIQUE,
     first_name              VARCHAR(100) NOT NULL,
     last_name               VARCHAR(100) NOT NULL,
     phone                   VARCHAR(20),
-    tenant_id               UUID REFERENCES tenants(id),  -- Nullable: home tenant
+    tenant_id               UUID REFERENCES tenants(id),
     status                  VARCHAR(30) NOT NULL DEFAULT 'Active',
     is_active               BOOLEAN NOT NULL DEFAULT true,
     auth_provider           VARCHAR(50) NOT NULL DEFAULT 'otp',
@@ -56,7 +56,6 @@ CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_tenant ON users(tenant_id);
 CREATE INDEX idx_users_invite_token ON users(invite_token) WHERE invite_token IS NOT NULL;
 
--- Add FK from tenants.owner_user_id → users
 ALTER TABLE tenants ADD CONSTRAINT fk_tenants_owner FOREIGN KEY (owner_user_id) REFERENCES users(id);
 
 -- ── 2. PORTFOLIO LAYER ─────────────────────────────────────────────────────
@@ -68,7 +67,7 @@ CREATE TABLE portfolios (
     name                    VARCHAR(100) NOT NULL,
     description             TEXT,
     default_currency        VARCHAR(3) NOT NULL DEFAULT 'USD',
-    portfolio_type          VARCHAR(100),  -- Freetext: "Personal Loans", "SME", etc.
+    portfolio_type          VARCHAR(100),
     status                  VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     is_sample               BOOLEAN NOT NULL DEFAULT false,
     notification_channels   VARCHAR(100) DEFAULT 'email',
@@ -145,7 +144,7 @@ CREATE TABLE lender_payment_methods (
     method          VARCHAR(20) NOT NULL,
     label           VARCHAR(100) NOT NULL,
     account_name    VARCHAR(255),
-    account_number  VARCHAR(255),  -- Encrypted at rest
+    account_number  VARCHAR(255),
     bank_name       VARCHAR(255),
     branch_code     VARCHAR(50),
     mobile_provider VARCHAR(50),
@@ -179,8 +178,8 @@ CREATE TABLE loans (
     principal_amount    NUMERIC(18,2) NOT NULL,
     interest_rate       NUMERIC(8,6) NOT NULL,
     effective_rate      NUMERIC(8,6),
-    disbursement_date   DATE NOT NULL,
-    maturity_date       DATE NOT NULL,
+    disbursement_date   DATE,          -- Set during loan activation
+    maturity_date       DATE,          -- Set during loan activation
     repayment_periods   INT NOT NULL,
     tenor_months        NUMERIC(6,2),
     tenor_days          INT,
@@ -191,6 +190,7 @@ CREATE TABLE loans (
     document_state      VARCHAR(30) DEFAULT 'NOT_REQUIRED',
     notes               TEXT,
     assigned_to         UUID REFERENCES users(id),
+    assigned_role       VARCHAR(50),
     created_by          UUID REFERENCES users(id),
     is_sample           BOOLEAN NOT NULL DEFAULT false,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -214,7 +214,6 @@ CREATE TABLE loan_status_history (
 
 CREATE INDEX idx_loan_status_history ON loan_status_history(loan_id, changed_at DESC);
 
--- Repayment schedule: IMMUTABLE plan. No actual payment data.
 CREATE TABLE repayment_schedules (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     loan_id         UUID NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
@@ -228,19 +227,19 @@ CREATE TABLE repayment_schedules (
 CREATE INDEX idx_repayments_loan ON repayment_schedules(loan_id);
 CREATE INDEX idx_repayments_due_status ON repayment_schedules(due_date, status);
 
--- Payments: APPEND-ONLY ledger.
 CREATE TABLE payments (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id               UUID NOT NULL REFERENCES tenants(id),
     portfolio_id            UUID NOT NULL REFERENCES portfolios(id),
     loan_id                 UUID NOT NULL REFERENCES loans(id) ON DELETE RESTRICT,
-    repayment_schedule_id   UUID REFERENCES repayment_schedules(id),  -- Nullable: ad-hoc payments
+    repayment_schedule_id   UUID REFERENCES repayment_schedules(id),
     amount                  NUMERIC(18,2) NOT NULL,
     currency                VARCHAR(3) NOT NULL,
     payment_method          VARCHAR(20),
     payment_reference       VARCHAR(100),
     payment_date            DATE NOT NULL,
     proof_of_payment_path   VARCHAR(500),
-    status                  VARCHAR(20) NOT NULL DEFAULT 'PENDING_APPROVAL',
+    status                  VARCHAR(20) NOT NULL DEFAULT 'PENDING_VERIFICATION',
     approved_by             UUID REFERENCES users(id),
     approved_at             TIMESTAMPTZ,
     rejection_reason        TEXT,
@@ -248,6 +247,7 @@ CREATE TABLE payments (
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE INDEX idx_payments_tenant ON payments(tenant_id);
 CREATE INDEX idx_payments_portfolio ON payments(portfolio_id);
 CREATE INDEX idx_payments_loan ON payments(loan_id);
 CREATE INDEX idx_payments_schedule ON payments(repayment_schedule_id);
@@ -284,6 +284,7 @@ CREATE TABLE tasks (
     status                VARCHAR(20) NOT NULL DEFAULT 'OPEN',
     assigned_to           UUID REFERENCES users(id),
     assigned_by           UUID REFERENCES users(id),
+    assigned_role         VARCHAR(50),       -- Role-based assignment (e.g. 'FINANCE')
     loan_id               UUID REFERENCES loans(id),
     due_date              DATE,
     parent_task_id        UUID REFERENCES tasks(id),
@@ -298,6 +299,7 @@ CREATE TABLE tasks (
 CREATE INDEX idx_tasks_portfolio ON tasks(portfolio_id);
 CREATE INDEX idx_tasks_status ON tasks(portfolio_id, status);
 CREATE INDEX idx_tasks_assigned ON tasks(assigned_to);
+CREATE INDEX idx_tasks_assigned_role ON tasks(assigned_role, tenant_id, status);
 
 CREATE TABLE task_comments (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -411,6 +413,16 @@ CREATE TABLE portfolio_document_templates (
     UNIQUE(portfolio_id, document_type)
 );
 
+CREATE TABLE portfolio_export_configs (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    portfolio_id    UUID NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+    report_type     VARCHAR(50) NOT NULL,
+    disabled_fields JSONB NOT NULL DEFAULT '[]',
+    updated_by      UUID REFERENCES users(id),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(portfolio_id, report_type)
+);
+
 -- ── 7. NOTIFICATIONS & AUDIT ───────────────────────────────────────────────
 
 CREATE TABLE notifications (
@@ -435,7 +447,7 @@ CREATE INDEX idx_notifications_user ON notifications(user_id, created_at DESC);
 CREATE TABLE audit_logs (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id   UUID NOT NULL,
-    user_id     UUID,  -- No FK: audit fires async, may reference uncommitted entities
+    user_id     UUID,
     action      VARCHAR(50) NOT NULL,
     entity_type VARCHAR(50),
     entity_id   UUID,
@@ -450,8 +462,34 @@ CREATE TABLE audit_logs (
 );
 
 CREATE INDEX idx_audit_tenant ON audit_logs(tenant_id, created_at DESC);
+CREATE INDEX idx_audit_tenant_user ON audit_logs(tenant_id, user_id, created_at DESC);
 
--- ── 8. BILLING & SUBSCRIPTIONS ─────────────────────────────────────────────
+-- ── 8. ASYNC REPORT JOBS ──────────────────────────────────────────────────
+
+CREATE TABLE report_jobs (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id       UUID NOT NULL REFERENCES tenants(id),
+    created_by      UUID NOT NULL REFERENCES users(id),
+    report_type     VARCHAR(50) NOT NULL,
+    format          VARCHAR(10) NOT NULL,
+    status          VARCHAR(20) NOT NULL DEFAULT 'QUEUED',
+    date_from       VARCHAR(30),
+    date_to         VARCHAR(30),
+    fields          JSONB,
+    file_key        TEXT,
+    file_name       VARCHAR(255),
+    file_size       BIGINT,
+    row_count       INTEGER,
+    error_message   TEXT,
+    queued_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    started_at      TIMESTAMPTZ,
+    completed_at    TIMESTAMPTZ
+);
+
+CREATE INDEX idx_report_jobs_tenant_status ON report_jobs(tenant_id, status);
+CREATE INDEX idx_report_jobs_tenant_queued ON report_jobs(tenant_id, queued_at DESC);
+
+-- ── 9. BILLING & SUBSCRIPTIONS ─────────────────────────────────────────────
 
 CREATE TABLE subscription_plans (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -496,7 +534,7 @@ CREATE TABLE billing_transactions (
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- ── 9. COMMUNICATION CONFIG ────────────────────────────────────────────────
+-- ── 10. COMMUNICATION CONFIG ───────────────────────────────────────────────
 
 CREATE TABLE tenant_email_configs (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -520,7 +558,7 @@ CREATE TABLE tenant_sms_configs (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- ── 10. EXCHANGE RATES ─────────────────────────────────────────────────────
+-- ── 11. EXCHANGE RATES ────────────────────────────────────────────────────
 
 CREATE TABLE exchange_rates (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -533,7 +571,7 @@ CREATE TABLE exchange_rates (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- ── 11. SHEDLOCK (Infrastructure) ──────────────────────────────────────────
+-- ── 12. INFRASTRUCTURE ────────────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS shedlock (
     name       VARCHAR(64) PRIMARY KEY,
@@ -542,26 +580,7 @@ CREATE TABLE IF NOT EXISTS shedlock (
     locked_by  VARCHAR(255) NOT NULL
 );
 
--- ── 12. SEED DATA ──────────────────────────────────────────────────────────
-
--- Subscription plans
-INSERT INTO subscription_plans (id, tier, max_lenders, max_loans, max_users, max_portfolios, max_task_rules, max_reminder_rules, max_storage_mb, audit_retention_days, export_formats, features, monthly_price) VALUES
-(gen_random_uuid(), 'STARTER', 10, 20, 3, 1, 3, 5, 100, 30,
- '["CSV"]',
- '["loan_management","lender_management","repayment_schedule","payment_recording","dashboard","task_management","loan_calculator","notifications_inapp","portfolio_sharing","system_roles","member_management","repayment_reminders","report_portfolio_overview","report_loan_book","report_overdue_aging","export_csv","analytics_overview","kyc_upload","loan_doc_upload","identity_settings","localization_settings","lifecycle_stages","email_platform","two_factor_auth","audit_log_view","google_oauth"]',
- 0.00),
-
-(gen_random_uuid(), 'PRO', 100, 500, 20, 5, 20, 30, 2048, 90,
- '["CSV","XLSX"]',
- '["loan_management","lender_management","repayment_schedule","payment_recording","dashboard","task_management","loan_calculator","notifications_inapp","portfolio_sharing","system_roles","member_management","repayment_reminders","report_portfolio_overview","report_loan_book","report_overdue_aging","export_csv","analytics_overview","kyc_upload","loan_doc_upload","identity_settings","localization_settings","lifecycle_stages","email_platform","two_factor_auth","audit_log_view","google_oauth","payment_approval_workflow","role_permission_editing","role_switcher","event_alerts","recurring_tasks","report_all","export_xlsx","analytics_repayments","analytics_portfolio","date_presets_all","document_templates","auto_generate_agreements","repayment_receipts","risk_thresholds","email_custom_domain","sms_notifications","audit_log_export"]',
- 29.00),
-
-(gen_random_uuid(), 'MAX', -1, -1, -1, -1, -1, -1, 20480, -1,
- '["CSV","XLSX","PDF"]',
- '["loan_management","lender_management","repayment_schedule","payment_recording","dashboard","task_management","loan_calculator","notifications_inapp","portfolio_sharing","system_roles","member_management","repayment_reminders","report_portfolio_overview","report_loan_book","report_overdue_aging","export_csv","analytics_overview","kyc_upload","loan_doc_upload","identity_settings","localization_settings","lifecycle_stages","email_platform","two_factor_auth","audit_log_view","google_oauth","payment_approval_workflow","role_permission_editing","role_switcher","event_alerts","recurring_tasks","report_all","export_xlsx","analytics_repayments","analytics_portfolio","date_presets_all","document_templates","auto_generate_agreements","repayment_receipts","risk_thresholds","email_custom_domain","sms_notifications","audit_log_export","custom_roles","export_pdf","analytics_financial","lender_statements","whatsapp_notifications","custom_email_templates","field_level_access","api_access","webhooks","white_label"]',
- 79.00);
-
--- ── 13. LEGACY TABLES (entities still reference these) ─────────────────────
+-- ── 13. LEGACY TABLES (entities still reference these) ────────────────────
 
 CREATE TABLE IF NOT EXISTS agreement_templates (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -590,15 +609,6 @@ CREATE TABLE IF NOT EXISTS investor_payment_methods (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS staff_groups (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID REFERENCES tenants(id),
-    name VARCHAR(100),
-    description TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
 CREATE TABLE IF NOT EXISTS loan_movements (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     loan_id UUID REFERENCES loans(id),
@@ -607,3 +617,21 @@ CREATE TABLE IF NOT EXISTS loan_movements (
     moved_by UUID REFERENCES users(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ── 14. SEED DATA ─────────────────────────────────────────────────────────
+
+INSERT INTO subscription_plans (id, tier, max_lenders, max_loans, max_users, max_portfolios, max_task_rules, max_reminder_rules, max_storage_mb, audit_retention_days, export_formats, features, monthly_price) VALUES
+(gen_random_uuid(), 'STARTER', 10, 20, 3, 1, 3, 5, 100, 30,
+ '["CSV"]',
+ '["loan_management","lender_management","repayment_schedule","payment_recording","dashboard","task_management","loan_calculator","notifications_inapp","portfolio_sharing","system_roles","member_management","repayment_reminders","report_portfolio_overview","report_loan_book","report_overdue_aging","export_csv","analytics_overview","kyc_upload","loan_doc_upload","identity_settings","localization_settings","lifecycle_stages","email_platform","two_factor_auth","audit_log_view","google_oauth"]',
+ 0.00),
+
+(gen_random_uuid(), 'PRO', 100, 500, 20, 5, 20, 30, 2048, 90,
+ '["CSV","XLSX"]',
+ '["loan_management","lender_management","repayment_schedule","payment_recording","dashboard","task_management","loan_calculator","notifications_inapp","portfolio_sharing","system_roles","member_management","repayment_reminders","report_portfolio_overview","report_loan_book","report_overdue_aging","export_csv","analytics_overview","kyc_upload","loan_doc_upload","identity_settings","localization_settings","lifecycle_stages","email_platform","two_factor_auth","audit_log_view","google_oauth","payment_approval_workflow","role_permission_editing","role_switcher","event_alerts","recurring_tasks","report_all","export_xlsx","analytics_repayments","analytics_portfolio","date_presets_all","document_templates","auto_generate_agreements","repayment_receipts","risk_thresholds","email_custom_domain","sms_notifications","audit_log_export"]',
+ 29.00),
+
+(gen_random_uuid(), 'MAX', -1, -1, -1, -1, -1, -1, 20480, -1,
+ '["CSV","XLSX","PDF"]',
+ '["loan_management","lender_management","repayment_schedule","payment_recording","dashboard","task_management","loan_calculator","notifications_inapp","portfolio_sharing","system_roles","member_management","repayment_reminders","report_portfolio_overview","report_loan_book","report_overdue_aging","export_csv","analytics_overview","kyc_upload","loan_doc_upload","identity_settings","localization_settings","lifecycle_stages","email_platform","two_factor_auth","audit_log_view","google_oauth","payment_approval_workflow","role_permission_editing","role_switcher","event_alerts","recurring_tasks","report_all","export_xlsx","analytics_repayments","analytics_portfolio","date_presets_all","document_templates","auto_generate_agreements","repayment_receipts","risk_thresholds","email_custom_domain","sms_notifications","audit_log_export","custom_roles","export_pdf","analytics_financial","lender_statements","whatsapp_notifications","custom_email_templates","field_level_access","api_access","webhooks","white_label"]',
+ 79.00);

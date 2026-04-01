@@ -5,6 +5,7 @@ import com.credilink.entity.Portfolio
 import com.credilink.enums.PortfolioType
 import com.credilink.iam.AuthContext
 import com.credilink.repository.PortfolioMemberRepository
+import com.credilink.iam.PortfolioScopeManager
 import com.credilink.service.PortfolioService
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
@@ -44,7 +45,8 @@ data class LoginDestination(val path: String)
 @RequestMapping("/api/v1/portfolios")
 class PortfolioController(
     private val portfolioService: PortfolioService,
-    private val portfolioMemberRepository: PortfolioMemberRepository
+    private val portfolioMemberRepository: PortfolioMemberRepository,
+    private val portfolioScopeManager: PortfolioScopeManager
 ) {
 
     @GetMapping
@@ -66,6 +68,17 @@ class PortfolioController(
             defaultCurrency = request.defaultCurrency,
             portfolioType = request.portfolioType
         )
+
+        // Sync IAM after transaction commits — outside @Transactional boundary
+        try {
+            portfolioScopeManager.ensureRoles(auth.tenantId)
+            portfolioScopeManager.ensureScope(auth.tenantId, portfolio.id!!, request.name)
+            portfolioScopeManager.assignScopedRole(auth.tenantId, portfolio.id!!, auth.userId, "Admin")
+        } catch (e: Exception) {
+            // Non-fatal — backfill on next restart will fix it
+            org.slf4j.LoggerFactory.getLogger(javaClass).warn("IAM sync after portfolio creation: {}", e.message)
+        }
+
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = portfolio.toResponse(), message = "Portfolio created", status = 201))
     }

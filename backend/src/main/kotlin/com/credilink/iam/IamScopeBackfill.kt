@@ -47,7 +47,7 @@ class IamScopeBackfill(
                         tenantId = r[1] as UUID,
                         portfolioName = r[2] as? String ?: "Portfolio",
                         userId = r[3] as UUID,
-                        roleName = r[4] as? String ?: "Viewer"
+                        roleName = r[4] as? String ?: "Loan Officer"
                     )
                 }
             } ?: return

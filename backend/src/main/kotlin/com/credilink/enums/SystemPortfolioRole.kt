@@ -7,7 +7,5 @@ package com.credilink.enums
 enum class SystemPortfolioRole(val displayName: String, val description: String) {
     ADMIN("Admin", "Full control: settings, members, all data, delete portfolio"),
     FINANCE("Finance", "View/edit loans, record payments, view reports, export data"),
-    LOAN_OFFICER("Loan Officer", "Create/edit loans, manage lenders, record payments, manage tasks"),
-    AUDITOR("Auditor", "Read-only: all data, reports, audit trail"),
-    VIEWER("Viewer", "Read-only: dashboard, loan list")
+    LOAN_OFFICER("Loan Officer", "Create/edit loans, manage lenders, record payments, manage tasks")
 }

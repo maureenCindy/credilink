@@ -27,10 +27,8 @@ export function PortfolioSwitcher() {
     }
   }
 
-  // Hide switcher for single portfolio (Starter tier)
-  if (portfolios.length <= 1 && !active?.isSample) {
-    return null
-  }
+  // No portfolios — hide entirely
+  if (portfolios.length === 0) return null
 
   return (
     <div className="relative">
@@ -43,7 +41,7 @@ export function PortfolioSwitcher() {
           <FolderOpen className="h-4 w-4 shrink-0" />
           <div className="min-w-0 text-left">
             <span className="block truncate">{active?.name ?? 'All Portfolios'}</span>
-            <span className="block text-[10px] font-normal text-muted-foreground">Switch portfolio</span>
+            <span className="block text-[10px] font-normal text-muted-foreground">{portfolios.length > 1 ? 'Switch portfolio' : 'Portfolio'}</span>
           </div>
           <ChevronDown className={`ml-auto h-4 w-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
         </button>
@@ -82,9 +80,6 @@ export function PortfolioSwitcher() {
             >
               <FolderOpen className="h-4 w-4" />
               <span className="truncate">{p.name}</span>
-              {p.isSample && (
-                <span className="ml-auto text-xs text-muted-foreground">Sample</span>
-              )}
             </button>
           ))}
 

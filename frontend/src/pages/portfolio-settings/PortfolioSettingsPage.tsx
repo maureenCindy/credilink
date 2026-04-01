@@ -46,7 +46,7 @@ interface Member {
   joinedAt: string
 }
 
-const PORTFOLIO_ROLES = ['Admin', 'Finance', 'Loan Officer', 'Auditor', 'Viewer'] as const
+const PORTFOLIO_ROLES = ['Admin', 'Finance', 'Loan Officer'] as const
 
 export default function PortfolioSettingsPage() {
   const portfolio = useActivePortfolio()
@@ -1066,7 +1066,7 @@ function tierToVisibility(tier: string): VisibilityKey {
   return 'visible'
 }
 
-function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
+export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
   const [expandedResource, setExpandedResource] = useState<string | null>(null)

@@ -92,9 +92,6 @@ export function PortfolioSettingsDrawer({ isOpen, onClose }: PortfolioSettingsDr
                     <option value="ADMIN">Admin</option>
                     <option value="FINANCE">Finance</option>
                     <option value="LOAN_OFFICER">Loan Officer</option>
-                    <option value="AUDITOR">Auditor</option>
-                    <option value="VIEWER">Viewer</option>
-                    <option value="LENDER">Lender</option>
                   </select>
                   <button
                     disabled={!inviteEmail.includes('@')}
@@ -130,8 +127,6 @@ export function PortfolioSettingsDrawer({ isOpen, onClose }: PortfolioSettingsDr
                   { name: 'Admin', desc: 'Full control: settings, members, all data', system: true },
                   { name: 'Finance', desc: 'Payments, reports, exports', system: true },
                   { name: 'Loan Officer', desc: 'Loans, lenders, tasks', system: true },
-                  { name: 'Auditor', desc: 'Read-only: all data, audit trail', system: true },
-                  { name: 'Viewer', desc: 'Read-only: dashboard, loans', system: true },
                 ].map((role) => (
                   <div key={role.name} className="flex items-center justify-between rounded-lg border border-border px-4 py-3">
                     <div>

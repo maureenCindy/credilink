@@ -15,7 +15,7 @@ class PortfolioRoleSeeder(
     private val portfolioRoleRepository: PortfolioRoleRepository
 ) {
     /**
-     * Creates the 5 system roles for a portfolio. Returns the Admin role
+     * Creates the 3 system roles for a portfolio. Returns the Admin role
      * (typically assigned to the portfolio creator).
      */
     fun seedSystemRoles(portfolio: Portfolio): PortfolioRole {
@@ -68,19 +68,6 @@ class PortfolioRoleSeeder(
             "loans" to mapOf("enabled" to true, "actions" to listOf("View List", "View Detail", "Create", "Edit", "Change Status", "View Documents", "Upload Documents")),
             "repayments" to mapOf("enabled" to true, "actions" to listOf("View Schedule", "Record Payment", "Upload Proof")),
             "tasks" to mapOf("enabled" to true, "actions" to listOf("View Own", "View All", "Create", "Mark Complete"))
-        )
-        SystemPortfolioRole.AUDITOR -> mapOf(
-            "lenders" to mapOf("enabled" to true, "actions" to listOf("View List", "View Profile", "View Documents")),
-            "loans" to mapOf("enabled" to true, "actions" to listOf("View List", "View Detail", "View Documents")),
-            "repayments" to mapOf("enabled" to true, "actions" to listOf("View Schedule", "View Documents")),
-            "payments" to mapOf("enabled" to true, "actions" to listOf("View")),
-            "reports" to mapOf("enabled" to true, "actions" to listOf("View", "Export CSV", "Export PDF")),
-            "analytics" to mapOf("enabled" to true, "actions" to listOf("View")),
-            "auditlogs" to mapOf("enabled" to true, "actions" to listOf("View"))
-        )
-        SystemPortfolioRole.VIEWER -> mapOf(
-            "loans" to mapOf("enabled" to true, "actions" to listOf("View List", "View Detail")),
-            "lenders" to mapOf("enabled" to true, "actions" to listOf("View List"))
         )
     }
 }

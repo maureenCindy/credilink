@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   DollarSign, Clock, AlertTriangle, TrendingUp, ArrowRight,
-  CheckCircle2, BarChart3, Shield, Landmark, Flame, Snowflake,
+  CheckCircle2, BarChart3, Flame, Snowflake,
   Calendar, Zap, Info
 } from 'lucide-react'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'

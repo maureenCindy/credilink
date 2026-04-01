@@ -4,6 +4,7 @@ import { Menu, X, LayoutDashboard, Users, Landmark, CreditCard, CheckSquare, Bar
 import { useAuthStore } from '@/stores/auth.store'
 import { useLogout } from '@/hooks/useAuth'
 import { usePermissions } from '@/providers/PermissionProvider'
+import { usePortfolios, usePortfolioStore } from '@/stores/portfolio.store'
 import { NAV_ITEMS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
@@ -20,10 +21,17 @@ export function MobileNav() {
   const user = useAuthStore((s) => s.user)
   const tenantName = useAuthStore((s) => s.tenant?.name)
   const { isOwner, canAccess, isLoaded } = usePermissions()
+  const portfolios = usePortfolios()
+  const onboardingComplete = usePortfolioStore((s) => s.onboardingComplete)
+  const isOnboarding = portfolios.length === 0 || !onboardingComplete
 
-  const visibleItems = NAV_ITEMS.filter(
-    (item) => !isLoaded || !item.entity || canAccess(item.entity)
-  )
+  const visibleItems = isOnboarding
+    ? [{ label: 'Getting Started', path: '/dashboard', icon: 'LayoutDashboard' }]
+    : NAV_ITEMS.filter((item) => {
+        if (!isLoaded) return true
+        if (item.entity && !canAccess(item.entity)) return false
+        return true
+      })
 
   useEffect(() => {
     setOpen(false)

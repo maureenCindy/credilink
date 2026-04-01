@@ -73,7 +73,6 @@ class PortfolioService(
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
 
-        // IAM scoped RBAC handled by IamScopeBackfill on startup
         log.info("Created portfolio '{}' for tenant {} by user {}", name, tenantId, ownerId)
         return saved
     }

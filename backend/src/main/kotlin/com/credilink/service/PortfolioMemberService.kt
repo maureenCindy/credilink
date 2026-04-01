@@ -168,12 +168,7 @@ class PortfolioMemberService(
         }
         val saved = portfolioMemberRepository.save(member)
 
-        // Sync to IAM scoped RBAC
-        try {
-            portfolioScopeManager.assignScopedRole(tenantId, portfolioId, user.id!!, request.role)
-        } catch (e: Exception) {
-            log.warn("Failed to assign IAM scoped role for user {}: {}", user.id, e.message)
-        }
+        // IAM scoped role assignment handled by controller after transaction commits
 
         val inviter = userRepository.findById(inviterId).orElse(null)
         val inviterName = inviter?.let { "${it.firstName ?: ""} ${it.lastName ?: ""}".trim() }

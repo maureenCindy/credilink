@@ -6,12 +6,14 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
 import { useLogout } from '@/hooks/useAuth'
 import { usePermissions } from '@/providers/PermissionProvider'
+import { usePortfolios, usePortfolioStore } from '@/stores/portfolio.store'
 import { NAV_ITEMS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
   BarChart3, ScrollText, Settings, ChevronLeft, ChevronRight,
   LogOut, UsersRound, Calculator, Zap, TrendingUp, SlidersHorizontal,
+  Rocket,
 } from 'lucide-react'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -28,17 +30,18 @@ export function Sidebar() {
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
   const { canAccess, isOwner, isLoaded } = usePermissions()
+  const portfolios = usePortfolios()
+  const onboardingComplete = usePortfolioStore((s) => s.onboardingComplete)
+  const isOnboarding = portfolios.length === 0 || !onboardingComplete
 
-  const visibleItems = useMemo(() =>
-    NAV_ITEMS.filter((item) => {
-      // While permissions are loading, show all items (avoid blank sidebar)
+  const visibleItems = useMemo(() => {
+    if (isOnboarding) return [] // sidebar items replaced by onboarding nav
+    return NAV_ITEMS.filter((item) => {
       if (!isLoaded) return true
-      // Filter by IAM resource permission
       if (item.entity && !canAccess(item.entity)) return false
       return true
-    }),
-    [canAccess, isLoaded]
-  )
+    })
+  }, [canAccess, isLoaded, isOnboarding])
 
 
   return (
@@ -72,8 +75,8 @@ export function Sidebar() {
         </button>
       </div>
 
-      {/* Portfolio switcher + Role switcher */}
-      {!collapsed && (
+      {/* Portfolio switcher + Role switcher — hidden during onboarding */}
+      {!collapsed && !isOnboarding && (
         <div className="border-b border-border px-2 py-2 space-y-1">
           <PortfolioSwitcher />
           <RoleSwitcher />
@@ -81,7 +84,21 @@ export function Sidebar() {
       )}
 
       <nav className="flex-1 overflow-y-auto px-2 py-4">
-        {(() => {
+        {isOnboarding ? (
+          <div className="space-y-1">
+            <Link
+              to="/dashboard"
+              className={cn(
+                'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                'bg-sidebar-accent text-sidebar-accent-foreground',
+                collapsed && 'justify-center px-2'
+              )}
+            >
+              <Rocket className="h-5 w-5 shrink-0" />
+              {!collapsed && <span>Getting Started</span>}
+            </Link>
+          </div>
+        ) : (() => {
           const ungrouped = visibleItems.filter((item) => !item.group)
           const groups = visibleItems.reduce<Record<string, typeof visibleItems>>((acc, item) => {
             if (item.group) {
@@ -151,6 +168,7 @@ export function Sidebar() {
           )
         })()}
       </nav>
+
 
       {/* Bottom section: avatar, settings, logout */}
       <div className="border-t border-sidebar-border px-2 py-3 space-y-1">

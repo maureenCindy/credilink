@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  DollarSign, Clock, AlertTriangle, Landmark, CreditCard, Users,
+  Clock, AlertTriangle, Landmark, Users,
   TrendingUp, CheckSquare, FileText, Eye, Calendar as CalendarIcon,
   ShieldCheck, ArrowRight, CheckCircle2, CircleDot, Timer,
   Plus
@@ -9,11 +9,13 @@ import {
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameMonth, isToday, formatDistanceToNow } from 'date-fns'
 import { useDashboard } from '@/hooks/useDashboard'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
-import { SampleDataBanner } from '@/components/portfolio/SampleDataBanner'
-import { Can } from '@/providers/PermissionProvider'
+import { Can, usePermissions } from '@/providers/PermissionProvider'
+import { usePortfolios, usePortfolioStore } from '@/stores/portfolio.store'
+import { lazy, Suspense } from 'react'
+
+const GettingStartedPage = lazy(() => import('@/pages/onboarding/GettingStartedPage'))
 import type {
-  DashboardMetrics, NeedsAttention,
-  UpcomingSection, ActivityEntry, DashboardCalEvent,
+  ActivityEntry, DashboardCalEvent,
   AttentionTask, UpcomingTask as UpcomingTaskType
 } from '@/types/dashboard.types'
 
@@ -264,6 +266,7 @@ function TasksCard({ overdue, upcoming, nav }: { overdue: AttentionTask[]; upcom
 // ── Recent Activity ──
 
 function RecentActivitySection({ entries, nav }: { entries: ActivityEntry[]; nav: ReturnType<typeof useNavigate> }) {
+  const { canAccess } = usePermissions()
   if (entries.length === 0) return null
 
   const actionIcon = (action: string) => {
@@ -277,7 +280,7 @@ function RecentActivitySection({ entries, nav }: { entries: ActivityEntry[]; nav
   }
 
   return (
-    <Section title="Recent Activity" icon={<Timer className="h-4 w-4" />} link={() => nav('/audit-logs')} linkLabel="View all" count={entries.length}>
+    <Section title="Recent Activity" icon={<Timer className="h-4 w-4" />} link={canAccess('auditlogs') ? () => nav('/audit-logs') : undefined} linkLabel="View all" count={entries.length}>
       <div className="divide-y divide-border">
         {entries.slice(0, 4).map((e, i) => (
           <div key={i} className="flex items-start gap-3 px-5 py-3">
@@ -302,7 +305,14 @@ function RecentActivitySection({ entries, nav }: { entries: ActivityEntry[]; nav
 export default function BorrowerDashboardPage() {
   const nav = useNavigate()
   const [tab, setTab] = useState<'overview' | 'calendar'>('overview')
+  const portfolios = usePortfolios()
+  const onboardingComplete = usePortfolioStore((s) => s.onboardingComplete)
   const { data: d, isLoading, isError } = useDashboard()
+
+  // Show onboarding wizard if no portfolio or wizard not completed
+  if (portfolios.length === 0 || !onboardingComplete) {
+    return <Suspense fallback={<div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>}><GettingStartedPage /></Suspense>
+  }
 
   if (isLoading) return <div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>
   if (isError || !d) return (
@@ -317,8 +327,6 @@ export default function BorrowerDashboardPage() {
 
   return (
     <div className="space-y-6 p-6">
-      <SampleDataBanner />
-
       {/* Header + Tabs */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>

@@ -11,6 +11,7 @@ export const createLoanSchema = z.object({
     { message: 'Interest model is required' }
   ),
   repaymentPeriods: z.number().int('Must be a whole number').positive('Must be at least 1'),
+  assignedRole: z.string().optional(),
   assignedOfficerId: z.string().optional(),
   notes: z.string().optional(),
 })

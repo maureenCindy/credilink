@@ -35,9 +35,6 @@ class TenantService(
     private val loanRepository: LoanRepository,
     private val auditService: AuditService,
     private val otpService: OtpService,
-    private val portfolioService: PortfolioService,
-    private val sampleDataService: SampleDataService,
-    private val portfolioMemberRepository: com.credilink.repository.PortfolioMemberRepository
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -87,16 +84,8 @@ class TenantService(
         savedUser.authProvider = "otp"
         userRepository.save(savedUser)
 
-        // Check if user was already invited to portfolios (via email before signup)
-        val existingMemberships = portfolioMemberRepository.findByUserId(savedUser.id!!)
-        if (existingMemberships.isEmpty()) {
-            // New user with no invitations — create sample portfolio with seed data
-            val ownerName = "${request.firstName} ${request.lastName}".trim()
-            val portfolio = portfolioService.createDefaultPortfolio(savedTenant.id!!, savedUser.id!!, ownerName)
-            sampleDataService.populate(portfolio)
-        } else {
-            log.info("User {} has {} existing portfolio memberships — skipping sample portfolio", savedUser.email, existingMemberships.size)
-        }
+        // No portfolio created on signup — user goes through Getting Started flow
+        // If user was invited to portfolios, those memberships already exist
 
         // Send OTP so user can login immediately after signup
         otpService.sendOtp(savedUser)

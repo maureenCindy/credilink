@@ -102,17 +102,19 @@ class LenderService(
         }
         val savedLender = lenderRepository.save(lender)
 
-        // Create next of kin
-        val nok = NextOfKin().apply {
-            this.tenantId = tenantId
-            this.lender = savedLender
-            fullName = request.nextOfKin.fullName
-            relationship = request.nextOfKin.relationship
-            this.phone = request.nextOfKin.phone
-            this.email = request.nextOfKin.email
-            this.physicalAddress = request.nextOfKin.physicalAddress
+        // Create next of kin (optional)
+        if (request.nextOfKin != null) {
+            val nok = NextOfKin().apply {
+                this.tenantId = tenantId
+                this.lender = savedLender
+                fullName = request.nextOfKin.fullName
+                relationship = request.nextOfKin.relationship
+                this.phone = request.nextOfKin.phone
+                this.email = request.nextOfKin.email
+                this.physicalAddress = request.nextOfKin.physicalAddress
+            }
+            nextOfKinRepository.save(nok)
         }
-        nextOfKinRepository.save(nok)
 
         // Create payment methods
         val paymentMethods = request.paymentMethods

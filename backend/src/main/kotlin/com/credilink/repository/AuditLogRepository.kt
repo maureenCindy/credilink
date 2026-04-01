@@ -15,5 +15,8 @@ interface AuditLogRepository : JpaRepository<AuditLog, UUID> {
     fun findByTenantIdAndEntityType(tenantId: UUID, entityType: String, pageable: Pageable): Page<AuditLog>
     fun findByTenantIdAndAction(tenantId: UUID, action: AuditAction, pageable: Pageable): Page<AuditLog>
     fun findByTenantIdAndUserId(tenantId: UUID, userId: UUID, pageable: Pageable): Page<AuditLog>
+    fun findByTenantIdAndUserIdOrderByCreatedAtDesc(tenantId: UUID, userId: UUID, pageable: Pageable): Page<AuditLog>
+    fun findByTenantIdAndUserIdAndEntityType(tenantId: UUID, userId: UUID, entityType: String, pageable: Pageable): Page<AuditLog>
+    fun findByTenantIdAndUserIdAndAction(tenantId: UUID, userId: UUID, action: AuditAction, pageable: Pageable): Page<AuditLog>
     fun findByTenantIdAndEntityTypeAndEntityIdOrderByCreatedAtDesc(tenantId: UUID, entityType: String, entityId: UUID, pageable: Pageable): Page<AuditLog>
 }

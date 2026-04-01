@@ -408,10 +408,14 @@ class BorrowerDashboardController(
             }
         }
 
-        // ── 10. Recent activity ──
+        // ── 10. Recent activity — admin sees all, others see own actions ──
         val activityLog = try {
-            auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, PageRequest.of(0, 15))
-                .content
+            val activityPage = if (isAdmin) {
+                auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, PageRequest.of(0, 15))
+            } else {
+                auditLogRepository.findByTenantIdAndUserIdOrderByCreatedAtDesc(tenantId, userId, PageRequest.of(0, 15))
+            }
+            activityPage.content
                 .map { ActivityEntry(it.createdAt.toString(), it.action?.name ?: "", it.description ?: "", it.entityType) }
         } catch (_: Exception) { emptyList() }
 

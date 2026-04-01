@@ -21,7 +21,10 @@ import java.util.UUID
 class ReportController(
     private val reportService: ReportService,
     private val reportDataService: ReportDataService,
-    private val exportConfigService: com.credilink.service.ExportConfigService
+    private val exportConfigService: com.credilink.service.ExportConfigService,
+    private val asyncReportService: com.credilink.service.AsyncReportService,
+    private val reportJobRepository: com.credilink.repository.ReportJobRepository,
+    private val fileStorageService: com.credilink.service.FileStorageService
 ) {
 
     @GetMapping("/types")
@@ -96,6 +99,69 @@ class ReportController(
 
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=$filename")
+            .contentType(MediaType.parseMediaType(contentType))
+            .body(bytes)
+    }
+
+    // ── Async report generation ──
+
+    @PostMapping("/generate-async")
+    @RequiresPermission(resource = "reports", action = "export")
+    fun generateReportAsync(
+        @Valid @RequestBody request: GenerateReportRequest
+    ): ResponseEntity<ApiResponse<ReportJobResponse>> {
+        val auth = AuthContext.current()
+        val job = asyncReportService.queueReport(auth.tenantId, request, auth.userId)
+        // Fire async processing after transaction commits
+        asyncReportService.processReport(job.id!!, auth.tenantId, auth.userId)
+        return ResponseEntity.ok(ApiResponse(
+            data = job.toResponse(),
+            message = "Report queued for generation",
+            status = 200
+        ))
+    }
+
+    @GetMapping("/jobs")
+    @RequiresPermission(resource = "reports", action = "read")
+    fun getReportJobs(
+        @org.springframework.data.web.PageableDefault(size = 20) pageable: org.springframework.data.domain.Pageable
+    ): ResponseEntity<ApiResponse<List<ReportJobResponse>>> {
+        val auth = AuthContext.current()
+        val page = reportJobRepository.findByTenantIdOrderByQueuedAtDesc(auth.tenantId, pageable)
+        return ResponseEntity.ok(ApiResponse(
+            data = page.content.map { it.toResponse() },
+            message = "Success", status = 200,
+            pagination = PaginationInfo(
+                page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
+            )
+        ))
+    }
+
+    @GetMapping("/jobs/{id}")
+    @RequiresPermission(resource = "reports", action = "read")
+    fun getReportJob(@PathVariable id: java.util.UUID): ResponseEntity<ApiResponse<ReportJobResponse>> {
+        val auth = AuthContext.current()
+        val job = reportJobRepository.findByIdAndTenantId(id, auth.tenantId)
+            ?: throw com.credilink.exception.ResourceNotFoundException("Report job not found")
+        return ResponseEntity.ok(ApiResponse(data = job.toResponse(), message = "Success", status = 200))
+    }
+
+    @GetMapping("/jobs/{id}/download")
+    @RequiresPermission(resource = "reports", action = "export")
+    fun downloadReportJob(@PathVariable id: java.util.UUID): ResponseEntity<ByteArray> {
+        val auth = AuthContext.current()
+        val job = reportJobRepository.findByIdAndTenantId(id, auth.tenantId)
+            ?: throw com.credilink.exception.ResourceNotFoundException("Report job not found")
+        if (job.status != "COMPLETED" || job.fileKey == null) {
+            throw com.credilink.exception.BadRequestException("Report is not ready for download")
+        }
+        val bytes = fileStorageService.loadBytes(job.fileKey!!)
+        val contentType = when (job.format) {
+            "XLSX" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            else -> "text/csv"
+        }
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=${job.fileName}")
             .contentType(MediaType.parseMediaType(contentType))
             .body(bytes)
     }

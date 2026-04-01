@@ -38,6 +38,17 @@ class AsyncConfig {
         return executor
     }
 
+    @Bean("reportExecutor")
+    fun reportExecutor(): Executor {
+        val executor = ThreadPoolTaskExecutor()
+        executor.corePoolSize = 2
+        executor.maxPoolSize = 4
+        executor.queueCapacity = 50
+        executor.setThreadNamePrefix("report-")
+        executor.initialize()
+        return executor
+    }
+
     @Bean("auditExecutor")
     fun auditExecutor(): Executor {
         val executor = ThreadPoolTaskExecutor()

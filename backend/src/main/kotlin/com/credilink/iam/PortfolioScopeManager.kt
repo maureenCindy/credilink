@@ -45,9 +45,7 @@ class PortfolioScopeManager(
         val ROLE_MAP = mapOf(
             "Admin" to "portfolio-admin",
             "Finance" to "portfolio-finance",
-            "Loan Officer" to "portfolio-loan-officer",
-            "Auditor" to "portfolio-auditor",
-            "Viewer" to "portfolio-viewer"
+            "Loan Officer" to "portfolio-loan-officer"
         )
 
         val RESOURCES = mapOf(

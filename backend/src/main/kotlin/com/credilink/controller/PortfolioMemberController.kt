@@ -4,6 +4,7 @@ import com.credilink.dto.response.ApiResponse
 import com.credilink.iam.AuthContext
 import com.credilink.service.InviteMemberRequest
 import com.credilink.service.MemberResponse
+import com.credilink.iam.PortfolioScopeManager
 import com.credilink.service.PortfolioMemberService
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
@@ -32,7 +33,8 @@ data class ReassignRoleRequest(
 @RestController
 @RequestMapping("/api/v1/portfolios/{portfolioId}/members")
 class PortfolioMemberController(
-    private val memberService: PortfolioMemberService
+    private val memberService: PortfolioMemberService,
+    private val portfolioScopeManager: PortfolioScopeManager
 ) {
 
     @GetMapping("/me")
@@ -66,6 +68,14 @@ class PortfolioMemberController(
             inviterId = auth.userId,
             request = InviteMemberRequest(email = request.email, role = request.role)
         )
+
+        // Sync IAM after transaction commits — non-fatal if user doesn't exist in IAM yet
+        try {
+            portfolioScopeManager.assignScopedRole(auth.tenantId, portfolioId, UUID.fromString(member.userId), request.role)
+        } catch (_: Exception) {
+            // New user not in IAM yet — will be synced when they accept invite
+        }
+
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = member, message = "Invitation sent", status = 201))
     }

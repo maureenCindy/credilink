@@ -9,9 +9,6 @@ const PORTFOLIO_ROLE_LABELS: Record<string, string> = {
   ADMIN: 'Admin',
   FINANCE: 'Finance',
   LOAN_OFFICER: 'Loan Officer',
-  AUDITOR: 'Auditor',
-  VIEWER: 'Viewer',
-  LENDER: 'Lender',
 }
 
 export function Header() {

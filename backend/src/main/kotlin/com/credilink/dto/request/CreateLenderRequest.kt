@@ -16,7 +16,7 @@ data class CreateLenderRequest(
     @field:Size(max = 500, message = "Address must be at most 500 characters") val address: String? = null,
     @field:Size(max = 3, message = "Preferred currency must be at most 3 characters") val preferredCurrency: String? = "USD",
     @field:Size(max = 50, message = "Notification channel must be at most 50 characters") val notificationChannel: String? = "email",
-    @field:Valid val nextOfKin: CreateNextOfKinRequest,
+    @field:Valid val nextOfKin: CreateNextOfKinRequest? = null,
     @field:Valid val paymentMethods: List<CreateLenderPaymentMethodRequest>? = null
 )
 

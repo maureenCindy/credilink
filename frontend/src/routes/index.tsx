@@ -8,7 +8,7 @@ const LandingPage = lazy(() => import('@/pages/landing/LandingPage'))
 const InviteAcceptPage = lazy(() => import('@/pages/auth/InviteAcceptPage'))
 import AppLayout from '@/components/layout/AppLayout'
 const BorrowerDashboardPage = lazy(() => import('@/pages/dashboard/BorrowerDashboard'))
-const CreatePortfolioPage = lazy(() => import('@/pages/portfolios/CreatePortfolioPage'))
+const CreatePortfolioPage = lazy(() => import('@/pages/onboarding/GettingStartedPage'))
 const LenderListPage = lazy(() => import('@/pages/lenders/LenderListPage'))
 const LenderOnboardingPage = lazy(() => import('@/pages/lenders/LenderOnboardingPage'))
 const LenderDetailPage = lazy(() => import('@/pages/lenders/LenderDetailPage'))

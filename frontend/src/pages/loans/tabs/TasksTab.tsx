@@ -47,7 +47,7 @@ export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabPr
   const claimTask = useClaimTask()
   const reassignTask = useReassignTask()
   const [reassignTaskId, setReassignTaskId] = useState<string | null>(null)
-  const [reassignTab, setReassignTab] = useState<'individual' | 'group'>('individual')
+  const [reassignTab, setReassignTab] = useState<'individual' | 'role'>('individual')
 
   const { data: usersData } = useQuery({
     queryKey: queryKeys.users.list(),
@@ -230,8 +230,8 @@ function ParentTaskCard({
   reassignTask: any
   reassignTaskId: string | null
   setReassignTaskId: (id: string | null) => void
-  reassignTab: 'individual' | 'group'
-  setReassignTab: (tab: 'individual' | 'group') => void
+  reassignTab: 'individual' | 'role'
+  setReassignTab: (tab: 'individual' | 'role') => void
   usersData: any
   staffGroupsData: any
   commentTaskId: string | null
@@ -333,8 +333,8 @@ function TaskCard({
   reassignTask: any
   reassignTaskId: string | null
   setReassignTaskId: (id: string | null) => void
-  reassignTab: 'individual' | 'group'
-  setReassignTab: (tab: 'individual' | 'group') => void
+  reassignTab: 'individual' | 'role'
+  setReassignTab: (tab: 'individual' | 'role') => void
   usersData: any
   staffGroupsData: any
   commentTaskId: string | null
@@ -477,10 +477,10 @@ function TaskCard({
                         <User className="mr-1 inline h-3 w-3" />Individual
                       </button>
                       <button
-                        onClick={() => setReassignTab('group')}
+                        onClick={() => setReassignTab('role')}
                         className={cn(
                           'flex-1 px-3 py-1.5 text-[11px] font-medium',
-                          reassignTab === 'group' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground hover:text-foreground',
+                          reassignTab === 'role' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground hover:text-foreground',
                         )}
                       >
                         <Users className="mr-1 inline h-3 w-3" />Group
@@ -671,17 +671,17 @@ function CreateTaskForm({ loanId, onClose, onCreated }: {
         <div className="flex gap-1 mb-2">
           <button
             type="button"
-            onClick={() => { setAssignType('individual'); setAssignedGroupId('') }}
+            onClick={() => { setAssignType('individual'); setAssignedRole('') }}
             className={cn('h-7 rounded-md border px-2 text-[11px] font-medium', assignType === 'individual' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
           >
             Individual
           </button>
           <button
             type="button"
-            onClick={() => { setAssignType('group'); setAssignedTo('') }}
-            className={cn('h-7 rounded-md border px-2 text-[11px] font-medium', assignType === 'group' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
+            onClick={() => { setAssignType('role'); setAssignedTo('') }}
+            className={cn('h-7 rounded-md border px-2 text-[11px] font-medium', assignType === 'role' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
           >
-            Group
+            Role
           </button>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

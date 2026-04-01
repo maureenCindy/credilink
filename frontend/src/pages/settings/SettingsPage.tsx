@@ -960,8 +960,6 @@ const ROLE_DESCRIPTIONS: Record<string, string> = {
   'Admin': 'Full control over all portfolio resources, settings, and members.',
   'Finance': 'View/edit loans, record payments, view reports, export data.',
   'Loan Officer': 'Create and manage loans, onboard lenders, manage tasks.',
-  'Auditor': 'Read-only access to all data, reports, analytics, and audit trail.',
-  'Viewer': 'Read-only access to loan list and lender list.',
 }
 
 function AccountRolesSubTab() {

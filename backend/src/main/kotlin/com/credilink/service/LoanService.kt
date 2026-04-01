@@ -120,6 +120,7 @@ class LoanService(
             repaymentPeriods = request.repaymentPeriods
             status = LoanStatus.DRAFT
             notes = request.notes
+            assignedRole = request.assignedRole
             assignedTo = request.assignedOfficerId?.let { UUID.fromString(it) }
             this.createdBy = createdBy
         }
@@ -251,10 +252,8 @@ class LoanService(
         // Generate repayment schedule
         repaymentService.generateSchedule(savedLoan)
 
-        // Auto-create repayment tasks for each schedule entry
-        if (auth != null) {
-            createRepaymentTasks(savedLoan, auth.userId)
-        }
+        // Repayment tasks are created by RuleBasedScheduler based on portfolio automation rules
+        // — no upfront task creation needed here
 
         if (auth != null) {
             auditService.log(
@@ -601,52 +600,4 @@ class LoanService(
         auditService.log(tenantId = tenantId, userId = userId, action = AuditAction.UPDATE, entityType = "Loan", entityId = loan.id, description = description)
     }
 
-    private fun createRepaymentTasks(loan: Loan, createdBy: UUID) {
-        val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
-        if (schedules.isEmpty()) return
-
-        val tenantIdValue = loan.tenantId ?: throw IllegalStateException("Loan tenantId must not be null")
-        val tenant = tenantRepository.findById(tenantIdValue).orElse(null)
-        val reminderDays = tenant?.taskReminderDaysBefore?.toLong() ?: 3L
-        val today = LocalDate.now()
-
-        // Create parent task
-        val parentTask = Task().apply {
-            tenantId = loan.tenantId
-            title = "Manage loan ${loan.loanCode}"
-            description = "Parent task for all repayment tasks of loan ${loan.loanCode}"
-            assignedTo = loan.assignedTo ?: createdBy
-            assignedBy = createdBy
-            loanId = loan.id
-            priority = TaskPriority.MEDIUM
-            status = TaskStatus.OPEN
-            assignedRole = null
-        }
-        val savedParent = taskRepository.save(parentTask)
-
-        // Create sub-tasks for each repayment schedule
-        for (schedule in schedules) {
-            val isDueSoon = schedule.dueDate?.let { !it.isAfter(today.plusDays(reminderDays)) } ?: false
-            val task = Task().apply {
-                tenantId = loan.tenantId
-                title = "Process repayment for ${loan.loanCode} - Period ${schedule.periodNumber}"
-                description = "Process repayment of ${schedule.expectedAmount} due on ${schedule.dueDate} for loan ${loan.loanCode}"
-                assignedTo = loan.assignedTo ?: createdBy
-                assignedBy = createdBy
-                loanId = loan.id
-                dueDate = schedule.dueDate
-                priority = TaskPriority.MEDIUM
-                status = if (isDueSoon) TaskStatus.OPEN else TaskStatus.PENDING
-                assignedRole = null
-                parentTaskId = savedParent.id
-                category = TaskCategory.REPAYMENT
-            }
-            val savedTask = taskRepository.save(task)
-
-            // Only create reminder for OPEN tasks (not PENDING — scheduler will handle those)
-            if (savedTask.dueDate != null && savedTask.status == TaskStatus.OPEN) {
-                taskService.createTaskReminder(savedTask, tenantIdValue)
-            }
-        }
-    }
 }

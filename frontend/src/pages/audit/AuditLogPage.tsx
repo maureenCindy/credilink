@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useAuditLogs } from '@/hooks/useAuditLogs'
 import { PageHeader } from '@/components/common/PageHeader'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
@@ -18,11 +18,20 @@ const ENTITY_TYPES = [
   { value: 'Loan', label: 'Loan' },
   { value: 'Lender', label: 'Lender' },
   { value: 'Payment', label: 'Payment' },
-  { value: 'User', label: 'User' },
+  { value: 'Task', label: 'Task' },
+  { value: 'Report', label: 'Report' },
+  { value: 'ReportJob', label: 'Report Job' },
+  { value: 'Portfolio', label: 'Portfolio' },
   { value: 'Tenant', label: 'Tenant' },
+  { value: 'ExchangeRate', label: 'Exchange Rate' },
   { value: 'NextOfKin', label: 'Next of Kin' },
+  { value: 'User', label: 'User' },
 ] as const
-const ACTIONS = ['', 'CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'APPROVE', 'REJECT'] as const
+const ACTIONS = [
+  '', 'CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT',
+  'APPROVE', 'REJECT', 'EXPORT', 'IMPORT', 'VIEW',
+  'REASSIGN', 'STATUS_CHANGE', 'CLAIM', 'TIER_UPGRADE',
+] as const
 
 export default function AuditLogPage() {
   const [page, setPage] = useState(0)
@@ -108,9 +117,8 @@ export default function AuditLogPage() {
             </thead>
             <tbody className="divide-y">
               {logs.map((entry) => (
-                <>
+                <Fragment key={entry.id}>
                   <tr
-                    key={entry.id}
                     className="cursor-pointer hover:bg-muted/30"
                     tabIndex={0}
                     role="button"
@@ -167,7 +175,7 @@ export default function AuditLogPage() {
                         </td>
                       </tr>
                     )}
-                </>
+                </Fragment>
               ))}
             </tbody>
           </table>

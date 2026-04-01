@@ -74,6 +74,9 @@ class Loan : TenantAwareBaseEntity() {
     @Column(name = "assigned_to")
     var assignedTo: UUID? = null
 
+    @Column(name = "assigned_role", length = 50)
+    var assignedRole: String? = null
+
     @Column(name = "created_by")
     var createdBy: UUID? = null
 

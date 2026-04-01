@@ -163,6 +163,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
         interestRate: annualRate * 100,
         interestModel: data.interestModel,
         repaymentPeriods: data.repaymentPeriods,
+        assignedRole: data.assignedRole || undefined,
         assignedOfficerId: data.assignedOfficerId || undefined,
         notes: data.notes || undefined,
       },
@@ -388,11 +389,22 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   </div>
                 </div>
 
-                {/* Assigned officer */}
+                {/* Assign role */}
                 <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium text-muted-foreground">Assigned loan officer</label>
+                  <label className="text-[13px] font-medium text-muted-foreground">Assign role</label>
+                  <select {...register('assignedRole')} className={inputClass}>
+                    <option value="">Select role...</option>
+                    <option value="Admin">Admin</option>
+                    <option value="Finance">Finance</option>
+                    <option value="Loan Officer">Loan Officer</option>
+                  </select>
+                </div>
+
+                {/* Assign user (optional) */}
+                <div className="space-y-1.5">
+                  <label className="text-[13px] font-medium text-muted-foreground">Assign user <span className="text-muted-foreground/50">(optional)</span></label>
                   <select {...register('assignedOfficerId')} className={inputClass}>
-                    <option value="">Unassigned</option>
+                    <option value="">Unassigned — role members can claim</option>
                     {staffUsers.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.firstName} {u.lastName}
@@ -476,7 +488,8 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   />
                   <ReviewField label="Tenor" value={tenorMonths ? `${tenorMonths} months` : '—'} />
                   <ReviewField label="Repayment periods" value={watchAll.repaymentPeriods?.toString() ?? '\u2014'} />
-                  <ReviewField label="Assigned officer" value={selectedOfficer ? `${selectedOfficer.firstName} ${selectedOfficer.lastName}` : 'Unassigned'} />
+                  <ReviewField label="Assigned role" value={watchAll.assignedRole || 'None'} />
+                  <ReviewField label="Assigned user" value={selectedOfficer ? `${selectedOfficer.firstName} ${selectedOfficer.lastName}` : 'Unassigned'} />
                 </div>
 
                 {/* Schedule table */}

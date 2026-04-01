@@ -19,7 +19,7 @@ import { formatCurrency } from '@/lib/format'
 import { formatDate, formatDateTime } from '@/lib/date'
 import {
   ChevronLeft, Play, CheckCircle2, XCircle, Trash2, Hand, RotateCcw, Pencil,
-  User, Users, Calendar, Flag, ListTree, MessageSquare, Link as LinkIcon, Paperclip, Banknote, CreditCard,
+  User, Calendar, Flag, ListTree, MessageSquare, Link as LinkIcon, Paperclip, Banknote, CreditCard,
   Receipt, FileText, Download, UserRoundCog, Plus, Bell, AlertTriangle, Activity,
 } from 'lucide-react'
 import type { Task, ReassignTaskRequest, CreateTaskRequest } from '@/types/task.types'
@@ -71,7 +71,7 @@ export default function TaskDetailPage() {
   const [editDescription, setEditDescription] = useState('')
   const [recordPaymentTask, setRecordPaymentTask] = useState<Task | null>(null)
   const [reassigningTask, setReassigningTask] = useState<Task | null>(null)
-  const [reassignTab, setReassignTab] = useState<'individual' | 'group'>('individual')
+  const [reassignTab, setReassignTab] = useState<'individual' | 'role'>('individual')
   const [reassignValue, setReassignValue] = useState('')
 
   // Sub-task creation
@@ -884,8 +884,8 @@ export default function TaskDetailPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => { setReassignTab('group'); setReassignValue('') }}
-                    className={cn('inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium', reassignTab === 'group' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
+                    onClick={() => { setReassignTab('role'); setReassignValue('') }}
+                    className={cn('inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium', reassignTab === 'role' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
                   >
                     Group
                   </button>
@@ -915,7 +915,7 @@ export default function TaskDetailPage() {
                     ))}
                   </select>
                 )}
-                {reassignTab === 'group' && (
+                {reassignTab === 'role' && (
                   <p className="mt-1 text-xs text-muted-foreground">
                     Any member of this group can claim the task
                   </p>

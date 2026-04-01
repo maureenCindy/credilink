@@ -14,7 +14,7 @@ export function useDashboard() {
   })
 }
 
-// Legacy hooks — kept for any remaining references
+/** Used by LoanPreviewCalculatorPage for portfolio impact calculations */
 export function useAdminDashboard() {
   return useQuery({
     queryKey: queryKeys.dashboard.admin,
@@ -22,36 +22,5 @@ export function useAdminDashboard() {
       const { data } = await dashboardApi.getAdminDashboard()
       return data.data
     },
-  })
-}
-
-export function useLoanOfficerDashboard() {
-  return useQuery({
-    queryKey: queryKeys.dashboard.loanOfficer,
-    queryFn: async () => {
-      const { data } = await dashboardApi.getLoanOfficerDashboard()
-      return data.data
-    },
-  })
-}
-
-export function useStaffDashboard() {
-  return useQuery({
-    queryKey: queryKeys.dashboard.staff,
-    queryFn: async () => {
-      const { data } = await dashboardApi.getStaffDashboard()
-      return data.data
-    },
-  })
-}
-
-export function useCalendarEvents(start: string, end: string) {
-  return useQuery({
-    queryKey: queryKeys.dashboard.calendar(start, end),
-    queryFn: async () => {
-      const { data } = await dashboardApi.getCalendarEvents(start, end)
-      return data.data.events
-    },
-    enabled: !!start && !!end,
   })
 }

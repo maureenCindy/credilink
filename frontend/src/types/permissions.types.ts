@@ -24,6 +24,7 @@ export type PermissionEntity =
   | 'analytics'
   | 'reports'
   | 'auditlogs'
+  | 'settings'
 
 // ── Metadata types (from GET /api/v1/permissions/metadata) ──
 

@@ -13,6 +13,7 @@ data class CreateLoanRequest(
     @field:NotNull @field:DecimalMin("0.000001") val interestRate: BigDecimal,
     @field:NotNull @field:Min(1) val repaymentPeriods: Int,
     @field:Size(max = 2000) val notes: String? = null,
+    val assignedRole: String? = null,
     val assignedOfficerId: String? = null
 )
 

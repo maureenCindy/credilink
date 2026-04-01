@@ -31,6 +31,8 @@ function getReferenceLink(n: Notification): string | null {
   switch (n.referenceType) {
     case 'LOAN': return `/loans/${n.referenceId}`
     case 'LENDER': return `/lenders/${n.referenceId}`
+    case 'TASK': return `/tasks/${n.referenceId}`
+    case 'ReportJob': return '/reports'
     default: return null
   }
 }
