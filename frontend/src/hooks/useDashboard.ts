@@ -2,6 +2,19 @@ import { useQuery } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/query-keys'
 import { dashboardApi } from '@/api/dashboard.api'
 
+/** Primary hook — unified dashboard with all metrics */
+export function useDashboard() {
+  return useQuery({
+    queryKey: queryKeys.dashboard.unified,
+    queryFn: async () => {
+      const { data } = await dashboardApi.getUnifiedDashboard()
+      return data.data
+    },
+    staleTime: 2 * 60_000,
+  })
+}
+
+// Legacy hooks — kept for any remaining references
 export function useAdminDashboard() {
   return useQuery({
     queryKey: queryKeys.dashboard.admin,

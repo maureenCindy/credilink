@@ -53,6 +53,7 @@ export const queryKeys = {
   },
   dashboard: {
     admin: ['dashboard', 'admin'] as const,
+    unified: ['dashboard', 'unified'] as const,
     loanOfficer: ['dashboard', 'loan-officer'] as const,
     finance: ['dashboard', 'finance'] as const,
     investor: ['dashboard', 'investor'] as const,

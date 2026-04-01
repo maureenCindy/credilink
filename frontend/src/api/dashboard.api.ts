@@ -1,8 +1,13 @@
 import apiClient from './client'
 import type { ApiResponse } from '@/types/api.types'
-import type { AdminDashboard, CalendarResponseWrapper, LoanOfficerDashboard, StaffDashboard } from '@/types/dashboard.types'
+import type { AdminDashboard, CalendarResponseWrapper, LoanOfficerDashboard, StaffDashboard, UnifiedDashboard } from '@/types/dashboard.types'
 
 export const dashboardApi = {
+  /** Unified dashboard — returns all metrics, frontend gates by role */
+  getUnifiedDashboard: () =>
+    apiClient.get<ApiResponse<UnifiedDashboard>>('/dashboard/borrower'),
+
+  // Legacy endpoints (kept for backward compat, but no longer used by main dashboard)
   getAdminDashboard: () =>
     apiClient.get<ApiResponse<AdminDashboard>>('/dashboard/admin'),
 

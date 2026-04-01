@@ -105,8 +105,8 @@ export default function TaskDetailPage() {
 
   function openReassign(t: Task) {
     setReassigningTask(t)
-    setReassignTab(t.assignedGroupId ? 'group' : 'individual')
-    setReassignValue(t.assignedGroupId ?? t.assignedTo ?? '')
+    setReassignTab(t.assignedRole ? 'role' : 'individual')
+    setReassignValue(t.assignedRole ?? t.assignedTo ?? '')
   }
 
   function handleReassignSubmit(e: React.FormEvent) {
@@ -114,7 +114,7 @@ export default function TaskDetailPage() {
     if (!reassigningTask || !reassignValue) return
     const payload: ReassignTaskRequest = {
       assignedTo: reassignTab === 'individual' ? reassignValue : undefined,
-      assignedGroupId: reassignTab === 'group' ? reassignValue : undefined,
+      assignedRole: reassignTab === 'role' ? reassignValue : undefined,
     }
     reassignTask.mutate({ id: reassigningTask.id, data: payload }, {
       onSuccess: () => setReassigningTask(null),
@@ -391,18 +391,11 @@ export default function TaskDetailPage() {
               }
             />
           )}
-          {task.assignedGroupName && (
+          {task.assignedRole && (
             <DetailItem
               icon={<User className="h-4 w-4" />}
-              label="Group"
-              value={task.assignedGroupName}
-            />
-          )}
-          {task.claimedByName && (
-            <DetailItem
-              icon={<Hand className="h-4 w-4" />}
-              label="Claimed By"
-              value={`${task.claimedByName} (${formatDateTime(task.claimedAt)})`}
+              label="Assigned Role"
+              value={task.assignedRole}
             />
           )}
           {task.completedAt && (
@@ -987,13 +980,7 @@ function SubTaskRow({ task, updateStatus, hasLoan, onRecordPayment, canReassign,
       <div className="min-w-0 flex-1">
         <p className={cn('text-sm font-medium', isDone && 'line-through')}>{task.title}</p>
         <div className="mt-0.5 flex items-center gap-3 text-[11px] text-muted-foreground">
-          {task.assignedGroupName ? (
-            <span>
-              <Users className="mr-0.5 inline h-3 w-3" />
-              {task.assignedGroupName}
-              {task.claimedByName && ` (claimed by ${task.claimedByName})`}
-            </span>
-          ) : task.assignedToName ? (
+          {task.assignedToName ? (
             <span>{task.assignedToName}</span>
           ) : null}
           {task.dueDate && (

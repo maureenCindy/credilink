@@ -82,14 +82,14 @@ export const FILTER_SECTIONS = [
   },
 ]
 
-export type AssignmentType = 'individual' | 'group'
+export type AssignmentType = 'individual' | 'role'
 
 export interface TaskFormData {
   title: string
   description: string
   assignmentType: AssignmentType
   assignedTo: string
-  assignedGroupId: string
+  assignedRole: string
   loanId: string
   dueDate: string
   priority: string
@@ -98,7 +98,7 @@ export interface TaskFormData {
 }
 
 export const EMPTY_FORM: TaskFormData = {
-  title: '', description: '', assignmentType: 'individual', assignedTo: '', assignedGroupId: '', loanId: '', dueDate: '', priority: 'MEDIUM', category: '', parentTaskId: '',
+  title: '', description: '', assignmentType: 'individual', assignedTo: '', assignedRole: '', loanId: '', dueDate: '', priority: 'MEDIUM', category: '', parentTaskId: '',
 }
 
 export type { StaffGroup } from '@/types/staff-group.types'

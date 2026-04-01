@@ -52,12 +52,11 @@ class DashboardController(
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<CalendarResponse>> {
         val auth = AuthContext.current()
-        val groupIds = staffPermissionService.getUserGroupIds(auth.userId)
         val calendar = dashboardService.getCalendarEvents(
             tenantId = auth.tenantId,
             role = auth.role,
             userId = auth.userId,
-            userGroupIds = groupIds,
+            userRole = auth.role,
             start = start,
             end = end
         )
@@ -73,11 +72,10 @@ class DashboardController(
         val enabledEntities = permissions.featureAccess
             .filter { it.value.enabled }
             .keys
-        val groupIds = staffPermissionService.getUserGroupIds(auth.userId)
         val dashboard = dashboardService.getStaffDashboard(
             tenantId = auth.tenantId,
             userId = auth.userId,
-            userGroupIds = groupIds,
+            userRole = auth.role,
             enabledEntities = enabledEntities,
             masker = shaperFor(auth)
         )

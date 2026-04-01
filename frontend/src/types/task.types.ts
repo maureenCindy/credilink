@@ -17,11 +17,7 @@ export interface Task {
   status: TaskStatus
   completedAt?: string
   createdAt: string
-  assignedGroupId?: string
-  assignedGroupName?: string
-  claimedBy?: string
-  claimedByName?: string
-  claimedAt?: string
+  assignedRole?: string
   parentTaskId?: string
   category?: TaskCategory
   subTaskCount: number
@@ -62,7 +58,7 @@ export interface CreateTaskRequest {
   title: string
   description?: string
   assignedTo?: string
-  assignedGroupId?: string
+  assignedRole?: string
   loanId?: string
   dueDate?: string
   priority: string
@@ -74,7 +70,7 @@ export interface UpdateTaskRequest {
   title: string
   description?: string
   assignedTo?: string
-  assignedGroupId?: string
+  assignedRole?: string
   loanId?: string
   dueDate?: string
   priority: string
@@ -83,7 +79,7 @@ export interface UpdateTaskRequest {
 
 export interface ReassignTaskRequest {
   assignedTo?: string
-  assignedGroupId?: string
+  assignedRole?: string
 }
 
 export interface TaskSummary {
@@ -140,5 +136,5 @@ export interface TaskActivityEntry {
 export interface BulkReassignRequest {
   taskIds: string[]
   assignedTo?: string
-  assignedGroupId?: string
+  assignedRole?: string
 }

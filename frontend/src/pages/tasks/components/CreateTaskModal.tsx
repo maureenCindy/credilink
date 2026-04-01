@@ -67,17 +67,17 @@ export function CreateTaskModal({
             <div className="mt-1 flex gap-2">
               <button
                 type="button"
-                onClick={() => onFormChange({ ...form, assignmentType: 'individual', assignedGroupId: '' })}
+                onClick={() => onFormChange({ ...form, assignmentType: 'individual', assignedRole: '' })}
                 className={`inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium ${form.assignmentType === 'individual' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
               >
                 Individual
               </button>
               <button
                 type="button"
-                onClick={() => onFormChange({ ...form, assignmentType: 'group', assignedTo: '' })}
-                className={`inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium ${form.assignmentType === 'group' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+                onClick={() => onFormChange({ ...form, assignmentType: 'role', assignedTo: '' })}
+                className={`inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium ${form.assignmentType === 'role' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
               >
-                Group
+                Role
               </button>
             </div>
             {form.assignmentType === 'individual' ? (
@@ -94,14 +94,14 @@ export function CreateTaskModal({
               </select>
             ) : (
               <select
-                value={form.assignedGroupId}
-                onChange={(e) => onFormChange({ ...form, assignedGroupId: e.target.value })}
+                value={form.assignedRole}
+                onChange={(e) => onFormChange({ ...form, assignedRole: e.target.value })}
                 required
                 className="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm"
               >
-                <option value="">Select group...</option>
+                <option value="">Select role...</option>
                 {staffGroups.map((g) => (
-                  <option key={g.id} value={g.id}>{g.name}</option>
+                  <option key={g.id} value={g.name}>{g.name}</option>
                 ))}
               </select>
             )}

@@ -1,9 +1,8 @@
 import { Navigate } from 'react-router-dom'
 
 /**
- * Redirects /portfolios/:id/dashboard and /portfolios to the main dashboard.
- * With portfolio roles, there's one dashboard — no admin/staff split.
+ * Redirects legacy dashboard paths to the unified dashboard.
  */
 export default function DashboardRedirect() {
-  return <Navigate to="/dashboard/admin" replace />
+  return <Navigate to="/dashboard" replace />
 }

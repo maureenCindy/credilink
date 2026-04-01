@@ -18,7 +18,7 @@ class TaskSearchSpecification(
     private val loanId: UUID? = null,
     private val category: TaskCategory? = null,
     private val parentOnly: Boolean = false,
-    private val assignedGroupIds: List<UUID>? = null,
+    private val assignedRole: String? = null,
     portfolioId: UUID? = null,
     private val includeUnassigned: Boolean = false,
 ) : TenantSearchSpecification<Task>(tenantId, search, portfolioId) {
@@ -58,7 +58,7 @@ class TaskSearchSpecification(
             specs.add(Specification { root, _, cb -> cb.equal(root.get<TaskPriority>("priority"), p) })
         }
 
-        // Assignment scoping: user's own tasks, group tasks, and optionally unassigned
+        // Assignment scoping: user's own tasks, role tasks, and optionally unassigned
         if (assignedTo != null && includeUnassigned) {
             // Show tasks assigned to this user OR unassigned (workflow tasks anyone can claim)
             specs.add(Specification { root, _, cb ->
@@ -67,21 +67,24 @@ class TaskSearchSpecification(
                     cb.isNull(root.get<UUID>("assignedTo"))
                 )
             })
-        } else if (assignedTo != null && !assignedGroupIds.isNullOrEmpty()) {
+        } else if (assignedTo != null && assignedRole != null) {
+            // User's tasks + tasks assigned to their role (unclaimed)
             specs.add(Specification { root, _, cb ->
                 cb.or(
                     cb.equal(root.get<UUID>("assignedTo"), assignedTo),
-                    root.get<UUID>("assignedGroupId").`in`(assignedGroupIds)
+                    cb.and(
+                        cb.equal(root.get<String>("assignedRole"), assignedRole),
+                        cb.isNull(root.get<UUID>("assignedTo"))
+                    )
                 )
             })
         } else if (assignedTo != null) {
             specs.add(Specification { root, _, cb -> cb.equal(root.get<UUID>("assignedTo"), assignedTo) })
         } else if (includeUnassigned) {
-            // No specific user but include unassigned
             specs.add(Specification { root, _, cb -> cb.isNull(root.get<UUID>("assignedTo")) })
-        } else if (!assignedGroupIds.isNullOrEmpty()) {
+        } else if (assignedRole != null) {
             specs.add(Specification { root, _, cb ->
-                root.get<UUID>("assignedGroupId").`in`(assignedGroupIds)
+                cb.equal(root.get<String>("assignedRole"), assignedRole)
             })
         }
 

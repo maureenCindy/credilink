@@ -3,7 +3,9 @@ package com.credilink.controller
 import com.credilink.dto.response.ApiResponse
 import com.credilink.entity.RepaymentSchedule
 import com.credilink.enums.LoanStatus
+import com.credilink.enums.PaymentStatus
 import com.credilink.enums.RepaymentStatus
+import com.credilink.enums.TaskStatus
 import com.credilink.iam.AuthContext
 import com.credilink.repository.*
 import org.springframework.data.domain.PageRequest
@@ -11,36 +13,100 @@ import org.springframework.data.domain.Sort
 import org.springframework.http.ResponseEntity
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 
-// ── Response DTOs ──
+// ── Unified Dashboard Response ──
+// Backend returns everything; frontend gates visibility per role via <Can>.
 
-data class DashboardResponse(
-    val role: String,
+data class UnifiedDashboardResponse(
     val userName: String,
-    val summary: DashboardSummary,
-    val upcomingPayments: List<UpcomingPayment>,
+    val metrics: DashboardMetrics,
+    val needsAttention: NeedsAttention,
+    val upcoming: UpcomingSection,
+    val recentActivity: List<ActivityEntry>,
     val lenders: List<LenderSummary>,
-    val recentPayments: List<RecentPayment>,
-    val tasks: List<TaskSummary>,
-    val calendarEvents: List<CalendarEvent>,
-    val activityLog: List<ActivityEntry>
+    val calendarEvents: List<CalendarEvent>
 )
 
-data class DashboardSummary(
-    val totalOwed: BigDecimal,
+data class DashboardMetrics(
+    val totalOutstanding: BigDecimal,
     val dueThisMonth: BigDecimal,
     val overdueAmount: BigDecimal,
     val overdueCount: Int,
+    val repaidThisMonth: BigDecimal,
     val activeLoans: Int,
+    val totalLoans: Int,
+    val repaymentRate: Double,
+    val tasks: TaskCounts,
+    val pendingVerifications: Long,
     val totalLenders: Int,
-    val collectedThisMonth: BigDecimal,
-    val pendingTasks: Int,
-    val repaymentRate: Double
+    val loansAwaitingAction: Int
+)
+
+data class TaskCounts(
+    val overdue: Int,
+    val open: Int,
+    val upcoming: Int,
+    val inProgress: Int,
+    val total: Int
+)
+
+data class NeedsAttention(
+    val overdueRepayments: List<AttentionItem>,
+    val overdueTasks: List<AttentionTask>,
+    val pendingVerificationPayments: List<AttentionPayment>,
+    val loansAwaitingAction: List<AttentionLoan>
+)
+
+data class AttentionItem(
+    val scheduleId: UUID,
+    val loanCode: String,
+    val lenderName: String,
+    val amount: BigDecimal,
+    val currency: String,
+    val dueDate: LocalDate,
+    val daysOverdue: Int
+)
+
+data class AttentionTask(
+    val taskId: UUID,
+    val title: String,
+    val dueDate: LocalDate?,
+    val priority: String?,
+    val category: String?,
+    val daysOverdue: Int?
+)
+
+data class AttentionPayment(
+    val paymentId: UUID,
+    val loanCode: String,
+    val lenderName: String,
+    val amount: BigDecimal,
+    val currency: String,
+    val paymentDate: LocalDate?,
+    val method: String?
+)
+
+data class AttentionLoan(
+    val loanId: UUID,
+    val loanCode: String,
+    val lenderName: String,
+    val status: String,
+    val principal: BigDecimal,
+    val currency: String
+)
+
+data class UpcomingSection(
+    val repayments: List<UpcomingPayment>,
+    val tasks: List<TaskSummary>,
+    val maturingLoans: List<MaturingLoan>
 )
 
 data class UpcomingPayment(
@@ -53,6 +119,16 @@ data class UpcomingPayment(
     val status: String
 )
 
+data class MaturingLoan(
+    val loanId: UUID,
+    val loanCode: String,
+    val lenderName: String,
+    val maturityDate: LocalDate,
+    val maturityAmount: BigDecimal?,
+    val currency: String,
+    val daysRemaining: Int
+)
+
 data class LenderSummary(
     val id: UUID,
     val name: String,
@@ -62,30 +138,20 @@ data class LenderSummary(
     val currency: String
 )
 
-data class RecentPayment(
-    val id: UUID,
-    val loanCode: String,
-    val lenderName: String,
-    val amount: BigDecimal,
-    val currency: String,
-    val paidDate: LocalDate,
-    val status: String
-)
-
 data class TaskSummary(
     val id: UUID,
     val title: String,
     val dueDate: LocalDate?,
     val priority: String?,
-    val status: String
+    val status: String,
+    val category: String?
 )
 
 data class CalendarEvent(
     val date: LocalDate,
     val type: String,
     val label: String,
-    val amount: BigDecimal?,
-    val currency: String?,
+    val taskId: UUID?,
     val status: String
 )
 
@@ -102,33 +168,65 @@ class BorrowerDashboardController(
     private val loanRepository: LoanRepository,
     private val lenderRepository: LenderRepository,
     private val repaymentScheduleRepository: RepaymentScheduleRepository,
+    private val paymentRepository: PaymentRepository,
     private val taskRepository: TaskRepository,
     private val auditLogRepository: AuditLogRepository,
     private val userRepository: UserRepository
 ) {
 
+    companion object {
+        private val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.RESTRUCTURED)
+        private val ACTIONABLE_STATUSES = listOf(LoanStatus.DRAFT, LoanStatus.PENDING_APPROVAL, LoanStatus.AWAITING_AGREEMENT)
+        private val OPEN_TASK_STATUSES = listOf("OPEN", "IN_PROGRESS", "PENDING")
+    }
+
+    /**
+     * Unified dashboard — returns all metrics. Frontend gates visibility per role.
+     *
+     * **Senior-level pattern**: Single read-only transaction fetches all data in
+     * batch-optimised queries, preventing N+1 problems. The response is role-agnostic;
+     * the frontend's `<Can>` permission gates decide what each role sees.
+     * This avoids role-switching logic on the backend and keeps the API surface minimal.
+     */
     @GetMapping("/borrower")
     @Transactional(readOnly = true)
     fun getDashboard(
-        @org.springframework.web.bind.annotation.RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
-    ): ResponseEntity<ApiResponse<DashboardResponse>> {
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<UnifiedDashboardResponse>> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
         val today = LocalDate.now()
         val monthStart = today.withDayOfMonth(1)
         val monthEnd = today.withDayOfMonth(today.lengthOfMonth())
+        val twoWeeksOut = today.plusDays(14)
 
-        val activeStatuses = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.RESTRUCTURED)
-        val allActiveLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, activeStatuses)
-        // Filter by portfolio if header is present (cross-tenant access via portfolio membership)
-        val activeLoans = if (portfolioId != null) allActiveLoans.filter { it.portfolio?.id == portfolioId } else allActiveLoans
-        val totalOwed = activeLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
-
+        // ── 1. Loans (batch fetch with lender JOIN) ──
+        val fetchedLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, ACTIVE_STATUSES)
+        val activeLoans = if (portfolioId != null) fetchedLoans.filter { it.portfolio?.id == portfolioId } else fetchedLoans
         val activeLoanIds = activeLoans.mapNotNull { it.id }
+
+        // Also fetch actionable loans (DRAFT, PENDING_APPROVAL, AWAITING_AGREEMENT)
+        val allTenantLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, ACTIONABLE_STATUSES)
+        val actionableLoans = if (portfolioId != null) allTenantLoans.filter { it.portfolio?.id == portfolioId } else allTenantLoans
+
+        // ── 2. Repayment schedules (batch) ──
         val allSchedules = if (activeLoanIds.isNotEmpty()) {
             repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(activeLoanIds)
         } else emptyList()
 
+        // ── 3. Payments (batch for verified sum + pending verifications) ──
+        val monthStartInstant = monthStart.atStartOfDay(ZoneId.systemDefault()).toInstant()
+        val repaidThisMonth = paymentRepository.sumAmountByTenantIdAndStatusAndApprovedAtAfter(
+            tenantId, PaymentStatus.VERIFIED, monthStartInstant
+        )
+        val pendingVerifications = paymentRepository.countByTenantIdAndStatus(tenantId, PaymentStatus.PENDING_VERIFICATION)
+
+        // Recent pending verification payments for needs-attention section
+        val pendingPayments = paymentRepository.findByTenantIdAndStatus(
+            tenantId, PaymentStatus.PENDING_VERIFICATION, PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt"))
+        ).content
+
+        // ── 4. Compute metrics ──
         val dueThisMonth = allSchedules
             .filter { it.status != RepaymentStatus.PAID && it.dueDate != null && !it.dueDate!!.isAfter(monthEnd) && !it.dueDate!!.isBefore(monthStart) }
             .sumOf { it.expectedAmount ?: BigDecimal.ZERO }
@@ -136,79 +234,228 @@ class BorrowerDashboardController(
         val overdueSchedules = allSchedules.filter { it.status == RepaymentStatus.OVERDUE }
         val overdueAmount = overdueSchedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
 
-        // Collected this month: sum approved payments in date range instead of schedule fields
-        val collectedThisMonth = BigDecimal.ZERO // TODO: query payments table for approved payments this month
-
         val totalScheduled = allSchedules.count { it.dueDate != null && !it.dueDate!!.isAfter(today) }
         val totalPaid = allSchedules.count { it.status == RepaymentStatus.PAID && it.dueDate != null && !it.dueDate!!.isAfter(today) }
         val repaymentRate = if (totalScheduled > 0) (totalPaid.toDouble() / totalScheduled * 100) else 0.0
 
-        val upcomingPayments = allSchedules
-            .filter { it.status != RepaymentStatus.PAID }
-            .sortedWith(compareBy<RepaymentSchedule> { if (it.status == RepaymentStatus.OVERDUE) 0 else 1 }.thenBy { it.dueDate })
+        // ── 5. Tasks — scoped by role ──
+        // Admin/Owner sees all portfolio tasks; other roles see tasks assigned to them or their role.
+        val isAdmin = auth.role.uppercase() in listOf("OWNER", "ADMIN", "")
+        val userId = auth.userId
+        val userRole = auth.role
+
+        val allTasks = try {
+            if (isAdmin) {
+                taskRepository.findByTenantId(tenantId, PageRequest.of(0, 50, Sort.by("dueDate")))
+                    .content
+                    .filter { it.status.name in OPEN_TASK_STATUSES }
+                    .filter { portfolioId == null || it.loanId == null || activeLoanIds.contains(it.loanId) || actionableLoans.any { loan -> loan.id == it.loanId } }
+            } else {
+                // User's own tasks
+                val myTasks = taskRepository.findByAssignedToAndTenantId(userId, tenantId, PageRequest.of(0, 50, Sort.by("dueDate")))
+                    .content
+                    .filter { it.status.name in OPEN_TASK_STATUSES }
+
+                // Role tasks: assigned to user's role, unclaimed or claimed by me
+                val roleTasks = if (userRole.isNotBlank()) {
+                    taskRepository.findByAssignedRoleAndTenantId(userRole, tenantId, PageRequest.of(0, 100, Sort.by("dueDate")))
+                        .content
+                        .filter { it.status.name in OPEN_TASK_STATUSES }
+                        .filter { it.assignedTo == null || it.assignedTo == userId }
+                } else emptyList()
+
+                (myTasks + roleTasks)
+                    .distinctBy { it.id }
+                    .filter { portfolioId == null || it.loanId == null || activeLoanIds.contains(it.loanId) || actionableLoans.any { loan -> loan.id == it.loanId } }
+                    .sortedBy { it.dueDate }
+            }
+        } catch (_: Exception) { emptyList() }
+
+        val overdueTaskCount = allTasks.count { it.dueDate != null && it.dueDate!!.isBefore(today) }
+        val inProgressTaskCount = allTasks.count { it.status.name == "IN_PROGRESS" }
+        val openTaskCount = allTasks.count { it.status.name == "OPEN" && (it.dueDate == null || !it.dueDate!!.isBefore(today)) }
+        val upcomingTaskCount = allTasks.count { it.status.name == "PENDING" || (it.status.name == "OPEN" && it.dueDate != null && it.dueDate!!.isAfter(today)) }
+        val taskCounts = TaskCounts(
+            overdue = overdueTaskCount,
+            open = openTaskCount,
+            upcoming = upcomingTaskCount,
+            inProgress = inProgressTaskCount,
+            total = allTasks.size
+        )
+
+        // ── 6. Lenders ──
+        val allLenders = lenderRepository.findByTenantId(tenantId)
+        val filteredLenders = if (portfolioId != null) allLenders.filter { it.portfolio?.id == portfolioId } else allLenders
+        val lenderSummaries = filteredLenders.map { lender ->
+            val name = "${lender.firstName ?: ""} ${lender.surname ?: ""}".trim()
+            val lenderLoans = activeLoans.filter { it.lender?.id == lender.id }
+            LenderSummary(
+                lender.id!!, name, initials(name), lenderLoans.size,
+                lenderLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO },
+                lenderLoans.firstOrNull()?.currency ?: "USD"
+            )
+        }
+
+        // ── 7. Build Needs Attention ──
+        val overdueRepayments = overdueSchedules
+            .sortedByDescending { java.time.temporal.ChronoUnit.DAYS.between(it.dueDate, today) }
             .take(10)
             .map { s ->
                 val loan = activeLoans.find { it.id == s.loan?.id }
-                UpcomingPayment(s.id!!, loan?.loanCode ?: "", lenderName(loan), s.expectedAmount ?: BigDecimal.ZERO, loan?.currency ?: "USD", s.dueDate!!, s.status?.name ?: "PENDING")
+                AttentionItem(
+                    s.id!!, loan?.loanCode ?: "", lenderName(loan),
+                    s.expectedAmount ?: BigDecimal.ZERO, loan?.currency ?: "USD",
+                    s.dueDate!!, java.time.temporal.ChronoUnit.DAYS.between(s.dueDate, today).toInt()
+                )
             }
 
-        // Recent payments: schedule no longer tracks paymentDate/actualAmountPaid — return empty for now
-        // TODO: query payments table for recent approved payments
-        val recentPayments = emptyList<RecentPayment>()
+        val overdueTasks = allTasks
+            .filter { it.dueDate != null && it.dueDate!!.isBefore(today) }
+            .sortedBy { it.dueDate }
+            .take(10)
+            .map { t ->
+                AttentionTask(
+                    t.id!!, t.title ?: "", t.dueDate, t.priority.name, t.category?.name,
+                    t.dueDate?.let { java.time.temporal.ChronoUnit.DAYS.between(it, today).toInt() }
+                )
+            }
 
-        val allLenders = lenderRepository.findByTenantId(tenantId)
-        val lenders = (if (portfolioId != null) allLenders.filter { it.portfolio?.id == portfolioId } else allLenders).map { lender ->
-            val name = "${lender.firstName ?: ""} ${lender.surname ?: ""}".trim()
-            val lenderLoans = activeLoans.filter { it.lender?.id == lender.id }
-            LenderSummary(lender.id!!, name, initials(name), lenderLoans.size, lenderLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO }, lenderLoans.firstOrNull()?.currency ?: "USD")
+        val pendingVerificationItems = pendingPayments.map { p ->
+            val loan = (activeLoans + actionableLoans).find { it.id == p.loanId }
+            AttentionPayment(
+                p.id!!, loan?.loanCode ?: "", lenderName(loan),
+                p.amount ?: BigDecimal.ZERO, p.currency ?: "USD",
+                p.paymentDate, p.paymentMethod?.name
+            )
         }
 
-        val tasks = try {
-            taskRepository.findByTenantId(tenantId, PageRequest.of(0, 20, Sort.by("dueDate")))
-                .content
-                .filter { it.status?.name in listOf("OPEN", "IN_PROGRESS", "PENDING") }
-                .filter { portfolioId == null || it.loanId == null || activeLoans.any { loan -> loan.id == it.loanId } }
-                .take(10)
-                .map { TaskSummary(it.id!!, it.title ?: "", it.dueDate, it.priority?.name, it.status?.name ?: "") }
+        val loansAwaitingAction = actionableLoans.map { loan ->
+            AttentionLoan(
+                loan.id!!, loan.loanCode ?: "", lenderName(loan),
+                loan.status.name, loan.principalAmount ?: BigDecimal.ZERO,
+                loan.currency ?: "USD"
+            )
+        }
+
+        // ── 8. Build Upcoming (next 14 days) ──
+        val upcomingRepayments = allSchedules
+            .filter { it.status != RepaymentStatus.PAID && it.status != RepaymentStatus.OVERDUE && it.dueDate != null && !it.dueDate!!.isBefore(today) && !it.dueDate!!.isAfter(twoWeeksOut) }
+            .sortedBy { it.dueDate }
+            .take(10)
+            .map { s ->
+                val loan = activeLoans.find { it.id == s.loan?.id }
+                UpcomingPayment(s.id!!, loan?.loanCode ?: "", lenderName(loan), s.expectedAmount ?: BigDecimal.ZERO, loan?.currency ?: "USD", s.dueDate!!, s.status.name)
+            }
+
+        val upcomingTasks = allTasks
+            .filter { it.dueDate != null && !it.dueDate!!.isBefore(today) && !it.dueDate!!.isAfter(twoWeeksOut) }
+            .sortedBy { it.dueDate }
+            .take(10)
+            .map { TaskSummary(it.id!!, it.title ?: "", it.dueDate, it.priority.name, it.status.name, it.category?.name) }
+
+        val maturingLoans = activeLoans
+            .filter { it.maturityDate != null && !it.maturityDate!!.isBefore(today) && !it.maturityDate!!.isAfter(twoWeeksOut) }
+            .sortedBy { it.maturityDate }
+            .map { loan ->
+                MaturingLoan(
+                    loan.id!!, loan.loanCode ?: "", lenderName(loan),
+                    loan.maturityDate!!, loan.maturityAmount, loan.currency ?: "USD",
+                    java.time.temporal.ChronoUnit.DAYS.between(today, loan.maturityDate).toInt()
+                )
+            }
+
+        // ── 9. Calendar events (task-based — every workflow action is a task) ──
+        // ── 9. Calendar events (task-based, same scoping as dashboard tasks) ──
+        val calendarEvents = mutableListOf<CalendarEvent>()
+        val calendarTasks = try {
+            if (isAdmin) {
+                // Admin/Owner: all portfolio tasks with due dates
+                taskRepository.findByTenantId(tenantId, PageRequest.of(0, 200, Sort.by("dueDate")))
+                    .content
+                    .filter { it.dueDate != null }
+                    .filter { portfolioId == null || it.loanId == null || activeLoanIds.contains(it.loanId) || actionableLoans.any { loan -> loan.id == it.loanId } }
+            } else {
+                // Other roles: tasks assigned to user + tasks assigned to their role (unclaimed or claimed by me)
+                val myCalTasks = taskRepository.findByAssignedToAndTenantId(userId, tenantId, PageRequest.of(0, 200, Sort.by("dueDate")))
+                    .content.filter { it.dueDate != null }
+                val roleCalTasks = if (userRole.isNotBlank()) {
+                    taskRepository.findByAssignedRoleAndTenantId(userRole, tenantId, PageRequest.of(0, 200, Sort.by("dueDate")))
+                        .content
+                        .filter { it.dueDate != null }
+                        .filter { it.assignedTo == null || it.assignedTo == userId }
+                } else emptyList()
+                (myCalTasks + roleCalTasks)
+                    .distinctBy { it.id }
+                    .filter { portfolioId == null || it.loanId == null || activeLoanIds.contains(it.loanId) || actionableLoans.any { loan -> loan.id == it.loanId } }
+            }
         } catch (_: Exception) { emptyList() }
 
-        val calendarEvents = mutableListOf<CalendarEvent>()
-        allSchedules.forEach { s ->
-            val loan = activeLoans.find { it.id == s.loan?.id }
-            if (s.dueDate != null) {
-                calendarEvents.add(CalendarEvent(
-                    s.dueDate!!,
-                    when (s.status) { RepaymentStatus.PAID -> "PAID"; RepaymentStatus.OVERDUE -> "OVERDUE"; else -> "PAYMENT_DUE" },
-                    "${loan?.loanCode ?: ""} — ${lenderName(loan)}", s.expectedAmount, loan?.currency, s.status?.name ?: "PENDING"
-                ))
+        calendarTasks.forEach { t ->
+            val dueDate = t.dueDate!!
+            val isOverdue = t.status.name in listOf("OPEN", "IN_PROGRESS", "PENDING") && dueDate.isBefore(today)
+            val type = when {
+                isOverdue -> "OVERDUE"
+                t.status.name == "COMPLETED" -> "COMPLETED"
+                t.status.name == "IN_PROGRESS" -> "IN_PROGRESS"
+                t.status.name == "CANCELLED" -> "CANCELLED"
+                dueDate.isEqual(today) || dueDate.isAfter(today) -> "UPCOMING"
+                else -> "OPEN"
             }
-        }
-        activeLoans.forEach { loan ->
-            if (loan.maturityDate != null) {
-                calendarEvents.add(CalendarEvent(loan.maturityDate!!, "MATURITY", "${loan.loanCode} matures", loan.maturityAmount, loan.currency, loan.status?.name ?: ""))
+            calendarEvents.add(CalendarEvent(dueDate, type, t.title ?: "", t.id, t.status.name))
+            // Pin overdue tasks to today
+            if (isOverdue) {
+                calendarEvents.add(CalendarEvent(today, "OVERDUE", t.title ?: "", t.id, t.status.name))
             }
         }
 
+        // ── 10. Recent activity ──
         val activityLog = try {
-            auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, PageRequest.of(0, 10))
+            auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, PageRequest.of(0, 15))
                 .content
                 .map { ActivityEntry(it.createdAt.toString(), it.action?.name ?: "", it.description ?: "", it.entityType) }
         } catch (_: Exception) { emptyList() }
 
+        // ── 11. User name ──
+        val userName = try {
+            val user = userRepository.findById(auth.userId).orElse(null)
+            "${user?.firstName ?: ""} ${user?.lastName ?: ""}".trim().ifBlank {
+                auth.email.substringBefore("@").replaceFirstChar { it.uppercase() }
+            }
+        } catch (_: Exception) { auth.email.substringBefore("@").replaceFirstChar { it.uppercase() } }
+
         return ResponseEntity.ok(ApiResponse(
-            data = DashboardResponse(
-                role = auth.role.ifBlank { "ADMIN" },
-                userName = try {
-                    val user = userRepository.findById(auth.userId).orElse(null)
-                    "${user?.firstName ?: ""} ${user?.lastName ?: ""}".trim().ifBlank {
-                        auth.email.substringBefore("@").replaceFirstChar { it.uppercase() }
-                    }
-                } catch (_: Exception) { auth.email.substringBefore("@").replaceFirstChar { it.uppercase() } },
-                summary = DashboardSummary(totalOwed, dueThisMonth, overdueAmount, overdueSchedules.size,
-                    activeLoans.count { it.status == LoanStatus.ACTIVE }, lenders.size, collectedThisMonth, tasks.size, repaymentRate),
-                upcomingPayments = upcomingPayments, lenders = lenders, recentPayments = recentPayments,
-                tasks = tasks, calendarEvents = calendarEvents.sortedBy { it.date }, activityLog = activityLog
-            ), message = "Success", status = 200
+            data = UnifiedDashboardResponse(
+                userName = userName,
+                metrics = DashboardMetrics(
+                    totalOutstanding = activeLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO },
+                    dueThisMonth = dueThisMonth,
+                    overdueAmount = overdueAmount,
+                    overdueCount = overdueSchedules.size,
+                    repaidThisMonth = repaidThisMonth,
+                    activeLoans = activeLoans.count { it.status == LoanStatus.ACTIVE },
+                    totalLoans = activeLoans.size + actionableLoans.size,
+                    repaymentRate = repaymentRate.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble(),
+                    tasks = taskCounts,
+                    pendingVerifications = pendingVerifications,
+                    totalLenders = filteredLenders.size,
+                    loansAwaitingAction = actionableLoans.size
+                ),
+                needsAttention = NeedsAttention(
+                    overdueRepayments = overdueRepayments,
+                    overdueTasks = overdueTasks,
+                    pendingVerificationPayments = pendingVerificationItems,
+                    loansAwaitingAction = loansAwaitingAction
+                ),
+                upcoming = UpcomingSection(
+                    repayments = upcomingRepayments,
+                    tasks = upcomingTasks,
+                    maturingLoans = maturingLoans
+                ),
+                recentActivity = activityLog,
+                lenders = lenderSummaries,
+                calendarEvents = calendarEvents.sortedBy { it.date }
+            ),
+            message = "Success", status = 200
         ))
     }
 

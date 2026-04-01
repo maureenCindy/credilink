@@ -350,7 +350,7 @@ function TaskCard({
   const style = STATUS_STYLES[task.status] ?? STATUS_STYLES.OPEN
   const canStart = task.status === 'OPEN'
   const canComplete = task.status === 'IN_PROGRESS'
-  const canClaim = task.assignedGroupId && !task.claimedBy && task.status === 'OPEN'
+  const canClaim = task.assignedRole && !task.assignedTo && task.status === 'OPEN'
   const isDone = task.status === 'COMPLETED' || task.status === 'CANCELLED'
   const isRepayment = task.category === 'REPAYMENT'
   const hasMatchingEntry = isRepayment && repaymentSchedule?.some(
@@ -387,8 +387,8 @@ function TaskCard({
                   {task.assignedToName}
                 </span>
               )}
-              {task.assignedGroupName && (
-                <span>{task.assignedGroupName}{task.claimedByName ? ` (claimed by ${task.claimedByName})` : ''}</span>
+              {task.assignedRole && !task.assignedTo && (
+                <span>Role: {task.assignedRole}</span>
               )}
               {task.dueDate && (
                 <span className={cn(
@@ -512,12 +512,12 @@ function TaskCard({
                           <button
                             key={g.id}
                             onClick={() => {
-                              reassignTask.mutate({ id: task.id, data: { assignedGroupId: g.id } })
+                              reassignTask.mutate({ id: task.id, data: { assignedRole: g.name } })
                               setReassignTaskId(null)
                             }}
                             className={cn(
                               'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted',
-                              task.assignedGroupId === g.id && 'font-medium text-primary',
+                              task.assignedRole === g.name && 'font-medium text-primary',
                             )}
                           >
                             <div
@@ -527,7 +527,7 @@ function TaskCard({
                               {g.name?.[0]}
                             </div>
                             {g.name}
-                            {task.assignedGroupId === g.id && <span className="ml-auto text-[10px] text-muted-foreground">current</span>}
+                            {task.assignedRole === g.name && <span className="ml-auto text-[10px] text-muted-foreground">current</span>}
                           </button>
                         ))
                       )}
@@ -611,9 +611,9 @@ function CreateTaskForm({ loanId, onClose, onCreated }: {
 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [assignType, setAssignType] = useState<'individual' | 'group'>('individual')
+  const [assignType, setAssignType] = useState<'individual' | 'role'>('individual')
   const [assignedTo, setAssignedTo] = useState('')
-  const [assignedGroupId, setAssignedGroupId] = useState('')
+  const [assignedRole, setAssignedRole] = useState('')
   const [dueDate, setDueDate] = useState('')
   const [priority, setPriority] = useState('MEDIUM')
   const [taskCategory, setTaskCategory] = useState('')
@@ -629,7 +629,7 @@ function CreateTaskForm({ loanId, onClose, onCreated }: {
   })
   const groups = groupsData?.data ?? []
 
-  const hasAssignment = assignType === 'individual' ? !!assignedTo : !!assignedGroupId
+  const hasAssignment = assignType === 'individual' ? !!assignedTo : !!assignedRole
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -639,7 +639,7 @@ function CreateTaskForm({ loanId, onClose, onCreated }: {
         title: title.trim(),
         description: description.trim() || undefined,
         assignedTo: assignType === 'individual' ? assignedTo : undefined,
-        assignedGroupId: assignType === 'group' ? assignedGroupId : undefined,
+        assignedRole: assignType === 'role' ? assignedRole : undefined,
         loanId,
         dueDate: dueDate || undefined,
         priority,
@@ -700,13 +700,13 @@ function CreateTaskForm({ loanId, onClose, onCreated }: {
             </select>
           ) : (
             <select
-              value={assignedGroupId}
-              onChange={(e) => setAssignedGroupId(e.target.value)}
+              value={assignedRole}
+              onChange={(e) => setAssignedRole(e.target.value)}
               className="h-9 rounded-lg border bg-background px-2 text-xs outline-none focus:border-primary"
             >
-              <option value="">Assign to group...</option>
+              <option value="">Assign to role...</option>
               {groups.map((g: any) => (
-                <option key={g.id} value={g.id}>{g.name}</option>
+                <option key={g.id} value={g.name}>{g.name}</option>
               ))}
             </select>
           )}

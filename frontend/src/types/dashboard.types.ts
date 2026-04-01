@@ -1,5 +1,146 @@
 import type { Loan } from './loan.types'
 
+// ── Unified Dashboard ──
+
+export interface UnifiedDashboard {
+  userName: string
+  metrics: DashboardMetrics
+  needsAttention: NeedsAttention
+  upcoming: UpcomingSection
+  recentActivity: ActivityEntry[]
+  lenders: LenderSummary[]
+  calendarEvents: DashboardCalEvent[]
+}
+
+export interface DashboardMetrics {
+  totalOutstanding: number
+  dueThisMonth: number
+  overdueAmount: number
+  overdueCount: number
+  repaidThisMonth: number
+  activeLoans: number
+  totalLoans: number
+  repaymentRate: number
+  tasks: TaskCounts
+  pendingVerifications: number
+  totalLenders: number
+  loansAwaitingAction: number
+}
+
+export interface TaskCounts {
+  overdue: number
+  open: number
+  upcoming: number
+  inProgress: number
+  total: number
+}
+
+export interface NeedsAttention {
+  overdueRepayments: AttentionItem[]
+  overdueTasks: AttentionTask[]
+  pendingVerificationPayments: AttentionPayment[]
+  loansAwaitingAction: AttentionLoan[]
+}
+
+export interface AttentionItem {
+  scheduleId: string
+  loanCode: string
+  lenderName: string
+  amount: number
+  currency: string
+  dueDate: string
+  daysOverdue: number
+}
+
+export interface AttentionTask {
+  taskId: string
+  title: string
+  dueDate: string | null
+  priority: string | null
+  category: string | null
+  daysOverdue: number | null
+}
+
+export interface AttentionPayment {
+  paymentId: string
+  loanCode: string
+  lenderName: string
+  amount: number
+  currency: string
+  paymentDate: string | null
+  method: string | null
+}
+
+export interface AttentionLoan {
+  loanId: string
+  loanCode: string
+  lenderName: string
+  status: string
+  principal: number
+  currency: string
+}
+
+export interface UpcomingSection {
+  repayments: UpcomingPayment[]
+  tasks: UpcomingTask[]
+  maturingLoans: MaturingLoan[]
+}
+
+export interface UpcomingPayment {
+  id: string
+  loanCode: string
+  lenderName: string
+  amount: number
+  currency: string
+  dueDate: string
+  status: string
+}
+
+export interface UpcomingTask {
+  id: string
+  title: string
+  dueDate: string | null
+  priority: string | null
+  status: string
+  category: string | null
+}
+
+export interface MaturingLoan {
+  loanId: string
+  loanCode: string
+  lenderName: string
+  maturityDate: string
+  maturityAmount: number | null
+  currency: string
+  daysRemaining: number
+}
+
+export interface LenderSummary {
+  id: string
+  name: string
+  initials: string
+  activeLoans: number
+  totalOutstanding: number
+  currency: string
+}
+
+export interface DashboardCalEvent {
+  date: string
+  type: string
+  label: string
+  taskId: string | null
+  status: string
+}
+
+export interface ActivityEntry {
+  timestamp: string
+  action: string
+  description: string
+  entityType: string | null
+}
+
+// ── Legacy types kept for existing admin dashboard components ──
+
 export interface AdminDashboard {
   kpis: DashboardKpis
   cashFlowForecast: ForecastBand[]
@@ -129,7 +270,7 @@ export interface LoanOfficerDashboard {
   recentLoans: Loan[]
 }
 
-// ── Staff Dashboard (permission-aware sections) ──
+// ── Staff Dashboard ──
 
 export interface StaffDashboard {
   tasks: StaffTaskSection | null

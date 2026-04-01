@@ -52,10 +52,7 @@ class TaskController(
     private fun shaperFor(auth: AuthContext) =
         staffPermissionService.getResponseShaper(auth.userId, auth.tenantId, auth.role)
 
-    private fun userGroupIds(auth: AuthContext): List<UUID> {
-        val memberships = staffPermissionService.getUserGroupIds(auth.userId)
-        return memberships
-    }
+    private fun userRole(auth: AuthContext): String = auth.role
 
     @GetMapping
     @RequiresPermission(resource = "tasks", action = "read")
@@ -81,7 +78,7 @@ class TaskController(
         val (tasks, pagination) = taskService.getTasks(
             auth.tenantId, search, status, priority, scopedAssignedTo, loanId, pageable,
             parentOnly = parentOnly, category = category, masker = masker,
-            assignedGroupIds = null, portfolioId = portfolioId, includeUnassigned = includeUnassigned
+            assignedRole = null, portfolioId = portfolioId, includeUnassigned = includeUnassigned
         )
         return ResponseEntity.ok(
             ApiResponse(data = tasks, message = "Success", status = 200, pagination = pagination)
@@ -95,10 +92,9 @@ class TaskController(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
         val auth = AuthContext.current()
-        val groupIds = userGroupIds(auth)
         val (tasks, pagination) = taskService.getTasks(
             auth.tenantId, null, null, null, auth.userId, null, pageable,
-            masker = shaperFor(auth), assignedGroupIds = groupIds, portfolioId = portfolioId
+            masker = shaperFor(auth), assignedRole = userRole(auth), portfolioId = portfolioId
         )
         return ResponseEntity.ok(
             ApiResponse(data = tasks, message = "Success", status = 200, pagination = pagination)
@@ -111,7 +107,7 @@ class TaskController(
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<TaskSummaryResponse>> {
         val auth = AuthContext.current()
-        val summary = taskService.getTaskSummary(auth.tenantId, auth.userId, userGroupIds(auth))
+        val summary = taskService.getTaskSummary(auth.tenantId, auth.userId, userRole(auth))
         return ResponseEntity.ok(ApiResponse(data = summary, message = "Success", status = 200))
     }
 

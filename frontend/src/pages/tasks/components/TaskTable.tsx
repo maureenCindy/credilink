@@ -120,16 +120,12 @@ export function TaskTable({
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    {task.assignedGroupName ? (
-                      <div>
-                        <span className="text-xs text-muted-foreground">Group:</span>{' '}
-                        <span>{task.assignedGroupName}</span>
-                        {task.claimedByName && (
-                          <span className="ml-1 text-xs text-muted-foreground">(claimed by {task.claimedByName})</span>
-                        )}
-                      </div>
+                    {task.assignedToName ? (
+                      <span>{task.assignedToName}</span>
+                    ) : task.assignedRole ? (
+                      <span className="text-xs text-muted-foreground">Role: {task.assignedRole}</span>
                     ) : (
-                      <span>{task.assignedToName ?? '—'}</span>
+                      <span>—</span>
                     )}
                   </td>
                   {isFieldVisible('tasks', 'priority') && (

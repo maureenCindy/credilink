@@ -620,7 +620,7 @@ class LoanService(
             loanId = loan.id
             priority = TaskPriority.MEDIUM
             status = TaskStatus.OPEN
-            assignedGroupId = null
+            assignedRole = null
         }
         val savedParent = taskRepository.save(parentTask)
 
@@ -637,7 +637,7 @@ class LoanService(
                 dueDate = schedule.dueDate
                 priority = TaskPriority.MEDIUM
                 status = if (isDueSoon) TaskStatus.OPEN else TaskStatus.PENDING
-                assignedGroupId = null
+                assignedRole = null
                 parentTaskId = savedParent.id
                 category = TaskCategory.REPAYMENT
             }

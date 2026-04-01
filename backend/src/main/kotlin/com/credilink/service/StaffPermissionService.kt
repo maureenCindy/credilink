@@ -5,6 +5,7 @@ import com.credilink.dto.response.UserPermissionsResponse
 import com.credilink.exception.ForbiddenException
 import com.credilink.iam.PortfolioScopeManager
 import com.credilink.permission.PermissionRegistry
+import com.credilink.repository.PortfolioMemberRepository
 import com.credilink.repository.UserRepository
 import com.credilink.permission.ResponseShaper
 import dev.mpofusindie.iam.service.PermissionResolverService
@@ -26,6 +27,7 @@ import java.util.UUID
 @Service
 class StaffPermissionService(
     private val userRepository: UserRepository,
+    private val portfolioMemberRepository: PortfolioMemberRepository,
     private val permissionResolverService: PermissionResolverService,
     private val scopeService: ScopeService
 ) {
@@ -122,11 +124,15 @@ class StaffPermissionService(
 
     /**
      * Get all group IDs a user belongs to.
-     * TODO: StaffGroup membership removed — returns empty until portfolio roles replace this.
+     * Returns the portfolio role IDs for the current user.
+     * Tasks assigned to a role (via assignedGroupId = portfolioRole.id) are visible
+     * to all members with that role — they can see and claim them.
      */
     @Transactional(readOnly = true)
     fun getUserGroupIds(userId: UUID): List<UUID> {
-        return emptyList()
+        return portfolioMemberRepository.findByUserId(userId)
+            .filter { it.status == "ACTIVE" || it.status == "ACCEPTED" }
+            .mapNotNull { it.portfolioRole?.id }
     }
 
     private fun buildNoAccessResponse(role: String): UserPermissionsResponse {

@@ -111,7 +111,7 @@ class DashboardService(
     fun getStaffDashboard(
         tenantId: UUID,
         userId: UUID,
-        userGroupIds: List<UUID>,
+        userRole: String,
         enabledEntities: Set<String>,
         masker: ResponseShaper = ResponseShaper.OWNER_BYPASS
     ): StaffDashboardResponse {
@@ -122,30 +122,26 @@ class DashboardService(
         val tasks = if ("tasks" in enabledEntities) {
             val weekEnd = today.plusDays(7)
 
-            // Combined: [status, count] grouped by status — 1 query instead of 2
             val userStatusCounts = taskRepository.countLeafTasksByAssignedToAndTenantIdGroupByStatus(userId, tenantId, openStatuses)
                 .associate { (it[0] as TaskStatus) to (it[1] .toLongSafe()) }
             var myOpen = userStatusCounts[TaskStatus.OPEN] ?: 0L
             var myInProgress = userStatusCounts[TaskStatus.IN_PROGRESS] ?: 0L
 
-            // Combined: [overdueCount, dueSoonCount] — 1 query instead of 2
             val userDateCountsRaw = taskRepository.countOverdueAndDueSoonByAssignedTo(userId, tenantId, openStatuses, today, weekEnd)
             val userDateCounts = unwrapRow(userDateCountsRaw)
             var myOverdue = (userDateCounts[0] as? Long) ?: 0L
             var dueSoon = (userDateCounts[1] as? Long) ?: 0L
 
-            if (userGroupIds.isNotEmpty()) {
-                // Combined: 1 query instead of 2
-                val groupStatusCounts = taskRepository.countLeafTasksByAssignedGroupIdInAndTenantIdGroupByStatus(userGroupIds, tenantId, openStatuses)
+            if (userRole.isNotBlank()) {
+                val roleStatusCounts = taskRepository.countLeafTasksByAssignedRoleAndTenantIdGroupByStatus(userRole, tenantId, openStatuses)
                     .associate { (it[0] as TaskStatus) to (it[1] .toLongSafe()) }
-                myOpen += groupStatusCounts[TaskStatus.OPEN] ?: 0L
-                myInProgress += groupStatusCounts[TaskStatus.IN_PROGRESS] ?: 0L
+                myOpen += roleStatusCounts[TaskStatus.OPEN] ?: 0L
+                myInProgress += roleStatusCounts[TaskStatus.IN_PROGRESS] ?: 0L
 
-                // Combined: 1 query instead of 2
-                val groupDateCountsRaw = taskRepository.countOverdueAndDueSoonByAssignedGroupIdIn(userGroupIds, tenantId, openStatuses, today, weekEnd)
-                val groupDateCounts = unwrapRow(groupDateCountsRaw)
-                myOverdue += (groupDateCounts[0] as? Long) ?: 0L
-                dueSoon += (groupDateCounts[1] as? Long) ?: 0L
+                val roleDateCountsRaw = taskRepository.countOverdueAndDueSoonByAssignedRole(userRole, tenantId, openStatuses, today, weekEnd)
+                val roleDateCounts = unwrapRow(roleDateCountsRaw)
+                myOverdue += (roleDateCounts[0] as? Long) ?: 0L
+                dueSoon += (roleDateCounts[1] as? Long) ?: 0L
             }
 
             val upcoming = taskRepository.findByAssignedToAndTenantIdAndStatusInOrderByDueDateAsc(
@@ -161,7 +157,6 @@ class DashboardService(
                 )
             }
 
-            // Completed this week
             val weekStart = today.with(java.time.DayOfWeek.MONDAY)
             val completedThisWeek = taskRepository.countLeafCompletedByAssignedToAndTenantIdAndCompletedAtBetween(
                 userId, tenantId,
@@ -169,9 +164,8 @@ class DashboardService(
                 today.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
             )
 
-            // Claimable tasks in group queue
-            val claimableCount = if (userGroupIds.isNotEmpty()) {
-                taskRepository.countClaimableByGroupIds(userGroupIds, tenantId)
+            val claimableCount = if (userRole.isNotBlank()) {
+                taskRepository.countClaimableByRole(userRole, tenantId)
             } else 0L
 
             StaffTaskSection(
@@ -253,7 +247,7 @@ class DashboardService(
         tenantId: UUID,
         role: String,
         userId: UUID,
-        userGroupIds: List<UUID>,
+        userRole: String,
         start: LocalDate,
         end: LocalDate
     ): CalendarResponse {
@@ -268,13 +262,12 @@ class DashboardService(
             val userTasks = taskRepository.findLeafTasksByAssignedToAndTenantIdAndDueDateBetweenAndStatusIn(
                 userId, tenantId, taskStatuses, start, end
             )
-            val groupTasks = if (userGroupIds.isNotEmpty()) {
-                taskRepository.findLeafTasksByAssignedGroupIdInAndTenantIdAndDueDateBetweenAndStatusIn(
-                    userGroupIds, tenantId, taskStatuses, start, end
+            val roleTasks = if (userRole.isNotBlank()) {
+                taskRepository.findLeafTasksByAssignedRoleAndTenantIdAndDueDateBetweenAndStatusIn(
+                    userRole, tenantId, taskStatuses, start, end
                 )
             } else emptyList()
-            // Deduplicate (a task assigned to user AND their group)
-            (userTasks + groupTasks).distinctBy { it.id }
+            (userTasks + roleTasks).distinctBy { it.id }
         }
 
         tasks.forEach { task ->

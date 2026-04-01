@@ -13,7 +13,7 @@ data class CreateTaskRequest(
 
     val assignedTo: String? = null,
 
-    val assignedGroupId: String? = null,
+    val assignedRole: String? = null,
 
     val loanId: String? = null,
 
@@ -39,7 +39,7 @@ data class UpdateTaskRequest(
 
     val assignedTo: String? = null,
 
-    val assignedGroupId: String? = null,
+    val assignedRole: String? = null,
 
     val loanId: String? = null,
 
@@ -55,13 +55,13 @@ data class UpdateTaskRequest(
 
 data class ReassignTaskRequest(
     val assignedTo: String? = null,
-    val assignedGroupId: String? = null
+    val assignedRole: String? = null
 )
 
 data class BulkReassignRequest(
     val taskIds: List<String>,
     val assignedTo: String? = null,
-    val assignedGroupId: String? = null
+    val assignedRole: String? = null
 )
 
 data class CreateTaskReminderRequest(
