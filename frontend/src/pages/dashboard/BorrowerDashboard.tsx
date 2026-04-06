@@ -208,8 +208,8 @@ function MiniCalendar({ events, nav }: { events: DashboardCalEvent[]; nav: Retur
 
 // ── Tasks Card (overdue first, then upcoming — max 2 each, lender-card style) ──
 
-function TasksCard({ overdue, upcoming, nav }: { overdue: AttentionTask[]; upcoming: UpcomingTaskType[]; nav: ReturnType<typeof useNavigate> }) {
-  const total = overdue.length + upcoming.length
+function TasksCard({ overdue, inProgress, upcoming, nav }: { overdue: AttentionTask[]; inProgress: UpcomingTaskType[]; upcoming: UpcomingTaskType[]; nav: ReturnType<typeof useNavigate> }) {
+  const total = overdue.length + inProgress.length + upcoming.length
   if (total === 0) {
     return (
       <Section title="Tasks" icon={<CheckSquare className="h-4 w-4" />} link={() => nav('/tasks')} linkLabel="View all" empty="No tasks right now." />
@@ -238,6 +238,25 @@ function TasksCard({ overdue, upcoming, nav }: { overdue: AttentionTask[]; upcom
           </div>
         )}
 
+        {/* In Progress — max 2 */}
+        {inProgress.slice(0, 2).map((t) => (
+          <div key={t.id} className="flex items-center justify-between px-5 py-3 cursor-pointer hover:bg-muted/30" onClick={() => nav(`/tasks/${t.id}`)}>
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-950"><CheckSquare className="h-4 w-4 text-blue-600" /></div>
+              <div>
+                <p className="text-sm font-medium">{t.title}</p>
+                <p className="text-xs text-blue-500">In progress{t.category ? ` · ${t.category}` : ''}</p>
+              </div>
+            </div>
+            <Badge status={t.status} />
+          </div>
+        ))}
+        {inProgress.length > 2 && (
+          <div className="px-5 py-2">
+            <button onClick={() => nav('/tasks')} className="text-xs text-primary hover:underline">+{inProgress.length - 2} more in progress</button>
+          </div>
+        )}
+
         {/* Upcoming — max 2 */}
         {upcoming.slice(0, 2).map((t) => (
           <div key={t.id} className="flex items-center justify-between px-5 py-3 cursor-pointer hover:bg-muted/30" onClick={() => nav(`/tasks/${t.id}`)}>
@@ -245,7 +264,7 @@ function TasksCard({ overdue, upcoming, nav }: { overdue: AttentionTask[]; upcom
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-purple-100 dark:bg-purple-950"><CheckSquare className="h-4 w-4 text-purple-600" /></div>
               <div>
                 <p className="text-sm font-medium">{t.title}</p>
-                <p className="text-xs text-muted-foreground">{t.category ? `${t.category} · ` : ''}Due {fmtShort(t.dueDate!)}</p>
+                <p className="text-xs text-muted-foreground">{t.category ? `${t.category} · ` : ''}{t.dueDate ? `Due ${fmtShort(t.dueDate)}` : 'No due date'}</p>
               </div>
             </div>
             <Badge status={t.status} />
@@ -306,11 +325,17 @@ export default function BorrowerDashboardPage() {
   const nav = useNavigate()
   const [tab, setTab] = useState<'overview' | 'calendar'>('overview')
   const portfolios = usePortfolios()
+  const portfolioLoading = usePortfolioStore((s) => s.isLoading)
   const onboardingComplete = usePortfolioStore((s) => s.onboardingComplete)
   const { data: d, isLoading, isError } = useDashboard()
 
-  // Show onboarding wizard if no portfolio or wizard not completed
-  if (portfolios.length === 0 || !onboardingComplete) {
+  // Auto-detect: if portfolio exists but flag was cleared (e.g. localStorage reset), fix it
+  if (portfolios.length > 0 && !onboardingComplete) {
+    usePortfolioStore.getState().setOnboardingComplete(true)
+  }
+
+  // Show onboarding wizard only if no portfolio exists (and not still loading)
+  if (!portfolioLoading && portfolios.length === 0) {
     return <Suspense fallback={<div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>}><GettingStartedPage /></Suspense>
   }
 
@@ -353,14 +378,18 @@ export default function BorrowerDashboardPage() {
           icon={<AlertTriangle className="h-4 w-4" />}
           color={m.overdueCount > 0 ? 'red' : 'green'}
         />
-        <Kpi
-          label="Active Loans"
-          value={String(m.activeLoans)}
-          sub={`${m.totalLenders} lender(s)`}
-          icon={<Landmark className="h-4 w-4" />}
-          color="slate"
-          onClick={() => nav('/loans')}
-        />
+        <div className="rounded-lg border border-border bg-card p-4 cursor-pointer hover:border-primary/30 transition-colors" onClick={() => nav('/loans')}>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">Loans</span>
+            <div className="rounded-md p-1.5 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"><Landmark className="h-4 w-4" /></div>
+          </div>
+          <p className="mt-2 text-2xl font-bold text-foreground">{m.totalLoans}</p>
+          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+            {m.draftLoans > 0 && <span className="flex items-center gap-1 text-xs"><span className="h-1.5 w-1.5 rounded-full bg-slate-400" /><span className="font-medium">{m.draftLoans}</span> draft</span>}
+            {m.activeLoans > 0 && <span className="flex items-center gap-1 text-xs"><span className="h-1.5 w-1.5 rounded-full bg-green-500" /><span className="font-medium">{m.activeLoans}</span> active</span>}
+            {m.totalLoans === 0 && <span className="text-xs text-muted-foreground">No loans</span>}
+          </div>
+        </div>
         {/* Tasks breakdown card */}
         <div className="rounded-lg border border-border bg-card p-4 cursor-pointer hover:border-primary/30 transition-colors" onClick={() => nav('/tasks')}>
           <div className="flex items-center justify-between">
@@ -390,7 +419,7 @@ export default function BorrowerDashboardPage() {
         <div className="space-y-6">
           {/* Row 1: Tasks (left) | Quick Actions (right) */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <TasksCard overdue={needsAttention.overdueTasks} upcoming={upcoming.tasks} nav={nav} />
+            <TasksCard overdue={needsAttention.overdueTasks} inProgress={upcoming.inProgressTasks} upcoming={upcoming.tasks} nav={nav} />
 
             <Section title="Quick Actions" icon={<ArrowRight className="h-4 w-4" />}>
               <div className="divide-y divide-border">

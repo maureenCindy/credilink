@@ -45,7 +45,7 @@ class AuditLogController(
     ): ResponseEntity<ApiResponse<List<AuditLogResponse>>> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
-        val isAdmin = auth.role.uppercase() in listOf("OWNER", "ADMIN", "")
+        val isAdmin = auth.role.equals("Admin", ignoreCase = true) || auth.role.equals("Owner", ignoreCase = true)
 
         // Admin sees all logs; other roles see only their own actions
         val scopedUserId = if (isAdmin) userId else auth.userId

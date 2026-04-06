@@ -1,6 +1,7 @@
 package com.credilink.messaging
 
 import com.credilink.enums.EmailProvider
+import com.credilink.repository.PortfolioRepository
 import com.credilink.repository.TenantEmailConfigRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.TenantSmsConfigRepository
@@ -18,6 +19,7 @@ class MessagingFactory(
     private val emailConfigRepository: TenantEmailConfigRepository,
     private val smsConfigRepository: TenantSmsConfigRepository,
     private val tenantRepository: TenantRepository,
+    private val portfolioRepository: PortfolioRepository,
     private val objectMapper: ObjectMapper,
     private val restTemplate: RestTemplate,
     @Value("\${app.email.provider:smtp}") private val emailProvider: String,
@@ -107,6 +109,18 @@ class MessagingFactory(
      * Resolves branding for a tenant. Falls back to platform defaults if tenant not found.
      */
     fun getTenantBranding(tenantId: UUID): TenantBranding {
+        // Try portfolio branding first (from active portfolios for this tenant)
+        val portfolios = portfolioRepository.findByTenantId(tenantId)
+        val portfolio = portfolios.firstOrNull()
+        if (portfolio != null && !portfolio.brandColor.isNullOrBlank()) {
+            return TenantBranding(
+                orgName = portfolio.name ?: "RepayIntel",
+                brandColor = portfolio.brandColor ?: "#18181b",
+                logoUrl = portfolio.logoUrl
+            )
+        }
+
+        // Fallback to tenant branding
         val tenant = tenantRepository.findById(tenantId).orElse(null)
             ?: return TenantBranding.PLATFORM
 
@@ -115,5 +129,17 @@ class MessagingFactory(
             brandColor = tenant.brandColor,
             logoUrl = tenant.logoUrl
         )
+    }
+
+    fun getPortfolioBranding(portfolioId: UUID, tenantId: UUID): TenantBranding {
+        val portfolio = portfolioRepository.findById(portfolioId).orElse(null)
+        if (portfolio != null) {
+            return TenantBranding(
+                orgName = portfolio.name ?: "RepayIntel",
+                brandColor = portfolio.brandColor ?: "#18181b",
+                logoUrl = portfolio.logoUrl
+            )
+        }
+        return getTenantBranding(tenantId)
     }
 }

@@ -74,6 +74,8 @@ CREATE TABLE portfolios (
     quiet_hours_start       VARCHAR(5) DEFAULT '22:00',
     quiet_hours_end         VARCHAR(5) DEFAULT '07:00',
     max_reminders_per_loan  INT NOT NULL DEFAULT 5,
+    brand_color             VARCHAR(20),
+    logo_url                VARCHAR(500),
     verdict_green_max_rate  NUMERIC(5,2) DEFAULT 6.00,
     verdict_green_max_tenor INT DEFAULT 12,
     verdict_amber_max_rate  NUMERIC(5,2) DEFAULT 10.00,

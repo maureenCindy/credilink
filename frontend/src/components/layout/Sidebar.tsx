@@ -31,8 +31,12 @@ export function Sidebar() {
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
   const { canAccess, isOwner, isLoaded } = usePermissions()
   const portfolios = usePortfolios()
+  const portfolioLoading = usePortfolioStore((s) => s.isLoading)
   const onboardingComplete = usePortfolioStore((s) => s.onboardingComplete)
-  const isOnboarding = portfolios.length === 0 || !onboardingComplete
+  if (portfolios.length > 0 && !onboardingComplete) {
+    usePortfolioStore.getState().setOnboardingComplete(true)
+  }
+  const isOnboarding = !portfolioLoading && portfolios.length === 0
 
   const visibleItems = useMemo(() => {
     if (isOnboarding) return [] // sidebar items replaced by onboarding nav

@@ -712,7 +712,6 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
                 <label className="mb-1 block text-xs font-medium text-muted-foreground">When status becomes</label>
                 <select value={form.loanStatusTrigger} onChange={(e) => setForm((f) => ({ ...f, loanStatusTrigger: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
                   <option value="DEFAULTED">Defaulted</option>
-                  <option value="RESTRUCTURED">Restructured</option>
                   <option value="MATURED">Matured</option>
                   <option value="CLOSED">Closed</option>
                   <option value="ACTIVE">Active</option>
@@ -1349,7 +1348,6 @@ const STAGE_COLOURS: Record<string, string> = {
   PENDING_APPROVAL: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
   AWAITING_AGREEMENT: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
   ACTIVE: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-  RESTRUCTURED: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
   DEFAULTED: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
   WRITTEN_OFF: 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400',
   MATURED: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
@@ -1908,10 +1906,16 @@ function PreferencesTabWrapper() {
 }
 
 function BrandingTabWrapper() {
-  const { data: tenant, isLoading } = useTenantInfo()
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading...</p>
-  if (!tenant) return <p className="text-sm text-muted-foreground">Failed to load settings.</p>
-  return <BrandingTab tenant={tenant} />
+  const portfolio = useActivePortfolio()
+  if (!portfolio) return <p className="text-sm text-muted-foreground">No portfolio selected.</p>
+  // Adapt portfolio to the shape BrandingTab expects
+  const tenantLike = {
+    name: portfolio.name,
+    tagline: (portfolio as any).tagline ?? '',
+    brandColor: (portfolio as any).brandColor ?? '#18181b',
+    logoUrl: (portfolio as any).logoUrl ?? '',
+  }
+  return <BrandingTab tenant={tenantLike as any} portfolioId={portfolio.id} />
 }
 
 

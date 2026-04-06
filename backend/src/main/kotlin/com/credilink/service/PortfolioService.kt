@@ -67,6 +67,7 @@ class PortfolioService(
             this.portfolio = saved
             this.userId = ownerId
             this.portfolioRole = adminRole
+            this.status = "ACTIVE"
         }
         portfolioMemberRepository.save(member)
         reminderRuleSeeder.seedDefaults(saved)
@@ -108,11 +109,13 @@ class PortfolioService(
     }
 
     @Transactional
-    fun updatePortfolio(portfolioId: UUID, tenantId: UUID, name: String?, description: String?, defaultCurrency: String?): Portfolio {
+    fun updatePortfolio(portfolioId: UUID, tenantId: UUID, name: String?, description: String?, defaultCurrency: String?, brandColor: String? = null, logoUrl: String? = null): Portfolio {
         val portfolio = getPortfolio(portfolioId, tenantId)
         name?.let { portfolio.name = it }
         description?.let { portfolio.description = it }
         defaultCurrency?.let { portfolio.defaultCurrency = it }
+        brandColor?.let { portfolio.brandColor = it }
+        logoUrl?.let { portfolio.logoUrl = it }
         return portfolioRepository.save(portfolio)
     }
 

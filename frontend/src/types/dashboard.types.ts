@@ -17,6 +17,7 @@ export interface DashboardMetrics {
   overdueCount: number
   repaidThisMonth: number
   activeLoans: number
+  draftLoans: number
   totalLoans: number
   repaymentRate: number
   tasks: TaskCounts
@@ -81,6 +82,7 @@ export interface AttentionLoan {
 export interface UpcomingSection {
   repayments: UpcomingPayment[]
   tasks: UpcomingTask[]
+  inProgressTasks: UpcomingTask[]
   maturingLoans: MaturingLoan[]
 }
 

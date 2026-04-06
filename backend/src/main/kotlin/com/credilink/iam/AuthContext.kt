@@ -2,16 +2,16 @@ package com.credilink.iam
 
 import dev.mpofusindie.iam.security.IamUserDetails
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import java.util.UUID
 
 /**
  * Unified auth context that extracts user info from IAM's IamUserDetails.
  *
- * Controllers call AuthContext.current() to get user info without
- * depending on @AuthenticationPrincipal parameter injection.
- *
- * Since IAM and RepayIntel share the `users` table, the userId and
- * tenantId from IAM's IamUserDetails map directly to RepayIntel's User.
+ * The `role` field resolves the user's portfolio-scoped role (Admin, Finance, Loan Officer)
+ * by reading the X-Portfolio-Id header and looking up the portfolio membership.
+ * Falls back to the IAM global role if no portfolio context.
  */
 data class AuthContext(
     val userId: UUID,
@@ -20,35 +20,57 @@ data class AuthContext(
     val role: String
 ) {
     companion object {
-        /**
-         * Extract auth context from the current SecurityContext.
-         * Expects IAM's IamUserDetails as the principal.
-         */
+        // Lazy-resolved from Spring context
+        private var portfolioRoleResolver: PortfolioRoleResolver? = null
+
+        fun setResolver(resolver: PortfolioRoleResolver) {
+            portfolioRoleResolver = resolver
+        }
+
         fun current(): AuthContext {
             val auth = SecurityContextHolder.getContext().authentication
                 ?: throw IllegalStateException("No authentication in SecurityContext")
 
             return when (val principal = auth.principal) {
-                is IamUserDetails -> AuthContext(
-                    userId = principal.userId,
-                    tenantId = principal.tenantId,
-                    email = principal.username,
-                    role = extractRole(principal)
-                )
+                is IamUserDetails -> {
+                    val userId = principal.userId
+                    val portfolioId = extractPortfolioId()
+                    val role = portfolioRoleResolver?.resolve(userId, portfolioId)
+                        ?: extractIamRole(principal)
+
+                    AuthContext(
+                        userId = userId,
+                        tenantId = principal.tenantId,
+                        email = principal.username,
+                        role = role
+                    )
+                }
                 else -> throw IllegalStateException(
                     "Unexpected principal type: ${principal?.javaClass?.name}"
                 )
             }
         }
 
-        private fun extractRole(details: IamUserDetails): String {
-            // IAM stores roles as a list; RepayIntel uses a single role.
-            // Take the first role, or default to STAFF.
+        private fun extractPortfolioId(): UUID? {
+            return try {
+                val request = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request
+                request?.getHeader("X-Portfolio-Id")?.let { UUID.fromString(it) }
+            } catch (_: Exception) { null }
+        }
+
+        private fun extractIamRole(details: IamUserDetails): String {
             return details.authorities
                 .firstOrNull()
                 ?.authority
                 ?.removePrefix("ROLE_")
-                ?: "STAFF"
+                ?: "USER"
         }
     }
+}
+
+/**
+ * Resolves the user's portfolio role from portfolio membership.
+ */
+interface PortfolioRoleResolver {
+    fun resolve(userId: UUID, portfolioId: UUID?): String?
 }

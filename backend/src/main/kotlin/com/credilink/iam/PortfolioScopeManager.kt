@@ -108,7 +108,6 @@ class PortfolioScopeManager(
             "reject" to Pair("Reject", ActionCategory.WORKFLOW),
             "activate" to Pair("Activate", ActionCategory.WORKFLOW),
             "mark_defaulted" to Pair("Mark Defaulted", ActionCategory.WORKFLOW),
-            "mark_restructured" to Pair("Mark Restructured", ActionCategory.WORKFLOW),
             "write_off" to Pair("Write Off", ActionCategory.WORKFLOW),
             "close" to Pair("Close", ActionCategory.WORKFLOW),
             "invite" to Pair("Invite", ActionCategory.WORKFLOW),
@@ -120,7 +119,7 @@ class PortfolioScopeManager(
                 // Loans — full lifecycle control
                 "loans:read", "loans:create", "loans:update", "loans:delete", "loans:export",
                 "loans:submit_for_approval", "loans:approve", "loans:reject",
-                "loans:activate", "loans:mark_defaulted", "loans:mark_restructured", "loans:write_off", "loans:close",
+                "loans:activate", "loans:mark_defaulted", "loans:write_off", "loans:close",
                 // Lenders
                 "lenders:read", "lenders:create", "lenders:update", "lenders:delete", "lenders:export",
                 // Repayments & Payments

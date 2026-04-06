@@ -42,6 +42,7 @@ data class DashboardMetrics(
     val overdueCount: Int,
     val repaidThisMonth: BigDecimal,
     val activeLoans: Int,
+    val draftLoans: Int,
     val totalLoans: Int,
     val repaymentRate: Double,
     val tasks: TaskCounts,
@@ -106,6 +107,7 @@ data class AttentionLoan(
 data class UpcomingSection(
     val repayments: List<UpcomingPayment>,
     val tasks: List<TaskSummary>,
+    val inProgressTasks: List<TaskSummary>,
     val maturingLoans: List<MaturingLoan>
 )
 
@@ -175,7 +177,7 @@ class BorrowerDashboardController(
 ) {
 
     companion object {
-        private val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.RESTRUCTURED)
+        private val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED)
         private val ACTIONABLE_STATUSES = listOf(LoanStatus.DRAFT, LoanStatus.PENDING_APPROVAL, LoanStatus.AWAITING_AGREEMENT)
         private val OPEN_TASK_STATUSES = listOf("OPEN", "IN_PROGRESS", "PENDING")
     }
@@ -240,25 +242,32 @@ class BorrowerDashboardController(
 
         // ── 5. Tasks — scoped by role ──
         // Admin/Owner sees all portfolio tasks; other roles see tasks assigned to them or their role.
-        val isAdmin = auth.role.uppercase() in listOf("OWNER", "ADMIN", "")
+        val isAdmin = auth.role.equals("Admin", ignoreCase = true) || auth.role.equals("Owner", ignoreCase = true)
         val userId = auth.userId
         val userRole = auth.role
 
+        val log = org.slf4j.LoggerFactory.getLogger("Dashboard")
+        log.info("Dashboard task query: isAdmin={}, role='{}', tenantId={}, portfolioId={}, activeLoanIds={}, actionableLoanIds={}",
+            isAdmin, auth.role, tenantId, portfolioId, activeLoanIds.size, actionableLoans.map { it.id })
+
         val allTasks = try {
             if (isAdmin) {
-                taskRepository.findByTenantId(tenantId, PageRequest.of(0, 50, Sort.by("dueDate")))
-                    .content
-                    .filter { it.status.name in OPEN_TASK_STATUSES }
-                    .filter { portfolioId == null || it.loanId == null || activeLoanIds.contains(it.loanId) || actionableLoans.any { loan -> loan.id == it.loanId } }
+                val raw = taskRepository.findByTenantId(tenantId, PageRequest.of(0, 50, Sort.by(Sort.Order.asc("createdAt"))))
+                log.info("Admin raw tasks from DB: {} total, statuses={}", raw.content.size, raw.content.map { "${it.id}:${it.status.name}:loanId=${it.loanId}" })
+                val afterStatus = raw.content.filter { it.status.name in OPEN_TASK_STATUSES }
+                log.info("After status filter: {}", afterStatus.size)
+                val afterPortfolio = afterStatus.filter { portfolioId == null || it.loanId == null || activeLoanIds.contains(it.loanId) || actionableLoans.any { loan -> loan.id == it.loanId } }
+                log.info("After portfolio filter: {}", afterPortfolio.size)
+                afterPortfolio
             } else {
                 // User's own tasks
-                val myTasks = taskRepository.findByAssignedToAndTenantId(userId, tenantId, PageRequest.of(0, 50, Sort.by("dueDate")))
+                val myTasks = taskRepository.findByAssignedToAndTenantId(userId, tenantId, PageRequest.of(0, 50, Sort.by(Sort.Order.asc("createdAt"))))
                     .content
                     .filter { it.status.name in OPEN_TASK_STATUSES }
 
                 // Role tasks: assigned to user's role, unclaimed or claimed by me
                 val roleTasks = if (userRole.isNotBlank()) {
-                    taskRepository.findByAssignedRoleAndTenantId(userRole, tenantId, PageRequest.of(0, 100, Sort.by("dueDate")))
+                    taskRepository.findByAssignedRoleAndTenantId(userRole, tenantId, PageRequest.of(0, 100, Sort.by(Sort.Order.asc("createdAt"))))
                         .content
                         .filter { it.status.name in OPEN_TASK_STATUSES }
                         .filter { it.assignedTo == null || it.assignedTo == userId }
@@ -269,7 +278,10 @@ class BorrowerDashboardController(
                     .filter { portfolioId == null || it.loanId == null || activeLoanIds.contains(it.loanId) || actionableLoans.any { loan -> loan.id == it.loanId } }
                     .sortedBy { it.dueDate }
             }
-        } catch (_: Exception) { emptyList() }
+        } catch (e: Exception) {
+            org.slf4j.LoggerFactory.getLogger("Dashboard").error("Failed to fetch tasks", e)
+            emptyList()
+        }
 
         val overdueTaskCount = allTasks.count { it.dueDate != null && it.dueDate!!.isBefore(today) }
         val inProgressTaskCount = allTasks.count { it.status.name == "IN_PROGRESS" }
@@ -353,6 +365,11 @@ class BorrowerDashboardController(
             .take(10)
             .map { TaskSummary(it.id!!, it.title ?: "", it.dueDate, it.priority.name, it.status.name, it.category?.name) }
 
+        val inProgressTasks = allTasks
+            .filter { it.status.name == "IN_PROGRESS" }
+            .take(10)
+            .map { TaskSummary(it.id!!, it.title ?: "", it.dueDate, it.priority.name, it.status.name, it.category?.name) }
+
         val maturingLoans = activeLoans
             .filter { it.maturityDate != null && !it.maturityDate!!.isBefore(today) && !it.maturityDate!!.isAfter(twoWeeksOut) }
             .sortedBy { it.maturityDate }
@@ -370,16 +387,16 @@ class BorrowerDashboardController(
         val calendarTasks = try {
             if (isAdmin) {
                 // Admin/Owner: all portfolio tasks with due dates
-                taskRepository.findByTenantId(tenantId, PageRequest.of(0, 200, Sort.by("dueDate")))
+                taskRepository.findByTenantId(tenantId, PageRequest.of(0, 200, Sort.by(Sort.Order.asc("createdAt"))))
                     .content
                     .filter { it.dueDate != null }
                     .filter { portfolioId == null || it.loanId == null || activeLoanIds.contains(it.loanId) || actionableLoans.any { loan -> loan.id == it.loanId } }
             } else {
                 // Other roles: tasks assigned to user + tasks assigned to their role (unclaimed or claimed by me)
-                val myCalTasks = taskRepository.findByAssignedToAndTenantId(userId, tenantId, PageRequest.of(0, 200, Sort.by("dueDate")))
+                val myCalTasks = taskRepository.findByAssignedToAndTenantId(userId, tenantId, PageRequest.of(0, 200, Sort.by(Sort.Order.asc("createdAt"))))
                     .content.filter { it.dueDate != null }
                 val roleCalTasks = if (userRole.isNotBlank()) {
-                    taskRepository.findByAssignedRoleAndTenantId(userRole, tenantId, PageRequest.of(0, 200, Sort.by("dueDate")))
+                    taskRepository.findByAssignedRoleAndTenantId(userRole, tenantId, PageRequest.of(0, 200, Sort.by(Sort.Order.asc("createdAt"))))
                         .content
                         .filter { it.dueDate != null }
                         .filter { it.assignedTo == null || it.assignedTo == userId }
@@ -437,6 +454,7 @@ class BorrowerDashboardController(
                     overdueCount = overdueSchedules.size,
                     repaidThisMonth = repaidThisMonth,
                     activeLoans = activeLoans.count { it.status == LoanStatus.ACTIVE },
+                    draftLoans = actionableLoans.count { it.status == LoanStatus.DRAFT },
                     totalLoans = activeLoans.size + actionableLoans.size,
                     repaymentRate = repaymentRate.toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble(),
                     tasks = taskCounts,
@@ -453,6 +471,7 @@ class BorrowerDashboardController(
                 upcoming = UpcomingSection(
                     repayments = upcomingRepayments,
                     tasks = upcomingTasks,
+                    inProgressTasks = inProgressTasks,
                     maturingLoans = maturingLoans
                 ),
                 recentActivity = activityLog,

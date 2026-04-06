@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
@@ -39,7 +39,6 @@ const LIFECYCLE_STAGES = [
   { stage: 'AWAITING_AGREEMENT', label: 'Agreement', desc: 'Signed agreement required before activation', fixed: false, defaultOn: false },
   { stage: 'ACTIVE', label: 'Active', desc: 'Loan is disbursed and repayments are being tracked', fixed: true, defaultOn: true },
   { stage: 'DEFAULTED', label: 'Defaulted', desc: 'Borrower has missed payments beyond grace period', fixed: false, defaultOn: true },
-  { stage: 'RESTRUCTURED', label: 'Restructured', desc: 'Loan terms have been renegotiated', fixed: false, defaultOn: true },
   { stage: 'WRITTEN_OFF', label: 'Written Off', desc: 'Loan is deemed unrecoverable', fixed: false, defaultOn: true },
   { stage: 'MATURED', label: 'Matured', desc: 'All repayments completed, loan has reached its end date', fixed: true, defaultOn: true },
   { stage: 'CLOSED', label: 'Closed', desc: 'Loan is fully settled and archived', fixed: true, defaultOn: true },
@@ -64,18 +63,40 @@ export default function GettingStartedPage() {
   const fetchPortfolios = usePortfolioStore((s) => s.fetch)
   const setActivePortfolio = usePortfolioStore((s) => s.setActive)
 
-  const savedStep = usePortfolioStore((s) => s.onboardingStep)
-  const [step, setStepLocal] = useState(savedStep)
-  const [portfolioId, setPortfolioId] = useState<string | null>(
-    usePortfolioStore.getState().activePortfolioId
-  )
+  const portfolios = usePortfolioStore((s) => s.portfolios)
+  const activePortfolioId = usePortfolioStore((s) => s.activePortfolioId)
 
-  // Persist step on every change
-  const setStep = (s: number) => {
-    setStepLocal(s)
-    usePortfolioStore.getState().setOnboardingStep(s)
-  }
+  // Derive initial step from what already exists in backend
+  const hasPortfolio = portfolios.length > 0
+  const existingPortfolioId = activePortfolioId || (portfolios[0]?.id ?? null)
+
+  // Check if lenders exist for the portfolio
+  const { data: lendersData } = useQuery({
+    queryKey: ['onboarding-lenders', existingPortfolioId],
+    queryFn: () => apiClient.get('/lenders', { params: { page: 0, size: 1 } }).then((r) => r.data),
+    enabled: !!existingPortfolioId,
+  })
+  const hasLenders = (lendersData?.data?.length ?? 0) > 0
+
+  // Check if loans exist
+  const { data: loansData } = useQuery({
+    queryKey: ['onboarding-loans', existingPortfolioId],
+    queryFn: () => apiClient.get('/loans', { params: { page: 0, size: 1 } }).then((r) => r.data),
+    enabled: !!existingPortfolioId,
+  })
+  const hasLoans = (loansData?.data?.length ?? 0) > 0
+
+  // Compute starting step from backend state
+  const derivedStep = !hasPortfolio ? 0 : !hasLenders ? 5 : !hasLoans ? 6 : 7
+
+  const [step, setStep] = useState(0)
+  const [portfolioId, setPortfolioId] = useState<string | null>(existingPortfolioId)
   const [lenderId, setLenderId] = useState<string | null>(null)
+
+  // Sync step from derived state once data loads
+  useEffect(() => {
+    if (derivedStep > step) setStep(derivedStep)
+  }, [derivedStep])
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   // ── Step 1: Portfolio ──
@@ -301,17 +322,35 @@ export default function GettingStartedPage() {
           {step === 1 && (
             <div className="space-y-4">
               <StepHeader title="Branding & Settings" desc="Customize how your portfolio looks. You can change these later." />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Brand Color">
-                  <div className="flex items-center gap-2">
-                    <input type="color" value={brandColor} onChange={(e) => setBrandColor(e.target.value)} className="h-9 w-12 cursor-pointer rounded border p-0.5" />
-                    <input type="text" value={brandColor} onChange={(e) => setBrandColor(e.target.value)} className={cn(INPUT, 'flex-1')} />
-                  </div>
-                </Field>
-                <Field label="Tagline" hint="optional">
-                  <input type="text" value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="e.g. Managing my obligations" className={INPUT} />
-                </Field>
-              </div>
+              <Field label="Brand Color">
+                <div className="mt-2 flex items-center gap-2 flex-wrap">
+                  {['#18181b', '#1A4FBB', '#059669', '#7c3aed', '#dc2626', '#d97706', '#0891b2', '#be185d'].map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setBrandColor(c)}
+                      className="h-9 w-9 rounded-md border-2 transition-all"
+                      style={{
+                        backgroundColor: c,
+                        borderColor: brandColor === c ? 'var(--primary)' : 'var(--border)',
+                        outline: brandColor === c ? '2px solid var(--primary)' : 'none',
+                        outlineOffset: 2,
+                      }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    value={brandColor}
+                    onChange={(e) => setBrandColor(e.target.value)}
+                    title="Pick custom colour"
+                    className="h-9 w-9 cursor-pointer rounded-md border-2 border-dashed border-input p-0 bg-transparent"
+                  />
+                  <span className="ml-2 text-sm font-mono text-muted-foreground">{brandColor}</span>
+                </div>
+              </Field>
+              <Field label="Tagline" hint="optional">
+                <input type="text" value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="e.g. Managing my obligations" className={INPUT} />
+              </Field>
               <StepActions onNext={handleSaveBranding} onBack={() => setStep(0)} onSkip={() => setStep(2)} onSaveExit={saveAndExit} isSubmitting={isSubmitting} />
             </div>
           )}

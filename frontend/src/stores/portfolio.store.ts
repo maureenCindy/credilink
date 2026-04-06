@@ -11,6 +11,8 @@ export interface Portfolio {
   status: string
   isSample: boolean
   memberCount: number
+  brandColor: string | null
+  logoUrl: string | null
 }
 
 interface PortfolioStore {
@@ -19,11 +21,9 @@ interface PortfolioStore {
   viewingAsRole: string | null
   isLoading: boolean
   onboardingComplete: boolean
-  onboardingStep: number
   setActive: (id: string | null) => void
   setViewingAsRole: (role: string | null) => void
   setOnboardingComplete: (v: boolean) => void
-  setOnboardingStep: (step: number) => void
   fetch: () => Promise<void>
   clear: () => void
 }
@@ -36,12 +36,10 @@ export const usePortfolioStore = create<PortfolioStore>()(
       viewingAsRole: null,
       isLoading: false,
       onboardingComplete: false,
-      onboardingStep: 0,
 
       setActive: (id) => set({ activePortfolioId: id }),
       setViewingAsRole: (role) => set({ viewingAsRole: role }),
       setOnboardingComplete: (v) => set({ onboardingComplete: v }),
-      setOnboardingStep: (step) => set({ onboardingStep: step }),
 
       fetch: async () => {
         set({ isLoading: true })
@@ -59,11 +57,11 @@ export const usePortfolioStore = create<PortfolioStore>()(
         }
       },
 
-      clear: () => set({ portfolios: [], activePortfolioId: null, viewingAsRole: null, isLoading: false, onboardingComplete: false, onboardingStep: 0 }),
+      clear: () => set({ portfolios: [], activePortfolioId: null, viewingAsRole: null, isLoading: false, onboardingComplete: false }),
     }),
     {
       name: 'repayintel-portfolio',
-      partialize: (state) => ({ activePortfolioId: state.activePortfolioId, onboardingComplete: state.onboardingComplete, onboardingStep: state.onboardingStep }),
+      partialize: (state) => ({ activePortfolioId: state.activePortfolioId }),
     }
   )
 )

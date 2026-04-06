@@ -26,8 +26,8 @@ class ReportDataService(
 ) {
 
     companion object {
-        val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.RESTRUCTURED)
-        val DISBURSED_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.CLOSED, LoanStatus.RESTRUCTURED)
+        val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED)
+        val DISBURSED_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.CLOSED)
     }
 
     // ── Lender Statement ──

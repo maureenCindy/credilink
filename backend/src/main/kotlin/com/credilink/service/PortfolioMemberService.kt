@@ -37,6 +37,7 @@ data class MemberResponse(
 class PortfolioMemberService(
     private val portfolioMemberRepository: PortfolioMemberRepository,
     private val portfolioRoleRepository: PortfolioRoleRepository,
+    private val portfolioRepository: com.credilink.repository.PortfolioRepository,
     private val userRepository: UserRepository,
     private val tenantRepository: TenantRepository,
     private val emailService: EmailService,
@@ -157,7 +158,7 @@ class PortfolioMemberService(
                 this.authProvider = "otp"
             }
             userRepository.save(user)
-            sendInviteEmail(tenantId, inviterId, user, request.role)
+            sendInviteEmail(tenantId, portfolioId, inviterId, user, request.role)
         }
 
         val member = PortfolioMember().apply {
@@ -209,7 +210,7 @@ class PortfolioMemberService(
         userRepository.save(user)
 
         val roleName = member.portfolioRole?.name ?: "Member"
-        sendInviteEmail(tenantId, inviterId, user, roleName)
+        sendInviteEmail(tenantId, portfolioId, inviterId, user, roleName)
     }
 
     /**
@@ -277,9 +278,10 @@ class PortfolioMemberService(
         userRepository.save(user)
     }
 
-    private fun sendInviteEmail(tenantId: UUID, inviterId: UUID, user: User, roleName: String) {
+    private fun sendInviteEmail(tenantId: UUID, portfolioId: UUID, inviterId: UUID, user: User, roleName: String) {
         val inviter = userRepository.findById(inviterId).orElseThrow()
-        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+        val portfolio = portfolioRepository.findById(portfolioId).orElse(null)
+        val portfolioName = portfolio?.name ?: tenantRepository.findById(tenantId).orElseThrow().name!!
         val inviteLink = "$frontendUrl/invite/${user.inviteToken}"
 
         try {
@@ -288,7 +290,7 @@ class PortfolioMemberService(
                 to = user.email!!,
                 userName = user.firstName!!,
                 inviterName = "${inviter.firstName} ${inviter.lastName}".trim(),
-                orgName = tenant.name!!,
+                orgName = portfolioName,
                 inviteLink = inviteLink,
                 role = roleName
             )

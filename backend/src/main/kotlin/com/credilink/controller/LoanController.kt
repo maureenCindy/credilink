@@ -138,17 +138,6 @@ class LoanController(
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan marked as defaulted", status = 200))
     }
 
-    @PatchMapping("/{id}/mark-restructured")
-    @RequiresPermission(resource = "loans", action = "mark_restructured")
-    fun markRestructured(
-        @PathVariable id: UUID,
-        @RequestBody(required = false) body: Map<String, String?>?
-    ): ResponseEntity<ApiResponse<LoanResponse>> {
-        val auth = AuthContext.current()
-        val loan = loanService.markRestructured(id, auth.tenantId, auth.userId, body?.get("reason"))
-        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan restructured", status = 200))
-    }
-
     @PatchMapping("/{id}/write-off")
     @RequiresPermission(resource = "loans", action = "write_off")
     fun writeOff(

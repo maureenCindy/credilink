@@ -102,9 +102,6 @@ export const loansApi = {
   markDefaulted: (id: string, reason?: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/mark-defaulted`, { reason }),
 
-  markRestructured: (id: string, reason?: string) =>
-    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/mark-restructured`, { reason }),
-
   writeOff: (id: string, reason?: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/write-off`, { reason }),
 

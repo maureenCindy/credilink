@@ -489,21 +489,6 @@ class LoanService(
     }
 
     @Transactional
-    fun markRestructured(id: UUID, tenantId: UUID, userId: UUID, reason: String?): LoanResponse {
-        val loan = findAndValidateStatus(id, tenantId, LoanStatus.ACTIVE, "Only ACTIVE loans can be restructured")
-        val portfolioId = loan.portfolio?.id
-        if (portfolioId != null && !lifecycleStageService.isStageEnabled(portfolioId, "RESTRUCTURED")) {
-            throw BadRequestException("Restructured stage is not enabled for this portfolio")
-        }
-        val from = loan.status.name
-        loan.status = LoanStatus.RESTRUCTURED
-        val saved = loanRepository.save(loan)
-        recordStatusChange(saved.id!!, from, LoanStatus.RESTRUCTURED.name, userId, reason)
-        auditLog(tenantId, userId, saved, "Restructured loan ${saved.loanCode}: ${reason ?: ""}")
-        return saved.toResponse()
-    }
-
-    @Transactional
     fun writeOff(id: UUID, tenantId: UUID, userId: UUID, reason: String?): LoanResponse {
         val loan = loanRepository.findByIdAndTenantId(id, tenantId) ?: throw ResourceNotFoundException("Loan not found")
         if (loan.status != LoanStatus.DEFAULTED) throw BadRequestException("Only DEFAULTED loans can be written off")

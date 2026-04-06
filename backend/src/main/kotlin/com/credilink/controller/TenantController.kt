@@ -60,7 +60,7 @@ class TenantController(
         val cookie = Cookie("refresh_token", refreshToken).apply {
             isHttpOnly = true
             secure = false // Set to true in production with HTTPS
-            path = "/api/v1/auth"
+            path = "/"    // Broad path so cookie is sent to /api/iam/v1/auth/refresh
             maxAge = 7 * 24 * 60 * 60 // 7 days
             setAttribute("SameSite", "Lax")
         }

@@ -203,20 +203,6 @@ export function useMarkDefaulted() {
   })
 }
 
-export function useMarkRestructured() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason?: string }) => loansApi.markRestructured(id, reason),
-    onSuccess: (response) => {
-      const loan = response.data.data
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
-      toast.success('Loan restructured')
-    },
-    onError: (error) => toast.error(getErrorMessage(error, 'Failed to restructure loan')),
-  })
-}
 
 export function useWriteOff() {
   const queryClient = useQueryClient()

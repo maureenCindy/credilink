@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
-import { tenantApi } from '@/api/tenant.api'
-import { queryKeys } from '@/lib/query-keys'
+import apiClient from '@/api/client'
 import { Pencil, X, Palette } from 'lucide-react'
-import type { Tenant } from '@/types/tenant.types'
 
 const BRAND_COLORS = [
   { color: '#18181b', label: 'Default' },
@@ -17,7 +15,19 @@ const BRAND_COLORS = [
   { color: '#be185d', label: 'Pink' },
 ]
 
-export function BrandingTab({ tenant }: { tenant: Tenant }) {
+interface BrandingData {
+  name: string
+  tagline?: string
+  brandColor?: string
+  logoUrl?: string
+}
+
+interface BrandingTabProps {
+  tenant: BrandingData
+  portfolioId?: string
+}
+
+export function BrandingTab({ tenant, portfolioId }: BrandingTabProps) {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -35,13 +45,24 @@ export function BrandingTab({ tenant }: { tenant: Tenant }) {
     }
     setSaving(true)
     try {
-      await tenantApi.update({
-        name: form.name.trim(),
-        tagline: form.tagline.trim() || undefined,
-        brandColor: form.brandColor,
-        logoUrl: form.logoUrl || undefined,
-      })
-      queryClient.invalidateQueries({ queryKey: queryKeys.tenant.current })
+      if (portfolioId) {
+        // Save to portfolio
+        await apiClient.put(`/portfolios/${portfolioId}`, {
+          name: form.name.trim(),
+          brandColor: form.brandColor,
+          logoUrl: form.logoUrl || undefined,
+        })
+        queryClient.invalidateQueries({ queryKey: ['portfolios'] })
+      } else {
+        // Fallback: save to tenant (legacy)
+        await apiClient.patch('/tenants/current', {
+          name: form.name.trim(),
+          tagline: form.tagline.trim() || undefined,
+          brandColor: form.brandColor,
+          logoUrl: form.logoUrl || undefined,
+        })
+        queryClient.invalidateQueries({ queryKey: ['tenant'] })
+      }
       toast.success('Settings updated')
       setEditing(false)
     } catch (err: any) {
@@ -89,23 +110,20 @@ export function BrandingTab({ tenant }: { tenant: Tenant }) {
           <p className="text-sm font-medium">{tenant.name}</p>
 
           <h3 className="mt-6 text-sm font-semibold">Tagline</h3>
-          <p className="mt-1 mb-2 text-xs text-muted-foreground">A short description or motto shown alongside your portfolio name — helps collaborators understand the purpose at a glance.</p>
+          <p className="mt-1 mb-2 text-xs text-muted-foreground">A short description or motto shown alongside your portfolio name.</p>
           <hr className="mb-3 border-border" />
           <p className="text-sm text-muted-foreground">{tenant.tagline || 'No tagline set'}</p>
 
           <h3 className="mt-6 text-sm font-semibold">Brand Colour</h3>
-          <p className="mt-1 mb-2 text-xs text-muted-foreground">Applied to email headers, exported documents, and loan agreement templates sent to your lenders.</p>
+          <p className="mt-1 mb-2 text-xs text-muted-foreground">Applied to email headers, exported documents, and loan agreement templates.</p>
           <hr className="mb-3 border-border" />
           <div className="flex items-center gap-3">
-            <div
-              className="h-8 w-8 rounded-md border"
-              style={{ backgroundColor: tenant.brandColor ?? '#18181b' }}
-            />
+            <div className="h-8 w-8 rounded-md border" style={{ backgroundColor: tenant.brandColor ?? '#18181b' }} />
             <span className="text-sm font-medium font-mono">{tenant.brandColor ?? '#18181b'}</span>
           </div>
 
           <h3 className="mt-6 text-sm font-semibold">Logo</h3>
-          <p className="mt-1 mb-2 text-xs text-muted-foreground">Displayed in email headers and exported documents. A clear, recognisable logo builds trust with your lenders.</p>
+          <p className="mt-1 mb-2 text-xs text-muted-foreground">Displayed in email headers and exported documents.</p>
           <hr className="mb-3 border-border" />
           {tenant.logoUrl ? (
             <div className="flex items-center gap-4">
@@ -115,51 +133,22 @@ export function BrandingTab({ tenant }: { tenant: Tenant }) {
           ) : (
             <p className="text-sm text-muted-foreground">No logo configured</p>
           )}
-
-          <h3 className="mt-6 text-sm font-semibold">Email Preview</h3>
-          <p className="mt-1 mb-2 text-xs text-muted-foreground">A preview of how your brand colour and logo will appear in emails sent from this portfolio.</p>
-          <hr className="mb-3 border-border" />
-          <div className="overflow-hidden rounded-md border" style={{ maxWidth: 400 }}>
-            <div style={{ backgroundColor: tenant.brandColor ?? '#18181b', padding: '12px 20px' }}>
-              {tenant.logoUrl && <img src={tenant.logoUrl} alt="" style={{ maxHeight: 28, marginBottom: 6 }} />}
-              <p className="text-sm font-semibold text-white">Sample Email Subject</p>
-            </div>
-            <div className="p-4 text-xs text-muted-foreground">
-              This is how the header of your emails will look.
-            </div>
-          </div>
         </>
       ) : (
         <div className="space-y-6">
           <div>
             <label className="mb-1 block text-sm font-medium">Portfolio Name</label>
-            <p className="mb-2 text-xs text-muted-foreground">The name that appears across your dashboard, reports, and shared documents.</p>
             <input
               type="text"
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               placeholder="My Portfolio"
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium">
-              Tagline <span className="font-normal text-muted-foreground">(optional)</span>
-            </label>
-            <p className="mb-2 text-xs text-muted-foreground">A short description or motto — helps collaborators understand the purpose at a glance.</p>
-            <input
-              type="text"
-              value={form.tagline}
-              onChange={(e) => setForm((f) => ({ ...f, tagline: e.target.value }))}
-              placeholder="e.g. Empowering smart repayment"
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
 
           <div>
             <label className="mb-1 block text-sm font-medium">Brand Colour</label>
-            <p className="mb-2 text-xs text-muted-foreground">Applied to email headers, exported documents, and loan agreement templates.</p>
             <div className="flex items-center gap-2 flex-wrap">
               {BRAND_COLORS.map((bc) => (
                 <button
@@ -188,42 +177,14 @@ export function BrandingTab({ tenant }: { tenant: Tenant }) {
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium">
-              Logo URL <span className="font-normal text-muted-foreground">(optional)</span>
-            </label>
-            <p className="mb-2 text-xs text-muted-foreground">Displayed in email headers and exported documents. A clear, recognisable logo builds trust with your lenders. Recommended max height: 40px.</p>
+            <label className="mb-1 block text-sm font-medium">Logo URL <span className="font-normal text-muted-foreground">(optional)</span></label>
             <input
               type="url"
               value={form.logoUrl}
               onChange={(e) => setForm((f) => ({ ...f, logoUrl: e.target.value }))}
               placeholder="https://example.com/logo.png"
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
-            {form.logoUrl && (
-              <div className="mt-2 rounded-md border bg-muted/50 p-3">
-                <p className="mb-1 text-xs text-muted-foreground">Preview</p>
-                <img
-                  src={form.logoUrl}
-                  alt="Logo preview"
-                  style={{ maxHeight: 40, maxWidth: 200 }}
-                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-                />
-              </div>
-            )}
-          </div>
-
-          <div>
-            <p className="mb-1 text-sm font-medium">Email Preview</p>
-            <p className="mb-2 text-xs text-muted-foreground">How your brand colour and logo will appear in emails sent from this portfolio.</p>
-            <div className="overflow-hidden rounded-md border" style={{ maxWidth: 400 }}>
-              <div style={{ backgroundColor: form.brandColor, padding: '12px 20px' }}>
-                {form.logoUrl && <img src={form.logoUrl} alt="" style={{ maxHeight: 28, marginBottom: 6 }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }} />}
-                <p className="text-sm font-semibold text-white">Sample Email Subject</p>
-              </div>
-              <div className="p-4 text-xs text-muted-foreground">
-                This is how the header of your emails will look.
-              </div>
-            </div>
           </div>
 
           <div className="flex gap-3 pt-2">

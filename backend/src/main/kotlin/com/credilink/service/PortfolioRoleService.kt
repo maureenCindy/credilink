@@ -90,7 +90,6 @@ class PortfolioRoleService(
             "Approve" to "approve", "Reject" to "reject",
             "Activate" to "activate",
             "Mark Defaulted" to "mark_defaulted",
-            "Mark Restructured" to "mark_restructured",
             "Write Off" to "write_off",
             "Close" to "close",
             // Repayments
@@ -144,7 +143,6 @@ class PortfolioRoleService(
                     ActionMetadata("Reject", "Reject", "Reject a loan back to draft with a reason"),
                     ActionMetadata("Activate", "Activate", "Activate a loan and generate repayment schedule"),
                     ActionMetadata("Mark Defaulted", "Mark Defaulted", "Mark an active loan as defaulted"),
-                    ActionMetadata("Mark Restructured", "Mark Restructured", "Mark an active loan as restructured"),
                     ActionMetadata("Write Off", "Write Off", "Write off a defaulted loan as unrecoverable"),
                     ActionMetadata("Close", "Close", "Close a matured or active loan"),
                     ActionMetadata("Export", "Export", "Export loan data"),

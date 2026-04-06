@@ -22,8 +22,12 @@ export function MobileNav() {
   const tenantName = useAuthStore((s) => s.tenant?.name)
   const { isOwner, canAccess, isLoaded } = usePermissions()
   const portfolios = usePortfolios()
+  const portfolioLoading = usePortfolioStore((s) => s.isLoading)
   const onboardingComplete = usePortfolioStore((s) => s.onboardingComplete)
-  const isOnboarding = portfolios.length === 0 || !onboardingComplete
+  if (portfolios.length > 0 && !onboardingComplete) {
+    usePortfolioStore.getState().setOnboardingComplete(true)
+  }
+  const isOnboarding = !portfolioLoading && portfolios.length === 0
 
   const visibleItems = isOnboarding
     ? [{ label: 'Getting Started', path: '/dashboard', icon: 'LayoutDashboard' }]

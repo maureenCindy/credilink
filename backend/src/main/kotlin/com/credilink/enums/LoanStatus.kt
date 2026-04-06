@@ -5,7 +5,6 @@ enum class LoanStatus {
     PENDING_APPROVAL,
     AWAITING_AGREEMENT,
     ACTIVE,
-    RESTRUCTURED,
     DEFAULTED,
     WRITTEN_OFF,
     MATURED,

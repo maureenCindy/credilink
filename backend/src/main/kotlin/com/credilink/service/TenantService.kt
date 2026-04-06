@@ -39,7 +39,7 @@ class TenantService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    fun signup(request: SignupRequest): AuthResponse {
+    fun signup(request: SignupRequest, sendOtp: Boolean = true): AuthResponse {
         val slug = generateUniqueSlug(request.orgName)
 
         // Check if email already exists globally
@@ -87,8 +87,10 @@ class TenantService(
         // No portfolio created on signup — user goes through Getting Started flow
         // If user was invited to portfolios, those memberships already exist
 
-        // Send OTP so user can login immediately after signup
-        otpService.sendOtp(savedUser)
+        // Send OTP so user can login immediately after signup (skip for Google auth)
+        if (sendOtp) {
+            otpService.sendOtp(savedUser)
+        }
 
         return AuthResponse(
             accessToken = "",  // No token — user must complete OTP login
@@ -112,7 +114,7 @@ class TenantService(
         val plan = subscriptionPlanRepository.findByTier(tier)
             ?: throw IllegalStateException("No plan found")
 
-        val activeStatuses = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED, LoanStatus.RESTRUCTURED)
+        val activeStatuses = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED)
 
         return PlanUsageResponse(
             tier = tier.name,

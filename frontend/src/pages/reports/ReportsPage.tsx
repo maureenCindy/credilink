@@ -731,7 +731,7 @@ function LoanBookView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }
   const totalRepaid = loans.reduce((s, l) => s + Number(l.totalRepaid), 0)
   const totalOutstanding = loans.reduce((s, l) => s + Number(l.outstanding), 0)
   const activeLoans = loans.filter((l) => l.status === 'ACTIVE').length
-  const overdueCount = loans.reduce((s, l) => s + (l.status === 'DEFAULTED' || l.status === 'RESTRUCTURED' ? 1 : 0), 0)
+  const overdueCount = loans.reduce((s, l) => s + (l.status === 'DEFAULTED' ? 1 : 0), 0)
 
   // Status breakdown from filtered loans
   const statusMap = new Map<string, { count: number; principal: number }>()
@@ -953,7 +953,6 @@ const STATUS_BADGE_COLORS: Record<string, string> = {
   MATURED: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
   CLOSED: 'bg-muted text-muted-foreground',
   DEFAULTED: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
-  RESTRUCTURED: 'bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300',
   DRAFT: 'bg-muted text-muted-foreground',
   PAID: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
   PARTIAL: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',

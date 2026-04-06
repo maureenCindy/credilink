@@ -25,7 +25,10 @@ data class CreatePortfolioRequest(
 data class UpdatePortfolioRequest(
     @field:Size(max = 100) val name: String? = null,
     val description: String? = null,
-    @field:Size(max = 3) val defaultCurrency: String? = null
+    @field:Size(max = 3) val defaultCurrency: String? = null,
+    @field:Size(max = 20) val brandColor: String? = null,
+    @field:Size(max = 500) val logoUrl: String? = null,
+    val portfolioType: String? = null
 )
 
 data class PortfolioResponse(
@@ -36,7 +39,9 @@ data class PortfolioResponse(
     val portfolioType: PortfolioType?,
     val status: String,
     val isSample: Boolean,
-    val memberCount: Long
+    val memberCount: Long,
+    val brandColor: String?,
+    val logoUrl: String?
 )
 
 data class LoginDestination(val path: String)
@@ -93,7 +98,7 @@ class PortfolioController(
     @PutMapping("/{id}")
     fun updatePortfolio(@PathVariable id: UUID, @Valid @RequestBody request: UpdatePortfolioRequest): ResponseEntity<ApiResponse<PortfolioResponse>> {
         val auth = AuthContext.current()
-        val portfolio = portfolioService.updatePortfolio(id, auth.tenantId, request.name, request.description, request.defaultCurrency)
+        val portfolio = portfolioService.updatePortfolio(id, auth.tenantId, request.name, request.description, request.defaultCurrency, request.brandColor, request.logoUrl)
         return ResponseEntity.ok(ApiResponse(data = portfolio.toResponse(), message = "Portfolio updated", status = 200))
     }
 
@@ -134,6 +139,8 @@ class PortfolioController(
         portfolioType = portfolioType,
         status = status.name,
         isSample = isSample,
-        memberCount = portfolioMemberRepository.countByPortfolioId(id!!)
+        memberCount = portfolioMemberRepository.countByPortfolioId(id!!),
+        brandColor = brandColor,
+        logoUrl = logoUrl
     )
 }

@@ -8,6 +8,8 @@ import com.credilink.service.OtpService
 import com.credilink.service.TenantService
 import dev.mpofusindie.iam.service.SpiUserResolver
 import dev.mpofusindie.iam.service.TokenIssuanceService
+import jakarta.servlet.http.Cookie
+import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import org.slf4j.LoggerFactory
@@ -48,7 +50,7 @@ class GoogleAuthController(
 
     @PostMapping("/google")
     @Transactional
-    fun googleAuth(@Valid @RequestBody request: GoogleAuthRequest): ResponseEntity<ApiResponse<GoogleTokenResponse>> {
+    fun googleAuth(@Valid @RequestBody request: GoogleAuthRequest, response: HttpServletResponse): ResponseEntity<ApiResponse<GoogleTokenResponse>> {
         // Verify Google ID token
         val googleUser = verifyGoogleToken(request.idToken)
             ?: return ResponseEntity.status(401).body(
@@ -66,7 +68,7 @@ class GoogleAuthController(
                 email = email,
                 firstName = googleUser.givenName ?: "User",
                 lastName = googleUser.familyName ?: ""
-            ))
+            ), sendOtp = false)
             existingUsers = userRepository.findAllByEmail(email)
         }
 
@@ -87,6 +89,16 @@ class GoogleAuthController(
             )
 
         val tokenPair = tokenIssuanceService.issueTokenPair(iamUser)
+
+        // Set refresh token as httpOnly cookie
+        val cookie = Cookie("refresh_token", tokenPair.refreshToken).apply {
+            isHttpOnly = true
+            secure = false
+            path = "/"
+            maxAge = 7 * 24 * 60 * 60
+            setAttribute("SameSite", "Lax")
+        }
+        response.addCookie(cookie)
 
         return ResponseEntity.ok(
             ApiResponse(

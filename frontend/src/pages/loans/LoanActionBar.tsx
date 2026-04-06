@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   useConfirmAgreement, useCloseLoan,
   useSubmitForApproval, useApproveLoan, useRejectLoan,
-  useMarkDefaulted, useMarkRestructured, useWriteOff,
+  useMarkDefaulted, useWriteOff,
 } from '@/hooks/useLoans'
 import { Can } from '@/providers/PermissionProvider'
 import { useActivePortfolioId } from '@/stores/portfolio.store'
@@ -12,7 +12,7 @@ import apiClient from '@/api/client'
 import type { ApiResponse } from '@/types/api.types'
 import {
   Download, FileCheck, Pencil, Lock, Send, CheckCircle, XCircle,
-  AlertTriangle, RefreshCw, FileX,
+  AlertTriangle, FileX,
 } from 'lucide-react'
 import type { LoanStatus } from '@/types/loan.types'
 
@@ -27,7 +27,7 @@ const NEXT_STAGES: Record<string, string[]> = {
   DRAFT: ['PENDING_APPROVAL', 'ACTIVE'],
   PENDING_APPROVAL: ['AWAITING_AGREEMENT', 'ACTIVE', 'DRAFT'],
   AWAITING_AGREEMENT: ['ACTIVE'],
-  ACTIVE: ['DEFAULTED', 'RESTRUCTURED', 'CLOSED'],
+  ACTIVE: ['DEFAULTED', 'CLOSED'],
   DEFAULTED: ['WRITTEN_OFF'],
   MATURED: ['CLOSED'],
 }
@@ -62,19 +62,17 @@ export function LoanActionBar({ loanId, loanStatus, onToggleSidebar, onActivate 
   const approveLoan = useApproveLoan()
   const rejectLoan = useRejectLoan()
   const markDefaulted = useMarkDefaulted()
-  const markRestructured = useMarkRestructured()
   const writeOff = useWriteOff()
 
   const [confirmAction, setConfirmAction] = useState<string | null>(null)
   const [reason, setReason] = useState('')
 
-  const needsReason = confirmAction === 'reject' || confirmAction === 'defaulted' || confirmAction === 'restructured' || confirmAction === 'writeoff'
+  const needsReason = confirmAction === 'reject' || confirmAction === 'defaulted' || confirmAction === 'writeoff'
 
   const executeConfirm = () => {
     if (confirmAction === 'close') closeLoan.mutate(loanId)
     if (confirmAction === 'reject') rejectLoan.mutate({ id: loanId, reason: reason || undefined })
     if (confirmAction === 'defaulted') markDefaulted.mutate({ id: loanId, reason: reason || undefined })
-    if (confirmAction === 'restructured') markRestructured.mutate({ id: loanId, reason: reason || undefined })
     if (confirmAction === 'writeoff') writeOff.mutate({ id: loanId, reason: reason || undefined })
     setConfirmAction(null)
     setReason('')
@@ -82,11 +80,11 @@ export function LoanActionBar({ loanId, loanStatus, onToggleSidebar, onActivate 
 
   const anyPending = confirmAgreement.isPending || closeLoan.isPending ||
     submitForApproval.isPending || approveLoan.isPending || rejectLoan.isPending ||
-    markDefaulted.isPending || markRestructured.isPending || writeOff.isPending
+    markDefaulted.isPending || writeOff.isPending
 
   const anyError = confirmAgreement.error || closeLoan.error ||
     submitForApproval.error || approveLoan.error || rejectLoan.error ||
-    markDefaulted.error || markRestructured.error || writeOff.error
+    markDefaulted.error || writeOff.error
 
   return (
     <>
@@ -174,14 +172,6 @@ export function LoanActionBar({ loanId, loanStatus, onToggleSidebar, onActivate 
                 </button>
               </Can>
             )}
-            {isStageEnabled('RESTRUCTURED') && isNextStage('RESTRUCTURED') && (
-              <Can entity="loans" action="Mark Restructured">
-                <button onClick={() => setConfirmAction('restructured')}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-amber-200 bg-background px-3 text-xs font-medium text-amber-600 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-950">
-                  <RefreshCw className="h-3 w-3" /> Restructure
-                </button>
-              </Can>
-            )}
             {isStageEnabled('CLOSED') && isNextStage('CLOSED') && (
               <Can entity="loans" action="Close">
                 <button onClick={() => setConfirmAction('close')}
@@ -221,7 +211,6 @@ export function LoanActionBar({ loanId, loanStatus, onToggleSidebar, onActivate 
             {confirmAction === 'close' && 'Are you sure you want to close this loan?'}
             {confirmAction === 'reject' && 'Reject this loan? It will be returned to draft.'}
             {confirmAction === 'defaulted' && 'Mark this loan as defaulted?'}
-            {confirmAction === 'restructured' && 'Mark this loan as restructured?'}
             {confirmAction === 'writeoff' && 'Write off this loan? This action is significant.'}
           </p>
           {needsReason && (
