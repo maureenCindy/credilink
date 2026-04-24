@@ -41,13 +41,8 @@ class LifecycleStageService(
         /** Platform-defined stages in lifecycle order */
         val STAGE_DEFINITIONS = listOf(
             StageDef("DRAFT", "Draft", "Loan is being set up, not yet active.", required = false, defaultEnabled = true, order = 1),
-            StageDef("PENDING_APPROVAL", "Pending Approval", "Awaiting sign-off before disbursement.", required = false, defaultEnabled = false, order = 2),
-            StageDef("AWAITING_AGREEMENT", "Awaiting Agreement", "Loan agreement needs to be signed before activation.", required = false, defaultEnabled = true, order = 3),
-            StageDef("ACTIVE", "Active", "Loan is live — repayments are being collected.", required = true, defaultEnabled = true, order = 4),
-            StageDef("DEFAULTED", "Defaulted", "Lender has failed to meet repayment obligations.", required = false, defaultEnabled = true, order = 5),
-            StageDef("WRITTEN_OFF", "Written Off", "Loan has been deemed unrecoverable and removed from active tracking.", required = false, defaultEnabled = false, order = 6),
-            StageDef("MATURED", "Matured", "All repayments completed — loan term has ended.", required = true, defaultEnabled = true, order = 8),
-            StageDef("CLOSED", "Closed", "Loan is finalised and archived. No further actions.", required = false, defaultEnabled = true, order = 9),
+            StageDef("ACTIVE", "Active", "Loan is live — repayments are being collected.", required = true, defaultEnabled = true, order = 2),
+            StageDef("CLOSED", "Closed", "Loan is finalised and archived. No further actions.", required = true, defaultEnabled = true, order = 3),
         )
     }
 

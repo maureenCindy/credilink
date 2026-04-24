@@ -1,0 +1,133 @@
+{
+  "loan_product": {
+    "product_id": "prod_car_loan_bank_a",
+    "product_name": "Bank A - Car Loan",
+
+    "loan_parameters": {
+      "principal": { "min": 10000, "max": 50000 },
+      "interest_rate": { "min": 4.0, "max": 5.0 },
+      "tenor_months": { "min": 6, "max": 12 }
+    },
+
+    "interest_model_id": "int_declining_monthly_v1",
+    "repayment_model_id": "rep_monthly_amortized_v1",
+
+    "lifecycle_policy_id": "lifecycle_standard_v1",
+    "delinquency_policy_id": "delinquency_standard_v1",
+    "penalty_policy_id": "penalty_standard_v1",
+    "notification_policy_id": "notification_standard_v1"
+  },
+
+  "interest_models": [
+    {
+      "id": "int_declining_monthly_v1",
+      "name": "Declining Balance - Monthly Accrual",
+
+      "rate_type": "FIXED",
+      "interest_method": "COMPOUND", 
+      "compounding_frequency": "MONTHLY",
+
+      "calculation_base": "DECLINING_BALANCE",
+      "day_count_convention": "ACTUAL_365",
+
+      "accrual_frequency": "DAILY"
+    }
+  ],
+
+  "repayment_models": [
+    {
+      "id": "rep_monthly_amortized_v1",
+      "name": "Monthly Amortized",
+
+      "payment_frequency": "MONTHLY",
+
+      "principal_payment_type": "AMORTIZED",
+      "interest_payment_timing": "PERIODIC",
+
+      "installment_structure": "EQUAL_INSTALLMENTS",
+
+      "balloon_payment": {
+        "enabled": false,
+        "percentage": null
+      },
+
+      "grace_period": {
+        "type": "NONE",
+        "duration": 0
+      },
+
+      "first_payment_offset": 1
+    }
+  ],
+
+  "lifecycle_policies": [
+    {
+      "id": "lifecycle_standard_v1",
+      "name": "Standard Loan Lifecycle",
+
+      "stages": [
+        "DRAFT",
+        "PENDING_APPROVAL",
+        "AWAITING_ACTIVATION",
+        "ACTIVE",
+        "CLOSED"
+      ],
+
+      "transitions": {
+        "AWAITING_ACTIVATION": {
+          "transition_type": "AUTO",
+          "auto_transition_days": 7
+        }
+      }
+    }
+  ],
+
+  "delinquency_policies": [
+    {
+      "id": "delinquency_standard_v1",
+      "name": "Standard Delinquency Rules",
+
+      "grace_period_days": 10,
+      "delinquent_after_days": 30,
+      "default_after_days": 60,
+      "cure_period_days": 15
+    }
+  ],
+
+  "penalty_policies": [
+    {
+      "id": "penalty_standard_v1",
+      "name": "Standard Penalty Structure",
+
+      "late_fee": {
+        "type": "PERCENTAGE_OF_DUE",
+        "value": 5.0,
+        "max_amount": 50,
+        "frequency": "PER_INSTALLMENT"
+      },
+
+      "default_interest": {
+        "penalty_rate": 3.0,
+        "applies_on": "OUTSTANDING_BALANCE",
+        "compounding": false
+      }
+    }
+  ],
+
+  "notification_policies": [
+    {
+      "id": "notification_standard_v1",
+      "name": "Standard Loan Notifications",
+
+      "reminders": {
+        "before_due_days": [7, 3, 1]
+      },
+
+      "events": {
+        "on_grace_period": true,
+        "on_delinquent": true,
+        "default_warning_days": 5
+      }
+    }
+  ]
+}

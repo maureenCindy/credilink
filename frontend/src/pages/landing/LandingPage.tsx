@@ -45,12 +45,7 @@ export default function LandingPage() {
   useEffect(() => {
     if (isBootstrapping) return
     if (token) {
-      const { user, tenant } = useAuthStore.getState()
-      if (user?.role === 'OWNER' && !tenant?.onboardingCompleted) {
-        navigate('/onboarding', { replace: true })
-      } else {
-        navigate('/dashboard', { replace: true })
-      }
+      navigate('/dashboard', { replace: true })
     }
   }, [token, isBootstrapping, navigate])
 

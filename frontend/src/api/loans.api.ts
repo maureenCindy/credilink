@@ -4,13 +4,21 @@ import type { Loan, RepaymentScheduleEntry } from '@/types/loan.types'
 
 export interface CreateLoanRequest {
   lenderId: string
+  loanProductId?: string
   principalAmount: number
   proceeds: number
   currency: string
-  interestRate: number
-  interestModel: string
-  repaymentPeriods: number
+  interestRate?: number
+  interestModel?: string
+  interestMethod?: string
+  compoundingFrequency?: string
+  rateFrequency?: string
+  paymentFrequency?: string
+  principalPaymentType?: string
+  tenorMonths?: number
+  repaymentPeriods?: number
   assignedOfficerId?: string
+  assignedRole?: string
   notes?: string
 }
 
@@ -87,23 +95,8 @@ export const loansApi = {
   updateNotes: (id: string, notes: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/notes`, { notes }),
 
-  close: (id: string) =>
-    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/close`),
-
-  submitForApproval: (id: string) =>
-    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/submit-for-approval`),
-
-  approve: (id: string) =>
-    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/approve`),
-
-  reject: (id: string, reason?: string) =>
-    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/reject`, { reason }),
-
-  markDefaulted: (id: string, reason?: string) =>
-    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/mark-defaulted`, { reason }),
-
-  writeOff: (id: string, reason?: string) =>
-    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/write-off`, { reason }),
+  close: (id: string, reason?: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/close`, reason ? { reason } : undefined),
 
   getStatement: (id: string) =>
     apiClient.get<Blob>(`/loans/${id}/statement`, { responseType: 'blob' }),

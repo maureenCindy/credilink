@@ -13,5 +13,7 @@ fun RepaymentSchedule.toResponse() = RepaymentResponse(
     paymentDate = null,
     variance = null,
     outstandingBalance = "0",
+    principalDue = principalDue?.toPlainString(),
+    interestDue = interestDue?.toPlainString(),
     status = status!!.name
 )

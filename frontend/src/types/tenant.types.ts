@@ -49,6 +49,8 @@ export interface SubscriptionPlan {
 }
 
 export interface PlanUsage {
+  currentPortfolios: number
+  maxPortfolios: number
   currentLenders: number
   maxLenders: number
   currentLoans: number

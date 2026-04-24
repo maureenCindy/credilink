@@ -112,6 +112,8 @@ export interface LoanBookRow {
   loanCode: string
   lenderCode: string
   status: string
+  riskState?: string
+  closureReason?: string
   currency: string
   principal: number
   interestRate: number

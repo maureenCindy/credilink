@@ -25,13 +25,14 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Info, AlertTriangle, Plus } from 'lucide-react'
 import { AxiosError } from 'axios'
 import apiClient from '@/api/client'
-import { useActivePortfolio } from '@/stores/portfolio.store'
+import { useActivePortfolio, usePortfolioCurrency } from '@/stores/portfolio.store'
+import { formatCurrency } from '@/lib/format'
 import type { ApiResponse } from '@/types/api.types'
 
 // ── Formatting helpers ──
 
-function fmt(n: number): string {
-  return '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+function fmt(n: number, currency: string): string {
+  return formatCurrency(Math.abs(n), currency)
 }
 
 function fmtPct(n: number): string {
@@ -125,6 +126,8 @@ export default function LoanPreviewCalculatorPage() {
 function CalculatorContent() {
   const navigate = useNavigate()
   const portfolio = useActivePortfolio()
+  const currency = usePortfolioCurrency()
+  const fc = (n: number) => fmt(n, currency)
   const { data: dashboard } = useAdminDashboard()
 
   // Fetch configurable verdict thresholds from portfolio settings
@@ -526,7 +529,7 @@ function CalculatorContent() {
           {preview && (
             <>
               {/* Verdict banner */}
-              <VerdictBanner verdict={verdict} preview={preview} />
+              <VerdictBanner verdict={verdict} preview={preview} currency={currency} />
 
               {/* Loan cost cards */}
               <div className="mb-4 rounded-xl border bg-card p-4">
@@ -534,19 +537,19 @@ function CalculatorContent() {
                 <div className="mb-2.5 grid grid-cols-2 gap-2.5 lg:grid-cols-3">
                   <ResultCard
                     label="Principal"
-                    value={fmt(preview.loanCost.principal)}
+                    value={fc(preview.loanCost.principal)}
                     sub="Amount borrowed"
                     accent="neutral"
                   />
                   <ResultCard
                     label="Total interest"
-                    value={fmt(preview.loanCost.totalInterest)}
+                    value={fc(preview.loanCost.totalInterest)}
                     sub={`${preview.loanCost.interestAsPctOfPrincipal.toFixed(1)}% of principal`}
                     accent="amber"
                   />
                   <ResultCard
                     label="Maturity amount"
-                    value={fmt(preview.loanCost.maturityAmount)}
+                    value={fc(preview.loanCost.maturityAmount)}
                     sub="Total repayable"
                     accent="purple"
                   />
@@ -554,7 +557,7 @@ function CalculatorContent() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <ResultCard
                     label="Monthly repayment"
-                    value={fmt(preview.loanCost.monthlyRepayment)}
+                    value={fc(preview.loanCost.monthlyRepayment)}
                     sub={`Over ${periods} period${periods !== 1 ? 's' : ''}`}
                     accent="green"
                   />
@@ -573,9 +576,9 @@ function CalculatorContent() {
                   <h3 className="mb-3 text-sm font-medium">Portfolio impact — before vs after this loan</h3>
                   <ImpactRow
                     label="Total principal under management"
-                    before={fmt(portfolioImpact.existingPrincipal)}
-                    after={fmt(portfolioImpact.newTotalPrincipal)}
-                    delta={`+${fmt(preview.loanCost.principal)}`}
+                    before={fc(portfolioImpact.existingPrincipal)}
+                    after={fc(portfolioImpact.newTotalPrincipal)}
+                    delta={`+${fc(preview.loanCost.principal)}`}
                     deltaType="up"
                   />
                   <ImpactRow
@@ -593,9 +596,9 @@ function CalculatorContent() {
                   />
                   <ImpactRow
                     label="Total interest cost (portfolio)"
-                    before={fmt(portfolioImpact.existingTotalInterest)}
-                    after={fmt(portfolioImpact.newTotalInterest)}
-                    delta={`+${fmt(preview.loanCost.totalInterest)}`}
+                    before={fc(portfolioImpact.existingTotalInterest)}
+                    after={fc(portfolioImpact.newTotalInterest)}
+                    delta={`+${fc(preview.loanCost.totalInterest)}`}
                     deltaType="up"
                   />
                   <ImpactRow
@@ -676,8 +679,8 @@ function CalculatorContent() {
                           <td className="px-2.5 py-2 font-mono text-muted-foreground">
                             {new Date(row.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                           </td>
-                          <td className="px-2.5 py-2 font-mono font-medium">{fmt(row.amountDue)}</td>
-                          <td className="px-2.5 py-2 font-mono text-muted-foreground">{fmt(row.outstandingBalance)}</td>
+                          <td className="px-2.5 py-2 font-mono font-medium">{fc(row.amountDue)}</td>
+                          <td className="px-2.5 py-2 font-mono text-muted-foreground">{fc(row.outstandingBalance)}</td>
                           <td className={cn(
                             'px-2.5 py-2 font-mono',
                             row.isFinalPeriod ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-muted-foreground'
@@ -777,9 +780,10 @@ function ImpactRow({ label, before, after, delta, deltaType, isLast }: {
   )
 }
 
-function VerdictBanner({ verdict, preview }: {
+function VerdictBanner({ verdict, preview, currency }: {
   verdict: VerdictLevel
   preview: UnifiedPreview
+  currency: string
 }) {
   const styles = {
     green: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
@@ -797,9 +801,9 @@ function VerdictBanner({ verdict, preview }: {
   const blendedStr = portfolioImpact ? fmtPct(portfolioImpact.newBlendedRate) : 'N/A'
 
   const messages = {
-    green: `<strong>Favourable terms.</strong> This loan carries a ${fmtPct4(loanCost.effectiveAnnualRate)} effective rate over ${loanCost.tenorMonths.toFixed(0)} months. Total cost is ${fmt(loanCost.totalInterest)} — ${loanCost.interestAsPctOfPrincipal.toFixed(1)}% of principal. Adding this loan brings blended portfolio rate to ${blendedStr}.`,
-    amber: `<strong>Moderate cost.</strong> At ${fmtPct4(loanCost.effectiveAnnualRate)} effective rate, this loan will cost ${fmt(loanCost.totalInterest)} in interest over ${loanCost.tenorMonths.toFixed(0)} months. The blended portfolio rate moves to ${blendedStr}. Consider negotiating a lower rate if possible.`,
-    red: `<strong>High cost loan.</strong> The effective rate of ${fmtPct4(loanCost.effectiveAnnualRate)} is above typical portfolio benchmarks. Total interest of ${fmt(loanCost.totalInterest)} represents ${loanCost.interestAsPctOfPrincipal.toFixed(1)}% of principal. Review terms before proceeding.`,
+    green: `<strong>Favourable terms.</strong> This loan carries a ${fmtPct4(loanCost.effectiveAnnualRate)} effective rate over ${loanCost.tenorMonths.toFixed(0)} months. Total cost is ${fmt(loanCost.totalInterest, currency)} — ${loanCost.interestAsPctOfPrincipal.toFixed(1)}% of principal. Adding this loan brings blended portfolio rate to ${blendedStr}.`,
+    amber: `<strong>Moderate cost.</strong> At ${fmtPct4(loanCost.effectiveAnnualRate)} effective rate, this loan will cost ${fmt(loanCost.totalInterest, currency)} in interest over ${loanCost.tenorMonths.toFixed(0)} months. The blended portfolio rate moves to ${blendedStr}. Consider negotiating a lower rate if possible.`,
+    red: `<strong>High cost loan.</strong> The effective rate of ${fmtPct4(loanCost.effectiveAnnualRate)} is above typical portfolio benchmarks. Total interest of ${fmt(loanCost.totalInterest, currency)} represents ${loanCost.interestAsPctOfPrincipal.toFixed(1)}% of principal. Review terms before proceeding.`,
   }
 
   return (

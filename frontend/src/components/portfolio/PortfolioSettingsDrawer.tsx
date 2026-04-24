@@ -171,7 +171,7 @@ function GeneralTabWrapper() {
   return (
     <div className="space-y-5">
       <BrandingTab tenant={tenant} />
-      <PreferencesTab tenant={tenant} />
+      <PreferencesTab />
     </div>
   )
 }

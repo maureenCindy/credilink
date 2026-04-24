@@ -14,8 +14,10 @@ import com.credilink.enums.TenantStatus
 import com.credilink.exception.DuplicateResourceException
 import com.credilink.mapper.toResponse
 import com.credilink.mapper.toSummary
+import com.credilink.enums.PortfolioStatus
 import com.credilink.repository.LenderRepository
 import com.credilink.repository.LoanRepository
+import com.credilink.repository.PortfolioRepository
 import com.credilink.repository.SubscriptionPlanRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
@@ -33,6 +35,7 @@ class TenantService(
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
     private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
+    private val portfolioRepository: PortfolioRepository,
     private val auditService: AuditService,
     private val otpService: OtpService,
 ) {
@@ -114,10 +117,12 @@ class TenantService(
         val plan = subscriptionPlanRepository.findByTier(tier)
             ?: throw IllegalStateException("No plan found")
 
-        val activeStatuses = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED)
+        val activeStatuses = listOf(LoanStatus.ACTIVE)
 
         return PlanUsageResponse(
             tier = tier.name,
+            currentPortfolios = portfolioRepository.countByTenantIdAndStatusNot(tenantId, PortfolioStatus.ARCHIVED),
+            maxPortfolios = plan.maxPortfolios,
             currentLenders = lenderRepository.countByTenantId(tenantId),
             maxLenders = plan.maxLenders ?: throw IllegalStateException("Plan maxLenders must not be null"),
             currentLoans = loanRepository.countByTenantId(tenantId),

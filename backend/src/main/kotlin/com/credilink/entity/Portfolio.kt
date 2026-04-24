@@ -24,6 +24,21 @@ class Portfolio : TenantAwareBaseEntity() {
     @Column(name = "default_currency", nullable = false, length = 3)
     var defaultCurrency: String = "USD"
 
+    @Column(name = "timezone", nullable = false, length = 50)
+    var timezone: String = "UTC"
+
+    @Column(name = "fiscal_year_start_month", nullable = false)
+    var fiscalYearStartMonth: Int = 1
+
+    @Column(name = "date_format", nullable = false, length = 20)
+    var dateFormat: String = "DD/MM/YYYY"
+
+    @Column(name = "income_allocation_ratio", precision = 5, scale = 4)
+    var incomeAllocationRatio: java.math.BigDecimal = java.math.BigDecimal("1.0")
+
+    @Column(name = "expense_allocation_ratio", precision = 5, scale = 4)
+    var expenseAllocationRatio: java.math.BigDecimal = java.math.BigDecimal("0.0")
+
     @Enumerated(EnumType.STRING)
     @Column(name = "portfolio_type", length = 50)
     var portfolioType: PortfolioType? = null

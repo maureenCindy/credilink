@@ -8,6 +8,7 @@ import com.credilink.enums.InterestModel
 import com.credilink.enums.RepaymentStatus
 import com.credilink.mapper.toResponse
 import com.credilink.repository.RepaymentScheduleRepository
+import com.credilink.util.LoanCalculationEngine
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -59,6 +60,26 @@ class RepaymentService(
                 periodNumber = i
                 this.dueDate = dueDate
                 expectedAmount = amount
+                status = RepaymentStatus.PENDING
+            }
+            repaymentScheduleRepository.save(schedule)
+        }
+    }
+
+    /**
+     * Generate schedule from the new LoanCalculationEngine output.
+     * Used for product-based loans — includes principal/interest split per period.
+     */
+    @Transactional
+    fun generateScheduleFromEngine(loan: Loan, entries: List<LoanCalculationEngine.ScheduleEntry>) {
+        entries.forEach { entry ->
+            val schedule = RepaymentSchedule().apply {
+                this.loan = loan
+                periodNumber = entry.periodNumber
+                dueDate = entry.dueDate
+                principalDue = entry.principalDue
+                interestDue = entry.interestDue
+                expectedAmount = entry.totalDue
                 status = RepaymentStatus.PENDING
             }
             repaymentScheduleRepository.save(schedule)

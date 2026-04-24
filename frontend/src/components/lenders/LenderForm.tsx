@@ -1,7 +1,7 @@
 import type { UseFormRegister, FieldErrors, UseFormWatch, UseFormSetValue } from 'react-hook-form'
 import type { CreateLenderFormData } from '@/schemas/lender.schema'
 import { inputClassName } from '@/lib/styles'
-import { LENDER_CURRENCIES } from '@/lib/constants'
+import { CURRENCY_OPTIONS as LENDER_CURRENCIES } from '@/lib/currency'
 
 interface LenderFormProps {
   register: UseFormRegister<CreateLenderFormData>

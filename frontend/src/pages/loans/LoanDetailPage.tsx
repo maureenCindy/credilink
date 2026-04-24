@@ -214,19 +214,13 @@ export default function LoanDetailPage() {
         )}
 
         {/* Agreement workflow banner */}
-        {loan.status === 'AWAITING_AGREEMENT' && (
+        {loan.documentState === 'PENDING' && loan.status === 'DRAFT' && (
           <div className="mb-3 flex items-start gap-2.5 rounded-lg bg-amber-50 p-3.5 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
             <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
             <div className="flex-1 leading-relaxed">
-              <strong>
-                {loan.documentState === 'DRAFT_GENERATED'
-                  ? 'Agreement generated'
-                  : 'Signed agreement required'}
-              </strong>
+              <strong>Signed agreement required</strong>
               {' — '}
-              {loan.documentState === 'DRAFT_GENERATED'
-                ? 'Download the draft, get it signed, and upload the signed copy to activate this loan.'
-                : 'Upload a signed agreement in the Documents tab, then click "Confirm & Activate".'}
+              Upload a signed agreement in the Documents tab to enable activation.
             </div>
             <button
               onClick={() => setActiveTab('documents')}

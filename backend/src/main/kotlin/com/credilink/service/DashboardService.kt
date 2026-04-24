@@ -58,7 +58,7 @@ class DashboardService(
 
     companion object {
         /** Statuses that represent active obligations and should contribute to dashboard metrics. */
-        val METRIC_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED)
+        val METRIC_STATUSES = listOf(LoanStatus.ACTIVE)
     }
 
     @Transactional(readOnly = true)
@@ -504,8 +504,7 @@ class DashboardService(
 
         val statusLabels = mapOf(
             LoanStatus.ACTIVE to "Active",
-            LoanStatus.MATURED to "Matured",
-            LoanStatus.DEFAULTED to "Defaulted"
+            LoanStatus.CLOSED to "Closed"
         )
 
         return allLoans

@@ -22,7 +22,7 @@ interface DocumentsTabProps {
   loanStatus?: string
 }
 
-export function DocumentsTab({ loanId, documentState, loanStatus }: DocumentsTabProps) {
+export function DocumentsTab({ loanId, documentState }: DocumentsTabProps) {
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const agreementInputRef = useRef<HTMLInputElement>(null)
@@ -30,9 +30,8 @@ export function DocumentsTab({ loanId, documentState, loanStatus }: DocumentsTab
   const [dragOver, setDragOver] = useState(false)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
 
-  const isAwaitingAgreement = loanStatus === 'AWAITING_AGREEMENT'
-  const hasDraftGenerated = documentState === 'DRAFT_GENERATED'
-  const needsSignedUpload = documentState === 'DRAFT_GENERATED' || documentState === 'AWAITING_SIGNED_DOC'
+  const isAwaitingAgreement = documentState === 'PENDING'
+  const needsSignedUpload = documentState === 'PENDING'
 
   const { data: docsData, isLoading } = useQuery({
     queryKey: queryKeys.documents.loan(loanId),
@@ -108,13 +107,13 @@ export function DocumentsTab({ loanId, documentState, loanStatus }: DocumentsTab
             </p>
           </div>
           <p className="mb-4 text-sm text-orange-700 dark:text-orange-400/80">
-            {hasDraftGenerated
+            {isAwaitingAgreement
               ? 'A draft agreement has been generated from your template. Download it below, get it signed, then upload the signed copy.'
               : 'Upload the signed loan agreement to proceed with activation.'}
           </p>
 
           {/* Show generated draft for download */}
-          {hasDraftGenerated && agreementDocs.length > 0 && (
+          {isAwaitingAgreement && agreementDocs.length > 0 && (
             <div className="mb-4">
               <p className="mb-2 text-xs font-medium text-orange-700 dark:text-orange-400">Generated draft:</p>
               {agreementDocs.map((doc) => (
@@ -151,7 +150,7 @@ export function DocumentsTab({ loanId, documentState, loanStatus }: DocumentsTab
             {uploadMutation.isPending ? 'Uploading...' : 'Upload signed agreement'}
           </button>
 
-          {agreementDocs.length > 0 && !hasDraftGenerated && (
+          {agreementDocs.length > 0 && !isAwaitingAgreement && (
             <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">
               Agreement uploaded. You can now click "Confirm & Activate" in the top bar.
             </p>

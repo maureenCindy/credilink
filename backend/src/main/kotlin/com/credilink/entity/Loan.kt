@@ -1,8 +1,12 @@
 package com.credilink.entity
 
+import com.credilink.enums.ClosureReason
 import com.credilink.enums.InterestModel
 import com.credilink.enums.LoanStatus
+import com.credilink.enums.RiskState
 import jakarta.persistence.*
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
@@ -65,6 +69,14 @@ class Loan : TenantAwareBaseEntity() {
     @Column(name = "status", nullable = false)
     var status: LoanStatus = LoanStatus.DRAFT
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "risk_state", length = 20)
+    var riskState: RiskState = RiskState.HEALTHY
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "closure_reason", length = 20)
+    var closureReason: ClosureReason? = null
+
     @Column(name = "document_state", length = 30)
     var documentState: String = "NOT_REQUIRED"
 
@@ -86,6 +98,26 @@ class Loan : TenantAwareBaseEntity() {
 
     @Column(name = "is_sample", nullable = false)
     var isSample: Boolean = false
+
+    // ── Loan Product Engine fields ──
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "loan_product_id")
+    var loanProduct: LoanProduct? = null
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "interest_model_snapshot", columnDefinition = "jsonb")
+    var interestModelSnapshot: Map<String, Any>? = null
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "repayment_model_snapshot", columnDefinition = "jsonb")
+    var repaymentModelSnapshot: Map<String, Any>? = null
+
+    @Column(name = "payment_frequency", length = 20)
+    var paymentFrequency: String? = null
+
+    @Column(name = "rate_frequency", length = 5)
+    var rateFrequency: String? = "PA"
 
     @OneToMany(mappedBy = "loan", cascade = [CascadeType.PERSIST, CascadeType.MERGE], fetch = FetchType.LAZY)
     val repaymentSchedules: MutableList<RepaymentSchedule> = mutableListOf()

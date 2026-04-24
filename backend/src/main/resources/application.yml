@@ -20,7 +20,7 @@ spring:
 
   flyway:
     enabled: true
-    repair-on-migrate: false
+    repair-on-migrate: true
     locations: classpath:db/repayintel
 
   mail:

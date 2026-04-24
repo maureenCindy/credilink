@@ -156,7 +156,7 @@ class TaskAutomationService(
             TaskAutomationRule().apply {
                 this.portfolio = portfolio
                 this.triggerType = "LOAN_STATUS_CHANGED"
-                this.loanStatusTrigger = "DEFAULTED"
+                this.loanStatusTrigger = "CLOSED"
                 this.taskTitle = "Initiate default recovery process"
                 this.taskDescription = "Loan has been marked as defaulted. Review the account, contact the lender, and document recovery actions."
                 this.assigneeRole = "Admin"

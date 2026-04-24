@@ -18,8 +18,6 @@ const STATUS_OPTIONS = [
   { label: 'All', value: '' },
   { label: 'Draft', value: 'DRAFT' },
   { label: 'Active', value: 'ACTIVE' },
-  { label: 'Defaulted', value: 'DEFAULTED' },
-  { label: 'Matured', value: 'MATURED' },
   { label: 'Closed', value: 'CLOSED' },
 ]
 
@@ -211,7 +209,7 @@ export default function LoanListPage() {
           {loans.map((loan) => {
             const days = daysUntil(loan.maturityDate)
             const maturity = daysLabel(days, loan.status)
-            const canDelete = loan.status === 'DRAFT' || loan.status === 'AWAITING_AGREEMENT'
+            const canDelete = loan.status === 'DRAFT'
 
             return (
               <div

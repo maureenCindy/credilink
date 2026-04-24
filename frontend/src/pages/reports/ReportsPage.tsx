@@ -5,6 +5,8 @@ import { useReportTypes, useGenerateReportAsync, useReportJobs, useDownloadRepor
 import { usePermissions } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/date'
+import { formatCurrency } from '@/lib/format'
+import { usePortfolioCurrency } from '@/stores/portfolio.store'
 import {
   Download, Loader2, FileSpreadsheet, FileText,
   Users, CalendarDays, BookOpen, CreditCard,
@@ -80,6 +82,8 @@ const FORMAT_LABELS: Record<string, { label: string; icon: typeof FileText }> = 
 }
 
 // ── Helpers ──
+
+const fc = (val: number | string, currency: string) => formatCurrency(val, currency, 0)
 
 function today() { return new Date().toISOString().slice(0, 10) }
 function monthsAgo(n: number) {
@@ -516,6 +520,7 @@ const TD = 'px-3 py-2.5 text-[13px]'
 // ── Individual report views ──
 
 function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
+  const currency = usePortfolioCurrency()
   const [selectedLender, setSelectedLender] = useState<string>('')
 
   const { data: allData, isLoading: allLoading } = useQuery({
@@ -565,9 +570,9 @@ function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 px-5 py-3 sm:grid-cols-3 lg:grid-cols-5">
-            <SummaryCard label="Total Borrowed" value={Number(stmt.summary.totalFunded).toLocaleString()} />
-            <SummaryCard label="Total Repaid" value={Number(stmt.summary.totalRepaid).toLocaleString()} />
-            <SummaryCard label="Outstanding" value={Number(stmt.summary.totalOutstanding).toLocaleString()} />
+            <SummaryCard label="Total Borrowed" value={fc(stmt.summary.totalFunded, currency)} />
+            <SummaryCard label="Total Repaid" value={fc(stmt.summary.totalRepaid, currency)} />
+            <SummaryCard label="Outstanding" value={fc(stmt.summary.totalOutstanding, currency)} />
             <SummaryCard label="Active Loans" value={String(stmt.summary.activeLoans)} />
             <SummaryCard label="Repayment Rate" value={`${stmt.summary.onTimeRate}%`} />
           </div>
@@ -585,10 +590,10 @@ function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
                       <td className={cn(TD, 'font-medium')}>{l.loanCode}</td>
                       <td className={TD}><StatusBadge status={l.status} /></td>
                       <td className={TD}>{l.currency}</td>
-                      <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.principal).toLocaleString()}</td>
-                      <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.totalRepaid).toLocaleString()}</td>
-                      <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.outstanding).toLocaleString()}</td>
-                      <td className={TD}>{l.nextDueDate ? `${formatDate(l.nextDueDate)} (${Number(l.nextDueAmount).toLocaleString()})` : '—'}</td>
+                      <td className={cn(TD, 'text-right tabular-nums')}>{fc(l.principal, currency)}</td>
+                      <td className={cn(TD, 'text-right tabular-nums')}>{fc(l.totalRepaid, currency)}</td>
+                      <td className={cn(TD, 'text-right tabular-nums')}>{fc(l.outstanding, currency)}</td>
+                      <td className={TD}>{l.nextDueDate ? `${formatDate(l.nextDueDate)} (${fc(l.nextDueAmount ?? 0, currency)})` : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -603,6 +608,7 @@ function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
 
 
 function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
+  const currency = usePortfolioCurrency()
   const [filterLender, setFilterLender] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
 
@@ -659,9 +665,9 @@ function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
 
       {/* Summary */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <SummaryCard label="Total Due" value={totalDue.toLocaleString()} />
-        <SummaryCard label="Total Paid" value={totalPaid.toLocaleString()} />
-        <SummaryCard label="Outstanding" value={totalOutstanding.toLocaleString()} />
+        <SummaryCard label="Total Due" value={fc(totalDue, currency)} />
+        <SummaryCard label="Total Paid" value={fc(totalPaid, currency)} />
+        <SummaryCard label="Outstanding" value={fc(totalOutstanding, currency)} />
       </div>
 
       {entries.length === 0 ? (
@@ -683,9 +689,9 @@ function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
                   <td className={cn(TD, 'text-center')}>{r.periodNumber}</td>
                   <td className={cn(TD, r.status === 'OVERDUE' && 'text-red-600 font-medium')}>{formatDate(r.dueDate)}</td>
                   <td className={TD}>{r.currency}</td>
-                  <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.expectedAmount).toLocaleString()}</td>
-                  <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.actualPaid).toLocaleString()}</td>
-                  <td className={cn(TD, 'text-right tabular-nums')}>{Number(r.outstanding).toLocaleString()}</td>
+                  <td className={cn(TD, 'text-right tabular-nums')}>{fc(r.expectedAmount, currency)}</td>
+                  <td className={cn(TD, 'text-right tabular-nums')}>{fc(r.actualPaid, currency)}</td>
+                  <td className={cn(TD, 'text-right tabular-nums')}>{fc(r.outstanding, currency)}</td>
                   <td className={TD}><StatusBadge status={r.status} /></td>
                 </tr>
               ))}
@@ -700,6 +706,7 @@ function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
 
 
 function LoanBookView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
+  const currency = usePortfolioCurrency()
   const [filterStatus, setFilterStatus] = useState('')
   const [filterLender, setFilterLender] = useState('')
   const [filterCurrency, setFilterCurrency] = useState('')
@@ -731,7 +738,7 @@ function LoanBookView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }
   const totalRepaid = loans.reduce((s, l) => s + Number(l.totalRepaid), 0)
   const totalOutstanding = loans.reduce((s, l) => s + Number(l.outstanding), 0)
   const activeLoans = loans.filter((l) => l.status === 'ACTIVE').length
-  const overdueCount = loans.reduce((s, l) => s + (l.status === 'DEFAULTED' ? 1 : 0), 0)
+  const overdueCount = loans.reduce((s, l) => s + (l.riskState === 'DELINQUENT' || l.closureReason === 'DEFAULTED' ? 1 : 0), 0)
 
   // Status breakdown from filtered loans
   const statusMap = new Map<string, { count: number; principal: number }>()
@@ -779,9 +786,9 @@ function LoanBookView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }
       {/* Summary cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <SummaryCard label="Total Loans" value={String(totalLoans)} />
-        <SummaryCard label="Total Borrowed" value={totalBorrowed.toLocaleString()} />
-        <SummaryCard label="Total Repaid" value={totalRepaid.toLocaleString()} />
-        <SummaryCard label="Outstanding" value={totalOutstanding.toLocaleString()} />
+        <SummaryCard label="Total Borrowed" value={fc(totalBorrowed, currency)} />
+        <SummaryCard label="Total Repaid" value={fc(totalRepaid, currency)} />
+        <SummaryCard label="Outstanding" value={fc(totalOutstanding, currency)} />
         <SummaryCard label="Active Loans" value={String(activeLoans)} />
         <SummaryCard label="Overdue Payments" value={String(overdueCount)} sub={overdueCount > 0 ? 'action needed' : 'none'} />
       </div>
@@ -792,7 +799,7 @@ function LoanBookView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }
           {statusBreakdown.map((s) => (
             <span key={s.status} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium">
               <StatusBadge status={s.status} />
-              <span className="text-muted-foreground">{s.count} loans · {s.principal.toLocaleString()} principal</span>
+              <span className="text-muted-foreground">{s.count} loans · {fc(s.principal, currency)} principal</span>
             </span>
           ))}
         </div>
@@ -818,13 +825,13 @@ function LoanBookView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }
                 <td className={cn(TD, 'font-mono text-muted-foreground')}>{l.lenderCode}</td>
                 <td className={TD}><StatusBadge status={l.status} /></td>
                 <td className={TD}>{l.currency}</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.principal).toLocaleString()}</td>
+                <td className={cn(TD, 'text-right tabular-nums')}>{fc(l.principal, currency)}</td>
                 <td className={cn(TD, 'text-right tabular-nums')}>{Number(l.interestRate)}%</td>
-                <td className={cn(TD, 'text-right tabular-nums')}>{l.monthlyRepayment ? Number(l.monthlyRepayment).toLocaleString() : '—'}</td>
-                <td className={cn(TD, 'text-right tabular-nums text-emerald-600 dark:text-emerald-400')}>{Number(l.totalRepaid).toLocaleString()}</td>
-                <td className={cn(TD, 'text-right tabular-nums font-medium')}>{Number(l.outstanding).toLocaleString()}</td>
+                <td className={cn(TD, 'text-right tabular-nums')}>{l.monthlyRepayment ? fc(l.monthlyRepayment, currency) : '—'}</td>
+                <td className={cn(TD, 'text-right tabular-nums text-emerald-600 dark:text-emerald-400')}>{fc(l.totalRepaid, currency)}</td>
+                <td className={cn(TD, 'text-right tabular-nums font-medium')}>{fc(l.outstanding, currency)}</td>
                 <td className={cn(TD, 'text-center text-muted-foreground')}>{l.completedPeriods}/{l.totalPeriods}</td>
-                <td className={TD}>{l.nextDueDate ? `${formatDate(l.nextDueDate)} (${Number(l.nextDueAmount).toLocaleString()})` : '—'}</td>
+                <td className={TD}>{l.nextDueDate ? `${formatDate(l.nextDueDate)} (${fc(l.nextDueAmount ?? 0, currency)})` : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -836,6 +843,7 @@ function LoanBookView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }
 }
 
 function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
+  const currency = usePortfolioCurrency()
   const [filterLender, setFilterLender] = useState('')
   const [filterMethod, setFilterMethod] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
@@ -907,7 +915,7 @@ function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: st
 
       {/* Summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <SummaryCard label="Total Amount" value={totalAmount.toLocaleString()} />
+        <SummaryCard label="Total Amount" value={fc(totalAmount, currency)} />
         <SummaryCard label="Payments" value={String(payments.length)} />
         <SummaryCard label="Showing" value={`${payments.length} of ${allPayments.length}`} />
       </div>
@@ -929,7 +937,7 @@ function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: st
                   <td className={TD}>{formatDate(p.paymentDate)}</td>
                   <td className={cn(TD, 'font-medium font-mono')}>{p.loanCode}</td>
                   <td className={TD}>{p.lenderName}</td>
-                  <td className={cn(TD, 'text-right tabular-nums font-medium')}>{Number(p.amount).toLocaleString()}</td>
+                  <td className={cn(TD, 'text-right tabular-nums font-medium')}>{fc(p.amount, currency)}</td>
                   <td className={TD}>{p.currency}</td>
                   <td className={TD}>{p.method}</td>
                   <td className={cn(TD, 'font-mono text-[11px]')}>{p.reference || '—'}</td>
@@ -950,9 +958,7 @@ function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: st
 
 const STATUS_BADGE_COLORS: Record<string, string> = {
   ACTIVE: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-  MATURED: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
   CLOSED: 'bg-muted text-muted-foreground',
-  DEFAULTED: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
   DRAFT: 'bg-muted text-muted-foreground',
   PAID: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
   PARTIAL: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',

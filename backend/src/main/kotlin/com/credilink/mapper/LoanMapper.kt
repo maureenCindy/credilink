@@ -39,12 +39,18 @@ fun Loan.toResponse(
         totalInterest = masker.mask(e, "full", totalInterest?.toPlainString(), m),
         maturityAmount = masker.mask(e, "full", maturityAmount?.toPlainString(), m),
         monthlyRepayment = masker.mask(e, "standard", monthlyRepayment?.toPlainString(), m),
-        status = status!!.name,
+        status = status.name,
+        riskState = riskState.name,
+        closureReason = closureReason?.name,
         documentState = documentState,
         assetClass = null,
         notes = masker.hide(e, "full", notes),
         assignedOfficerId = assignedTo?.toString(),
         assignedOfficerName = officerName,
+        loanProductId = loanProduct?.id?.toString(),
+        loanProductName = loanProduct?.name,
+        paymentFrequency = paymentFrequency,
+        rateFrequency = rateFrequency,
         createdAt = createdAt.toString()
     )
 }

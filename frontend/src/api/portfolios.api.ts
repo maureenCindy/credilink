@@ -12,7 +12,6 @@ interface CreatePortfolioPayload {
 interface UpdatePortfolioPayload {
   name?: string
   description?: string
-  defaultCurrency?: string
 }
 
 interface PortfolioRole {

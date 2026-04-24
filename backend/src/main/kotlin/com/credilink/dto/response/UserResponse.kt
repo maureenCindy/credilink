@@ -13,5 +13,9 @@ data class UserResponse(
     val lastLoginAt: String?,
     val staffGroupId: String?,
     val status: String,
-    val statusReason: String?
+    val statusReason: String?,
+    val incomeCurrency: String? = null,
+    val monthlyIncome: String? = null,
+    val monthlyExpenses: String? = null,
+    val safeInstallmentRatio: String? = null,
 )

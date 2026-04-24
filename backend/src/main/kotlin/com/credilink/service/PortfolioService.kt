@@ -21,6 +21,7 @@ class PortfolioService(
     private val reminderRuleSeeder: ReminderRuleSeeder,
     private val lifecycleStageService: LifecycleStageService,
     private val taskAutomationService: TaskAutomationService,
+    private val loanProductSeeder: LoanProductSeeder,
     private val portfolioScopeManager: com.credilink.iam.PortfolioScopeManager,
     private val planEnforcementService: PlanEnforcementService
 ) {
@@ -47,6 +48,11 @@ class PortfolioService(
         name: String,
         description: String? = null,
         defaultCurrency: String = "USD",
+        timezone: String = "UTC",
+        fiscalYearStartMonth: Int = 1,
+        dateFormat: String = "DD/MM/YYYY",
+        incomeAllocationRatio: java.math.BigDecimal = java.math.BigDecimal("1.0"),
+        expenseAllocationRatio: java.math.BigDecimal = java.math.BigDecimal("0.0"),
         portfolioType: PortfolioType? = null
     ): Portfolio {
         planEnforcementService.checkCanCreatePortfolio(tenantId)
@@ -57,6 +63,11 @@ class PortfolioService(
             this.name = name
             this.description = description
             this.defaultCurrency = defaultCurrency
+            this.timezone = timezone
+            this.fiscalYearStartMonth = fiscalYearStartMonth.coerceIn(1, 12)
+            this.dateFormat = dateFormat
+            this.incomeAllocationRatio = incomeAllocationRatio
+            this.expenseAllocationRatio = expenseAllocationRatio
             this.portfolioType = portfolioType
         }
         val saved = portfolioRepository.save(portfolio)
@@ -73,6 +84,7 @@ class PortfolioService(
         reminderRuleSeeder.seedDefaults(saved)
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
+        loanProductSeeder.seedDefaults(saved)
 
         log.info("Created portfolio '{}' for tenant {} by user {}", name, tenantId, ownerId)
         return saved
@@ -102,6 +114,7 @@ class PortfolioService(
         reminderRuleSeeder.seedDefaults(saved)
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
+        loanProductSeeder.seedDefaults(saved)
 
         // IAM scoped RBAC handled by IamScopeBackfill on startup
         log.info("Created default sample portfolio for user {}", ownerId)
@@ -109,13 +122,28 @@ class PortfolioService(
     }
 
     @Transactional
-    fun updatePortfolio(portfolioId: UUID, tenantId: UUID, name: String?, description: String?, defaultCurrency: String?, brandColor: String? = null, logoUrl: String? = null): Portfolio {
+    fun updatePortfolio(portfolioId: UUID, tenantId: UUID, name: String?, description: String?, brandColor: String? = null, logoUrl: String? = null, incomeAllocationRatio: java.math.BigDecimal? = null, expenseAllocationRatio: java.math.BigDecimal? = null): Portfolio {
         val portfolio = getPortfolio(portfolioId, tenantId)
         name?.let { portfolio.name = it }
         description?.let { portfolio.description = it }
-        defaultCurrency?.let { portfolio.defaultCurrency = it }
         brandColor?.let { portfolio.brandColor = it }
         logoUrl?.let { portfolio.logoUrl = it }
+        incomeAllocationRatio?.let { newRatio ->
+            // Validate total income allocation across all portfolios won't exceed 100%
+            val othersTotal = portfolioRepository.sumIncomeAllocationExcluding(
+                tenantId, com.credilink.enums.PortfolioStatus.ARCHIVED, portfolioId
+            )
+            val newTotal = othersTotal.add(newRatio)
+            if (newTotal > java.math.BigDecimal.ONE) {
+                val available = java.math.BigDecimal.ONE.subtract(othersTotal)
+                throw com.credilink.exception.BadRequestException(
+                    "Income allocation would total ${newTotal.multiply(java.math.BigDecimal(100)).toInt()}%. " +
+                    "Only ${available.multiply(java.math.BigDecimal(100)).toInt()}% is available."
+                )
+            }
+            portfolio.incomeAllocationRatio = newRatio
+        }
+        expenseAllocationRatio?.let { portfolio.expenseAllocationRatio = it }
         return portfolioRepository.save(portfolio)
     }
 

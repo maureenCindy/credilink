@@ -13,11 +13,9 @@ import {
 import { useLender, useNextOfKin, useUpdateLender, usePaymentMethods, useCreatePaymentMethod, useDeletePaymentMethod, useLenderLoans } from '@/hooks/useLenders'
 import { useKycDocuments, useUploadKycDocument, useDeleteKycDocument } from '@/hooks/useDocuments'
 import { EditNextOfKinModal } from '@/components/lenders/EditNextOfKinModal'
-import {
-  LENDER_CURRENCIES as CURRENCIES,
-  PAYMENT_METHODS,
-  MOBILE_PROVIDERS,
-} from '@/lib/constants'
+import { PAYMENT_METHODS, MOBILE_PROVIDERS } from '@/lib/constants'
+import { CURRENCY_OPTIONS as CURRENCIES } from '@/lib/currency'
+import { formatCurrency } from '@/lib/format'
 import { inputClassName } from '@/lib/styles'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { formatDate } from '@/lib/date'
@@ -597,10 +595,7 @@ function LoansTab({ lenderId, currency }: { lenderId: string; currency: string }
   const loans = data?.data ?? []
   const pagination = data?.pagination
 
-  const fmt = (val: string) => {
-    const num = parseFloat(val)
-    return isNaN(num) ? val : num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  }
+  const fmt = (val: string) => formatCurrency(val, currency)
 
   if (isLoading) {
     return (
@@ -640,11 +635,8 @@ function LoansTab({ lenderId, currency }: { lenderId: string; currency: string }
                 <span className={cn(
                   'rounded-full px-2 py-0.5 text-[10px] font-medium',
                   loan.status === 'ACTIVE' && 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
-                  loan.status === 'MATURED' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
-                  loan.status === 'DEFAULTED' && 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
                   loan.status === 'CLOSED' && 'bg-muted text-muted-foreground',
                   loan.status === 'DRAFT' && 'bg-muted text-muted-foreground',
-                  !['ACTIVE', 'MATURED', 'DEFAULTED', 'CLOSED', 'DRAFT'].includes(loan.status) && 'bg-yellow-100 text-yellow-800',
                 )}>
                   {loan.status.replace(/_/g, ' ')}
                 </span>
@@ -659,15 +651,15 @@ function LoansTab({ lenderId, currency }: { lenderId: string; currency: string }
             <div className="hidden gap-6 text-right sm:flex">
               <div>
                 <p className="text-[10px] text-muted-foreground">Principal</p>
-                <p className="text-sm font-semibold">{currency} {fmt(loan.principalAmount)}</p>
+                <p className="text-sm font-semibold">{fmt(loan.principalAmount)}</p>
               </div>
               <div>
                 <p className="text-[10px] text-muted-foreground">Repaid</p>
-                <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">{currency} {fmt(loan.totalRepaid)}</p>
+                <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">{fmt(loan.totalRepaid)}</p>
               </div>
               <div>
                 <p className="text-[10px] text-muted-foreground">Balance</p>
-                <p className="text-sm font-medium">{currency} {fmt(loan.outstandingBalance)}</p>
+                <p className="text-sm font-medium">{fmt(loan.outstandingBalance)}</p>
               </div>
               <div>
                 <p className="text-[10px] text-muted-foreground">Periods Left</p>
@@ -684,10 +676,10 @@ function LoansTab({ lenderId, currency }: { lenderId: string; currency: string }
       <div className="sm:hidden space-y-2">
         {loans.map((loan) => (
           <div key={`mobile-${loan.id}`} className="grid grid-cols-2 gap-2 rounded-lg border p-3 text-xs">
-            <div><span className="text-muted-foreground">Repaid</span><p className="font-medium text-emerald-600">{currency} {fmt(loan.totalRepaid)}</p></div>
-            <div><span className="text-muted-foreground">Balance</span><p className="font-medium">{currency} {fmt(loan.outstandingBalance)}</p></div>
+            <div><span className="text-muted-foreground">Repaid</span><p className="font-medium text-emerald-600">{fmt(loan.totalRepaid)}</p></div>
+            <div><span className="text-muted-foreground">Balance</span><p className="font-medium">{fmt(loan.outstandingBalance)}</p></div>
             <div><span className="text-muted-foreground">Periods Left</span><p className="font-medium">{loan.periodsRemaining}/{loan.totalPeriods}</p></div>
-            <div><span className="text-muted-foreground">Monthly</span><p className="font-medium">{loan.monthlyRepayment ? `${currency} ${fmt(loan.monthlyRepayment)}` : '-'}</p></div>
+            <div><span className="text-muted-foreground">Monthly</span><p className="font-medium">{loan.monthlyRepayment ? fmt(loan.monthlyRepayment) : '-'}</p></div>
           </div>
         ))}
       </div>

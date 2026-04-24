@@ -15,7 +15,10 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/api/v1")
 class UserProfileController(
     private val userRepository: UserRepository,
-    private val tenantRepository: com.credilink.repository.TenantRepository
+    private val tenantRepository: com.credilink.repository.TenantRepository,
+    private val loanRepository: com.credilink.repository.LoanRepository,
+    private val portfolioRepository: com.credilink.repository.PortfolioRepository,
+    private val exchangeRateService: com.credilink.service.ExchangeRateService,
 ) {
     @GetMapping("/users/me")
     fun getMe(): ResponseEntity<ApiResponse<Any>> {
@@ -36,9 +39,97 @@ class UserProfileController(
         body["firstName"]?.let { user.firstName = it }
         body["lastName"]?.let { user.lastName = it }
         body["phone"]?.let { user.phone = it }
+        body["incomeCurrency"]?.let { user.incomeCurrency = it }
+        body["monthlyIncome"]?.let { user.monthlyIncome = java.math.BigDecimal(it) }
+        body["monthlyExpenses"]?.let { user.monthlyExpenses = java.math.BigDecimal(it) }
+        body["safeInstallmentRatio"]?.let { user.safeInstallmentRatio = java.math.BigDecimal(it) }
 
         val saved = userRepository.save(user)
         return ResponseEntity.ok(ApiResponse(data = saved.toResponse(role), message = "Profile updated", status = 200))
+    }
+
+    /**
+     * Portfolio-scoped affordability calculation.
+     * Converts user's income (in incomeCurrency) to the portfolio's currency,
+     * applies the portfolio's allocation ratios, then calculates capacity.
+     */
+    @GetMapping("/portfolios/{portfolioId}/affordability")
+    fun getAffordability(@PathVariable portfolioId: java.util.UUID): ResponseEntity<ApiResponse<Map<String, Any?>>> {
+        val auth = AuthContext.current()
+        val user = userRepository.findById(auth.userId).orElseThrow()
+        val portfolio = portfolioRepository.findByIdAndTenantId(portfolioId, auth.tenantId)
+            ?: throw com.credilink.exception.ResourceNotFoundException("Portfolio not found")
+
+        val isConfigured = user.monthlyIncome != null
+        if (!isConfigured) {
+            return ResponseEntity.ok(ApiResponse(data = mapOf(
+                "isProfileConfigured" to false,
+                "portfolioCurrency" to portfolio.defaultCurrency,
+                "incomeCurrency" to user.incomeCurrency,
+            ), message = "Financial profile not configured", status = 200))
+        }
+
+        val incomeCurrency = user.incomeCurrency
+        val portfolioCurrency = portfolio.defaultCurrency
+        val incomeRaw = user.monthlyIncome ?: java.math.BigDecimal.ZERO
+        val expensesRaw = user.monthlyExpenses ?: java.math.BigDecimal.ZERO
+        val ratio = user.safeInstallmentRatio ?: java.math.BigDecimal("0.25")
+        val incomeAlloc = portfolio.incomeAllocationRatio
+        val expenseAlloc = portfolio.expenseAllocationRatio
+
+        // Convert income/expenses to portfolio currency
+        val conversionNeeded = incomeCurrency != portfolioCurrency
+        var conversionRate: String? = null
+        var conversionWarning: String? = null
+
+        var income = incomeRaw
+        var expenses = expensesRaw
+
+        if (conversionNeeded) {
+            try {
+                income = exchangeRateService.convert(auth.tenantId, incomeCurrency, portfolioCurrency, incomeRaw)
+                expenses = exchangeRateService.convert(auth.tenantId, incomeCurrency, portfolioCurrency, expensesRaw)
+                val rateObj = exchangeRateService.getLatestRate(auth.tenantId, incomeCurrency, portfolioCurrency)
+                conversionRate = rateObj.rate
+            } catch (_: Exception) {
+                conversionWarning = "Exchange rate for $incomeCurrency to $portfolioCurrency not configured. Set it in Exchange Rates settings."
+            }
+        }
+
+        // Apply portfolio allocation ratios
+        val allocatedIncome = income.multiply(incomeAlloc).setScale(2, java.math.RoundingMode.HALF_UP)
+        val allocatedExpenses = expenses.multiply(expenseAlloc).setScale(2, java.math.RoundingMode.HALF_UP)
+        val disposableIncome = allocatedIncome.subtract(allocatedExpenses)
+        val maxSafeInstalment = disposableIncome.multiply(ratio).setScale(2, java.math.RoundingMode.HALF_UP)
+
+        // Sum active loan repayments for this portfolio
+        val existingMonthly = try {
+            loanRepository.findByTenantIdAndStatusNotWithLender(auth.tenantId, com.credilink.enums.LoanStatus.CLOSED)
+                .filter { it.status == com.credilink.enums.LoanStatus.ACTIVE && it.portfolio?.id == portfolioId }
+                .mapNotNull { it.monthlyRepayment }
+                .fold(java.math.BigDecimal.ZERO) { acc, v -> acc.add(v) }
+        } catch (_: Exception) { java.math.BigDecimal.ZERO }
+
+        val remainingCapacity = maxSafeInstalment.subtract(existingMonthly)
+
+        return ResponseEntity.ok(ApiResponse(data = mapOf(
+            "isProfileConfigured" to true,
+            "incomeCurrency" to incomeCurrency,
+            "portfolioCurrency" to portfolioCurrency,
+            "conversionRate" to conversionRate,
+            "conversionWarning" to conversionWarning,
+            "monthlyIncome" to income.toPlainString(),
+            "monthlyExpenses" to expenses.toPlainString(),
+            "incomeAllocationRatio" to incomeAlloc.toPlainString(),
+            "expenseAllocationRatio" to expenseAlloc.toPlainString(),
+            "allocatedIncome" to allocatedIncome.toPlainString(),
+            "allocatedExpenses" to allocatedExpenses.toPlainString(),
+            "disposableIncome" to disposableIncome.toPlainString(),
+            "safeInstallmentRatio" to ratio.toPlainString(),
+            "maxSafeInstalment" to maxSafeInstalment.toPlainString(),
+            "existingMonthlyRepayments" to existingMonthly.toPlainString(),
+            "remainingCapacity" to remainingCapacity.toPlainString(),
+        ), message = "Success", status = 200))
     }
 
     /**

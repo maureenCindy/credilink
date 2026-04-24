@@ -78,8 +78,7 @@ export function useActivateLoan() {
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
       queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
-      const isAwaiting = loan.status === 'AWAITING_AGREEMENT'
-      toast.success(isAwaiting ? 'Loan awaiting signed agreement' : 'Loan activated successfully')
+      toast.success('Loan activated successfully')
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, 'Failed to activate loan'))
@@ -143,81 +142,6 @@ export function useCloseLoan() {
   })
 }
 
-export function useSubmitForApproval() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: string) => loansApi.submitForApproval(id),
-    onSuccess: (response) => {
-      const loan = response.data.data
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
-      toast.success('Loan submitted for approval')
-    },
-    onError: (error) => toast.error(getErrorMessage(error, 'Failed to submit for approval')),
-  })
-}
-
-export function useApproveLoan() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: string) => loansApi.approve(id),
-    onSuccess: (response) => {
-      const loan = response.data.data
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
-      toast.success(loan.status === 'ACTIVE' ? 'Loan approved and activated' : 'Loan approved — awaiting agreement')
-    },
-    onError: (error) => toast.error(getErrorMessage(error, 'Failed to approve loan')),
-  })
-}
-
-export function useRejectLoan() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason?: string }) => loansApi.reject(id, reason),
-    onSuccess: (response) => {
-      const loan = response.data.data
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
-      toast.success('Loan rejected — returned to draft')
-    },
-    onError: (error) => toast.error(getErrorMessage(error, 'Failed to reject loan')),
-  })
-}
-
-export function useMarkDefaulted() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason?: string }) => loansApi.markDefaulted(id, reason),
-    onSuccess: (response) => {
-      const loan = response.data.data
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
-      toast.success('Loan marked as defaulted')
-    },
-    onError: (error) => toast.error(getErrorMessage(error, 'Failed to mark as defaulted')),
-  })
-}
-
-
-export function useWriteOff() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason?: string }) => loansApi.writeOff(id, reason),
-    onSuccess: (response) => {
-      const loan = response.data.data
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
-      toast.success('Loan written off')
-    },
-    onError: (error) => toast.error(getErrorMessage(error, 'Failed to write off loan')),
-  })
-}
 
 export function useLoanStatusCounts() {
   return useQuery({

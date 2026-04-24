@@ -155,7 +155,7 @@ class AnalyticsController(
 ) {
 
     companion object {
-        private val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED)
+        private val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE)
     }
 
     @GetMapping

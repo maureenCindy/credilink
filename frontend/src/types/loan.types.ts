@@ -1,5 +1,7 @@
-export type LoanStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'AWAITING_AGREEMENT' | 'ACTIVE' | 'DEFAULTED' | 'WRITTEN_OFF' | 'MATURED' | 'CLOSED'
-export type DocumentState = 'NOT_REQUIRED' | 'DRAFT_GENERATED' | 'AWAITING_SIGNED_DOC' | 'SIGNED_DOC_UPLOADED'
+export type LoanStatus = 'DRAFT' | 'ACTIVE' | 'CLOSED'
+export type RiskState = 'HEALTHY' | 'AT_RISK' | 'DELINQUENT'
+export type ClosureReason = 'MATURED' | 'WRITTEN_OFF' | 'DEFAULTED' | 'EARLY_SETTLEMENT'
+export type DocumentState = 'NOT_REQUIRED' | 'PENDING' | 'SIGNED'
 export type InterestModel = 'COMPOUNDED_BULLET' | 'NON_COMPOUND_MONTHLY' | 'NON_COMPOUND_BULLET'
 export type RepaymentStatus = 'PENDING' | 'PAID' | 'PARTIAL' | 'OVERDUE' | 'WAIVED'
 
@@ -25,11 +27,17 @@ export interface Loan {
   maturityAmount?: string
   monthlyRepayment?: string
   status: LoanStatus
+  riskState?: RiskState
+  closureReason?: ClosureReason
   documentState?: DocumentState
   notes?: string
   assetClass?: string
   assignedOfficerId?: string
   assignedOfficerName?: string
+  loanProductId?: string
+  loanProductName?: string
+  paymentFrequency?: string
+  rateFrequency?: string
   createdAt: string
 }
 
@@ -43,5 +51,7 @@ export interface RepaymentScheduleEntry {
   paymentDate?: string
   variance?: number
   outstandingBalance: number
+  principalDue?: number
+  interestDue?: number
   status: RepaymentStatus
 }

@@ -22,10 +22,16 @@ data class LoanResponse(
     val maturityAmount: String?,
     val monthlyRepayment: String?,
     val status: String,
+    val riskState: String? = null,
+    val closureReason: String? = null,
     val documentState: String?,
     val assetClass: String?,
     val notes: String?,
     val assignedOfficerId: String?,
     val assignedOfficerName: String?,
+    val loanProductId: String? = null,
+    val loanProductName: String? = null,
+    val paymentFrequency: String? = null,
+    val rateFrequency: String? = null,
     val createdAt: String
 )

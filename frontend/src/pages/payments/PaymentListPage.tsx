@@ -5,6 +5,8 @@ import { StatusBadge } from '@/components/common/StatusBadge'
 import { cn } from '@/lib/utils'
 import { CheckCircle, XCircle, Download, ChevronLeft, ChevronRight, CreditCard } from 'lucide-react'
 import { toast } from 'sonner'
+import { formatCurrency } from '@/lib/format'
+import { usePortfolioCurrency } from '@/stores/portfolio.store'
 import type { Payment } from '@/types/payment.types'
 
 const STATUS_FILTERS = [
@@ -19,6 +21,7 @@ export default function PaymentListPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [rejectingId, setRejectingId] = useState<string | null>(null)
   const [rejectReason, setRejectReason] = useState('')
+  const portfolioCurrency = usePortfolioCurrency()
 
   const { data, isLoading } = usePayments({ page, size: 20, status: statusFilter || undefined })
   const verifyPayment = useVerifyPayment()
@@ -37,10 +40,8 @@ export default function PaymentListPage() {
     })
   }
 
-  const fmt = (val: number | string) => {
-    const num = typeof val === 'string' ? parseFloat(val) : val
-    return isNaN(num) ? '—' : num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  }
+  const fmt = (val: number | string, currency?: string) =>
+    formatCurrency(val, currency || portfolioCurrency)
 
   return (
     <div className="space-y-6">
@@ -106,7 +107,7 @@ export default function PaymentListPage() {
 
                 {/* Amount */}
                 <div className="text-right">
-                  <p className="text-sm font-semibold">{payment.currency} {fmt(payment.amount)}</p>
+                  <p className="text-sm font-semibold">{fmt(payment.amount, payment.currency)}</p>
                 </div>
 
                 {/* Actions */}

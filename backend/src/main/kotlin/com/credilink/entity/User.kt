@@ -57,4 +57,18 @@ class User : TenantAwareBaseEntity() {
 
     @Column(name = "auth_provider", length = 50)
     var authProvider: String = "otp"
+
+    // ── Financial profile (affordability calculations) ──
+
+    @Column(name = "income_currency", length = 3)
+    var incomeCurrency: String = "USD"
+
+    @Column(name = "monthly_income", precision = 18, scale = 2)
+    var monthlyIncome: java.math.BigDecimal? = null
+
+    @Column(name = "monthly_expenses", precision = 18, scale = 2)
+    var monthlyExpenses: java.math.BigDecimal? = null
+
+    @Column(name = "safe_installment_ratio", precision = 5, scale = 4)
+    var safeInstallmentRatio: java.math.BigDecimal? = java.math.BigDecimal("0.25")
 }

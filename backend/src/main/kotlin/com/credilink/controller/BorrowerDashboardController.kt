@@ -177,8 +177,8 @@ class BorrowerDashboardController(
 ) {
 
     companion object {
-        private val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED)
-        private val ACTIONABLE_STATUSES = listOf(LoanStatus.DRAFT, LoanStatus.PENDING_APPROVAL, LoanStatus.AWAITING_AGREEMENT)
+        private val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE)
+        private val ACTIONABLE_STATUSES = listOf(LoanStatus.DRAFT)
         private val OPEN_TASK_STATUSES = listOf("OPEN", "IN_PROGRESS", "PENDING")
     }
 

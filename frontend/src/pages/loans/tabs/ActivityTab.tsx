@@ -4,8 +4,8 @@ import apiClient from '@/api/client'
 import { usePaymentsByLoan } from '@/hooks/usePayments'
 import type { ApiResponse } from '@/types/api.types'
 import {
-  ArrowRight, CreditCard, FileText, AlertTriangle, CheckCircle2,
-  XCircle, Clock, Zap, RotateCcw,
+  ArrowRight, CreditCard, FileText, CheckCircle2,
+  Clock, Zap, RotateCcw,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -31,23 +31,13 @@ interface TimelineEvent {
 
 const STATUS_ICONS: Record<string, typeof ArrowRight> = {
   DRAFT: FileText,
-  PENDING_APPROVAL: Clock,
-  AWAITING_AGREEMENT: FileText,
   ACTIVE: Zap,
-  DEFAULTED: AlertTriangle,
-  WRITTEN_OFF: XCircle,
-  MATURED: CheckCircle2,
   CLOSED: CheckCircle2,
 }
 
 const STATUS_COLORS: Record<string, string> = {
   DRAFT: 'bg-muted-foreground',
-  PENDING_APPROVAL: 'bg-yellow-500',
-  AWAITING_AGREEMENT: 'bg-blue-500',
   ACTIVE: 'bg-emerald-500',
-  DEFAULTED: 'bg-red-500',
-  WRITTEN_OFF: 'bg-red-700',
-  MATURED: 'bg-blue-600',
   CLOSED: 'bg-muted-foreground',
 }
 

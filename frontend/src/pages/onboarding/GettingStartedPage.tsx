@@ -14,6 +14,8 @@ import { usePortfolioStore } from '@/stores/portfolio.store'
 import { useAuthStore } from '@/stores/auth.store'
 import { useCreateLender } from '@/hooks/useLenders'
 import { cn } from '@/lib/utils'
+import { CURRENCIES } from '@/lib/currency'
+import { TIMEZONES, MONTHS, DATE_FORMATS } from '@/lib/constants'
 import { createLenderSchema, type CreateLenderFormData } from '@/schemas/lender.schema'
 import { LenderForm } from '@/components/lenders/LenderForm'
 import { RolesPermissionsTab } from '@/pages/portfolio-settings/PortfolioSettingsPage'
@@ -21,9 +23,7 @@ import CreateLoanPage from '@/pages/loans/CreateLoanPage'
 
 // ── Constants ──
 
-const CURRENCIES = [
-  'USD', 'KES', 'ZAR', 'GBP', 'EUR', 'UGX', 'TZS', 'ZWG', 'BWP', 'NGN',
-]
+// Uses centralised currency list from currency.ts
 
 const PORTFOLIO_TYPES = [
   { value: 'PERSONAL', label: 'Personal', desc: 'Personal lending relationships' },
@@ -35,12 +35,7 @@ const PORTFOLIO_TYPES = [
 
 const LIFECYCLE_STAGES = [
   { stage: 'DRAFT', label: 'Draft', desc: 'Loan is created but not yet submitted', fixed: true, defaultOn: true },
-  { stage: 'PENDING_APPROVAL', label: 'Approval', desc: 'Loan must be reviewed and approved before proceeding', fixed: false, defaultOn: true },
-  { stage: 'AWAITING_AGREEMENT', label: 'Agreement', desc: 'Signed agreement required before activation', fixed: false, defaultOn: false },
   { stage: 'ACTIVE', label: 'Active', desc: 'Loan is disbursed and repayments are being tracked', fixed: true, defaultOn: true },
-  { stage: 'DEFAULTED', label: 'Defaulted', desc: 'Borrower has missed payments beyond grace period', fixed: false, defaultOn: true },
-  { stage: 'WRITTEN_OFF', label: 'Written Off', desc: 'Loan is deemed unrecoverable', fixed: false, defaultOn: true },
-  { stage: 'MATURED', label: 'Matured', desc: 'All repayments completed, loan has reached its end date', fixed: true, defaultOn: true },
   { stage: 'CLOSED', label: 'Closed', desc: 'Loan is fully settled and archived', fixed: true, defaultOn: true },
 ]
 
@@ -66,11 +61,12 @@ export default function GettingStartedPage() {
   const portfolios = usePortfolioStore((s) => s.portfolios)
   const activePortfolioId = usePortfolioStore((s) => s.activePortfolioId)
 
-  // Derive initial step from what already exists in backend
-  const hasPortfolio = portfolios.length > 0
-  const existingPortfolioId = activePortfolioId || (portfolios[0]?.id ?? null)
+  // When user already has portfolios, this is a "create new" flow — always start at step 0.
+  // Only auto-advance when resuming first-time onboarding (no portfolios yet).
+  const isNewPortfolioFlow = portfolios.length > 0
+  const existingPortfolioId = isNewPortfolioFlow ? null : (activePortfolioId || (portfolios[0]?.id ?? null))
 
-  // Check if lenders exist for the portfolio
+  // Check if lenders exist for the portfolio (only for resume flow)
   const { data: lendersData } = useQuery({
     queryKey: ['onboarding-lenders', existingPortfolioId],
     queryFn: () => apiClient.get('/lenders', { params: { page: 0, size: 1 } }).then((r) => r.data),
@@ -78,7 +74,7 @@ export default function GettingStartedPage() {
   })
   const hasLenders = (lendersData?.data?.length ?? 0) > 0
 
-  // Check if loans exist
+  // Check if loans exist (only for resume flow)
   const { data: loansData } = useQuery({
     queryKey: ['onboarding-loans', existingPortfolioId],
     queryFn: () => apiClient.get('/loans', { params: { page: 0, size: 1 } }).then((r) => r.data),
@@ -86,22 +82,30 @@ export default function GettingStartedPage() {
   })
   const hasLoans = (loansData?.data?.length ?? 0) > 0
 
-  // Compute starting step from backend state
+  // Compute starting step from backend state (resume flow only)
+  const hasPortfolio = !!existingPortfolioId
   const derivedStep = !hasPortfolio ? 0 : !hasLenders ? 5 : !hasLoans ? 6 : 7
 
   const [step, setStep] = useState(0)
   const [portfolioId, setPortfolioId] = useState<string | null>(existingPortfolioId)
   const [lenderId, setLenderId] = useState<string | null>(null)
 
-  // Sync step from derived state once data loads
+  // Sync step from derived state once data loads (resume flow only)
+  // Never auto-advance if no portfolios exist
   useEffect(() => {
-    if (derivedStep > step) setStep(derivedStep)
-  }, [derivedStep])
+    if (portfolios.length === 0) return
+    if (!isNewPortfolioFlow && derivedStep > step) setStep(derivedStep)
+  }, [derivedStep, portfolios.length])
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   // ── Step 1: Portfolio ──
   const [pName, setPName] = useState('')
   const [pCurrency, setPCurrency] = useState('USD')
+  const [pTimezone, setPTimezone] = useState('UTC')
+  const [pFiscalMonth, setPFiscalMonth] = useState(1)
+  const [pDateFormat, setPDateFormat] = useState('DD/MM/YYYY')
+  const [pIncomeRatio, setPIncomeRatio] = useState('1.0')
+  const [pExpenseRatio, setPExpenseRatio] = useState('0.0')
   const [pType, setPType] = useState('PERSONAL')
   const [pDesc, setPDesc] = useState('')
 
@@ -141,6 +145,11 @@ export default function GettingStartedPage() {
       const { data } = await apiClient.post('/portfolios', {
         name: pName.trim(),
         defaultCurrency: pCurrency,
+        timezone: pTimezone,
+        fiscalYearStartMonth: pFiscalMonth,
+        dateFormat: pDateFormat,
+        incomeAllocationRatio: parseFloat(pIncomeRatio),
+        expenseAllocationRatio: parseFloat(pExpenseRatio),
         portfolioType: pType,
         description: pDesc.trim() || null,
       })
@@ -150,8 +159,8 @@ export default function GettingStartedPage() {
       setActivePortfolio(id)
       toast.success('Portfolio created!')
       setStep(1)
-    } catch {
-      toast.error('Failed to create portfolio.')
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to create portfolio.')
     } finally {
       setIsSubmitting(false)
     }
@@ -240,6 +249,12 @@ export default function GettingStartedPage() {
   }
 
   function goToDashboard() {
+    const currentPortfolios = usePortfolioStore.getState().portfolios
+    if (currentPortfolios.length === 0) {
+      // No portfolio exists — reset to step 0 instead of navigating
+      setStep(0)
+      return
+    }
     usePortfolioStore.getState().setOnboardingComplete(true)
     nav('/dashboard')
   }
@@ -297,13 +312,38 @@ export default function GettingStartedPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Default Currency" required>
                   <select value={pCurrency} onChange={(e) => setPCurrency(e.target.value)} className={INPUT}>
-                    {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.symbol} — {c.code} ({c.name})</option>)}
                   </select>
                 </Field>
+                <Field label="Timezone" required>
+                  <select value={pTimezone} onChange={(e) => setPTimezone(e.target.value)} className={INPUT}>
+                    {TIMEZONES.map((tz) => <option key={tz} value={tz}>{tz.replace(/_/g, ' ')}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Fiscal Year Start">
+                  <select value={pFiscalMonth} onChange={(e) => setPFiscalMonth(parseInt(e.target.value))} className={INPUT}>
+                    {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+                  </select>
+                </Field>
+                <Field label="Date Format">
+                  <select value={pDateFormat} onChange={(e) => setPDateFormat(e.target.value)} className={INPUT}>
+                    {DATE_FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Portfolio Type">
                   <select value={pType} onChange={(e) => setPType(e.target.value)} className={INPUT}>
                     {PORTFOLIO_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
+                </Field>
+                <Field label="Income Budget %" hint="% of income for this portfolio">
+                  <input type="number" step="0.01" min="0" max="1" value={pIncomeRatio} onChange={(e) => setPIncomeRatio(e.target.value)} className={INPUT} />
+                </Field>
+                <Field label="Expense Budget %" hint="% of expenses for this portfolio">
+                  <input type="number" step="0.01" min="0" max="1" value={pExpenseRatio} onChange={(e) => setPExpenseRatio(e.target.value)} className={INPUT} />
                 </Field>
               </div>
               <Field label="Description" hint="optional">

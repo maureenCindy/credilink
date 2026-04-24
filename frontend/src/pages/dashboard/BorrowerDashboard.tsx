@@ -10,7 +10,8 @@ import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameMont
 import { useDashboard } from '@/hooks/useDashboard'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { Can, usePermissions } from '@/providers/PermissionProvider'
-import { usePortfolios, usePortfolioStore } from '@/stores/portfolio.store'
+import { usePortfolios, usePortfolioStore, usePortfolioCurrency } from '@/stores/portfolio.store'
+import { formatCurrency } from '@/lib/format'
 import { lazy, Suspense } from 'react'
 
 const GettingStartedPage = lazy(() => import('@/pages/onboarding/GettingStartedPage'))
@@ -21,8 +22,7 @@ import type {
 
 // ── Helpers ──
 
-const fmt = (n: number, c = 'USD') =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: c, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n)
+const fmt = (n: number, currency: string) => formatCurrency(n, currency, 0)
 
 const fmtShort = (d: string) => {
   try { return format(new Date(d), 'MMM d') } catch { return d }
@@ -36,8 +36,6 @@ function Badge({ status }: { status: string }) {
     PARTIAL: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
     PENDING: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
     PENDING_VERIFICATION: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-    PENDING_APPROVAL: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-    AWAITING_AGREEMENT: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300',
     DRAFT: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
     PAID: 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300',
     VERIFIED: 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300',
@@ -328,6 +326,7 @@ export default function BorrowerDashboardPage() {
   const portfolioLoading = usePortfolioStore((s) => s.isLoading)
   const onboardingComplete = usePortfolioStore((s) => s.onboardingComplete)
   const { data: d, isLoading, isError } = useDashboard()
+  const currency = usePortfolioCurrency()
 
   // Auto-detect: if portfolio exists but flag was cleared (e.g. localStorage reset), fix it
   if (portfolios.length > 0 && !onboardingComplete) {
@@ -336,7 +335,7 @@ export default function BorrowerDashboardPage() {
 
   // Show onboarding wizard only if no portfolio exists (and not still loading)
   if (!portfolioLoading && portfolios.length === 0) {
-    return <Suspense fallback={<div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>}><GettingStartedPage /></Suspense>
+    return <Suspense fallback={<div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>}><GettingStartedPage key="onboarding" /></Suspense>
   }
 
   if (isLoading) return <div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>
@@ -370,10 +369,10 @@ export default function BorrowerDashboardPage() {
 
       {/* KPI Metrics — all metrics, role-gated */}
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
-        <Kpi label="Due This Month" value={fmt(m.dueThisMonth)} icon={<Clock className="h-4 w-4" />} color="amber" />
+        <Kpi label="Due This Month" value={fmt(m.dueThisMonth, currency)} icon={<Clock className="h-4 w-4" />} color="amber" />
         <Kpi
           label="Overdue"
-          value={fmt(m.overdueAmount)}
+          value={fmt(m.overdueAmount, currency)}
           sub={m.overdueCount > 0 ? `${m.overdueCount} payment(s)` : 'none'}
           icon={<AlertTriangle className="h-4 w-4" />}
           color={m.overdueCount > 0 ? 'red' : 'green'}

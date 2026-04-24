@@ -7,6 +7,11 @@ export interface Portfolio {
   name: string
   description: string | null
   defaultCurrency: string
+  timezone: string
+  fiscalYearStartMonth: number
+  dateFormat: string
+  incomeAllocationRatio: string
+  expenseAllocationRatio: string
   portfolioType: string | null
   status: string
   isSample: boolean
@@ -68,6 +73,26 @@ export const usePortfolioStore = create<PortfolioStore>()(
 
 export const useActivePortfolio = () =>
   usePortfolioStore((s) => s.portfolios.find((p) => p.id === s.activePortfolioId) ?? null)
+export const usePortfolioCurrency = () =>
+  usePortfolioStore((s) => {
+    const p = s.portfolios.find((p) => p.id === s.activePortfolioId)
+    return p?.defaultCurrency || 'USD'
+  })
+export const usePortfolioTimezone = () =>
+  usePortfolioStore((s) => {
+    const p = s.portfolios.find((p) => p.id === s.activePortfolioId)
+    return p?.timezone || 'UTC'
+  })
+export const usePortfolioFiscalYearStart = () =>
+  usePortfolioStore((s) => {
+    const p = s.portfolios.find((p) => p.id === s.activePortfolioId)
+    return p?.fiscalYearStartMonth ?? 1
+  })
+export const usePortfolioDateFormat = () =>
+  usePortfolioStore((s) => {
+    const p = s.portfolios.find((p) => p.id === s.activePortfolioId)
+    return p?.dateFormat || 'DD/MM/YYYY'
+  })
 export const usePortfolios = () => usePortfolioStore((s) => s.portfolios)
 export const useActivePortfolioId = () => usePortfolioStore((s) => s.activePortfolioId)
 export const useViewingAsRole = () => usePortfolioStore((s) => s.viewingAsRole)

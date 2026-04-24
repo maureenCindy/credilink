@@ -74,4 +74,9 @@ export const queryKeys = {
     plans: ['billing', 'plans'] as const,
     transactions: (page?: number) => ['billing', 'transactions', page] as const,
   },
+  loanProducts: {
+    all: ['loan-products'] as const,
+    list: (portfolioId: string) => ['loan-products', 'list', portfolioId] as const,
+    active: (portfolioId: string) => ['loan-products', 'active', portfolioId] as const,
+  },
 } as const

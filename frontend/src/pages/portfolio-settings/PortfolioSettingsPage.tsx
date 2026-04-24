@@ -3,35 +3,70 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   Users, Paintbrush, FileText, Shield, Plus, Copy, Trash2,
-  MoreVertical, UserMinus, SlidersHorizontal, RefreshCw, ShieldCheck,
+  MoreVertical, UserMinus, RefreshCw, ShieldCheck,
   Bell, X, Power, Zap, Radio, ChevronRight, ListChecks, Gauge, GitBranch, Lock, Pencil, Download,
+  Globe, Calendar, CalendarRange, Package,
 } from 'lucide-react'
-import { useActivePortfolio } from '@/stores/portfolio.store'
+import { useActivePortfolio, usePortfolioStore } from '@/stores/portfolio.store'
 import { BrandingTab } from '@/pages/settings/tabs/BrandingTab'
-import { PreferencesTab } from '@/pages/settings/tabs/PreferencesTab'
+import { LoanProductsTab } from './tabs/LoanProductsTab'
 import { useTenantInfo } from '@/hooks/useTenant'
+import { CURRENCIES } from '@/lib/currency'
+import { MONTHS } from '@/lib/constants'
 import { tenantApi } from '@/api/tenant.api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 import apiClient from '@/api/client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
 
-type SettingsTab = 'identity' | 'preferences' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'thresholds' | 'tasks' | 'reminders' | 'events' | 'documents' | 'exports'
+type SettingsTab = 'identity' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'thresholds' | 'tasks' | 'reminders' | 'events' | 'documents' | 'exports' | 'loan-products'
 
-const TABS: { key: SettingsTab; label: string; icon: React.ReactNode }[] = [
-  { key: 'identity', label: 'Identity', icon: <Paintbrush className="h-4 w-4" /> },
-  { key: 'preferences', label: 'Localization', icon: <SlidersHorizontal className="h-4 w-4" /> },
-  { key: 'channels', label: 'Channels', icon: <Radio className="h-4 w-4" /> },
-  { key: 'roles', label: 'Roles', icon: <Shield className="h-4 w-4" /> },
-  { key: 'members', label: 'Members', icon: <Users className="h-4 w-4" /> },
-  { key: 'lifecycle', label: 'Loan Lifecycle', icon: <GitBranch className="h-4 w-4" /> },
-  { key: 'thresholds', label: 'Risk Thresholds', icon: <Gauge className="h-4 w-4" /> },
-  { key: 'tasks', label: 'Task Rules', icon: <ListChecks className="h-4 w-4" /> },
-  { key: 'reminders', label: 'Reminders', icon: <Bell className="h-4 w-4" /> },
-  { key: 'events', label: 'Event Alerts', icon: <Zap className="h-4 w-4" /> },
-  { key: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
-  { key: 'exports', label: 'Export Config', icon: <Download className="h-4 w-4" /> },
+interface TabItem { key: SettingsTab; label: string; icon: React.ReactNode }
+interface TabGroup { key: string; label: string; items: TabItem[] }
+
+const TAB_GROUPS: TabGroup[] = [
+  {
+    key: 'identity-access',
+    label: 'Identity & Access',
+    items: [
+      { key: 'identity', label: 'Identity', icon: <Paintbrush className="h-4 w-4" /> },
+      { key: 'roles', label: 'Roles', icon: <Shield className="h-4 w-4" /> },
+      { key: 'members', label: 'Members', icon: <Users className="h-4 w-4" /> },
+    ],
+  },
+  {
+    key: 'process-rules',
+    label: 'Process & Rules',
+    items: [
+      { key: 'loan-products', label: 'Loan Products', icon: <Package className="h-4 w-4" /> },
+      { key: 'lifecycle', label: 'Loan Lifecycle', icon: <GitBranch className="h-4 w-4" /> },
+      { key: 'thresholds', label: 'Risk Thresholds', icon: <Gauge className="h-4 w-4" /> },
+      { key: 'tasks', label: 'Task Rules', icon: <ListChecks className="h-4 w-4" /> },
+    ],
+  },
+  {
+    key: 'monitoring-comms',
+    label: 'Monitoring & Communication',
+    items: [
+      { key: 'channels', label: 'Notification Preferences', icon: <Radio className="h-4 w-4" /> },
+      { key: 'reminders', label: 'Reminders', icon: <Bell className="h-4 w-4" /> },
+      { key: 'events', label: 'Event Alerts', icon: <Zap className="h-4 w-4" /> },
+    ],
+  },
+  {
+    key: 'data-config',
+    label: 'Data & Configuration',
+    items: [
+      { key: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
+      { key: 'exports', label: 'Data Export', icon: <Download className="h-4 w-4" /> },
+    ],
+  },
 ]
+
+/** Find which group owns a given tab so we can auto-expand it */
+function groupForTab(tab: SettingsTab): string {
+  return TAB_GROUPS.find((g) => g.items.some((i) => i.key === tab))?.key ?? TAB_GROUPS[0].key
+}
 
 interface Member {
   id: string
@@ -51,6 +86,14 @@ const PORTFOLIO_ROLES = ['Admin', 'Finance', 'Loan Officer'] as const
 export default function PortfolioSettingsPage() {
   const portfolio = useActivePortfolio()
   const [activeTab, setActiveTab] = useState<SettingsTab>('identity')
+  const [activeGroup, setActiveGroup] = useState(() => groupForTab('identity'))
+
+  const handleGroupClick = useCallback((groupKey: string) => {
+    setActiveGroup(groupKey)
+    // Select the first tab in the group
+    const group = TAB_GROUPS.find((g) => g.key === groupKey)
+    if (group) setActiveTab(group.items[0].key)
+  }, [])
 
   return (
     <div className="w-full space-y-6">
@@ -73,18 +116,77 @@ export default function PortfolioSettingsPage() {
         </div>
       </div>
 
-      <div className="flex flex-col md:flex-row md:gap-6">
-        {/* Vertical sub-nav */}
-        <div className="flex gap-1 overflow-x-auto border-b pb-2 md:w-44 md:shrink-0 md:flex-col md:gap-1 md:overflow-x-visible md:border-b-0 md:border-r md:pb-0 md:pr-4">
-          {TABS.map((tab) => (
+      {/* Portfolio overview — immutable properties set at creation */}
+      {portfolio && (() => {
+        const currencyMeta = CURRENCIES.find((c) => c.code === portfolio.defaultCurrency)
+        return (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-lg border bg-card p-4">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-muted text-xs font-bold">{currencyMeta?.symbol ?? portfolio.defaultCurrency}</span>
+                Currency
+              </div>
+              <p className="mt-1.5 text-sm font-semibold">{portfolio.defaultCurrency} — {currencyMeta?.name ?? 'Unknown'}</p>
+            </div>
+            <div className="rounded-lg border bg-card p-4">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <Globe className="h-4 w-4" />
+                Timezone
+              </div>
+              <p className="mt-1.5 text-sm font-semibold">{portfolio.timezone?.replace(/_/g, ' ') ?? 'UTC'}</p>
+            </div>
+            <div className="rounded-lg border bg-card p-4">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <CalendarRange className="h-4 w-4" />
+                Fiscal Year Start
+              </div>
+              <p className="mt-1.5 text-sm font-semibold">{MONTHS[(portfolio.fiscalYearStartMonth ?? 1) - 1]}</p>
+            </div>
+            <div className="rounded-lg border bg-card p-4">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <Calendar className="h-4 w-4" />
+                Date Format
+              </div>
+              <p className="mt-1.5 text-sm font-semibold">{portfolio.dateFormat ?? 'DD/MM/YYYY'}</p>
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* Budget allocation — editable */}
+      {portfolio && <BudgetAllocationCard portfolioId={portfolio.id} incomeRatio={portfolio.incomeAllocationRatio} expenseRatio={portfolio.expenseAllocationRatio} />}
+
+      {/* Horizontal grouped nav */}
+      <div className="space-y-3">
+        {/* Group headers */}
+        <div className="flex gap-1 overflow-x-auto border-b">
+          {TAB_GROUPS.map((group) => (
+            <button
+              key={group.key}
+              onClick={() => handleGroupClick(group.key)}
+              className={cn(
+                'whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium transition-colors',
+                activeGroup === group.key
+                  ? 'border-primary text-foreground'
+                  : 'border-transparent text-muted-foreground hover:border-muted-foreground/30 hover:text-foreground'
+              )}
+            >
+              {group.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Tab items within active group */}
+        <div className="flex gap-1 overflow-x-auto">
+          {TAB_GROUPS.find((g) => g.key === activeGroup)?.items.map((tab) => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
               className={cn(
-                'flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm font-medium transition-colors',
+                'flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
                 activeTab === tab.key
-                  ? 'bg-accent text-foreground'
-                  : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
               )}
             >
               {tab.icon}
@@ -92,11 +194,11 @@ export default function PortfolioSettingsPage() {
             </button>
           ))}
         </div>
+      </div>
 
-        {/* Tab content */}
-        <div className="mt-4 min-w-0 flex-1 space-y-6 md:mt-0">
+      {/* Tab content */}
+      <div className="min-w-0 space-y-6">
           {activeTab === 'identity' && <BrandingTabWrapper />}
-          {activeTab === 'preferences' && <PreferencesTabWrapper />}
           {activeTab === 'channels' && <NotificationChannelsTab />}
           {activeTab === 'members' && portfolio && <MembersTab portfolioId={portfolio.id} />}
 
@@ -109,7 +211,7 @@ export default function PortfolioSettingsPage() {
           {activeTab === 'thresholds' && portfolio && <VerdictThresholdsSection portfolioId={portfolio.id} />}
           {activeTab === 'documents' && portfolio && <DocumentTemplatesTab portfolioId={portfolio.id} />}
           {activeTab === 'exports' && portfolio && <ExportConfigTab portfolioId={portfolio.id} />}
-        </div>
+          {activeTab === 'loan-products' && portfolio && <LoanProductsTab portfolioId={portfolio.id} />}
       </div>
     </div>
   )
@@ -582,7 +684,7 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
     triggerType: 'REPAYMENT_APPROACHING',
     daysOffset: 14,
     cronDayOfMonth: 1,
-    loanStatusTrigger: 'DEFAULTED',
+    loanStatusTrigger: 'CLOSED',
     taskTitle: '',
     taskDescription: '',
     assigneeRole: 'Loan Officer',
@@ -711,10 +813,9 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted-foreground">When status becomes</label>
                 <select value={form.loanStatusTrigger} onChange={(e) => setForm((f) => ({ ...f, loanStatusTrigger: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
-                  <option value="DEFAULTED">Defaulted</option>
-                  <option value="MATURED">Matured</option>
                   <option value="CLOSED">Closed</option>
                   <option value="ACTIVE">Active</option>
+                  <option value="DRAFT">Draft</option>
                 </select>
               </div>
             )}
@@ -1345,12 +1446,7 @@ interface LifecycleStage {
 
 const STAGE_COLOURS: Record<string, string> = {
   DRAFT: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  PENDING_APPROVAL: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
-  AWAITING_AGREEMENT: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
   ACTIVE: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-  DEFAULTED: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-  WRITTEN_OFF: 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400',
-  MATURED: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
   CLOSED: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
 }
 
@@ -1898,11 +1994,89 @@ function NotificationChannelsTab() {
   )
 }
 
-function PreferencesTabWrapper() {
-  const { data: tenant, isLoading } = useTenantInfo()
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading...</p>
-  if (!tenant) return <p className="text-sm text-muted-foreground">Failed to load settings.</p>
-  return <PreferencesTab tenant={tenant} />
+function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio }: { portfolioId: string; incomeRatio: string; expenseRatio: string }) {
+  const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [income, setIncome] = useState('')
+  const [expense, setExpense] = useState('')
+  const fetchPortfolios = usePortfolioStore((s) => s.fetch)
+
+  const incPct = (parseFloat(incomeRatio ?? '1') * 100).toFixed(0)
+  const expPct = (parseFloat(expenseRatio ?? '0') * 100).toFixed(0)
+
+  const handleEdit = () => {
+    setIncome(incPct)
+    setExpense(expPct)
+    setEditing(true)
+  }
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await apiClient.put(`/portfolios/${portfolioId}`, {
+        incomeAllocationRatio: parseFloat(income) / 100,
+        expenseAllocationRatio: parseFloat(expense) / 100,
+      })
+      await fetchPortfolios()
+      toast.success('Budget allocation updated')
+      setEditing(false)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to update allocation')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="rounded-lg border bg-card p-4">
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-sm font-semibold">Budget Allocation</h3>
+        {!editing && (
+          <button onClick={handleEdit} className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      {!editing ? (
+        <div className="flex gap-6">
+          <div>
+            <p className="text-xs text-muted-foreground">Income allocated</p>
+            <p className="text-lg font-semibold">{incPct}%</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Expenses attributed</p>
+            <p className="text-lg font-semibold">{expPct}%</p>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">What % of your total income and expenses does this portfolio account for?</p>
+          <div className="flex gap-4">
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-muted-foreground">Income %</label>
+              <div className="relative w-28">
+                <input type="number" min="0" max="100" value={income} onChange={(e) => setIncome(e.target.value)} className={cn('w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm pr-8')} />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-muted-foreground">Expenses %</label>
+              <div className="relative w-28">
+                <input type="number" min="0" max="100" value={expense} onChange={(e) => setExpense(e.target.value)} className={cn('w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm pr-8')} />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={handleSave} disabled={saving} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+              {saving ? 'Saving...' : 'Save'}
+            </button>
+            <button onClick={() => setEditing(false)} className="rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent">Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 function BrandingTabWrapper() {

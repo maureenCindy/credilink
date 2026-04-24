@@ -16,5 +16,9 @@ fun User.toResponse(role: String = "MEMBER") = UserResponse(
     lastLoginAt = lastLoginAt?.toString(),
     staffGroupId = null,
     status = status,
-    statusReason = null
+    statusReason = null,
+    incomeCurrency = incomeCurrency,
+    monthlyIncome = monthlyIncome?.toPlainString(),
+    monthlyExpenses = monthlyExpenses?.toPlainString(),
+    safeInstallmentRatio = safeInstallmentRatio?.toPlainString(),
 )

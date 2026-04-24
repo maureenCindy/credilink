@@ -1,19 +1,33 @@
 import { z } from 'zod'
 
 export const createLoanSchema = z.object({
+  // Step 1: Lender
   lenderId: z.string().min(1, 'Lender is required'),
+  // Step 2: Loan Terms
+  loanProductId: z.string().optional(),
+  interestMethod: z.enum(['SIMPLE', 'COMPOUND']).optional(),
+  compoundingFrequency: z.enum(['MONTHLY', 'QUARTERLY', 'YEARLY']).optional(),
+  rateFrequency: z.enum(['PA', 'PM']).optional(),
+  paymentFrequency: z.enum(['WEEKLY', 'BI_WEEKLY', 'MONTHLY', 'QUARTERLY', 'SEMI_ANNUALLY', 'ANNUALLY', 'BULLET']).optional(),
+  principalPaymentType: z.enum(['AMORTIZED', 'EQUAL_PRINCIPAL', 'BULLET', 'INTEREST_ONLY']).optional(),
+  interestRate: z.number().min(0, 'Must be at least 0').max(100, 'Must be at most 100').optional(),
   principalAmount: z.number().positive('Principal amount must be positive'),
-  currency: z.string().min(1, 'Currency is required'),
-  interestRate: z.number().min(0, 'Must be at least 0').max(100, 'Must be at most 100'),
-  rateFrequency: z.enum(['PA', 'PM']),
-  interestModel: z.enum(
-    ['COMPOUNDED_BULLET', 'NON_COMPOUND_MONTHLY', 'NON_COMPOUND_BULLET'],
-    { message: 'Interest model is required' }
-  ),
-  repaymentPeriods: z.number().int('Must be a whole number').positive('Must be at least 1'),
+  tenorMonths: z.number().int().positive('Loan term must be at least 1 month').optional(),
+  currency: z.string().min(1),
+  // Step 3: Assignment
   assignedRole: z.string().optional(),
   assignedOfficerId: z.string().optional(),
   notes: z.string().optional(),
-})
+  // Legacy — kept for backward compat but not used in new form
+  interestModel: z.enum(['COMPOUNDED_BULLET', 'NON_COMPOUND_MONTHLY', 'NON_COMPOUND_BULLET']).optional(),
+  repaymentPeriods: z.number().int().positive().optional(),
+}).refine(
+  (data) => {
+    // Either product selected OR manual fields filled
+    if (data.loanProductId) return true
+    return data.interestMethod && data.paymentFrequency && data.principalPaymentType && data.interestRate != null && data.tenorMonths != null
+  },
+  { message: 'Select a loan product or fill in all loan term fields', path: ['interestMethod'] }
+)
 
 export type CreateLoanFormData = z.infer<typeof createLoanSchema>

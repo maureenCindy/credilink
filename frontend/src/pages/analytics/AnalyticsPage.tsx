@@ -8,6 +8,8 @@ import {
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { cn } from '@/lib/utils'
 import apiClient from '@/api/client'
+import { usePortfolioCurrency } from '@/stores/portfolio.store'
+import { formatCurrency } from '@/lib/format'
 
 // ── Types ──
 
@@ -43,8 +45,7 @@ interface PerformanceTab {
 
 // ── Helpers ──
 
-const fmt = (n: number, c = 'USD') =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: c, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n)
+const fmt = (n: number, currency: string) => formatCurrency(n, currency, 0)
 
 const PERIODS = [
   { value: 'MONTHLY', label: 'Monthly' },
@@ -112,17 +113,17 @@ function Section({ title, sub, children }: { title: string; sub?: string; childr
 // Tab 1: Overview
 // ══════════════════════════════════════════
 
-function OverviewView({ data }: { data: OverviewTab }) {
+function OverviewView({ data, currency }: { data: OverviewTab; currency: string }) {
   const m = data.atAGlance
   return (
     <div className="space-y-6">
       {/* At a Glance */}
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
-        <Card label="Total Obligations" value={fmt(m.totalObligations)} icon={<DollarSign className="h-4 w-4" />} color="blue" info="The total amount you owe across all your active loans, including principal and interest." />
-        <Card label={`Due ${m.periodLabel}`} value={fmt(m.thisPeriodDue)} sub="this period" icon={<Clock className="h-4 w-4" />} color="amber" info="The total amount of repayments scheduled for this period. This is what you need to pay." />
-        <Card label={`Paid ${m.periodLabel}`} value={fmt(m.paidThisPeriod)} sub="this period" icon={<CheckCircle2 className="h-4 w-4" />} color="green" info="How much you've actually paid and had verified by lenders this period." />
-        <Card label="Overdue" value={fmt(m.overdue)} sub={m.overdueCount > 0 ? `${m.overdueCount} payment(s)` : 'none'} icon={<AlertTriangle className="h-4 w-4" />} color={m.overdueCount > 0 ? 'red' : 'green'} info="Payments that were due in the past but haven't been made yet. Pay these first to avoid penalties." />
-        <Card label={`Due ${m.nextPeriodLabel}`} value={fmt(m.nextPeriodDue)} sub="next period" icon={<ArrowRight className="h-4 w-4" />} color="purple" info="What you'll need to pay next period. Use this to plan ahead and set aside funds." />
+        <Card label="Total Obligations" value={fmt(m.totalObligations, currency)} icon={<DollarSign className="h-4 w-4" />} color="blue" info="The total amount you owe across all your active loans, including principal and interest." />
+        <Card label={`Due ${m.periodLabel}`} value={fmt(m.thisPeriodDue, currency)} sub="this period" icon={<Clock className="h-4 w-4" />} color="amber" info="The total amount of repayments scheduled for this period. This is what you need to pay." />
+        <Card label={`Paid ${m.periodLabel}`} value={fmt(m.paidThisPeriod, currency)} sub="this period" icon={<CheckCircle2 className="h-4 w-4" />} color="green" info="How much you've actually paid and had verified by lenders this period." />
+        <Card label="Overdue" value={fmt(m.overdue, currency)} sub={m.overdueCount > 0 ? `${m.overdueCount} payment(s)` : 'none'} icon={<AlertTriangle className="h-4 w-4" />} color={m.overdueCount > 0 ? 'red' : 'green'} info="Payments that were due in the past but haven't been made yet. Pay these first to avoid penalties." />
+        <Card label={`Due ${m.nextPeriodLabel}`} value={fmt(m.nextPeriodDue, currency)} sub="next period" icon={<ArrowRight className="h-4 w-4" />} color="purple" info="What you'll need to pay next period. Use this to plan ahead and set aside funds." />
         <Card label="On-Track Rate" value={`${m.onTrackRate}%`} sub="past payments on time" icon={<TrendingUp className="h-4 w-4" />} color={m.onTrackRate >= 80 ? 'green' : m.onTrackRate >= 50 ? 'amber' : 'red'} info="The percentage of all your past scheduled payments that were paid on time. Higher is better — aim for 90%+." />
       </div>
 
@@ -130,7 +131,7 @@ function OverviewView({ data }: { data: OverviewTab }) {
       {data.periodTrend.length > 0 && (
         <Section title="Period Trend" sub="Due vs Paid over recent periods">
           <div className="p-5">
-            <TrendBars entries={data.periodTrend} />
+            <TrendBars entries={data.periodTrend} currency={currency} />
           </div>
         </Section>
       )}
@@ -182,7 +183,7 @@ function OverviewView({ data }: { data: OverviewTab }) {
   )
 }
 
-function TrendBars({ entries }: { entries: { label: string; due: number; paid: number }[] }) {
+function TrendBars({ entries, currency }: { entries: { label: string; due: number; paid: number }[]; currency: string }) {
   const maxVal = Math.max(...entries.flatMap(e => [e.due, e.paid]), 1)
   return (
     <>
@@ -190,8 +191,8 @@ function TrendBars({ entries }: { entries: { label: string; due: number; paid: n
         {entries.map((e, i) => (
           <div key={i} className="flex flex-1 flex-col items-center gap-1">
             <div className="flex w-full items-end justify-center gap-1" style={{ height: 180 }}>
-              <div className="w-5 rounded-t bg-blue-200 dark:bg-blue-900 transition-all" style={{ height: Math.max((e.due / maxVal) * 180, 2) }} title={`Due: ${fmt(e.due)}`} />
-              <div className="w-5 rounded-t bg-green-400 dark:bg-green-600 transition-all" style={{ height: Math.max((e.paid / maxVal) * 180, 2) }} title={`Paid: ${fmt(e.paid)}`} />
+              <div className="w-5 rounded-t bg-blue-200 dark:bg-blue-900 transition-all" style={{ height: Math.max((e.due / maxVal) * 180, 2) }} title={`Due: ${fmt(e.due, currency)}`} />
+              <div className="w-5 rounded-t bg-green-400 dark:bg-green-600 transition-all" style={{ height: Math.max((e.paid / maxVal) * 180, 2) }} title={`Paid: ${fmt(e.paid, currency)}`} />
             </div>
             <span className="text-[10px] text-muted-foreground text-center leading-tight">{e.label}</span>
           </div>
@@ -209,13 +210,13 @@ function TrendBars({ entries }: { entries: { label: string; due: number; paid: n
 // Tab 2: Cost & Exposure
 // ══════════════════════════════════════════
 
-function CostExposureView({ data }: { data: CostExposureTab }) {
+function CostExposureView({ data, currency }: { data: CostExposureTab; currency: string }) {
   const s = data.summary
   return (
     <div className="space-y-6">
       {/* Summary cards */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <Card label="Total Interest Cost" value={fmt(s.totalInterestCost)} sub="across all loans" icon={<DollarSign className="h-4 w-4" />} color="red" info="The total amount of interest you'll pay across all your loans. This is the price of borrowing — lower is better." />
+        <Card label="Total Interest Cost" value={fmt(s.totalInterestCost, currency)} sub="across all loans" icon={<DollarSign className="h-4 w-4" />} color="red" info="The total amount of interest you'll pay across all your loans. This is the price of borrowing — lower is better." />
         <Card label="Avg Effective Rate" value={`${s.avgEffectiveRate}%`} sub="weighted by principal" icon={<TrendingUp className="h-4 w-4" />} color="amber" info="Your average interest rate across all loans, weighted by how much you borrowed from each. Bigger loans count more." />
         <Card
           label="Most Expensive"
@@ -415,6 +416,7 @@ function PerformanceView({ data }: { data: PerformanceTab }) {
 export default function AnalyticsPage() {
   const [period, setPeriod] = useState('MONTHLY')
   const [activeTab, setActiveTab] = useState<TabKey>('overview')
+  const currency = usePortfolioCurrency()
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['analytics', period],
@@ -504,8 +506,8 @@ export default function AnalyticsPage() {
 
         {/* Tab content */}
         <div className="flex-1 min-w-0">
-          {activeTab === 'overview' && <OverviewView data={data.overview} />}
-          {activeTab === 'cost' && <CostExposureView data={data.costExposure} />}
+          {activeTab === 'overview' && <OverviewView data={data.overview} currency={currency} />}
+          {activeTab === 'cost' && <CostExposureView data={data.costExposure} currency={currency} />}
           {activeTab === 'performance' && <PerformanceView data={data.performance} />}
         </div>
       </div>

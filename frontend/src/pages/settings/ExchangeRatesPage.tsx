@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useExchangeRates, useCurrencyLimits, useCreateExchangeRate } from '@/hooks/useExchangeRates'
 import { Plus, ArrowRightLeft } from 'lucide-react'
-import { EXCHANGE_CURRENCIES as CURRENCIES } from '@/lib/constants'
+import { CURRENCY_CODES as CURRENCIES } from '@/lib/currency'
 
 export default function ExchangeRatesPage() {
   const [page, setPage] = useState(0)

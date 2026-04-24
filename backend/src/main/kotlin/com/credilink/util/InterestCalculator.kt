@@ -5,6 +5,7 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
 
+@Deprecated("Use LoanCalculationEngine for new product-based loans")
 data class InterestCalculationResult(
     val effectiveRate: BigDecimal?,
     val totalInterest: BigDecimal,

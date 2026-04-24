@@ -24,7 +24,7 @@ class LoanPreviewService(
         private val mc = MathContext(10, RoundingMode.HALF_UP)
         private val TWELVE = BigDecimal(12)
         private val DAYS_PER_MONTH = BigDecimal("30.4375")
-        val METRIC_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.MATURED, LoanStatus.DEFAULTED)
+        val METRIC_STATUSES = listOf(LoanStatus.ACTIVE)
     }
 
     @Transactional(readOnly = true)

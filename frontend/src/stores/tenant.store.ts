@@ -5,6 +5,7 @@ import type { PlanUsage } from '@/types/tenant.types'
 interface TenantStore {
   usage: PlanUsage | null
   setUsage: (usage: PlanUsage) => void
+  canCreatePortfolio: () => boolean
   canCreateLender: () => boolean
   canCreateLoan: () => boolean
   canInviteUser: () => boolean
@@ -16,6 +17,13 @@ export const useTenantStore = create<TenantStore>()(
     usage: null,
 
     setUsage: (usage) => set({ usage }),
+
+    canCreatePortfolio: () => {
+      const usage = get().usage
+      if (!usage) return true
+      if (usage.maxPortfolios < 0) return true
+      return usage.currentPortfolios < usage.maxPortfolios
+    },
 
     canCreateLender: () => {
       const usage = get().usage

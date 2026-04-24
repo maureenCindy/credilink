@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronDown, Plus, FolderOpen, BarChart3, Settings } from 'lucide-react'
 import { usePortfolioStore, useActivePortfolio, usePortfolios } from '@/stores/portfolio.store'
+import { useTenantStore } from '@/stores/tenant.store'
 import { queryClient } from '@/lib/query-client'
 
 export function PortfolioSwitcher() {
@@ -11,6 +12,8 @@ export function PortfolioSwitcher() {
   const active = useActivePortfolio()
   const setActive = usePortfolioStore((s) => s.setActive)
   const fetch = usePortfolioStore((s) => s.fetch)
+  const canCreate = useTenantStore((s) => s.canCreatePortfolio)
+  const usage = useTenantStore((s) => s.usage)
 
   useEffect(() => {
     fetch()
@@ -86,13 +89,19 @@ export function PortfolioSwitcher() {
           <div className="my-1 border-t border-border" />
 
           {/* Actions */}
-          <button
-            onClick={() => { setIsOpen(false); navigate('/portfolios/create') }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-primary hover:bg-accent"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Create Portfolio</span>
-          </button>
+          {canCreate() ? (
+            <button
+              onClick={() => { setIsOpen(false); navigate('/portfolios/create') }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-primary hover:bg-accent"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Create Portfolio</span>
+            </button>
+          ) : (
+            <div className="px-3 py-2 text-xs text-muted-foreground">
+              Portfolio limit reached ({usage?.maxPortfolios}). <button onClick={() => { setIsOpen(false); navigate('/settings') }} className="text-primary hover:underline">Upgrade plan</button>
+            </div>
+          )}
         </div>
       )}
     </div>

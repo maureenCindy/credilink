@@ -15,8 +15,11 @@ import { tenantApi } from '@/api/tenant.api'
 import { ROLE_LABELS } from '@/lib/constants'
 import {
   Pencil, X, Sun, Moon, Monitor, ChevronRight, Shield, LogOut, Loader2,
-  Globe, Bell, AlertTriangle, Clock, Mail, Users as UsersIcon, Save,
+  Globe, Bell, AlertTriangle, Clock, Mail, Users as UsersIcon, Save, Wallet,
 } from 'lucide-react'
+import { formatCurrency } from '@/lib/format'
+import { CURRENCIES as CURRENCIES_FOR_PROFILE } from '@/lib/currency'
+import { usePortfolioCurrency } from '@/stores/portfolio.store'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/api/client'
 import type { ApiResponse } from '@/types/api.types'
@@ -737,6 +740,8 @@ function ProfileSubTab() {
         )}
       </Section>
 
+      <FinancialProfileSection />
+
       <Section title="Appearance">
         <p className="mb-4 text-sm text-muted-foreground">Choose how RepayIntel looks to you.</p>
         <div className="flex gap-3">
@@ -1260,6 +1265,142 @@ function AccountRolesSubTab() {
         </>
       )}
     </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════
+   Financial Profile
+   ═══════════════════════════════════════════════════════ */
+
+function FinancialProfileSection() {
+  const user = useAuthStore((s) => s.user)
+  const incomeCcy = user?.incomeCurrency ?? 'USD'
+  const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [incomeCurrency, setIncomeCurrency] = useState('')
+  const [income, setIncome] = useState('')
+  const [expenses, setExpenses] = useState('')
+  const [ratio, setRatio] = useState('')
+
+  if (!user) return null
+
+  const hasProfile = user.monthlyIncome != null
+  const disposable = hasProfile ? (parseFloat(user.monthlyIncome!) - parseFloat(user.monthlyExpenses ?? '0')) : null
+  const maxSafe = disposable != null && user.safeInstallmentRatio ? disposable * parseFloat(user.safeInstallmentRatio) : null
+
+  const handleStartEdit = () => {
+    setIncomeCurrency(user.incomeCurrency ?? 'USD')
+    setIncome(user.monthlyIncome ?? '')
+    setExpenses(user.monthlyExpenses ?? '')
+    setRatio(user.safeInstallmentRatio ?? '0.25')
+    setEditing(true)
+  }
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await usersApi.updateProfile({
+        incomeCurrency: incomeCurrency || undefined,
+        monthlyIncome: income || undefined,
+        monthlyExpenses: expenses || undefined,
+        safeInstallmentRatio: ratio || undefined,
+      })
+      const current = useAuthStore.getState()
+      useAuthStore.getState().setAuth(current.accessToken!, {
+        ...current.user!,
+        incomeCurrency: incomeCurrency || undefined,
+        monthlyIncome: income || undefined,
+        monthlyExpenses: expenses || undefined,
+        safeInstallmentRatio: ratio || undefined,
+      }, current.tenant!)
+      toast.success('Financial profile updated')
+      setEditing(false)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to update')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Section
+      title="Financial Profile"
+      action={
+        !editing ? (
+          <button onClick={handleStartEdit} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit financial profile">
+            <Pencil className="h-4 w-4" />
+          </button>
+        ) : null
+      }
+    >
+      {!editing ? (
+        hasProfile ? (
+          <div className="grid gap-4 sm:grid-cols-4">
+            <div className="rounded-lg border bg-muted/30 p-4">
+              <p className="text-xs font-medium text-muted-foreground">Currency</p>
+              <p className="mt-1 text-lg font-semibold">{incomeCcy}</p>
+            </div>
+            <div className="rounded-lg border bg-muted/30 p-4">
+              <p className="text-xs font-medium text-muted-foreground">Monthly Income</p>
+              <p className="mt-1 text-lg font-semibold">{formatCurrency(user.monthlyIncome!, incomeCcy, 0)}</p>
+            </div>
+            <div className="rounded-lg border bg-muted/30 p-4">
+              <p className="text-xs font-medium text-muted-foreground">Monthly Expenses</p>
+              <p className="mt-1 text-lg font-semibold">{formatCurrency(user.monthlyExpenses ?? '0', incomeCcy, 0)}</p>
+            </div>
+            <div className="rounded-lg border bg-muted/30 p-4">
+              <p className="text-xs font-medium text-muted-foreground">Max Safe Instalment</p>
+              <p className="mt-1 text-lg font-semibold text-emerald-600 dark:text-emerald-400">{maxSafe != null ? formatCurrency(maxSafe, incomeCcy, 0) : '—'}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">{((parseFloat(user.safeInstallmentRatio ?? '0.25')) * 100).toFixed(0)}% of {disposable != null ? formatCurrency(disposable, incomeCcy, 0) : '—'} disposable</p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-start gap-3 rounded-lg border border-dashed p-4">
+            <Wallet className="h-5 w-5 text-muted-foreground mt-0.5" />
+            <div>
+              <p className="text-sm font-medium">No financial profile configured</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Set your income and expenses to see affordability checks when creating loans.</p>
+              <button onClick={handleStartEdit} className="mt-2 text-xs font-medium text-primary hover:underline">Set up now</button>
+            </div>
+          </div>
+        )
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">Used to calculate whether you can afford a new loan. Amounts will be auto-converted to each portfolio's currency.</p>
+          <div className="grid gap-4 sm:grid-cols-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">Income Currency</label>
+              <select value={incomeCurrency} onChange={(e) => setIncomeCurrency(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                {CURRENCIES_FOR_PROFILE.map((c) => <option key={c.code} value={c.code}>{c.symbol} {c.code}</option>)}
+              </select>
+              <p className="text-[11px] text-muted-foreground">Currency your income is received in</p>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">Monthly Income</label>
+              <input type="number" step="0.01" value={income} onChange={(e) => setIncome(e.target.value)} placeholder="0.00" className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">Monthly Expenses</label>
+              <input type="number" step="0.01" value={expenses} onChange={(e) => setExpenses(e.target.value)} placeholder="0.00" className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">Safe Instalment Ratio</label>
+              <div className="relative">
+                <input type="number" step="0.01" min="0" max="1" value={ratio} onChange={(e) => setRatio(e.target.value)} placeholder="0.25" className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{ratio ? `${(parseFloat(ratio) * 100).toFixed(0)}%` : ''}</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">Max % of disposable income for loan repayments</p>
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <button onClick={handleSave} disabled={saving} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+              {saving ? 'Saving...' : 'Save'}
+            </button>
+            <button onClick={() => setEditing(false)} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">Cancel</button>
+          </div>
+        </div>
+      )}
+    </Section>
   )
 }
 

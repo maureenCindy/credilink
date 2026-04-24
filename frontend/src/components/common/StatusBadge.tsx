@@ -1,21 +1,22 @@
-import { cn } from '@/lib/utils';
+import { cn } from '@/lib/utils'
 
-type BadgeVariant = 'loan' | 'payment' | 'repayment' | 'investor' | 'lender' | 'task';
+type BadgeVariant = 'loan' | 'risk' | 'payment' | 'repayment' | 'investor' | 'lender' | 'task'
 
 interface StatusBadgeProps {
-  status: string;
-  variant?: BadgeVariant;
+  status: string
+  variant?: BadgeVariant
 }
 
 const colorMap: Record<BadgeVariant, Record<string, string>> = {
   loan: {
     DRAFT: 'bg-muted text-muted-foreground',
-    AWAITING_AGREEMENT: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300',
-    PENDING: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
     ACTIVE: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
-    MATURED: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
     CLOSED: 'bg-muted text-muted-foreground',
-    DEFAULTED: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
+  },
+  risk: {
+    HEALTHY: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+    AT_RISK: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+    DELINQUENT: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
   },
   payment: {
     PENDING_VERIFICATION: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
@@ -45,22 +46,17 @@ const colorMap: Record<BadgeVariant, Record<string, string>> = {
     COMPLETED: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
     CANCELLED: 'bg-muted text-muted-foreground',
   },
-};
+}
 
-const defaultColor = 'bg-muted text-muted-foreground';
+const defaultColor = 'bg-muted text-muted-foreground'
 
 export function StatusBadge({ status, variant = 'loan' }: StatusBadgeProps) {
-  const variantColors = colorMap[variant] ?? {};
-  const colorClass = variantColors[status] ?? defaultColor;
+  const variantColors = colorMap[variant] ?? {}
+  const colorClass = variantColors[status] ?? defaultColor
 
   return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
-        colorClass,
-      )}
-    >
+    <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', colorClass)}>
       {status.replace(/_/g, ' ')}
     </span>
-  );
+  )
 }

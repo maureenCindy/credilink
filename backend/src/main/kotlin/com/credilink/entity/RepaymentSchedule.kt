@@ -22,6 +22,12 @@ class RepaymentSchedule : BaseEntity() {
     @Column(name = "expected_amount", nullable = false, precision = 18, scale = 2)
     var expectedAmount: BigDecimal? = null
 
+    @Column(name = "principal_due", precision = 18, scale = 2)
+    var principalDue: BigDecimal? = null
+
+    @Column(name = "interest_due", precision = 18, scale = 2)
+    var interestDue: BigDecimal? = null
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     var status: RepaymentStatus = RepaymentStatus.PENDING

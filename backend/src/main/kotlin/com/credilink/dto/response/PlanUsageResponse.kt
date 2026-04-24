@@ -2,6 +2,8 @@ package com.credilink.dto.response
 
 data class PlanUsageResponse(
     val tier: String,
+    val currentPortfolios: Long,
+    val maxPortfolios: Int,
     val currentLenders: Long,
     val maxLenders: Int,
     val currentLoans: Long,

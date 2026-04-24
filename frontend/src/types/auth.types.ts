@@ -16,6 +16,10 @@ export interface User {
   staffGroupId?: string
   status: UserStatus
   statusReason?: string
+  incomeCurrency?: string
+  monthlyIncome?: string
+  monthlyExpenses?: string
+  safeInstallmentRatio?: string
 }
 
 export interface AuthResponse {

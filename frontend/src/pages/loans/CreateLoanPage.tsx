@@ -1,4 +1,4 @@
-import { useState, useMemo, useDeferredValue } from 'react'
+import { useState, useMemo, useDeferredValue, useEffect } from 'react'
 import { toast } from 'sonner'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -8,64 +8,58 @@ import { createLoanSchema, type CreateLoanFormData } from '@/schemas/loan.schema
 import { useCreateLoan } from '@/hooks/useLoans'
 import { useLenders } from '@/hooks/useLenders'
 import { useFieldVisibility } from '@mpofusindie/iam-react'
+import { useActiveLoanProducts } from '@/hooks/useLoanProducts'
+import { useActivePortfolio, usePortfolioCurrency } from '@/stores/portfolio.store'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
-import {
-  calculateLoanPreview,
-  convertRateToAnnual,
-  type InterestModel,
-  type RateFrequency,
-  type LoanPreviewResult,
-} from '@/lib/interest-calculator'
 import { Check, ChevronLeft, Info } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
 import { formatDate } from '@/lib/date'
 import { inputClassName } from '@/lib/styles'
-
-// ── Constants ──
-
-const INTEREST_MODELS = [
-  {
-    value: 'COMPOUNDED_BULLET' as const,
-    label: 'Compounded Bullet',
-    description: 'Interest compounds monthly. Full amount repaid at maturity.',
-    icon: '\u2B21',
-    iconBg: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
-  },
-  {
-    value: 'NON_COMPOUND_MONTHLY' as const,
-    label: 'Non-Compound Monthly',
-    description: 'Simple interest. Paid periodically with principal at maturity.',
-    icon: '\u2248',
-    iconBg: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400',
-  },
-  {
-    value: 'NON_COMPOUND_BULLET' as const,
-    label: 'Non-Compound Bullet',
-    description: 'Simple interest. Entire amount repaid in one bullet payment.',
-    icon: '\u2192',
-    iconBg: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400',
-  },
-]
-
-const CURRENCIES = [
-  { value: 'USD', label: 'USD \u2014 US Dollar' },
-  { value: 'ZAR', label: 'ZAR \u2014 South African Rand' },
-  { value: 'GBP', label: 'GBP \u2014 British Pound' },
-  { value: 'EUR', label: 'EUR \u2014 Euro' },
-  { value: 'ZWG', label: 'ZWG \u2014 Zimbabwe Gold' },
-  { value: 'KES', label: 'KES \u2014 Kenyan Shilling' },
-]
+import { cn } from '@/lib/utils'
+import type { LoanProduct, PaymentFrequency } from '@/types/loan-product.types'
 
 const STEPS = [
-  { label: 'Lender & Model', subtitle: 'Step 1 of 3 \u2014 Lender & model' },
-  { label: 'Loan Terms', subtitle: 'Step 2 of 3 \u2014 Loan terms' },
-  { label: 'Review & Confirm', subtitle: 'Step 3 of 3 \u2014 Review & confirm' },
+  { label: 'Lender', subtitle: 'Step 1 of 4 — Select lender' },
+  { label: 'Loan Terms', subtitle: 'Step 2 of 4 — Configure loan terms' },
+  { label: 'Assignment', subtitle: 'Step 3 of 4 — Assign & notes' },
+  { label: 'Review', subtitle: 'Step 4 of 4 — Review & confirm' },
 ]
 
-const inputClass = inputClassName
+const INTEREST_METHODS = [
+  { value: 'SIMPLE' as const, label: 'Simple Interest' },
+  { value: 'COMPOUND' as const, label: 'Compound Interest' },
+]
+const COMPOUNDING_OPTIONS = [
+  { value: 'MONTHLY' as const, label: 'Monthly' },
+  { value: 'QUARTERLY' as const, label: 'Quarterly' },
+  { value: 'YEARLY' as const, label: 'Yearly' },
+]
+const FREQUENCY_OPTIONS: { value: PaymentFrequency; label: string; monthsPerPeriod: number }[] = [
+  { value: 'WEEKLY', label: 'Weekly', monthsPerPeriod: 1 / 4.33 },
+  { value: 'BI_WEEKLY', label: 'Bi-Weekly', monthsPerPeriod: 1 / 2.17 },
+  { value: 'MONTHLY', label: 'Monthly', monthsPerPeriod: 1 },
+  { value: 'QUARTERLY', label: 'Quarterly', monthsPerPeriod: 3 },
+  { value: 'SEMI_ANNUALLY', label: 'Semi-Annually', monthsPerPeriod: 6 },
+  { value: 'ANNUALLY', label: 'Annually', monthsPerPeriod: 12 },
+  { value: 'BULLET', label: 'Bullet (Single Payment)', monthsPerPeriod: 0 },
+]
+const PRINCIPAL_TYPES = [
+  { value: 'AMORTIZED' as const, label: 'Amortized (equal payments)' },
+  { value: 'EQUAL_PRINCIPAL' as const, label: 'Equal Principal (declining payments)' },
+  { value: 'BULLET' as const, label: 'Bullet (all at maturity)' },
+  { value: 'INTEREST_ONLY' as const, label: 'Interest Only (principal at end)' },
+]
 
-// ── Component ──
+function calcPeriods(tenorMonths: number | undefined, frequency: string | undefined): number | null {
+  if (!tenorMonths || !frequency) return null
+  if (frequency === 'BULLET') return 1
+  const freq = FREQUENCY_OPTIONS.find((f) => f.value === frequency)
+  if (!freq || freq.monthsPerPeriod === 0) return 1
+  return Math.max(1, Math.round(tenorMonths / freq.monthsPerPeriod))
+}
+
+const inputClass = inputClassName
 
 interface CreateLoanPageProps {
   onComplete?: () => void
@@ -74,6 +68,9 @@ interface CreateLoanPageProps {
 export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {}) {
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
+  const portfolioCurrency = usePortfolioCurrency()
+  const portfolio = useActivePortfolio()
+  const { data: loanProducts } = useActiveLoanProducts(portfolio?.id)
   const createLoan = useCreateLoan()
   const { data: lendersData, isLoading: lendersLoading } = useLenders({ size: 100 })
   const { data: usersData } = useQuery({
@@ -88,124 +85,133 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   )
 
   const {
-    register,
-    handleSubmit,
-    watch,
-    control,
-    trigger,
-    formState: { errors },
+    register, handleSubmit, watch, control, trigger, setValue, formState: { errors },
   } = useForm<CreateLoanFormData>({
     resolver: zodResolver(createLoanSchema),
-    defaultValues: {
-      currency: 'USD',
-      rateFrequency: 'PA',
-    },
+    defaultValues: { currency: portfolioCurrency, rateFrequency: 'PA' },
   })
 
   const watchAll = watch()
-  const deferredWatch = useDeferredValue(watchAll)
+  const selectedProduct = loanProducts?.find((p) => p.id === watchAll.loanProductId)
+  const computedPeriods = calcPeriods(watchAll.tenorMonths, watchAll.paymentFrequency)
+  const currency = watchAll.currency || portfolioCurrency
 
-  // ── Live calculator (estimates using periods as tenor proxy — real dates set on activation) ──
-  const preview = useMemo<LoanPreviewResult | null>(() => {
-    const { interestModel, principalAmount, interestRate, rateFrequency, repaymentPeriods } = deferredWatch
-    if (!interestModel || !principalAmount || !interestRate || !repaymentPeriods) return null
-    // Simulate dates based on periods for preview
-    const today = new Date().toISOString().split('T')[0]
-    const futureDate = new Date()
-    futureDate.setMonth(futureDate.getMonth() + repaymentPeriods)
-    const maturityEst = futureDate.toISOString().split('T')[0]
-    try {
-      return calculateLoanPreview({
-        interestModel: interestModel as InterestModel,
-        principal: principalAmount,
-        rate: interestRate / 100,
-        rateFrequency: (rateFrequency ?? 'PA') as RateFrequency,
-        disbursementDate: today,
-        maturityDate: maturityEst,
-        repaymentPeriods,
-      })
-    } catch {
-      return null
+  // Real-time product bounds validation
+  const boundsErrors = useMemo(() => {
+    if (!selectedProduct) return []
+    const errs: string[] = []
+    const rate = watchAll.interestRate
+    const principal = watchAll.principalAmount
+    const tenor = watchAll.tenorMonths
+    if (rate != null) {
+      if (selectedProduct.minRate && rate < parseFloat(selectedProduct.minRate)) errs.push('rate-low')
+      if (selectedProduct.maxRate && rate > parseFloat(selectedProduct.maxRate)) errs.push('rate-high')
     }
-  }, [deferredWatch.interestModel, deferredWatch.principalAmount, deferredWatch.interestRate, deferredWatch.rateFrequency, deferredWatch.repaymentPeriods])
+    if (principal != null) {
+      if (selectedProduct.minPrincipal && principal < parseFloat(selectedProduct.minPrincipal)) errs.push('principal-low')
+      if (selectedProduct.maxPrincipal && principal > parseFloat(selectedProduct.maxPrincipal)) errs.push('principal-high')
+    }
+    if (tenor != null) {
+      if (selectedProduct.minTenor && tenor < selectedProduct.minTenor) errs.push('tenor-low')
+      if (selectedProduct.maxTenor && tenor > selectedProduct.maxTenor) errs.push('tenor-high')
+    }
+    return errs
+  }, [selectedProduct, watchAll.interestRate, watchAll.principalAmount, watchAll.tenorMonths])
 
-  const tenorMonths = watchAll.repaymentPeriods ? String(watchAll.repaymentPeriods) : null
+  const hasBoundsError = boundsErrors.length > 0
 
-  // ── Step validation ──
+  // Available frequencies — filtered by product if selected
+  const availableFrequencies = selectedProduct
+    ? FREQUENCY_OPTIONS.filter((f) => selectedProduct.allowedPaymentFrequencies.includes(f.value))
+    : FREQUENCY_OPTIONS
+
+  // When product is selected, pre-fill fields
+  const applyProduct = (product: LoanProduct) => {
+    setValue('loanProductId', product.id)
+    if (product.interestMethod) setValue('interestMethod', product.interestMethod)
+    if (product.compoundingFrequency) setValue('compoundingFrequency', product.compoundingFrequency)
+    if (product.rateFrequency) setValue('rateFrequency', product.rateFrequency as 'PA' | 'PM')
+    if (product.defaultPaymentFrequency) setValue('paymentFrequency', product.defaultPaymentFrequency)
+    if (product.principalPaymentType) setValue('principalPaymentType', product.principalPaymentType)
+    if (product.defaultRate) setValue('interestRate', parseFloat(product.defaultRate))
+    if (product.defaultTenor) setValue('tenorMonths', product.defaultTenor)
+  }
+
+  const clearProduct = () => {
+    setValue('loanProductId', undefined)
+  }
+
+  // Step validation
   async function goNext() {
     if (step === 1) {
-      const valid = await trigger(['lenderId', 'interestModel', 'currency'])
+      const valid = await trigger(['lenderId'])
       if (!valid) return
     } else if (step === 2) {
-      const valid = await trigger(['principalAmount', 'interestRate', 'repaymentPeriods'])
+      const valid = await trigger(['principalAmount', 'interestRate', 'tenorMonths', 'interestMethod', 'paymentFrequency', 'principalPaymentType'])
       if (!valid) return
     }
-    setStep((s) => Math.min(s + 1, 3))
+    setStep((s) => Math.min(s + 1, 4))
   }
 
   function goBack() {
     setStep((s) => Math.max(s - 1, 1))
   }
 
-  // ── Submit ──
+  // Submit
   const onSubmit = (data: CreateLoanFormData) => {
-    if (isNaN(data.principalAmount) || isNaN(data.interestRate) || isNaN(data.repaymentPeriods)) {
-      toast.error('Please enter valid numbers for all required fields')
+    if (isNaN(data.principalAmount)) {
+      toast.error('Please enter a valid principal amount')
       return
     }
-    const annualRate = convertRateToAnnual(data.interestRate / 100, (data.rateFrequency ?? 'PA') as RateFrequency)
+    const periods = calcPeriods(data.tenorMonths, data.paymentFrequency)
     createLoan.mutate(
       {
         lenderId: data.lenderId,
+        loanProductId: data.loanProductId || undefined,
         principalAmount: data.principalAmount,
         proceeds: data.principalAmount,
         currency: data.currency,
-        interestRate: annualRate * 100,
-        interestModel: data.interestModel,
-        repaymentPeriods: data.repaymentPeriods,
+        interestRate: data.interestRate,
+        interestMethod: data.interestMethod,
+        compoundingFrequency: data.compoundingFrequency,
+        rateFrequency: data.rateFrequency,
+        paymentFrequency: data.paymentFrequency,
+        principalPaymentType: data.principalPaymentType,
+        tenorMonths: data.tenorMonths,
+        repaymentPeriods: periods ?? undefined,
         assignedRole: data.assignedRole || undefined,
         assignedOfficerId: data.assignedOfficerId || undefined,
         notes: data.notes || undefined,
       },
       {
         onSuccess: (response) => {
-          if (onComplete) {
-            onComplete()
-          } else {
-            navigate(`/loans/${response.data.data.id}`)
-          }
+          if (onComplete) onComplete()
+          else navigate(`/loans/${response.data.data.id}`)
         },
       },
     )
   }
 
-  // ── Lookup helpers ──
+  // Lookup helpers
   const selectedLender = lenders.find((i) => i.id === watchAll.lenderId)
   const selectedOfficer = staffUsers.find((u) => u.id === watchAll.assignedOfficerId)
-  const selectedModelConfig = INTEREST_MODELS.find((m) => m.value === watchAll.interestModel)
-  const currency = watchAll.currency || 'USD'
 
   return (
     <div className="space-y-0">
-      {/* Back link */}
       {!onComplete && (
-        <Link
-          to="/loans"
-          className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ChevronLeft className="mr-1 h-4 w-4" />
-          Back to Loans
+        <Link to="/loans" className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+          <ChevronLeft className="mr-1 h-4 w-4" /> Back to Loans
         </Link>
       )}
 
       <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
-        {/* ── Header ── */}
+        {/* Header */}
         <div className="border-b px-6 pb-4 pt-5">
           <p className="text-lg font-semibold tracking-tight">New loan agreement</p>
           <p className="text-xs text-muted-foreground">{STEPS[step - 1].subtitle}</p>
         </div>
 
-        {/* ── Step Bar ── */}
+        {/* Step Bar */}
         <div className="flex items-center gap-0 border-b bg-card px-6 py-3.5">
           {STEPS.map((s, idx) => {
             const num = idx + 1
@@ -213,183 +219,184 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
             const isCurrent = num === step
             return (
               <div key={num} className="flex flex-1 items-center gap-2">
-                <div
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold transition-all ${
-                    isDone
-                      ? 'border border-emerald-100 bg-emerald-50 text-emerald-600 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-400'
-                      : isCurrent
-                        ? 'bg-primary text-primary-foreground shadow-[0_0_0_4px] shadow-primary/20'
-                        : 'border border-input bg-muted text-muted-foreground'
-                  }`}
-                >
+                <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold transition-all ${isDone ? 'border border-emerald-100 bg-emerald-50 text-emerald-600 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-400' : isCurrent ? 'bg-primary text-primary-foreground shadow-[0_0_0_4px] shadow-primary/20' : 'border border-input bg-muted text-muted-foreground'}`}>
                   {isDone ? <Check className="h-3.5 w-3.5" /> : num}
                 </div>
-                <span
-                  className={`text-[13px] font-medium transition-colors ${
-                    isDone ? 'text-muted-foreground' : isCurrent ? 'font-semibold text-foreground' : 'text-muted-foreground'
-                  }`}
-                >
+                <span className={`text-[13px] font-medium transition-colors ${isDone ? 'text-muted-foreground' : isCurrent ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
                   {s.label}
                 </span>
                 {idx < STEPS.length - 1 && (
-                  <div
-                    className={`mx-2 h-0.5 max-w-[40px] flex-1 transition-colors ${
-                      isDone ? 'bg-emerald-500' : 'bg-border'
-                    }`}
-                  />
+                  <div className={`mx-2 h-0.5 max-w-[40px] flex-1 transition-colors ${isDone ? 'bg-emerald-500' : 'bg-border'}`} />
                 )}
               </div>
             )
           })}
         </div>
 
-        {/* ── Body ── */}
+        {/* Body */}
         <div onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); goNext() } }}>
           <div className="max-h-[60vh] overflow-y-auto p-6">
-            {/* Step 1: Lender & Model */}
+
+            {/* ── Step 1: Lender ── */}
             {step === 1 && (
               <div className="space-y-5">
-                {/* Lender select */}
                 <div className="space-y-1.5">
                   <label className="text-[13px] font-medium text-muted-foreground">
                     Lender <span className="text-destructive">*</span>
                   </label>
                   <select {...register('lenderId')} className={inputClass} disabled={lendersLoading}>
-                    <option value="">
-                      {lendersLoading ? 'Loading lenders...' : 'Search or select lender...'}
-                    </option>
-                    {lenders.map((inv) => (
-                      <LenderOption key={inv.id} lender={inv} />
-                    ))}
+                    <option value="">{lendersLoading ? 'Loading lenders...' : 'Select lender...'}</option>
+                    {lenders.map((inv) => <LenderOption key={inv.id} lender={inv} />)}
                   </select>
                   {errors.lenderId && <p className="text-sm text-destructive">{errors.lenderId.message}</p>}
                 </div>
+                <input type="hidden" {...register('currency')} />
+              </div>
+            )}
 
-                {/* Interest model cards */}
-                <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium text-muted-foreground">
-                    Interest model <span className="text-destructive">*</span>
-                  </label>
-                  <Controller
-                    control={control}
-                    name="interestModel"
-                    render={({ field }) => (
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        {INTEREST_MODELS.map((model) => {
-                          const selected = field.value === model.value
-                          return (
-                            <button
-                              key={model.value}
-                              type="button"
-                              onClick={() => field.onChange(model.value)}
-                              className={`cursor-pointer rounded-lg border p-4 text-left transition-all hover:-translate-y-px hover:border-primary ${
-                                selected
-                                  ? 'border-primary bg-primary/5'
-                                  : 'border-input bg-muted/50 hover:bg-muted'
-                              }`}
-                            >
-                              <div className={`mb-3 flex h-8 w-8 items-center justify-center rounded-lg text-base ${model.iconBg}`}>
-                                {model.icon}
-                              </div>
-                              <p className="text-sm font-semibold">{model.label}</p>
-                              <span className="mt-1 block text-[11.5px] leading-snug text-muted-foreground">
-                                {model.description}
-                              </span>
-                            </button>
-                          )
-                        })}
-                      </div>
+            {/* ── Step 2: Loan Terms ── */}
+            {step === 2 && (
+              <div className="space-y-5">
+                {/* Product template selector */}
+                {loanProducts && loanProducts.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="text-[13px] font-medium text-muted-foreground">
+                      Use template <span className="text-muted-foreground/50">(optional)</span>
+                    </label>
+                    <select
+                      value={watchAll.loanProductId ?? ''}
+                      onChange={(e) => {
+                        const product = loanProducts.find((p) => p.id === e.target.value)
+                        if (product) applyProduct(product)
+                        else clearProduct()
+                      }}
+                      className={inputClass}
+                    >
+                      <option value="">Manual configuration</option>
+                      {loanProducts.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name} — {p.interestMethod.toLowerCase()}, {p.defaultPaymentFrequency.replace(/_/g, ' ').toLowerCase()}</option>
+                      ))}
+                    </select>
+                    {selectedProduct && (
+                      <p className="text-xs text-muted-foreground">
+                        {selectedProduct.interestMethod.toLowerCase()} · {selectedProduct.principalPaymentType.replace(/_/g, ' ').toLowerCase()}
+                        {selectedProduct.defaultRate && ` · ${selectedProduct.defaultRate}% ${selectedProduct.rateFrequency}`}
+                        {selectedProduct.minPrincipal && selectedProduct.maxPrincipal && ` · ${selectedProduct.minPrincipal}–${selectedProduct.maxPrincipal} principal`}
+                      </p>
                     )}
-                  />
-                  {errors.interestModel && <p className="text-sm text-destructive">{errors.interestModel.message}</p>}
+                  </div>
+                )}
+
+                {/* Interest configuration */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-[13px] font-medium text-muted-foreground">Interest Method <span className="text-destructive">*</span></label>
+                    <select {...register('interestMethod')} className={inputClass}>
+                      <option value="">Select...</option>
+                      {INTEREST_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                    </select>
+                    {errors.interestMethod && <p className="text-sm text-destructive">{errors.interestMethod.message}</p>}
+                  </div>
+                  {watchAll.interestMethod === 'COMPOUND' && (
+                    <div className="space-y-1.5">
+                      <label className="text-[13px] font-medium text-muted-foreground">Compounding</label>
+                      <select {...register('compoundingFrequency')} className={inputClass}>
+                        {COMPOUNDING_OPTIONS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
-                {/* Currency */}
+                {/* Rate */}
                 <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium text-muted-foreground">
-                    Currency <span className="text-destructive">*</span>
-                  </label>
-                  <select {...register('currency')} className={inputClass}>
-                    {CURRENCIES.map((c) => (
-                      <option key={c.value} value={c.value}>{c.label}</option>
-                    ))}
-                  </select>
-                  {errors.currency && <p className="text-sm text-destructive">{errors.currency.message}</p>}
+                  <label className="text-[13px] font-medium text-muted-foreground">Interest Rate <span className="text-destructive">*</span></label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">%</span>
+                      <input type="number" step="0.01" {...register('interestRate', { valueAsNumber: true })} className={cn(inputClass, 'pl-7')} placeholder="0.00" />
+                    </div>
+                    <select {...register('rateFrequency')} className={inputClass}>
+                      <option value="PA">Per Annum (PA)</option>
+                      <option value="PM">Per Month (PM)</option>
+                    </select>
+                  </div>
+                  {selectedProduct?.minRate && selectedProduct?.maxRate && (
+                    <p className="text-xs text-muted-foreground">{selectedProduct.minRate}–{selectedProduct.maxRate}% {selectedProduct.rateFrequency} allowed</p>
+                  )}
+                  {selectedProduct && watchAll.interestRate != null && (
+                    (selectedProduct.minRate && watchAll.interestRate < parseFloat(selectedProduct.minRate))
+                      ? <p className="text-xs text-destructive">Below minimum rate of {selectedProduct.minRate}%</p>
+                      : (selectedProduct.maxRate && watchAll.interestRate > parseFloat(selectedProduct.maxRate))
+                        ? <p className="text-xs text-destructive">Exceeds maximum rate of {selectedProduct.maxRate}%</p>
+                        : null
+                  )}
+                  {errors.interestRate && <p className="text-sm text-destructive">{errors.interestRate.message}</p>}
+                </div>
+
+                {/* Repayment config */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-[13px] font-medium text-muted-foreground">Payment Frequency <span className="text-destructive">*</span></label>
+                    <select {...register('paymentFrequency')} className={inputClass}>
+                      <option value="">Select...</option>
+                      {availableFrequencies.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                    </select>
+                    {errors.paymentFrequency && <p className="text-sm text-destructive">{errors.paymentFrequency.message}</p>}
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[13px] font-medium text-muted-foreground">Principal Payment Type <span className="text-destructive">*</span></label>
+                    <select {...register('principalPaymentType')} className={inputClass}>
+                      <option value="">Select...</option>
+                      {PRINCIPAL_TYPES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                    </select>
+                    {errors.principalPaymentType && <p className="text-sm text-destructive">{errors.principalPaymentType.message}</p>}
+                  </div>
+                </div>
+
+                {/* Principal + Tenor */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-[13px] font-medium text-muted-foreground">Principal Amount <span className="text-destructive">*</span></label>
+                    <input type="number" step="0.01" {...register('principalAmount', { valueAsNumber: true })} className={inputClass} placeholder="0.00" />
+                    {selectedProduct?.minPrincipal && selectedProduct?.maxPrincipal && (
+                      <p className="text-xs text-muted-foreground">{formatCurrency(selectedProduct.minPrincipal, currency, 0)} – {formatCurrency(selectedProduct.maxPrincipal, currency, 0)} allowed</p>
+                    )}
+                    {selectedProduct && watchAll.principalAmount != null && (
+                      (selectedProduct.minPrincipal && watchAll.principalAmount < parseFloat(selectedProduct.minPrincipal))
+                        ? <p className="text-xs text-destructive">Below minimum of {formatCurrency(selectedProduct.minPrincipal, currency, 0)}</p>
+                        : (selectedProduct.maxPrincipal && watchAll.principalAmount > parseFloat(selectedProduct.maxPrincipal))
+                          ? <p className="text-xs text-destructive">Exceeds maximum of {formatCurrency(selectedProduct.maxPrincipal, currency, 0)}</p>
+                          : null
+                    )}
+                    {errors.principalAmount && <p className="text-sm text-destructive">{errors.principalAmount.message}</p>}
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[13px] font-medium text-muted-foreground">Loan Term (months) <span className="text-destructive">*</span></label>
+                    <input type="number" {...register('tenorMonths', { valueAsNumber: true })} className={inputClass} placeholder="12" />
+                    {selectedProduct?.minTenor && selectedProduct?.maxTenor && (
+                      <p className="text-xs text-muted-foreground">{selectedProduct.minTenor}–{selectedProduct.maxTenor} months allowed</p>
+                    )}
+                    {selectedProduct && watchAll.tenorMonths != null && (
+                      (selectedProduct.minTenor && watchAll.tenorMonths < selectedProduct.minTenor)
+                        ? <p className="text-xs text-destructive">Below minimum of {selectedProduct.minTenor} months</p>
+                        : (selectedProduct.maxTenor && watchAll.tenorMonths > selectedProduct.maxTenor)
+                          ? <p className="text-xs text-destructive">Exceeds maximum of {selectedProduct.maxTenor} months</p>
+                          : null
+                    )}
+                    {computedPeriods && watchAll.paymentFrequency && (
+                      <p className="text-xs text-muted-foreground">
+                        → {computedPeriods} {watchAll.paymentFrequency === 'BULLET' ? 'payment' : `${watchAll.paymentFrequency.replace(/_/g, ' ').toLowerCase()} payments`}
+                      </p>
+                    )}
+                    {errors.tenorMonths && <p className="text-sm text-destructive">{errors.tenorMonths.message}</p>}
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* Step 2: Loan Terms */}
-            {step === 2 && (
+            {/* ── Step 3: Assignment & Notes ── */}
+            {step === 3 && (
               <div className="space-y-4">
-                {/* Principal */}
-                <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium text-muted-foreground">
-                    Principal amount <span className="text-destructive">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    {...register('principalAmount', { valueAsNumber: true })}
-                    className={inputClass}
-                    placeholder="0.00"
-                  />
-                  {errors.principalAmount && <p className="text-sm text-destructive">{errors.principalAmount.message}</p>}
-                </div>
-
-                {/* Interest Rate */}
-                <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium text-muted-foreground">
-                    Interest rate <span className="text-destructive">*</span>
-                  </label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">%</span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        {...register('interestRate', { valueAsNumber: true })}
-                        className={`${inputClass} pl-7`}
-                        placeholder="0.00"
-                      />
-                    </div>
-                    <select {...register('rateFrequency')} className={inputClass}>
-                      <option value="PA">per annum</option>
-                      <option value="PM">per month</option>
-                    </select>
-                  </div>
-                  {errors.interestRate && <p className="text-sm text-destructive">{errors.interestRate.message}</p>}
-                </div>
-
-                {/* Periods */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div className="space-y-1.5">
-                    <label className="text-[13px] font-medium text-muted-foreground">
-                      Repayment periods <span className="text-destructive">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      {...register('repaymentPeriods', { valueAsNumber: true })}
-                      className={inputClass}
-                      placeholder="12"
-                    />
-                    {errors.repaymentPeriods && <p className="text-sm text-destructive">{errors.repaymentPeriods.message}</p>}
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[13px] font-medium text-muted-foreground">
-                      Tenor (months) <span className="text-[11px] text-muted-foreground">auto</span>
-                    </label>
-                    <input type="text" readOnly value={tenorMonths ?? '\u2014'} className={`${inputClass} cursor-default text-muted-foreground`} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[13px] font-medium text-muted-foreground">
-                      Tenor (months) <span className="text-[11px] text-muted-foreground">auto</span>
-                    </label>
-                    <input type="text" readOnly value={tenorMonths ?? '\u2014'} className={`${inputClass} cursor-default text-muted-foreground`} />
-                  </div>
-                </div>
-
-                {/* Assign role */}
                 <div className="space-y-1.5">
                   <label className="text-[13px] font-medium text-muted-foreground">Assign role</label>
                   <select {...register('assignedRole')} className={inputClass}>
@@ -399,142 +406,45 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                     <option value="Loan Officer">Loan Officer</option>
                   </select>
                 </div>
-
-                {/* Assign user (optional) */}
                 <div className="space-y-1.5">
                   <label className="text-[13px] font-medium text-muted-foreground">Assign user <span className="text-muted-foreground/50">(optional)</span></label>
                   <select {...register('assignedOfficerId')} className={inputClass}>
                     <option value="">Unassigned — role members can claim</option>
-                    {staffUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.firstName} {u.lastName}
-                      </option>
-                    ))}
+                    {staffUsers.map((u) => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}
                   </select>
                 </div>
-
-                {/* Notes */}
                 <div className="space-y-1.5">
                   <label className="text-[13px] font-medium text-muted-foreground">Notes</label>
-                  <textarea
-                    rows={3}
-                    {...register('notes')}
-                    className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    placeholder="Any additional context about this loan agreement..."
-                  />
+                  <textarea rows={3} {...register('notes')} className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="Any additional context..." />
                 </div>
-
-                {/* Live calculator */}
-                {preview && (
-                  <div className="rounded-lg border bg-muted/30 p-4">
-                    <div className="mb-4 flex items-center gap-2">
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
-                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Live calculator</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                      <div>
-                        <p className="text-xs text-muted-foreground">Total interest</p>
-                        <p className="text-base font-semibold tracking-tight">
-                          {formatCurrency(preview.loanCost.totalInterest, currency)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted-foreground">Maturity amount</p>
-                        <p className="text-base font-semibold tracking-tight text-primary">
-                          {formatCurrency(preview.loanCost.maturityAmount, currency)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted-foreground">Periodic repayment</p>
-                        <p className="text-base font-semibold tracking-tight">
-                          {watchAll.interestModel === 'NON_COMPOUND_BULLET'
-                            ? 'Bullet'
-                            : formatCurrency(preview.loanCost.monthlyRepayment, currency)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted-foreground">Effective rate</p>
-                        <p className="text-base font-semibold tracking-tight">
-                          {(preview.loanCost.effectiveAnnualRate * 100).toFixed(2)}%
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             )}
 
-            {/* Step 3: Review & Confirm */}
-            {step === 3 && (
+            {/* ── Step 4: Review & Confirm ── */}
+            {step === 4 && (
               <div className="space-y-5">
-                {/* Info banner */}
                 <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-[13px] text-primary">
                   <Info className="mt-0.5 h-4 w-4 shrink-0" />
                   Review all details carefully. Once created, loan terms cannot be changed without an audit record.
                 </div>
-
-                {/* Review grid */}
                 <div className="grid grid-cols-2 gap-3">
-                  <ReviewField label="Lender" value={selectedLender ? `${selectedLender.firstName} ${selectedLender.surname}` : '\u2014'} />
-                  <ReviewField label="Interest model" value={selectedModelConfig?.label ?? '\u2014'} />
-                  <ReviewField
-                    label="Principal amount"
-                    value={watchAll.principalAmount ? formatCurrency(watchAll.principalAmount, currency) : '\u2014'}
-                  />
-                  <ReviewField
-                    label="Maturity amount"
-                    value={preview ? formatCurrency(preview.loanCost.maturityAmount, currency) : '\u2014'}
-                    highlight
-                  />
-                  <ReviewField label="Tenor" value={tenorMonths ? `${tenorMonths} months` : '—'} />
-                  <ReviewField label="Repayment periods" value={watchAll.repaymentPeriods?.toString() ?? '\u2014'} />
-                  <ReviewField label="Assigned role" value={watchAll.assignedRole || 'None'} />
-                  <ReviewField label="Assigned user" value={selectedOfficer ? `${selectedOfficer.firstName} ${selectedOfficer.lastName}` : 'Unassigned'} />
+                  <ReviewField label="Lender" value={selectedLender ? `${selectedLender.firstName} ${selectedLender.surname}` : '—'} />
+                  {selectedProduct && <ReviewField label="Product" value={selectedProduct.name} />}
+                  <ReviewField label="Interest" value={`${watchAll.interestMethod?.toLowerCase() ?? '—'}${watchAll.compoundingFrequency ? ` (${watchAll.compoundingFrequency.toLowerCase()})` : ''}`} />
+                  <ReviewField label="Rate" value={watchAll.interestRate != null ? `${watchAll.interestRate}% ${watchAll.rateFrequency}` : '—'} />
+                  <ReviewField label="Principal" value={watchAll.principalAmount ? formatCurrency(watchAll.principalAmount, currency) : '—'} />
+                  <ReviewField label="Loan Term" value={watchAll.tenorMonths ? `${watchAll.tenorMonths} months` : '—'} />
+                  <ReviewField label="Payment Frequency" value={watchAll.paymentFrequency?.replace(/_/g, ' ') ?? '—'} />
+                  <ReviewField label="Principal Type" value={watchAll.principalPaymentType?.replace(/_/g, ' ') ?? '—'} />
+                  {computedPeriods && <ReviewField label="Total Payments" value={`${computedPeriods}`} />}
+                  <ReviewField label="Assigned Role" value={watchAll.assignedRole || 'None'} />
+                  <ReviewField label="Assigned User" value={selectedOfficer ? `${selectedOfficer.firstName} ${selectedOfficer.lastName}` : 'Unassigned'} />
                 </div>
-
-                {/* Schedule table */}
-                {preview && preview.schedule.length > 0 && (
-                  <div className="overflow-hidden rounded-lg border">
-                    <div className="flex items-center justify-between border-b bg-muted/50 px-4 py-3">
-                      <span className="text-[13px] font-semibold text-muted-foreground">Repayment schedule</span>
-                      <span className="text-xs text-muted-foreground">
-                        {preview.schedule.length} payment{preview.schedule.length !== 1 ? 's' : ''}
-                      </span>
-                    </div>
-                    <div className="max-h-[240px] overflow-auto">
-                      <table className="w-full text-[13px]">
-                        <thead>
-                          <tr className="sticky top-0 z-10 border-b bg-muted">
-                            <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground" style={{ width: 40 }}>#</th>
-                            <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Due date</th>
-                            <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Amount</th>
-                            <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Balance</th>
-                            <th className="px-4 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground" style={{ width: 70 }}>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {preview.schedule.map((entry) => (
-                            <tr
-                              key={entry.periodNumber}
-                              className={`border-b last:border-0 ${entry.isFinalPeriod ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400' : ''}`}
-                            >
-                              <td className="px-4 py-2.5">{entry.periodNumber}</td>
-                              <td className="px-4 py-2.5">{formatDate(entry.dueDate)}</td>
-                              <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(entry.amountDue, currency)}</td>
-                              <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(Math.max(0, entry.outstandingBalance), currency)}</td>
-                              <td className="px-4 py-2.5 text-center text-[11px] text-muted-foreground">Pending</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
               </div>
             )}
           </div>
 
-          {/* ── Footer ── */}
+          {/* Footer */}
           <div className="flex items-center justify-between border-t bg-card px-6 py-4">
             <div>
               {step > 1 && (
@@ -545,28 +455,16 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
             </div>
             <div className="flex items-center gap-2">
               {!onComplete && (
-                <Link
-                  to="/loans"
-                  className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
+                <Link to="/loans" className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
                   Cancel
                 </Link>
               )}
-              {step < 3 ? (
-                <button
-                  type="button"
-                  onClick={goNext}
-                  className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                >
+              {step < 4 ? (
+                <button type="button" onClick={goNext} disabled={step === 2 && hasBoundsError} className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed">
                   Next →
                 </button>
               ) : (
-                <button
-                  type="button"
-                  disabled={createLoan.isPending}
-                  onClick={handleSubmit(onSubmit)}
-                  className="inline-flex h-9 items-center rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
-                >
+                <button type="button" disabled={createLoan.isPending} onClick={handleSubmit(onSubmit)} className="inline-flex h-9 items-center rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50">
                   {createLoan.isPending ? 'Creating...' : 'Create loan'}
                 </button>
               )}
@@ -584,21 +482,11 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   )
 }
 
-// ── Review field component ──
-
 function ReviewField({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
-    <div
-      className={`rounded-md border p-3 ${
-        highlight
-          ? 'border-primary/30 bg-primary/5'
-          : 'border-input bg-muted/50'
-      }`}
-    >
+    <div className={`rounded-md border p-3 ${highlight ? 'border-primary/30 bg-primary/5' : 'border-input bg-muted/50'}`}>
       <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className={`mt-0.5 font-semibold ${highlight ? 'text-xl tracking-tight text-primary' : 'text-[15px]'}`}>
-        {value}
-      </p>
+      <p className={`mt-0.5 font-semibold ${highlight ? 'text-xl tracking-tight text-primary' : 'text-[15px]'}`}>{value}</p>
     </div>
   )
 }
@@ -606,21 +494,11 @@ function ReviewField({ label, value, highlight }: { label: string; value: string
 function LenderOption({ lender }: { lender: any }) {
   const { state: firstVis } = useFieldVisibility('lenders', 'firstName')
   const { state: surnameVis } = useFieldVisibility('lenders', 'surname')
-
   const nameVisible = firstVis !== 'hidden' || surnameVis !== 'hidden'
   const code = lender.lenderCode || lender.id.slice(0, 8)
-
-  if (!nameVisible) {
-    return <option value={lender.id}>{code}</option>
-  }
-
+  if (!nameVisible) return <option value={lender.id}>{code}</option>
   const first = firstVis !== 'hidden' ? (lender.firstName || '') : ''
   const last = surnameVis !== 'hidden' ? (lender.surname || '') : ''
   const name = `${first} ${last}`.trim()
-
-  return (
-    <option value={lender.id}>
-      {name ? `${name} — ${code}` : code}
-    </option>
-  )
+  return <option value={lender.id}>{name ? `${name} — ${code}` : code}</option>
 }

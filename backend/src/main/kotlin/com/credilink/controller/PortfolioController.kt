@@ -13,22 +13,29 @@ import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
+import java.math.BigDecimal
 import java.util.UUID
 
 data class CreatePortfolioRequest(
     @field:NotBlank @field:Size(max = 100) val name: String,
     val description: String? = null,
-    @field:Size(max = 3) val defaultCurrency: String = "USD",
+    @field:NotBlank @field:Size(max = 3) val defaultCurrency: String = "USD",
+    @field:NotBlank @field:Size(max = 50) val timezone: String = "UTC",
+    val fiscalYearStartMonth: Int = 1,
+    @field:Size(max = 20) val dateFormat: String = "DD/MM/YYYY",
+    val incomeAllocationRatio: BigDecimal = BigDecimal("1.0"),
+    val expenseAllocationRatio: BigDecimal = BigDecimal("0.0"),
     val portfolioType: PortfolioType? = null
 )
 
 data class UpdatePortfolioRequest(
     @field:Size(max = 100) val name: String? = null,
     val description: String? = null,
-    @field:Size(max = 3) val defaultCurrency: String? = null,
     @field:Size(max = 20) val brandColor: String? = null,
     @field:Size(max = 500) val logoUrl: String? = null,
-    val portfolioType: String? = null
+    val portfolioType: String? = null,
+    val incomeAllocationRatio: BigDecimal? = null,
+    val expenseAllocationRatio: BigDecimal? = null,
 )
 
 data class PortfolioResponse(
@@ -36,6 +43,11 @@ data class PortfolioResponse(
     val name: String,
     val description: String?,
     val defaultCurrency: String,
+    val timezone: String,
+    val fiscalYearStartMonth: Int,
+    val dateFormat: String,
+    val incomeAllocationRatio: String,
+    val expenseAllocationRatio: String,
     val portfolioType: PortfolioType?,
     val status: String,
     val isSample: Boolean,
@@ -71,6 +83,11 @@ class PortfolioController(
             name = request.name,
             description = request.description,
             defaultCurrency = request.defaultCurrency,
+            timezone = request.timezone,
+            fiscalYearStartMonth = request.fiscalYearStartMonth,
+            dateFormat = request.dateFormat,
+            incomeAllocationRatio = request.incomeAllocationRatio,
+            expenseAllocationRatio = request.expenseAllocationRatio,
             portfolioType = request.portfolioType
         )
 
@@ -98,7 +115,7 @@ class PortfolioController(
     @PutMapping("/{id}")
     fun updatePortfolio(@PathVariable id: UUID, @Valid @RequestBody request: UpdatePortfolioRequest): ResponseEntity<ApiResponse<PortfolioResponse>> {
         val auth = AuthContext.current()
-        val portfolio = portfolioService.updatePortfolio(id, auth.tenantId, request.name, request.description, request.defaultCurrency, request.brandColor, request.logoUrl)
+        val portfolio = portfolioService.updatePortfolio(id, auth.tenantId, request.name, request.description, request.brandColor, request.logoUrl, request.incomeAllocationRatio, request.expenseAllocationRatio)
         return ResponseEntity.ok(ApiResponse(data = portfolio.toResponse(), message = "Portfolio updated", status = 200))
     }
 
@@ -136,6 +153,11 @@ class PortfolioController(
         name = name ?: "",
         description = description,
         defaultCurrency = defaultCurrency,
+        timezone = timezone,
+        fiscalYearStartMonth = fiscalYearStartMonth,
+        dateFormat = dateFormat,
+        incomeAllocationRatio = incomeAllocationRatio.toPlainString(),
+        expenseAllocationRatio = expenseAllocationRatio.toPlainString(),
         portfolioType = portfolioType,
         status = status.name,
         isSample = isSample,

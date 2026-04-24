@@ -39,18 +39,31 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Audit Log', path: '/audit-logs', icon: 'ScrollText', entity: 'auditlogs', group: 'Manage' },
 ]
 
-export const EXCHANGE_CURRENCIES = ['USD', 'ZAR', 'GBP', 'EUR', 'ZWG'] as const
+/* ─── Date & Time constants ─── */
+
+export const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const
+
+export const DATE_FORMATS = [
+  { value: 'DD/MM/YYYY', label: 'DD/MM/YYYY — 25/04/2026' },
+  { value: 'MM/DD/YYYY', label: 'MM/DD/YYYY — 04/25/2026' },
+  { value: 'YYYY-MM-DD', label: 'YYYY-MM-DD — 2026-04-25' },
+] as const
+
+/* ─── Timezone constants ─── */
+
+export const TIMEZONES = [
+  'Africa/Harare', 'Africa/Johannesburg', 'Africa/Nairobi', 'Africa/Lagos', 'Africa/Cairo',
+  'Europe/London', 'Europe/Paris', 'Europe/Berlin',
+  'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+  'Asia/Dubai', 'Asia/Kolkata', 'Asia/Singapore', 'Asia/Tokyo',
+  'Australia/Sydney', 'Pacific/Auckland',
+  'UTC',
+] as const
 
 /* ─── Lender / Payment constants ─── */
-
-export const LENDER_CURRENCIES = [
-  { value: 'KES', label: 'KES - Kenyan Shilling' },
-  { value: 'UGX', label: 'UGX - Ugandan Shilling' },
-  { value: 'TZS', label: 'TZS - Tanzanian Shilling' },
-  { value: 'USD', label: 'USD - US Dollar' },
-  { value: 'EUR', label: 'EUR - Euro' },
-  { value: 'GBP', label: 'GBP - British Pound' },
-]
 
 export const NOTIFICATION_CHANNELS = [
   { value: 'EMAIL', label: 'Email' },

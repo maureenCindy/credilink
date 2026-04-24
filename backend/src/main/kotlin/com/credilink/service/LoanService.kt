@@ -23,8 +23,12 @@ import com.credilink.repository.TaskRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.iam.AuthContext
+import com.credilink.repository.LoanProductRepository
 import com.credilink.tenant.PlanEnforcementService
 import com.credilink.util.InterestCalculator
+import com.credilink.util.LoanCalculationEngine
+import com.credilink.util.DateAdvancer
+import com.credilink.enums.*
 import com.credilink.permission.ResponseShaper
 import com.credilink.util.LoanCodeGenerator
 import org.springframework.data.domain.Pageable
@@ -54,7 +58,8 @@ class LoanService(
     private val taskStatusHistoryService: TaskStatusHistoryService,
     private val portfolioRepository: com.credilink.repository.PortfolioRepository,
     private val loanStatusHistoryRepository: com.credilink.repository.LoanStatusHistoryRepository,
-    private val lifecycleStageService: LifecycleStageService
+    private val lifecycleStageService: LifecycleStageService,
+    private val loanProductRepository: LoanProductRepository,
 ) {
     @Transactional(readOnly = true)
     fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS, portfolioId: UUID? = null): Pair<List<LoanResponse>, PaginationInfo> {
@@ -106,23 +111,95 @@ class LoanService(
             code = "${code}${counter++}"
         }
 
-        // Create loan as DRAFT — no dates, no schedule yet
+        // Resolve loan product if specified
+        val product = request.loanProductId?.let {
+            loanProductRepository.findByIdAndTenantId(UUID.fromString(it), tenantId)
+                ?: throw ResourceNotFoundException("Loan product not found")
+        }
+
+        // Resolve interest rate — explicit > product default
+        val resolvedRate = request.interestRate
+            ?: product?.defaultRate
+            ?: throw BadRequestException("Interest rate is required")
+
+        // Resolve tenor in months and compute repayment periods from frequency
+        val resolvedTenorMonths = request.tenorMonths
+            ?: product?.defaultTenor
+            ?: throw BadRequestException("Loan term (months) is required")
+
+        val resolvedFrequency = request.paymentFrequency
+            ?: product?.defaultPaymentFrequency
+
+        val resolvedPeriods = request.repaymentPeriods
+            ?: if (resolvedFrequency != null) {
+                DateAdvancer.periodsFromTenor(resolvedTenorMonths, resolvedFrequency)
+            } else {
+                resolvedTenorMonths // fallback: assume monthly
+            }
+
+        // Resolve interest/repayment config — from request, product, or legacy enum
+        val resolvedInterestMethod = request.interestMethod ?: product?.interestMethod
+        val resolvedCompounding = request.compoundingFrequency ?: product?.compoundingFrequency
+        val resolvedPaymentType = request.principalPaymentType ?: product?.principalPaymentType
+        val resolvedRateFrequency = request.rateFrequency ?: product?.rateFrequency ?: "PA"
+        val legacyInterestModel = request.interestModel
+
+        // Validate: need either product, new fields, or legacy enum
+        if (product == null && resolvedInterestMethod == null && legacyInterestModel == null) {
+            throw BadRequestException("Either a loan product, interest method, or legacy interest model is required")
+        }
+
+        // Validate bounds if product defines them
+        product?.let { p ->
+            p.minPrincipal?.let { min -> if (request.principalAmount < min) throw BadRequestException("Principal amount must be at least $min") }
+            p.maxPrincipal?.let { max -> if (request.principalAmount > max) throw BadRequestException("Principal amount must not exceed $max") }
+            p.minRate?.let { min -> if (resolvedRate < min) throw BadRequestException("Interest rate must be at least $min%") }
+            p.maxRate?.let { max -> if (resolvedRate > max) throw BadRequestException("Interest rate must not exceed $max%") }
+            p.minTenor?.let { min -> if (resolvedTenorMonths < min) throw BadRequestException("Loan term must be at least $min months") }
+            p.maxTenor?.let { max -> if (resolvedTenorMonths > max) throw BadRequestException("Loan term must not exceed $max months") }
+        }
+
+        // Build snapshots for product-engine path
+        val isProductEngine = resolvedInterestMethod != null && resolvedFrequency != null && resolvedPaymentType != null
+        val interestSnapshot = if (isProductEngine) mapOf(
+            "interestMethod" to (resolvedInterestMethod?.name ?: ""),
+            "compoundingFrequency" to (resolvedCompounding?.name ?: ""),
+            "rateType" to "FIXED",
+        ) else null
+        val repaymentSnapshot = if (isProductEngine) mapOf(
+            "paymentFrequency" to (resolvedFrequency?.name ?: ""),
+            "principalPaymentType" to (resolvedPaymentType?.name ?: ""),
+            "interestPaymentTiming" to (product?.interestPaymentTiming?.name ?: InterestPaymentTiming.PERIODIC.name),
+            "gracePeriodType" to (product?.gracePeriodType?.name ?: GracePeriodType.NONE.name),
+            "gracePeriodDuration" to (product?.gracePeriodDuration ?: 0),
+        ) else null
+
+        // Create loan as DRAFT
         val loan = Loan().apply {
             this.tenantId = tenantId
             this.portfolio = portfolio
             loanCode = code
             this.lender = lender
-            interestModel = request.interestModel
+            interestModel = legacyInterestModel
             currency = request.currency
             proceeds = request.proceeds
             principalAmount = request.principalAmount
-            interestRate = request.interestRate
-            repaymentPeriods = request.repaymentPeriods
+            interestRate = resolvedRate
+            repaymentPeriods = resolvedPeriods
             status = LoanStatus.DRAFT
             notes = request.notes
             assignedRole = request.assignedRole
             assignedTo = request.assignedOfficerId?.let { UUID.fromString(it) }
             this.createdBy = createdBy
+
+            // Product engine fields
+            if (product != null) loanProduct = product
+            if (isProductEngine) {
+                paymentFrequency = resolvedFrequency?.name
+                rateFrequency = resolvedRateFrequency
+                interestModelSnapshot = interestSnapshot
+                repaymentModelSnapshot = repaymentSnapshot
+            }
         }
 
         val savedLoan = loanRepository.save(loan)
@@ -173,53 +250,40 @@ class LoanService(
         loan.tenorDays = tenorDays
         loan.tenorMonths = tenorMonths
 
-        val annualRateDecimal = loan.interestRate!!.divide(BigDecimal("100"), 10, java.math.RoundingMode.HALF_UP)
-        val calcResult = InterestCalculator.calculate(
-            model = loan.interestModel!!,
-            principal = loan.principalAmount!!,
-            annualRate = annualRateDecimal,
-            tenorMonths = tenorMonths,
-            repaymentPeriods = loan.repaymentPeriods!!
-        )
-        loan.effectiveRate = calcResult.effectiveRate
-        loan.totalInterest = calcResult.totalInterest
-        loan.maturityAmount = calcResult.maturityAmount
-        loan.monthlyRepayment = calcResult.monthlyRepayment
+        // Calculate interest — legacy path only (product-based loans defer to performActivation)
+        if (loan.loanProduct == null) {
+            val annualRateDecimal = loan.interestRate!!.divide(BigDecimal("100"), 10, java.math.RoundingMode.HALF_UP)
+            @Suppress("DEPRECATION")
+            val calcResult = InterestCalculator.calculate(
+                model = loan.interestModel!!,
+                principal = loan.principalAmount!!,
+                annualRate = annualRateDecimal,
+                tenorMonths = tenorMonths,
+                repaymentPeriods = loan.repaymentPeriods!!
+            )
+            loan.effectiveRate = calcResult.effectiveRate
+            loan.totalInterest = calcResult.totalInterest
+            loan.maturityAmount = calcResult.maturityAmount
+            loan.monthlyRepayment = calcResult.monthlyRepayment
+        }
 
         // Complete current workflow tasks
         if (auth != null) completeWorkflowTasks(loan.id!!, tenantId, auth.userId)
 
-        val tenant = tenantRepository.findById(tenantId).orElseThrow()
         val agreementMode = loan.portfolio?.agreementMode ?: "NONE"
 
-        // Check if AWAITING_AGREEMENT stage is enabled and agreement is needed
-        val awaitingEnabled = portfolioId != null && lifecycleStageService.isStageEnabled(portfolioId, "AWAITING_AGREEMENT")
-
-        return when {
-            awaitingEnabled && (agreementMode == "TEMPLATE" || agreementMode == "UPLOAD") -> {
-                val fromStatus = loan.status.name
-                loan.status = LoanStatus.AWAITING_AGREEMENT
-                loan.documentState = if (agreementMode == "TEMPLATE") "DRAFT_GENERATED" else "AWAITING_SIGNED_DOC"
-                val savedLoan = loanRepository.save(loan)
-                if (auth != null) recordStatusChange(savedLoan.id!!, fromStatus, LoanStatus.AWAITING_AGREEMENT.name, auth.userId, null)
-
-                if (agreementMode == "TEMPLATE") {
-                    agreementGenerationService.generateForLoan(savedLoan, tenant)
-                }
-                auditLog(tenantId, auth?.userId ?: loan.createdBy!!, savedLoan,
-                    "Loan moved to awaiting agreement: ${savedLoan.loanCode}")
-
-                createWorkflowTask(savedLoan, tenantId, auth?.userId ?: loan.createdBy!!,
-                    "Upload signed agreement for ${savedLoan.loanCode}",
-                    "Upload the signed loan agreement document to proceed with activation.")
-
-                savedLoan.toResponse()
+        // Check agreement requirement — block activation if agreement needed but not signed
+        if (agreementMode != "NONE") {
+            val hasAgreement = loanDocumentRepository.existsByLoanIdAndDocumentType(loan.id!!, LoanDocumentType.AGREEMENT)
+            if (!hasAgreement) {
+                throw BadRequestException("A signed agreement must be uploaded before activating this loan")
             }
-            else -> {
-                loan.documentState = "NOT_REQUIRED"
-                performActivation(loan, tenantId, auth)
-            }
+            loan.documentState = "SIGNED"
+        } else {
+            loan.documentState = "NOT_REQUIRED"
         }
+
+        return performActivation(loan, tenantId, auth)
     }
 
     @Transactional
@@ -227,20 +291,18 @@ class LoanService(
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
-        if (loan.status != LoanStatus.AWAITING_AGREEMENT) {
-            throw BadRequestException("Loan is not awaiting agreement confirmation")
+        if (loan.status != LoanStatus.DRAFT) {
+            throw BadRequestException("Only DRAFT loans can have agreements confirmed")
         }
 
-        // Verify a signed AGREEMENT document has been uploaded
         val hasAgreement = loanDocumentRepository.existsByLoanIdAndDocumentType(loan.id!!, LoanDocumentType.AGREEMENT)
         if (!hasAgreement) {
-            throw BadRequestException("A signed agreement document must be uploaded before activation")
+            throw BadRequestException("A signed agreement document must be uploaded first")
         }
 
-        loan.documentState = "SIGNED_DOC_UPLOADED"
-        val auth = try { AuthContext.current() } catch (_: IllegalStateException) { null }
-
-        return performActivation(loan, tenantId, auth)
+        loan.documentState = "SIGNED"
+        val saved = loanRepository.save(loan)
+        return saved.toResponse()
     }
 
     private fun performActivation(loan: Loan, tenantId: UUID, auth: AuthContext?): LoanResponse {
@@ -249,8 +311,41 @@ class LoanService(
         val savedLoan = loanRepository.save(loan)
         if (auth != null) recordStatusChange(savedLoan.id!!, fromStatus, LoanStatus.ACTIVE.name, auth.userId, "Activated")
 
-        // Generate repayment schedule
-        repaymentService.generateSchedule(savedLoan)
+        // Generate repayment schedule — dual path
+        if (savedLoan.loanProduct != null && savedLoan.repaymentModelSnapshot != null) {
+            // Product-based: use new engine
+            val snapshot = savedLoan.repaymentModelSnapshot!!
+            val interestSnapshot = savedLoan.interestModelSnapshot!!
+            val annualRate = savedLoan.interestRate!!.divide(BigDecimal("100"), 10, java.math.RoundingMode.HALF_UP)
+
+            val input = LoanCalculationEngine.Input(
+                principal = savedLoan.principalAmount!!,
+                annualRate = annualRate,
+                disbursementDate = savedLoan.disbursementDate!!,
+                maturityDate = savedLoan.maturityDate!!,
+                totalPeriods = savedLoan.repaymentPeriods!!,
+                interestMethod = InterestMethod.valueOf(interestSnapshot["interestMethod"] as String),
+                compoundingFrequency = (interestSnapshot["compoundingFrequency"] as? String)
+                    ?.takeIf { it.isNotBlank() }?.let { CompoundingFrequency.valueOf(it) },
+                paymentFrequency = PaymentFrequency.valueOf(snapshot["paymentFrequency"] as String),
+                principalPaymentType = PrincipalPaymentType.valueOf(snapshot["principalPaymentType"] as String),
+                interestPaymentTiming = InterestPaymentTiming.valueOf(snapshot["interestPaymentTiming"] as String),
+                gracePeriodType = GracePeriodType.valueOf(snapshot["gracePeriodType"] as String),
+                gracePeriodDuration = (snapshot["gracePeriodDuration"] as Number).toInt(),
+            )
+            val output = LoanCalculationEngine.calculate(input)
+
+            savedLoan.effectiveRate = output.effectiveRate
+            savedLoan.totalInterest = output.totalInterest
+            savedLoan.maturityAmount = output.maturityAmount
+            savedLoan.monthlyRepayment = output.periodicRepayment
+            loanRepository.save(savedLoan)
+
+            repaymentService.generateScheduleFromEngine(savedLoan, output.scheduleEntries)
+        } else {
+            // Legacy path
+            repaymentService.generateSchedule(savedLoan)
+        }
 
         // Repayment tasks are created by RuleBasedScheduler based on portfolio automation rules
         // — no upfront task creation needed here
@@ -274,8 +369,8 @@ class LoanService(
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
-        if (loan.status != LoanStatus.DRAFT && loan.status != LoanStatus.AWAITING_AGREEMENT) {
-            throw BadRequestException("Only DRAFT or AWAITING_AGREEMENT loans can be deleted")
+        if (loan.status != LoanStatus.DRAFT) {
+            throw BadRequestException("Only DRAFT loans can be deleted")
         }
 
         loanRepository.delete(loan)
@@ -355,15 +450,16 @@ class LoanService(
     }
 
     @Transactional
-    fun closeLoan(id: UUID, tenantId: UUID, userId: UUID): LoanResponse {
+    fun closeLoan(id: UUID, tenantId: UUID, userId: UUID, reason: ClosureReason = ClosureReason.MATURED): LoanResponse {
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
-        if (loan.status != LoanStatus.MATURED && loan.status != LoanStatus.ACTIVE) {
-            throw BadRequestException("Only ACTIVE or MATURED loans can be closed")
+        if (loan.status != LoanStatus.ACTIVE) {
+            throw BadRequestException("Only ACTIVE loans can be closed")
         }
 
         loan.status = LoanStatus.CLOSED
+        loan.closureReason = reason
         val saved = loanRepository.save(loan)
 
         // Auto-complete parent task
@@ -392,145 +488,11 @@ class LoanService(
         return saved.toResponse(officerName)
     }
 
-    // ── Granular lifecycle transitions ──
-
-    @Transactional
-    fun submitForApproval(id: UUID, tenantId: UUID, userId: UUID): LoanResponse {
-        val loan = findAndValidateStatus(id, tenantId, LoanStatus.DRAFT, "Only DRAFT loans can be submitted for approval")
-        val portfolioId = loan.portfolio?.id
-
-        // Check if PENDING_APPROVAL stage is enabled
-        if (portfolioId == null || !lifecycleStageService.isStageEnabled(portfolioId, "PENDING_APPROVAL")) {
-            throw BadRequestException("Approval stage is not enabled for this portfolio. Use Activate instead.")
-        }
-
-        val from = loan.status.name
-        loan.status = LoanStatus.PENDING_APPROVAL
-        val saved = loanRepository.save(loan)
-        recordStatusChange(saved.id!!, from, LoanStatus.PENDING_APPROVAL.name, userId, null)
-        auditLog(tenantId, userId, saved, "Submitted loan ${saved.loanCode} for approval")
-
-        completeWorkflowTasks(saved.id!!, tenantId, userId)
-        createWorkflowTask(saved, tenantId, userId,
-            "Review loan ${saved.loanCode} — approve or reject",
-            "This loan has been submitted for approval. Review the terms and approve or reject.")
-
-        return saved.toResponse()
-    }
-
-    @Transactional
-    fun approveLoan(id: UUID, tenantId: UUID, userId: UUID): LoanResponse {
-        val loan = findAndValidateStatus(id, tenantId, LoanStatus.PENDING_APPROVAL, "Only PENDING_APPROVAL loans can be approved")
-        val from = loan.status.name
-        val portfolioId = loan.portfolio?.id
-        val agreementMode = loan.portfolio?.agreementMode ?: "NONE"
-
-        completeWorkflowTasks(loan.id!!, tenantId, userId)
-
-        val awaitingEnabled = portfolioId != null && lifecycleStageService.isStageEnabled(portfolioId, "AWAITING_AGREEMENT")
-
-        return if (agreementMode == "NONE" || !awaitingEnabled) {
-            loan.documentState = "NOT_REQUIRED"
-            // Need dates for activation — use defaults
-            if (loan.disbursementDate == null) loan.disbursementDate = LocalDate.now()
-            if (loan.maturityDate == null) loan.maturityDate = loan.disbursementDate!!.plusMonths(loan.repaymentPeriods?.toLong() ?: 12)
-            calculateLoanFields(loan)
-            val result = performActivation(loan, tenantId, try { AuthContext.current() } catch (_: Exception) { null })
-            recordStatusChange(loan.id!!, from, LoanStatus.ACTIVE.name, userId, "Approved and activated")
-            result
-        } else {
-            loan.status = LoanStatus.AWAITING_AGREEMENT
-            loan.documentState = if (agreementMode == "TEMPLATE") "DRAFT_GENERATED" else "AWAITING_SIGNED_DOC"
-            val saved = loanRepository.save(loan)
-            if (agreementMode == "TEMPLATE") {
-                agreementGenerationService.generateForLoan(saved, tenantRepository.findById(tenantId).orElseThrow())
-            }
-            recordStatusChange(saved.id!!, from, LoanStatus.AWAITING_AGREEMENT.name, userId, "Approved — awaiting agreement")
-            auditLog(tenantId, userId, saved, "Approved loan ${saved.loanCode} — awaiting agreement")
-
-            createWorkflowTask(saved, tenantId, userId,
-                "Upload signed agreement for ${saved.loanCode}",
-                "Loan approved. Upload the signed agreement document to proceed with activation.")
-
-            saved.toResponse()
-        }
-    }
-
-    @Transactional
-    fun rejectLoan(id: UUID, tenantId: UUID, userId: UUID, reason: String?): LoanResponse {
-        val loan = findAndValidateStatus(id, tenantId, LoanStatus.PENDING_APPROVAL, "Only PENDING_APPROVAL loans can be rejected")
-        val from = loan.status.name
-        loan.status = LoanStatus.DRAFT
-        val saved = loanRepository.save(loan)
-        recordStatusChange(saved.id!!, from, LoanStatus.DRAFT.name, userId, reason ?: "Rejected")
-        auditLog(tenantId, userId, saved, "Rejected loan ${saved.loanCode}: ${reason ?: "No reason provided"}")
-
-        completeWorkflowTasks(saved.id!!, tenantId, userId)
-        createWorkflowTask(saved, tenantId, userId,
-            "Revise and resubmit loan ${saved.loanCode}",
-            "Loan was rejected: ${reason ?: "No reason provided"}. Revise terms and resubmit.")
-
-        return saved.toResponse()
-    }
-
-    @Transactional
-    fun markDefaulted(id: UUID, tenantId: UUID, userId: UUID, reason: String?): LoanResponse {
-        val loan = findAndValidateStatus(id, tenantId, LoanStatus.ACTIVE, "Only ACTIVE loans can be marked as defaulted")
-        val portfolioId = loan.portfolio?.id
-        if (portfolioId != null && !lifecycleStageService.isStageEnabled(portfolioId, "DEFAULTED")) {
-            throw BadRequestException("Defaulted stage is not enabled for this portfolio")
-        }
-        val from = loan.status.name
-        loan.status = LoanStatus.DEFAULTED
-        val saved = loanRepository.save(loan)
-        recordStatusChange(saved.id!!, from, LoanStatus.DEFAULTED.name, userId, reason)
-        auditLog(tenantId, userId, saved, "Marked loan ${saved.loanCode} as defaulted: ${reason ?: ""}")
-        return saved.toResponse()
-    }
-
-    @Transactional
-    fun writeOff(id: UUID, tenantId: UUID, userId: UUID, reason: String?): LoanResponse {
-        val loan = loanRepository.findByIdAndTenantId(id, tenantId) ?: throw ResourceNotFoundException("Loan not found")
-        if (loan.status != LoanStatus.DEFAULTED) throw BadRequestException("Only DEFAULTED loans can be written off")
-        val portfolioId = loan.portfolio?.id
-        if (portfolioId != null && !lifecycleStageService.isStageEnabled(portfolioId, "WRITTEN_OFF")) {
-            throw BadRequestException("Write-off stage is not enabled for this portfolio")
-        }
-        val from = loan.status.name
-        loan.status = LoanStatus.WRITTEN_OFF
-        val saved = loanRepository.save(loan)
-        recordStatusChange(saved.id!!, from, LoanStatus.WRITTEN_OFF.name, userId, reason)
-        auditLog(tenantId, userId, saved, "Wrote off loan ${saved.loanCode}: ${reason ?: ""}")
-        return saved.toResponse()
-    }
-
     fun getLoanStatusHistory(loanId: UUID): List<LoanStatusHistory> {
         return loanStatusHistoryRepository.findByLoanIdOrderByChangedAtDesc(loanId)
     }
 
     // ── Helpers ──
-
-    /** Calculate tenor and interest fields from dates — called at activation */
-    private fun calculateLoanFields(loan: Loan) {
-        val disbDate = loan.disbursementDate ?: return
-        val matDate = loan.maturityDate ?: return
-        val tenorDays = ChronoUnit.DAYS.between(disbDate, matDate).toInt()
-        val tenorMonths = BigDecimal(tenorDays).divide(BigDecimal("30.44"), 2, java.math.RoundingMode.HALF_UP)
-        loan.tenorDays = tenorDays
-        loan.tenorMonths = tenorMonths
-        val annualRateDecimal = loan.interestRate!!.divide(BigDecimal("100"), 10, java.math.RoundingMode.HALF_UP)
-        val calcResult = InterestCalculator.calculate(
-            model = loan.interestModel!!,
-            principal = loan.principalAmount!!,
-            annualRate = annualRateDecimal,
-            tenorMonths = tenorMonths,
-            repaymentPeriods = loan.repaymentPeriods!!
-        )
-        loan.effectiveRate = calcResult.effectiveRate
-        loan.totalInterest = calcResult.totalInterest
-        loan.maturityAmount = calcResult.maturityAmount
-        loan.monthlyRepayment = calcResult.monthlyRepayment
-    }
 
     /** Create a WORKFLOW task for a loan transition */
     private fun createWorkflowTask(loan: Loan, tenantId: UUID, createdBy: UUID, title: String, description: String) {

@@ -10,5 +10,7 @@ data class RepaymentResponse(
     val paymentDate: String?,
     val variance: String?,
     val outstandingBalance: String,
+    val principalDue: String? = null,
+    val interestDue: String? = null,
     val status: String
 )

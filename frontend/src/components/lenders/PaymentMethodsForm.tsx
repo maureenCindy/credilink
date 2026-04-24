@@ -1,11 +1,8 @@
 import { Plus, Trash2 } from 'lucide-react'
 import type { UseFormWatch, UseFormSetValue } from 'react-hook-form'
 import type { CreateLenderFormData } from '@/schemas/lender.schema'
-import {
-  PAYMENT_METHODS,
-  MOBILE_PROVIDERS,
-  LENDER_CURRENCIES as CURRENCIES,
-} from '@/lib/constants'
+import { PAYMENT_METHODS, MOBILE_PROVIDERS } from '@/lib/constants'
+import { CURRENCY_OPTIONS as CURRENCIES } from '@/lib/currency'
 import { inputClassName } from '@/lib/styles'
 import { useState } from 'react'
 
