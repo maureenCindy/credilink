@@ -10,14 +10,17 @@ import { usePortfolioCurrency } from '@/stores/portfolio.store'
 import {
   Download, Loader2, FileSpreadsheet, FileText,
   Users, CalendarDays, BookOpen, CreditCard,
-  CheckCircle2, XCircle, Clock,
+  CheckCircle2, XCircle, Clock, Wallet, TrendingUp, TrendingDown, Minus,
 } from 'lucide-react'
+import { useActivePortfolio } from '@/stores/portfolio.store'
+import apiClient from '@/api/client'
 
 // ── Report registry ──
 
 type ReportId =
   | 'loan-book' | 'lender-statement'
   | 'payment-history' | 'repayment-schedule'
+  | 'affordability'
 
 interface ReportDef {
   id: ReportId
@@ -36,9 +39,11 @@ const REPORTS: ReportDef[] = [
   // Payments
   { id: 'payment-history', exportType: 'PAYMENT_HISTORY', label: 'Payment History', description: 'All recorded payments — amounts, dates, methods, and verification status', icon: CreditCard, category: 'Payments', needsDateRange: true },
   { id: 'repayment-schedule', exportType: 'REPAYMENT_SCHEDULE', label: 'Repayment Schedule', description: 'Upcoming repayments across all loans for a date range', icon: CalendarDays, category: 'Payments', needsDateRange: true },
+  // Financial Health
+  { id: 'affordability', exportType: 'AFFORDABILITY', label: 'Affordability Report', description: 'Historical view of your financial profile, DTI ratio, and borrowing capacity over time', icon: Wallet, category: 'Financial Health', needsDateRange: true },
 ]
 
-const CATEGORIES = ['My Loans', 'Payments']
+const CATEGORIES = ['My Loans', 'Payments', 'Financial Health']
 
 // ── Date presets ──
 
@@ -344,6 +349,7 @@ function ReportContent({ reportId, dateFrom, dateTo }: { reportId: ReportId; dat
     case 'lender-statement': return <LenderStatementView dateFrom={dateFrom} dateTo={dateTo} />
     case 'payment-history': return <PaymentHistoryView dateFrom={dateFrom} dateTo={dateTo} />
     case 'repayment-schedule': return <RepaymentScheduleView dateFrom={dateFrom} dateTo={dateTo} />
+    case 'affordability': return <AffordabilityReportView dateFrom={dateFrom} dateTo={dateTo} />
     default: return null
   }
 }
@@ -953,6 +959,125 @@ function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: st
   )
 }
 
+
+// ── Affordability Report ──
+
+function AffordabilityReportView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
+  const currency = usePortfolioCurrency()
+  const portfolio = useActivePortfolio()
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['reports', 'affordability', { dateFrom, dateTo, portfolioId: portfolio?.id }],
+    queryFn: () => apiClient.get('/reports/affordability', {
+      params: { dateFrom, dateTo },
+      headers: portfolio ? { 'X-Portfolio-Id': portfolio.id } : {},
+    }).then((r) => r.data.data),
+    enabled: !!portfolio?.id,
+  })
+
+  if (isLoading) return <ReportSkeleton />
+  if (!data) return <EmptyReport message="No affordability data available." />
+
+  const fc = (val: string | number) => formatCurrency(val, currency, 0)
+
+  if (!data.hasHistory && !data.startSnapshot) {
+    return (
+      <div className="space-y-4">
+        <EmptyReport message="No financial profile history found for this period. Set up your financial profile in Settings to start tracking." />
+      </div>
+    )
+  }
+
+  const startDti = parseFloat(data.startDti ?? '0')
+  const endDti = parseFloat(data.endDti ?? '0')
+  const dtiDelta = endDti - startDti
+  const dtiImproved = dtiDelta < 0
+
+  return (
+    <div className="space-y-5">
+      {/* Summary cards — start vs end */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {data.startSnapshot ? (
+          <div className="rounded-lg border bg-card p-4">
+            <p className="text-xs font-medium text-muted-foreground mb-2">Start of period — {data.dateFrom}</p>
+            <div className="space-y-1.5 text-sm">
+              <div className="flex justify-between"><span className="text-muted-foreground">Income</span><span className="font-medium">{fc(data.startSnapshot.monthlyIncome ?? '0')}/mo</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Expenses</span><span className="font-medium">{fc(data.startSnapshot.monthlyExpenses ?? '0')}/mo</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">DTI Ratio</span><span className={cn('font-semibold', startDti <= 30 ? 'text-emerald-600' : startDti <= 50 ? 'text-amber-600' : 'text-red-600')}>{startDti.toFixed(1)}%</span></div>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-dashed bg-muted/30 p-4 flex items-center justify-center text-sm text-muted-foreground">
+            No profile data at start of period
+          </div>
+        )}
+        <div className="rounded-lg border bg-card p-4">
+          <p className="text-xs font-medium text-muted-foreground mb-2">End of period — {data.dateTo}</p>
+          <div className="space-y-1.5 text-sm">
+            <div className="flex justify-between"><span className="text-muted-foreground">Income</span><span className="font-medium">{fc(data.endSnapshot?.monthlyIncome ?? '0')}/mo</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Expenses</span><span className="font-medium">{fc(data.endSnapshot?.monthlyExpenses ?? '0')}/mo</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">DTI Ratio</span><span className={cn('font-semibold', endDti <= 30 ? 'text-emerald-600' : endDti <= 50 ? 'text-amber-600' : 'text-red-600')}>{endDti.toFixed(1)}%</span></div>
+          </div>
+        </div>
+      </div>
+
+      {/* DTI change summary */}
+      <div className="rounded-lg border bg-card p-4">
+        <div className="flex items-center gap-3">
+          {dtiDelta === 0 ? <Minus className="h-5 w-5 text-muted-foreground" /> : dtiImproved ? <TrendingDown className="h-5 w-5 text-emerald-600" /> : <TrendingUp className="h-5 w-5 text-red-600" />}
+          <div>
+            <p className="text-sm font-medium">
+              {dtiDelta === 0
+                ? 'DTI ratio unchanged'
+                : dtiImproved
+                  ? `DTI improved by ${Math.abs(dtiDelta).toFixed(1)} points (${startDti.toFixed(1)}% → ${endDti.toFixed(1)}%)`
+                  : `DTI worsened by ${dtiDelta.toFixed(1)} points (${startDti.toFixed(1)}% → ${endDti.toFixed(1)}%)`
+              }
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Current monthly repayments: {fc(data.existingMonthlyRepayments ?? '0')}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Timeline of changes */}
+      {data.timeline && data.timeline.length > 0 && (
+        <div className="rounded-lg border bg-card">
+          <div className="border-b px-4 py-3">
+            <p className="text-sm font-semibold">Change Timeline</p>
+            <p className="text-xs text-muted-foreground">{data.changeCount} change(s) during this period</p>
+          </div>
+          <div className="divide-y">
+            {(data.timeline as any[]).map((change: any, i: number) => (
+              <div key={i} className="px-4 py-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium">
+                    {change.type === 'financial_profile' ? 'Financial Profile Updated' : 'Budget Allocation Updated'}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">{formatDate(change.date)}</span>
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {change.type === 'financial_profile' ? (
+                    <span>Income: {fc(change.monthlyIncome ?? '0')} · Expenses: {fc(change.monthlyExpenses ?? '0')} · Safe ratio: {((parseFloat(change.safeInstallmentRatio ?? '0.25')) * 100).toFixed(0)}%</span>
+                  ) : (
+                    <span>Income alloc: {((parseFloat(change.incomeAllocationRatio ?? '1')) * 100).toFixed(0)}% · Expense alloc: {((parseFloat(change.expenseAllocationRatio ?? '0')) * 100).toFixed(0)}%{change.benchmarkRate ? ` · Benchmark: ${change.benchmarkRate}%` : ''}</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {data.timeline?.length === 0 && (
+        <div className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+          No financial profile or budget changes occurred during this period.
+        </div>
+      )}
+    </div>
+  )
+}
 
 // ── Badges ──
 

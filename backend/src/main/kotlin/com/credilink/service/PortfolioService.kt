@@ -23,7 +23,8 @@ class PortfolioService(
     private val taskAutomationService: TaskAutomationService,
     private val loanProductSeeder: LoanProductSeeder,
     private val portfolioScopeManager: com.credilink.iam.PortfolioScopeManager,
-    private val planEnforcementService: PlanEnforcementService
+    private val planEnforcementService: PlanEnforcementService,
+    private val portfolioBudgetHistoryRepository: com.credilink.repository.PortfolioBudgetHistoryRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -122,12 +123,25 @@ class PortfolioService(
     }
 
     @Transactional
-    fun updatePortfolio(portfolioId: UUID, tenantId: UUID, name: String?, description: String?, brandColor: String? = null, logoUrl: String? = null, incomeAllocationRatio: java.math.BigDecimal? = null, expenseAllocationRatio: java.math.BigDecimal? = null): Portfolio {
+    fun updatePortfolio(portfolioId: UUID, tenantId: UUID, name: String?, description: String?, brandColor: String? = null, logoUrl: String? = null, benchmarkRate: java.math.BigDecimal? = null, incomeAllocationRatio: java.math.BigDecimal? = null, expenseAllocationRatio: java.math.BigDecimal? = null): Portfolio {
         val portfolio = getPortfolio(portfolioId, tenantId)
         name?.let { portfolio.name = it }
         description?.let { portfolio.description = it }
         brandColor?.let { portfolio.brandColor = it }
         logoUrl?.let { portfolio.logoUrl = it }
+
+        // Snapshot budget allocation before updating (if budget fields are changing)
+        if (benchmarkRate != null || incomeAllocationRatio != null || expenseAllocationRatio != null) {
+            portfolioBudgetHistoryRepository.save(com.credilink.entity.PortfolioBudgetHistory().apply {
+                this.portfolioId = portfolioId
+                this.tenantId = tenantId
+                this.incomeAllocationRatio = portfolio.incomeAllocationRatio
+                this.expenseAllocationRatio = portfolio.expenseAllocationRatio
+                this.benchmarkRate = portfolio.benchmarkRate
+            })
+        }
+
+        benchmarkRate?.let { portfolio.benchmarkRate = it }
         incomeAllocationRatio?.let { newRatio ->
             // Validate total income allocation across all portfolios won't exceed 100%
             val othersTotal = portfolioRepository.sumIncomeAllocationExcluding(

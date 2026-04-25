@@ -7,18 +7,21 @@ import {
   type RateFrequency,
   type LoanPreviewInputs,
   type LoanPreviewResult,
+  type ProductPreviewInputs,
   type PortfolioImpact,
   type ExistingLoan,
   type VerdictLevel,
-  type VerdictThresholds,
-  DEFAULT_VERDICT_THRESHOLDS,
   calculateLoanPreview,
+  calculateProductPreview,
   calculatePortfolioImpact,
   convertRatePaToPm,
   convertRatePmToPa,
   convertRateToAnnual,
+  periodsFromTenor,
   getVerdict,
 } from '@/lib/interest-calculator'
+import { useActiveLoanProducts } from '@/hooks/useLoanProducts'
+import type { PaymentFrequency, PrincipalPaymentType } from '@/types/loan-product.types'
 import { loansApi, type LoanPreviewApiResponse } from '@/api/loans.api'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -26,6 +29,7 @@ import { ArrowRight, Info, AlertTriangle, Plus } from 'lucide-react'
 import { AxiosError } from 'axios'
 import apiClient from '@/api/client'
 import { useActivePortfolio, usePortfolioCurrency } from '@/stores/portfolio.store'
+import { useLenders } from '@/hooks/useLenders'
 import { formatCurrency } from '@/lib/format'
 import type { ApiResponse } from '@/types/api.types'
 
@@ -88,6 +92,7 @@ function apiResponseToUnified(apiRes: LoanPreviewApiResponse): UnifiedPreview {
       interestAsPctOfPrincipal: apiRes.loanCost.interestAsPctOfPrincipal,
       maturityAmount: apiRes.loanCost.maturityAmount,
       monthlyRepayment: apiRes.loanCost.monthlyRepayment,
+      periodicRepayment: apiRes.loanCost.monthlyRepayment,
       effectiveAnnualRate: apiRes.loanCost.effectiveAnnualRate,
       tenorMonths: apiRes.loanCost.tenorMonths,
       tenorDays: apiRes.loanCost.tenorDays,
@@ -96,8 +101,11 @@ function apiResponseToUnified(apiRes: LoanPreviewApiResponse): UnifiedPreview {
       periodNumber: s.periodNumber,
       dueDate: s.dueDate,
       amountDue: s.amountDue,
+      principalDue: (s as any).principalDue ?? 0,
+      interestDue: (s as any).interestDue ?? 0,
       outstandingBalance: s.outstandingBalance,
       isFinalPeriod: s.isFinalPeriod,
+      isGracePeriod: false,
     })),
     portfolioImpact: {
       existingPrincipal: apiRes.portfolioImpact.existingPrincipal,
@@ -130,13 +138,13 @@ function CalculatorContent() {
   const fc = (n: number) => fmt(n, currency)
   const { data: dashboard } = useAdminDashboard()
 
-  // Fetch configurable verdict thresholds from portfolio settings
-  const { data: thresholdsData } = useQuery({
-    queryKey: ['verdict-thresholds', portfolio?.id],
-    queryFn: () => apiClient.get<ApiResponse<VerdictThresholds>>(`/portfolios/${portfolio!.id}/verdict-thresholds`).then((r) => r.data.data),
-    enabled: !!portfolio?.id,
-  })
-  const thresholds = thresholdsData ?? DEFAULT_VERDICT_THRESHOLDS
+  // Benchmark rate from portfolio settings for verdict
+  const benchmarkRate = portfolio?.benchmarkRate ? parseFloat(portfolio.benchmarkRate) : undefined
+
+  const { data: loanProducts } = useActiveLoanProducts(portfolio?.id)
+  const { data: lendersData } = useLenders({ size: 100 })
+  const lenders = lendersData?.data ?? []
+  const [selectedLenderId, setSelectedLenderId] = useState<string | null>(null)
 
   // Input state
   const [model, setModel] = useState<InterestModel>('COMPOUNDED_BULLET')
@@ -146,6 +154,34 @@ function CalculatorContent() {
   const [disbDate, setDisbDate] = useState(todayStr)
   const [matDate, setMatDate] = useState(() => addMonths(todayStr(), 12))
   const [periods, setPeriods] = useState(12)
+
+  // New product engine fields
+  const [interestMethod, setInterestMethod] = useState<'SIMPLE' | 'COMPOUND'>('SIMPLE')
+  const [compoundingFrequency, setCompoundingFrequency] = useState<'MONTHLY' | 'QUARTERLY' | 'YEARLY'>('MONTHLY')
+  const [paymentFrequency, setPaymentFrequency] = useState<PaymentFrequency>('MONTHLY')
+  const [principalPaymentType, setPrincipalPaymentType] = useState<PrincipalPaymentType>('AMORTIZED')
+  const [useProductEngine, setUseProductEngine] = useState(true)
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null)
+
+  // computedPeriods is defined after tenorMonths below
+
+  // Apply product template
+  const applyProduct = (productId: string) => {
+    const product = loanProducts?.find((p) => p.id === productId)
+    if (!product) return
+    setSelectedProductId(productId)
+    setInterestMethod(product.interestMethod)
+    if (product.compoundingFrequency) setCompoundingFrequency(product.compoundingFrequency)
+    if (product.defaultPaymentFrequency) setPaymentFrequency(product.defaultPaymentFrequency)
+    setPrincipalPaymentType(product.principalPaymentType)
+    if (product.rateFrequency === 'PM') setRateFreq('PM')
+    else setRateFreq('PA')
+    if (product.defaultRate) setRateValue(parseFloat(product.defaultRate))
+    if (product.defaultTenor) {
+      const newMat = addMonths(disbDate, product.defaultTenor)
+      setMatDate(newMat)
+    }
+  }
 
   // Preview state
   const [preview, setPreview] = useState<UnifiedPreview | null>(null)
@@ -163,6 +199,7 @@ function CalculatorContent() {
   }, [disbDate, matDate])
 
   const tenorMonths = useMemo(() => Math.round(tenorDays / 30.4375), [tenorDays])
+  const computedPeriods = useMemo(() => periodsFromTenor(tenorMonths, paymentFrequency), [tenorMonths, paymentFrequency])
 
   // Conversion hint
   const conversionHint = rateFreq === 'PA'
@@ -181,17 +218,32 @@ function CalculatorContent() {
   // JS fallback calculation
   const computeJsFallback = useCallback((): UnifiedPreview | null => {
     if (!isValid) return null
-    const inputs: LoanPreviewInputs = {
-      interestModel: model,
-      principal,
-      rate: rateValue / 100,
-      rateFrequency: rateFreq,
-      disbursementDate: disbDate,
-      maturityDate: matDate,
-      repaymentPeriods: periods,
-    }
     try {
-      const jsResult = calculateLoanPreview(inputs)
+      let jsResult: LoanPreviewResult
+      if (useProductEngine) {
+        jsResult = calculateProductPreview({
+          principal,
+          rate: rateValue / 100,
+          rateFrequency: rateFreq,
+          disbursementDate: disbDate,
+          maturityDate: matDate,
+          tenorMonths,
+          interestMethod,
+          compoundingFrequency: interestMethod === 'COMPOUND' ? compoundingFrequency : undefined,
+          paymentFrequency,
+          principalPaymentType,
+        })
+      } else {
+        jsResult = calculateLoanPreview({
+          interestModel: model,
+          principal,
+          rate: rateValue / 100,
+          rateFrequency: rateFreq,
+          disbursementDate: disbDate,
+          maturityDate: matDate,
+          repaymentPeriods: periods,
+        })
+      }
 
       // Portfolio impact from dashboard data
       let portfolioImpact: PortfolioImpact | null = null
@@ -207,7 +259,7 @@ function CalculatorContent() {
     } catch {
       return null
     }
-  }, [isValid, model, principal, rateValue, rateFreq, disbDate, matDate, periods, dashboard])
+  }, [isValid, model, principal, rateValue, rateFreq, disbDate, matDate, periods, dashboard, useProductEngine, interestMethod, compoundingFrequency, paymentFrequency, principalPaymentType, tenorMonths])
 
   // Debounced API call with JS fallback
   useEffect(() => {
@@ -288,7 +340,7 @@ function CalculatorContent() {
 
   // Verdict — uses configurable thresholds from portfolio settings
   const verdict: VerdictLevel = preview
-    ? getVerdict(preview.loanCost.effectiveAnnualRate, preview.loanCost.tenorMonths, thresholds)
+    ? getVerdict(preview.loanCost.effectiveAnnualRate, preview.loanCost.tenorMonths, benchmarkRate)
     : 'amber'
 
   // Freq toggle handler
@@ -319,27 +371,65 @@ function CalculatorContent() {
       <div className="flex flex-col lg:grid lg:grid-cols-[420px_1fr] lg:divide-x">
         {/* ── LEFT PANEL: Inputs ── */}
         <div className="overflow-y-auto bg-card p-6">
-          {/* Interest model */}
-          <SectionLabel>Interest model</SectionLabel>
-          <div className="mb-5 grid grid-cols-3 gap-2">
-            {MODELS.map((m) => (
-              <button
-                key={m.value}
-                onClick={() => setModel(m.value)}
-                className={cn(
-                  'rounded-lg border p-2.5 text-center transition-colors',
-                  model === m.value
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-border bg-muted hover:border-primary hover:bg-primary/5'
-                )}
-              >
-                <span className="block text-[11px] font-medium">{m.title}</span>
-                <span className={cn(
-                  'mt-0.5 block text-[10px] leading-tight',
-                  model === m.value ? 'text-primary-foreground/60' : 'text-muted-foreground'
-                )}>{m.sub}</span>
-              </button>
-            ))}
+          {/* Product template */}
+          {loanProducts && loanProducts.length > 0 && (
+            <>
+              <SectionLabel>Product template</SectionLabel>
+              <div className="mb-4">
+                <select value={selectedProductId ?? ''} onChange={(e) => { if (e.target.value) { setUseProductEngine(true); applyProduct(e.target.value) } else { setSelectedProductId(null) } }} className="h-9 w-full rounded-lg border border-border bg-background px-3 text-xs outline-none focus:border-primary">
+                  <option value="">Manual configuration</option>
+                  {loanProducts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+            </>
+          )}
+
+          {/* Interest config */}
+          <SectionLabel>Interest</SectionLabel>
+          <div className="mb-4 grid grid-cols-2 gap-2">
+            <div>
+              <label className="mb-1 block text-[10px] text-muted-foreground">Method</label>
+              <select value={interestMethod} onChange={(e) => { setInterestMethod(e.target.value as any); setUseProductEngine(true) }} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
+                <option value="SIMPLE">Simple</option>
+                <option value="COMPOUND">Compound</option>
+              </select>
+            </div>
+            {interestMethod === 'COMPOUND' && (
+              <div>
+                <label className="mb-1 block text-[10px] text-muted-foreground">Compounding</label>
+                <select value={compoundingFrequency} onChange={(e) => setCompoundingFrequency(e.target.value as any)} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
+                  <option value="MONTHLY">Monthly</option>
+                  <option value="QUARTERLY">Quarterly</option>
+                  <option value="YEARLY">Yearly</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          {/* Repayment structure */}
+          <SectionLabel>Repayment</SectionLabel>
+          <div className="mb-5 grid grid-cols-2 gap-2">
+            <div>
+              <label className="mb-1 block text-[10px] text-muted-foreground">Frequency</label>
+              <select value={paymentFrequency} onChange={(e) => { setPaymentFrequency(e.target.value as PaymentFrequency); setUseProductEngine(true) }} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
+                <option value="WEEKLY">Weekly</option>
+                <option value="BI_WEEKLY">Bi-Weekly</option>
+                <option value="MONTHLY">Monthly</option>
+                <option value="QUARTERLY">Quarterly</option>
+                <option value="SEMI_ANNUALLY">Semi-Annually</option>
+                <option value="ANNUALLY">Annually</option>
+                <option value="BULLET">Bullet</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[10px] text-muted-foreground">Principal Type</label>
+              <select value={principalPaymentType} onChange={(e) => { setPrincipalPaymentType(e.target.value as PrincipalPaymentType); setUseProductEngine(true) }} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
+                <option value="AMORTIZED">Amortized</option>
+                <option value="EQUAL_PRINCIPAL">Equal Principal</option>
+                <option value="BULLET">Bullet</option>
+                <option value="INTEREST_ONLY">Interest Only</option>
+              </select>
+            </div>
           </div>
 
           {/* Principal */}
@@ -347,7 +437,7 @@ function CalculatorContent() {
           <div className="mb-3">
             <label className="mb-1.5 block text-xs text-muted-foreground">Principal amount</label>
             <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{currency.substring(0, 1)}</span>
               <input
                 type="number"
                 value={principal}
@@ -370,7 +460,7 @@ function CalculatorContent() {
                     : 'border-border bg-muted hover:bg-accent'
                 )}
               >
-                ${amt >= 1000 ? `${amt / 1000}k` : amt}
+                {amt >= 1000 ? `${amt / 1000}k` : amt}
               </button>
             ))}
           </div>
@@ -470,27 +560,56 @@ function CalculatorContent() {
             <span>60 mo</span>
           </div>
 
-          {/* Repayment periods */}
-          <SectionLabel>Repayment periods</SectionLabel>
-          <div className="mb-2">
-            <span className="font-mono text-sm font-medium">{periods} periods</span>
+          {/* Computed periods */}
+          <div className="mb-5 rounded-lg border-l-[3px] border-primary/30 bg-primary/5 px-3 py-2.5 text-[11px] text-primary">
+            {tenorMonths} months × {paymentFrequency.replace(/_/g, ' ').toLowerCase()} = <strong>{computedPeriods} payments</strong>
           </div>
-          <input
-            type="range"
-            min={1}
-            max={60}
-            step={1}
-            value={periods}
-            onChange={(e) => setPeriods(parseInt(e.target.value))}
-            className="mb-1 w-full accent-primary"
-          />
-          <div className="mb-3 flex justify-between text-[10px] font-mono text-muted-foreground">
-            <span>1</span>
-            <span>60</span>
-          </div>
-          <div className="rounded-lg border-l-[3px] border-border bg-muted px-3 py-2.5 text-[11px] text-muted-foreground">
-            {MODEL_HINTS[model]}
-          </div>
+
+          {/* Optional lender selector */}
+          <SectionLabel>Lender (optional)</SectionLabel>
+          <select
+            value={selectedLenderId ?? ''}
+            onChange={(e) => setSelectedLenderId(e.target.value || null)}
+            className="mb-3 h-9 w-full rounded-lg border border-border bg-background px-3 text-xs outline-none focus:border-primary"
+          >
+            <option value="">No lender selected</option>
+            {lenders.map((l) => (
+              <option key={l.id} value={l.id}>{l.firstName} {l.surname} — {l.lenderCode}</option>
+            ))}
+          </select>
+
+          {/* Lender exposure preview */}
+          {selectedLenderId && dashboard && (() => {
+            const lenderLoans = (dashboard as any).lenderExposure?.find?.((e: any) => e.lenderId === selectedLenderId)
+            const totalPortfolioPrincipal = dashboard.kpis?.totalPrincipal ?? 0
+            const currentLenderPrincipal = lenderLoans?.totalPrincipal ?? 0
+            const currentLoanCount = lenderLoans?.loanCount ?? 0
+            const afterPrincipal = currentLenderPrincipal + principal
+            const afterPct = totalPortfolioPrincipal + principal > 0 ? (afterPrincipal / (totalPortfolioPrincipal + principal)) * 100 : 0
+            const currentPct = totalPortfolioPrincipal > 0 ? (currentLenderPrincipal / totalPortfolioPrincipal) * 100 : 0
+
+            return (
+              <div className="mb-3 rounded-lg border bg-muted/30 p-3">
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Lender Exposure</p>
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Current</span>
+                    <span className="font-medium">{currentLoanCount} loan(s) · {fc(currentLenderPrincipal)} ({currentPct.toFixed(0)}%)</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">After this loan</span>
+                    <span className="font-medium">{currentLoanCount + 1} loan(s) · {fc(afterPrincipal)} ({afterPct.toFixed(0)}%)</span>
+                  </div>
+                  {afterPct > 40 && (
+                    <div className="flex items-center gap-1.5 rounded bg-amber-50 px-2 py-1 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">
+                      <AlertTriangle className="h-3 w-3" />
+                      <span className="text-[10px] font-medium">High concentration (&gt;40%)</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
+          })()}
         </div>
 
         {/* ── RIGHT PANEL: Results ── */}
@@ -556,7 +675,7 @@ function CalculatorContent() {
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <ResultCard
-                    label="Monthly repayment"
+                    label="Periodic repayment"
                     value={fc(preview.loanCost.monthlyRepayment)}
                     sub={`Over ${periods} period${periods !== 1 ? 's' : ''}`}
                     accent="green"

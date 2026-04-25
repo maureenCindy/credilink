@@ -10,6 +10,7 @@ export interface Portfolio {
   timezone: string
   fiscalYearStartMonth: number
   dateFormat: string
+  benchmarkRate?: string
   incomeAllocationRatio: string
   expenseAllocationRatio: string
   portfolioType: string | null

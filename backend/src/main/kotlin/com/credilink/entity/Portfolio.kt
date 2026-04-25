@@ -33,6 +33,9 @@ class Portfolio : TenantAwareBaseEntity() {
     @Column(name = "date_format", nullable = false, length = 20)
     var dateFormat: String = "DD/MM/YYYY"
 
+    @Column(name = "benchmark_rate", precision = 12, scale = 6)
+    var benchmarkRate: java.math.BigDecimal? = null
+
     @Column(name = "income_allocation_ratio", precision = 5, scale = 4)
     var incomeAllocationRatio: java.math.BigDecimal = java.math.BigDecimal("1.0")
 

@@ -34,6 +34,7 @@ data class UpdatePortfolioRequest(
     @field:Size(max = 20) val brandColor: String? = null,
     @field:Size(max = 500) val logoUrl: String? = null,
     val portfolioType: String? = null,
+    val benchmarkRate: BigDecimal? = null,
     val incomeAllocationRatio: BigDecimal? = null,
     val expenseAllocationRatio: BigDecimal? = null,
 )
@@ -46,6 +47,7 @@ data class PortfolioResponse(
     val timezone: String,
     val fiscalYearStartMonth: Int,
     val dateFormat: String,
+    val benchmarkRate: String?,
     val incomeAllocationRatio: String,
     val expenseAllocationRatio: String,
     val portfolioType: PortfolioType?,
@@ -115,7 +117,7 @@ class PortfolioController(
     @PutMapping("/{id}")
     fun updatePortfolio(@PathVariable id: UUID, @Valid @RequestBody request: UpdatePortfolioRequest): ResponseEntity<ApiResponse<PortfolioResponse>> {
         val auth = AuthContext.current()
-        val portfolio = portfolioService.updatePortfolio(id, auth.tenantId, request.name, request.description, request.brandColor, request.logoUrl, request.incomeAllocationRatio, request.expenseAllocationRatio)
+        val portfolio = portfolioService.updatePortfolio(id, auth.tenantId, request.name, request.description, request.brandColor, request.logoUrl, request.benchmarkRate, request.incomeAllocationRatio, request.expenseAllocationRatio)
         return ResponseEntity.ok(ApiResponse(data = portfolio.toResponse(), message = "Portfolio updated", status = 200))
     }
 
@@ -156,6 +158,7 @@ class PortfolioController(
         timezone = timezone,
         fiscalYearStartMonth = fiscalYearStartMonth,
         dateFormat = dateFormat,
+        benchmarkRate = benchmarkRate?.toPlainString(),
         incomeAllocationRatio = incomeAllocationRatio.toPlainString(),
         expenseAllocationRatio = expenseAllocationRatio.toPlainString(),
         portfolioType = portfolioType,

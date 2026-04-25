@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react'
 import { X, Calendar, AlertCircle } from 'lucide-react'
 import { useActivateLoan } from '@/hooks/useLoans'
-import { calculateLoanPreview, type InterestModel, type RateFrequency } from '@/lib/interest-calculator'
+import { calculateLoanPreview, calculateProductPreview, periodsFromTenor, type InterestModel, type RateFrequency, type ProductPreviewInputs } from '@/lib/interest-calculator'
+import type { PaymentFrequency, PrincipalPaymentType } from '@/types/loan-product.types'
 import type { Loan } from '@/types/loan.types'
 
 interface ActivateLoanModalProps {
@@ -31,11 +32,31 @@ export function ActivateLoanModal({ loan, onClose }: ActivateLoanModalProps) {
     if (!disbursementDate || !maturityDate || dateError) return null
     try {
       const rateDecimal = parseFloat(loan.interestRate) / 100
+      const rateFreq = (loan.rateFrequency ?? 'PA') as RateFrequency
+      const tenorDays = Math.round((new Date(maturityDate).getTime() - new Date(disbursementDate).getTime()) / (1000 * 60 * 60 * 24))
+      const tenorMonths = tenorDays / 30.4375
+
+      // Use product engine if loan has product-based fields
+      if (loan.paymentFrequency && loan.loanProductId) {
+        return calculateProductPreview({
+          principal: parseFloat(loan.principalAmount),
+          rate: rateDecimal,
+          rateFrequency: rateFreq,
+          disbursementDate,
+          maturityDate,
+          tenorMonths,
+          interestMethod: 'SIMPLE', // will be overridden by snapshot at activation
+          paymentFrequency: loan.paymentFrequency as PaymentFrequency,
+          principalPaymentType: 'AMORTIZED' as PrincipalPaymentType,
+        })
+      }
+
+      // Legacy path
       return calculateLoanPreview({
         interestModel: loan.interestModel as InterestModel,
         principal: parseFloat(loan.principalAmount),
         rate: rateDecimal,
-        rateFrequency: 'PA' as RateFrequency,
+        rateFrequency: rateFreq,
         disbursementDate,
         maturityDate,
         repaymentPeriods: loan.repaymentPeriods ?? 12,
@@ -140,7 +161,7 @@ export function ActivateLoanModal({ loan, onClose }: ActivateLoanModalProps) {
                   <p className="font-semibold">{loan.currency} {fmt(preview.loanCost.maturityAmount)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground">Monthly Repayment</p>
+                  <p className="text-xs text-muted-foreground">{loan.paymentFrequency ? `${loan.paymentFrequency.replace(/_/g, ' ')} Repayment` : 'Periodic Repayment'}</p>
                   <p className="font-semibold">{loan.currency} {fmt(preview.loanCost.monthlyRepayment)}</p>
                 </div>
                 <div>

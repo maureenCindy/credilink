@@ -12,8 +12,9 @@ import { useActiveLoanProducts } from '@/hooks/useLoanProducts'
 import { useActivePortfolio, usePortfolioCurrency } from '@/stores/portfolio.store'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
-import { Check, ChevronLeft, Info } from 'lucide-react'
+import { Check, ChevronLeft, Info, Wallet } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
+import apiClient from '@/api/client'
 import { formatDate } from '@/lib/date'
 import { inputClassName } from '@/lib/styles'
 import { cn } from '@/lib/utils'
@@ -95,6 +96,13 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   const selectedProduct = loanProducts?.find((p) => p.id === watchAll.loanProductId)
   const computedPeriods = calcPeriods(watchAll.tenorMonths, watchAll.paymentFrequency)
   const currency = watchAll.currency || portfolioCurrency
+
+  // Affordability check
+  const { data: affordability } = useQuery({
+    queryKey: ['affordability', portfolio?.id],
+    queryFn: () => apiClient.get(`/portfolios/${portfolio!.id}/affordability`).then((r) => r.data.data),
+    enabled: !!portfolio?.id,
+  })
 
   // Real-time product bounds validation
   const boundsErrors = useMemo(() => {
@@ -391,6 +399,58 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                     {errors.tenorMonths && <p className="text-sm text-destructive">{errors.tenorMonths.message}</p>}
                   </div>
                 </div>
+
+                {/* Affordability check */}
+                {affordability?.isProfileConfigured && (() => {
+                  const allocIncome = parseFloat(affordability.allocatedIncome ?? '0')
+                  const existing = parseFloat(affordability.existingMonthlyRepayments ?? '0')
+                  const maxSafe = parseFloat(affordability.maxSafeInstalment ?? '0')
+                  const remaining = parseFloat(affordability.remainingCapacity ?? '0')
+                  const dti = allocIncome > 0 ? (existing / allocIncome) * 100 : 0
+                  const capacityUsed = maxSafe > 0 ? (existing / maxSafe) * 100 : 0
+                  return (
+                    <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
+                      <div className="flex items-center gap-2">
+                        <Wallet className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Affordability</span>
+                      </div>
+                      {affordability.conversionWarning && (
+                        <p className="text-xs text-amber-600 dark:text-amber-400">{affordability.conversionWarning}</p>
+                      )}
+                      <div className="grid grid-cols-3 gap-3 text-center">
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Remaining Capacity</p>
+                          <p className={cn('text-sm font-semibold', remaining > 0 ? 'text-emerald-600' : 'text-red-600')}>
+                            {formatCurrency(remaining, currency, 0)}/mo
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">{(100 - capacityUsed).toFixed(0)}% available</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Current Repayments</p>
+                          <p className="text-sm font-semibold">{formatCurrency(existing, currency, 0)}/mo</p>
+                          <p className={cn('text-[10px] font-medium', dti <= 30 ? 'text-emerald-600' : dti <= 50 ? 'text-amber-600' : 'text-red-600')}>
+                            DTI: {dti.toFixed(1)}%
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Max Safe Instalment</p>
+                          <p className="text-sm font-semibold">{formatCurrency(maxSafe, currency, 0)}/mo</p>
+                          <p className="text-[10px] text-muted-foreground">{parseFloat(affordability.safeInstallmentRatio ?? '0.25') * 100}% of disposable</p>
+                        </div>
+                      </div>
+                      {/* Capacity bar */}
+                      <div>
+                        <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
+                          <span>Capacity used</span>
+                          <span className={cn('font-medium', capacityUsed <= 60 ? 'text-emerald-600' : capacityUsed <= 85 ? 'text-amber-600' : 'text-red-600')}>{capacityUsed.toFixed(0)}%</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-muted">
+                          <div className={cn('h-1.5 rounded-full transition-all', capacityUsed <= 60 ? 'bg-emerald-500' : capacityUsed <= 85 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${Math.min(100, capacityUsed)}%` }} />
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })()}
               </div>
             )}
 

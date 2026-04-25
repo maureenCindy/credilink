@@ -19,54 +19,21 @@ import { cn } from '@/lib/utils'
 import apiClient from '@/api/client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
 
-type SettingsTab = 'identity' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'thresholds' | 'tasks' | 'reminders' | 'events' | 'documents' | 'exports' | 'loan-products'
+type SettingsTab = 'identity' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'tasks' | 'reminders' | 'events' | 'documents' | 'exports' | 'loan-products'
 
-interface TabItem { key: SettingsTab; label: string; icon: React.ReactNode }
-interface TabGroup { key: string; label: string; items: TabItem[] }
-
-const TAB_GROUPS: TabGroup[] = [
-  {
-    key: 'identity-access',
-    label: 'Identity & Access',
-    items: [
-      { key: 'identity', label: 'Identity', icon: <Paintbrush className="h-4 w-4" /> },
-      { key: 'roles', label: 'Roles', icon: <Shield className="h-4 w-4" /> },
-      { key: 'members', label: 'Members', icon: <Users className="h-4 w-4" /> },
-    ],
-  },
-  {
-    key: 'process-rules',
-    label: 'Process & Rules',
-    items: [
-      { key: 'loan-products', label: 'Loan Products', icon: <Package className="h-4 w-4" /> },
-      { key: 'lifecycle', label: 'Loan Lifecycle', icon: <GitBranch className="h-4 w-4" /> },
-      { key: 'thresholds', label: 'Risk Thresholds', icon: <Gauge className="h-4 w-4" /> },
-      { key: 'tasks', label: 'Task Rules', icon: <ListChecks className="h-4 w-4" /> },
-    ],
-  },
-  {
-    key: 'monitoring-comms',
-    label: 'Monitoring & Communication',
-    items: [
-      { key: 'channels', label: 'Notification Preferences', icon: <Radio className="h-4 w-4" /> },
-      { key: 'reminders', label: 'Reminders', icon: <Bell className="h-4 w-4" /> },
-      { key: 'events', label: 'Event Alerts', icon: <Zap className="h-4 w-4" /> },
-    ],
-  },
-  {
-    key: 'data-config',
-    label: 'Data & Configuration',
-    items: [
-      { key: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
-      { key: 'exports', label: 'Data Export', icon: <Download className="h-4 w-4" /> },
-    ],
-  },
+const TABS: { key: SettingsTab; label: string; icon: React.ReactNode }[] = [
+  { key: 'identity', label: 'Identity', icon: <Paintbrush className="h-4 w-4" /> },
+  { key: 'roles', label: 'Roles', icon: <Shield className="h-4 w-4" /> },
+  { key: 'members', label: 'Members', icon: <Users className="h-4 w-4" /> },
+  { key: 'loan-products', label: 'Loan Products', icon: <Package className="h-4 w-4" /> },
+  { key: 'lifecycle', label: 'Loan Lifecycle', icon: <GitBranch className="h-4 w-4" /> },
+  { key: 'tasks', label: 'Loan Task Rules', icon: <ListChecks className="h-4 w-4" /> },
+  { key: 'channels', label: 'Notification Preferences', icon: <Radio className="h-4 w-4" /> },
+  { key: 'reminders', label: 'Reminders', icon: <Bell className="h-4 w-4" /> },
+  { key: 'events', label: 'Event Alerts', icon: <Zap className="h-4 w-4" /> },
+  { key: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
+  { key: 'exports', label: 'Data Export', icon: <Download className="h-4 w-4" /> },
 ]
-
-/** Find which group owns a given tab so we can auto-expand it */
-function groupForTab(tab: SettingsTab): string {
-  return TAB_GROUPS.find((g) => g.items.some((i) => i.key === tab))?.key ?? TAB_GROUPS[0].key
-}
 
 interface Member {
   id: string
@@ -86,132 +53,114 @@ const PORTFOLIO_ROLES = ['Admin', 'Finance', 'Loan Officer'] as const
 export default function PortfolioSettingsPage() {
   const portfolio = useActivePortfolio()
   const [activeTab, setActiveTab] = useState<SettingsTab>('identity')
-  const [activeGroup, setActiveGroup] = useState(() => groupForTab('identity'))
-
-  const handleGroupClick = useCallback((groupKey: string) => {
-    setActiveGroup(groupKey)
-    // Select the first tab in the group
-    const group = TAB_GROUPS.find((g) => g.key === groupKey)
-    if (group) setActiveTab(group.items[0].key)
-  }, [])
 
   return (
-    <div className="w-full space-y-6">
-      <div className="flex items-start justify-between">
+    <div className="w-full space-y-8">
+      {/* ── Header ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Portfolio Settings</h1>
-          <p className="text-sm text-muted-foreground">
-            {portfolio?.name || 'No portfolio selected'}
-          </p>
+          <div className="mb-1 inline-flex rounded-lg bg-gradient-to-r from-primary/10 to-primary/5 px-3 py-1">
+            <p className="text-xs font-semibold text-primary">Active Portfolio</p>
+          </div>
+          <h1 className="text-3xl font-bold tracking-tight">Portfolio Settings</h1>
+          <p className="text-sm text-muted-foreground mt-1">Manage your loan portfolio configuration, team access, and automation rules</p>
         </div>
         <div className="flex items-center gap-3">
-          <button className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground hover:underline">
-            <Copy className="h-3.5 w-3.5" />
-            Clone portfolio
+          <button className="group flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-muted-foreground shadow-sm transition-all hover:bg-accent hover:text-foreground">
+            <Copy className="h-4 w-4 transition group-hover:scale-105" />
+            Clone Portfolio
           </button>
-          <button className="flex items-center gap-1.5 text-xs text-red-600 hover:underline">
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete portfolio
+          <button className="group flex items-center gap-2 rounded-xl border border-red-200 bg-card px-4 py-2 text-sm font-medium text-red-600 shadow-sm transition-all hover:bg-red-50 dark:border-red-900/50 dark:hover:bg-red-950/30">
+            <Trash2 className="h-4 w-4 transition group-hover:scale-105" />
+            Delete Portfolio
           </button>
         </div>
       </div>
 
-      {/* Portfolio overview — immutable properties set at creation */}
+      {/* ── Overview Cards ── */}
       {portfolio && (() => {
         const currencyMeta = CURRENCIES.find((c) => c.code === portfolio.defaultCurrency)
         return (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg border bg-card p-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
               <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-muted text-xs font-bold">{currencyMeta?.symbol ?? portfolio.defaultCurrency}</span>
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+                  <span className="text-xs font-bold text-primary">{currencyMeta?.symbol ?? '$'}</span>
+                </div>
                 Currency
               </div>
-              <p className="mt-1.5 text-sm font-semibold">{portfolio.defaultCurrency} — {currencyMeta?.name ?? 'Unknown'}</p>
+              <p className="mt-2 text-lg font-semibold">{portfolio.defaultCurrency}</p>
+              <p className="text-xs text-muted-foreground">{currencyMeta?.name ?? 'Unknown'}</p>
             </div>
-            <div className="rounded-lg border bg-card p-4">
+            <div className="rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
               <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <Globe className="h-4 w-4" />
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+                  <Globe className="h-3.5 w-3.5 text-primary" />
+                </div>
                 Timezone
               </div>
-              <p className="mt-1.5 text-sm font-semibold">{portfolio.timezone?.replace(/_/g, ' ') ?? 'UTC'}</p>
+              <p className="mt-2 text-lg font-semibold">{portfolio.timezone?.replace(/_/g, ' ') ?? 'UTC'}</p>
             </div>
-            <div className="rounded-lg border bg-card p-4">
+            <div className="rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
               <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <CalendarRange className="h-4 w-4" />
-                Fiscal Year Start
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+                  <CalendarRange className="h-3.5 w-3.5 text-primary" />
+                </div>
+                Fiscal Year
               </div>
-              <p className="mt-1.5 text-sm font-semibold">{MONTHS[(portfolio.fiscalYearStartMonth ?? 1) - 1]}</p>
+              <p className="mt-2 text-lg font-semibold">{MONTHS[(portfolio.fiscalYearStartMonth ?? 1) - 1]}</p>
+              <p className="text-xs text-muted-foreground">Start month</p>
             </div>
-            <div className="rounded-lg border bg-card p-4">
+            <div className="rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
               <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <Calendar className="h-4 w-4" />
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+                  <Calendar className="h-3.5 w-3.5 text-primary" />
+                </div>
                 Date Format
               </div>
-              <p className="mt-1.5 text-sm font-semibold">{portfolio.dateFormat ?? 'DD/MM/YYYY'}</p>
+              <p className="mt-2 text-lg font-semibold">{portfolio.dateFormat ?? 'DD/MM/YYYY'}</p>
             </div>
           </div>
         )
       })()}
 
-      {/* Budget allocation — editable */}
-      {portfolio && <BudgetAllocationCard portfolioId={portfolio.id} incomeRatio={portfolio.incomeAllocationRatio} expenseRatio={portfolio.expenseAllocationRatio} />}
+      {/* ── Budget Allocation ── */}
+      {portfolio && <BudgetAllocationCard portfolioId={portfolio.id} incomeRatio={portfolio.incomeAllocationRatio} expenseRatio={portfolio.expenseAllocationRatio} benchmarkRate={portfolio.benchmarkRate} />}
 
-      {/* Horizontal grouped nav */}
-      <div className="space-y-3">
-        {/* Group headers */}
-        <div className="flex gap-1 overflow-x-auto border-b">
-          {TAB_GROUPS.map((group) => (
-            <button
-              key={group.key}
-              onClick={() => handleGroupClick(group.key)}
-              className={cn(
-                'whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium transition-colors',
-                activeGroup === group.key
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:border-muted-foreground/30 hover:text-foreground'
-              )}
-            >
-              {group.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Tab items within active group */}
-        <div className="flex gap-1 overflow-x-auto">
-          {TAB_GROUPS.find((g) => g.key === activeGroup)?.items.map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
-              className={cn(
-                'flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
-                activeTab === tab.key
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
-              )}
-            >
-              {tab.icon}
-              {tab.label}
-            </button>
-          ))}
-        </div>
+      {/* ── Flat Tab Navigation ── */}
+      <div className="flex flex-wrap gap-1.5 border-b border-border pb-4">
+        {TABS.map((tab) => (
+          <button
+            key={tab.key}
+            onClick={() => setActiveTab(tab.key)}
+            className={cn(
+              'flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all',
+              activeTab === tab.key
+                ? 'bg-primary text-primary-foreground shadow-md'
+                : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
+          >
+            {tab.icon}
+            {tab.label}
+          </button>
+        ))}
       </div>
 
-      {/* Tab content */}
-      <div className="min-w-0 space-y-6">
+      {/* ── Tab Content Container ── */}
+      <div className="rounded-2xl border bg-card shadow-sm overflow-hidden">
+        <div className="p-6">
           {activeTab === 'identity' && <BrandingTabWrapper />}
           {activeTab === 'channels' && <NotificationChannelsTab />}
           {activeTab === 'members' && portfolio && <MembersTab portfolioId={portfolio.id} />}
-
           {activeTab === 'roles' && portfolio && <RolesPermissionsTab portfolioId={portfolio.id} />}
-
           {activeTab === 'tasks' && portfolio && <TaskRulesTab portfolioId={portfolio.id} />}
           {activeTab === 'reminders' && portfolio && <RemindersTab portfolioId={portfolio.id} />}
           {activeTab === 'events' && portfolio && <EventAlertsTab portfolioId={portfolio.id} />}
           {activeTab === 'lifecycle' && portfolio && <LoanLifecycleTab portfolioId={portfolio.id} />}
-          {activeTab === 'thresholds' && portfolio && <VerdictThresholdsSection portfolioId={portfolio.id} />}
           {activeTab === 'documents' && portfolio && <DocumentTemplatesTab portfolioId={portfolio.id} />}
           {activeTab === 'exports' && portfolio && <ExportConfigTab portfolioId={portfolio.id} />}
           {activeTab === 'loan-products' && portfolio && <LoanProductsTab portfolioId={portfolio.id} />}
+        </div>
       </div>
     </div>
   )
@@ -1581,7 +1530,7 @@ function LoanLifecycleTab({ portfolioId }: { portfolioId: string }) {
   )
 }
 
-/* ─── Verdict Thresholds Section (under Loan Lifecycle) ─── */
+/* ─── Verdict Thresholds (deprecated — replaced by benchmark rate) ─── */
 
 function VerdictThresholdsSection({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
@@ -1994,19 +1943,22 @@ function NotificationChannelsTab() {
   )
 }
 
-function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio }: { portfolioId: string; incomeRatio: string; expenseRatio: string }) {
+function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmarkRate: benchmarkRateProp }: { portfolioId: string; incomeRatio: string; expenseRatio: string; benchmarkRate?: string }) {
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [income, setIncome] = useState('')
   const [expense, setExpense] = useState('')
+  const [benchmark, setBenchmark] = useState('')
   const fetchPortfolios = usePortfolioStore((s) => s.fetch)
 
   const incPct = (parseFloat(incomeRatio ?? '1') * 100).toFixed(0)
   const expPct = (parseFloat(expenseRatio ?? '0') * 100).toFixed(0)
+  const benchPct = benchmarkRateProp ? parseFloat(benchmarkRateProp).toFixed(1) : null
 
   const handleEdit = () => {
     setIncome(incPct)
     setExpense(expPct)
+    setBenchmark(benchPct ?? '')
     setEditing(true)
   }
 
@@ -2016,6 +1968,7 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio }: { port
       await apiClient.put(`/portfolios/${portfolioId}`, {
         incomeAllocationRatio: parseFloat(income) / 100,
         expenseAllocationRatio: parseFloat(expense) / 100,
+        benchmarkRate: benchmark ? parseFloat(benchmark) : null,
       })
       await fetchPortfolios()
       toast.success('Budget allocation updated')
@@ -2028,24 +1981,42 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio }: { port
   }
 
   return (
-    <div className="rounded-lg border bg-card p-4">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold">Budget Allocation</h3>
-        {!editing && (
-          <button onClick={handleEdit} className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
-            <Pencil className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
-      {!editing ? (
-        <div className="flex gap-6">
+    <div className="rounded-xl bg-gradient-to-r from-primary/10 to-primary/5 p-[1px]">
+      <div className="rounded-xl bg-card p-5">
+        <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">Income allocated</p>
-            <p className="text-lg font-semibold">{incPct}%</p>
+            <h3 className="text-sm font-semibold flex items-center gap-2">
+              Budget Allocation
+            </h3>
+            <p className="text-xs text-muted-foreground mt-1">How this portfolio contributes to your overall financial picture</p>
+          </div>
+          {!editing && (
+            <button onClick={handleEdit} className="text-xs text-primary hover:underline flex items-center gap-1">
+              <Pencil className="h-3 w-3" />
+              Edit
+            </button>
+          )}
+        </div>
+      {!editing ? (
+        <div className="grid grid-cols-3 gap-6 mt-4">
+          <div>
+            <p className="text-2xl font-bold">{incPct}%</p>
+            <p className="text-xs text-muted-foreground">of total income</p>
+            <div className="mt-1.5 h-1.5 w-full rounded-full bg-muted overflow-hidden">
+              <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${incPct}%` }} />
+            </div>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">Expenses attributed</p>
-            <p className="text-lg font-semibold">{expPct}%</p>
+            <p className="text-2xl font-bold">{expPct}%</p>
+            <p className="text-xs text-muted-foreground">of total expenses</p>
+            <div className="mt-1.5 h-1.5 w-full rounded-full bg-muted overflow-hidden">
+              <div className="h-full rounded-full bg-rose-500 transition-all" style={{ width: `${expPct}%` }} />
+            </div>
+          </div>
+          <div>
+            <p className="text-2xl font-bold">{benchPct ? `${benchPct}%` : '—'}</p>
+            <p className="text-xs text-muted-foreground">benchmark rate PA</p>
+            {benchPct && <p className="text-[10px] text-muted-foreground mt-1">Loans above this are expensive</p>}
           </div>
         </div>
       ) : (
@@ -2067,6 +2038,14 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio }: { port
               </div>
             </div>
           </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">Benchmark Rate (% PA)</label>
+            <div className="relative w-32">
+              <input type="number" step="0.1" min="0" value={benchmark} onChange={(e) => setBenchmark(e.target.value)} placeholder="e.g. 10" className={cn('w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm pr-10')} />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">% PA</span>
+            </div>
+            <p className="text-[11px] text-muted-foreground">Loans above this rate are considered expensive</p>
+          </div>
           <div className="flex gap-2">
             <button onClick={handleSave} disabled={saving} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
               {saving ? 'Saving...' : 'Save'}
@@ -2075,6 +2054,7 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio }: { port
           </div>
         </div>
       )}
+      </div>
     </div>
   )
 }

@@ -3,12 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import {
   DollarSign, Clock, AlertTriangle, TrendingUp, ArrowRight,
   CheckCircle2, BarChart3, Flame, Snowflake,
-  Calendar, Zap, Info
+  Calendar, Zap, Info, Wallet, Target
 } from 'lucide-react'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { cn } from '@/lib/utils'
 import apiClient from '@/api/client'
-import { usePortfolioCurrency } from '@/stores/portfolio.store'
+import { useActivePortfolio, usePortfolioCurrency } from '@/stores/portfolio.store'
 import { formatCurrency } from '@/lib/format'
 
 // ── Types ──
@@ -113,8 +113,9 @@ function Section({ title, sub, children }: { title: string; sub?: string; childr
 // Tab 1: Overview
 // ══════════════════════════════════════════
 
-function OverviewView({ data, currency }: { data: OverviewTab; currency: string }) {
+function OverviewView({ data, currency, affordability, benchmarkRate }: { data: OverviewTab; currency: string; affordability?: any; benchmarkRate?: string }) {
   const m = data.atAGlance
+  const bench = benchmarkRate ? parseFloat(benchmarkRate) : null
   return (
     <div className="space-y-6">
       {/* At a Glance */}
@@ -178,6 +179,95 @@ function OverviewView({ data, currency }: { data: OverviewTab; currency: string 
             </div>
           </Section>
         )}
+      </div>
+
+      {/* Affordability & Benchmark */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section title="Affordability" sub="Based on your financial profile">
+          {affordability?.isProfileConfigured ? (() => {
+            const allocIncome = parseFloat(affordability.allocatedIncome ?? '0')
+            const existing = parseFloat(affordability.existingMonthlyRepayments ?? '0')
+            const maxSafe = parseFloat(affordability.maxSafeInstalment ?? '0')
+            const remaining = parseFloat(affordability.remainingCapacity ?? '0')
+            const dti = allocIncome > 0 ? (existing / allocIncome) * 100 : 0
+            const capacityUsed = maxSafe > 0 ? (existing / maxSafe) * 100 : 0
+            return (
+              <div className="p-5 space-y-4">
+                <div className="grid grid-cols-3 gap-4 text-center">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Disposable Income</p>
+                    <p className="mt-1 text-lg font-semibold">{fmt(parseFloat(affordability.disposableIncome ?? '0'), currency)}</p>
+                    <p className="text-[10px] text-muted-foreground">per month</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Current Repayments</p>
+                    <p className="mt-1 text-lg font-semibold">{fmt(existing, currency)}</p>
+                    <p className={cn('text-[10px] font-medium', dti <= 30 ? 'text-emerald-600' : dti <= 50 ? 'text-amber-600' : 'text-red-600')}>
+                      DTI: {dti.toFixed(1)}%
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Remaining Capacity</p>
+                    <p className={cn('mt-1 text-lg font-semibold', remaining > 0 ? 'text-emerald-600' : 'text-red-600')}>
+                      {fmt(remaining, currency)}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">{(100 - capacityUsed).toFixed(0)}% of safe limit available</p>
+                  </div>
+                </div>
+                {/* Capacity bar */}
+                <div>
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
+                    <span>Capacity used</span>
+                    <span className={cn('font-medium', capacityUsed <= 60 ? 'text-emerald-600' : capacityUsed <= 85 ? 'text-amber-600' : 'text-red-600')}>{capacityUsed.toFixed(0)}%</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-muted">
+                    <div className={cn('h-2 rounded-full transition-all', capacityUsed <= 60 ? 'bg-emerald-500' : capacityUsed <= 85 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${Math.min(100, capacityUsed)}%` }} />
+                  </div>
+                </div>
+              </div>
+            )
+          })() : (
+            <div className="flex items-start gap-3 p-5">
+              <Wallet className="h-5 w-5 text-muted-foreground mt-0.5" />
+              <div>
+                <p className="text-sm font-medium">Financial profile not configured</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Set your income and expenses in <a href="/settings" className="text-primary hover:underline">Settings → Financial Profile</a> to see affordability metrics.</p>
+              </div>
+            </div>
+          )}
+        </Section>
+
+        <Section title="Benchmark Rate" sub="Is your borrowing expensive?">
+          {bench != null ? (
+            <div className="p-5">
+              <div className="flex items-center gap-3">
+                <Target className="h-5 w-5 text-muted-foreground" />
+                <div>
+                  <p className="text-sm font-medium">Market benchmark: <span className="font-semibold">{bench}% PA</span></p>
+                  <p className="text-xs text-muted-foreground">Loans with EIR above this rate are considered expensive.</p>
+                </div>
+              </div>
+              {data.obligationsByLender.length > 0 && (
+                <div className="mt-3 space-y-1.5">
+                  {data.obligationsByLender.map((l) => (
+                    <div key={l.lenderCode} className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">{l.lenderName}</span>
+                      <span className="font-medium">{l.activeLoans} loan(s) · {fmt(l.outstanding, currency)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-start gap-3 p-5">
+              <Target className="h-5 w-5 text-muted-foreground mt-0.5" />
+              <div>
+                <p className="text-sm font-medium">No benchmark rate configured</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Set a benchmark rate in <a href="/portfolio-settings" className="text-primary hover:underline">Portfolio Settings → Budget Allocation</a> to compare your loan costs against market rates.</p>
+              </div>
+            </div>
+          )}
+        </Section>
       </div>
     </div>
   )
@@ -417,6 +507,13 @@ export default function AnalyticsPage() {
   const [period, setPeriod] = useState('MONTHLY')
   const [activeTab, setActiveTab] = useState<TabKey>('overview')
   const currency = usePortfolioCurrency()
+  const portfolio = useActivePortfolio()
+
+  const { data: affordability } = useQuery({
+    queryKey: ['affordability', portfolio?.id],
+    queryFn: () => apiClient.get(`/portfolios/${portfolio!.id}/affordability`).then((r) => r.data.data),
+    enabled: !!portfolio?.id,
+  })
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['analytics', period],
@@ -506,7 +603,7 @@ export default function AnalyticsPage() {
 
         {/* Tab content */}
         <div className="flex-1 min-w-0">
-          {activeTab === 'overview' && <OverviewView data={data.overview} currency={currency} />}
+          {activeTab === 'overview' && <OverviewView data={data.overview} currency={currency} affordability={affordability} benchmarkRate={portfolio?.benchmarkRate} />}
           {activeTab === 'cost' && <CostExposureView data={data.costExposure} currency={currency} />}
           {activeTab === 'performance' && <PerformanceView data={data.performance} />}
         </div>

@@ -19,6 +19,8 @@ class UserProfileController(
     private val loanRepository: com.credilink.repository.LoanRepository,
     private val portfolioRepository: com.credilink.repository.PortfolioRepository,
     private val exchangeRateService: com.credilink.service.ExchangeRateService,
+    private val financialProfileHistoryRepository: com.credilink.repository.FinancialProfileHistoryRepository,
+    private val portfolioBudgetHistoryRepository: com.credilink.repository.PortfolioBudgetHistoryRepository,
 ) {
     @GetMapping("/users/me")
     fun getMe(): ResponseEntity<ApiResponse<Any>> {
@@ -39,6 +41,20 @@ class UserProfileController(
         body["firstName"]?.let { user.firstName = it }
         body["lastName"]?.let { user.lastName = it }
         body["phone"]?.let { user.phone = it }
+
+        // Snapshot financial profile before updating (if financial fields are changing)
+        val financialFieldsChanging = listOf("incomeCurrency", "monthlyIncome", "monthlyExpenses", "safeInstallmentRatio").any { body.containsKey(it) }
+        if (financialFieldsChanging && user.monthlyIncome != null) {
+            financialProfileHistoryRepository.save(com.credilink.entity.FinancialProfileHistory().apply {
+                userId = user.id
+                tenantId = auth.tenantId
+                incomeCurrency = user.incomeCurrency
+                monthlyIncome = user.monthlyIncome
+                monthlyExpenses = user.monthlyExpenses
+                safeInstallmentRatio = user.safeInstallmentRatio
+            })
+        }
+
         body["incomeCurrency"]?.let { user.incomeCurrency = it }
         body["monthlyIncome"]?.let { user.monthlyIncome = java.math.BigDecimal(it) }
         body["monthlyExpenses"]?.let { user.monthlyExpenses = java.math.BigDecimal(it) }
@@ -54,28 +70,68 @@ class UserProfileController(
      * applies the portfolio's allocation ratios, then calculates capacity.
      */
     @GetMapping("/portfolios/{portfolioId}/affordability")
-    fun getAffordability(@PathVariable portfolioId: java.util.UUID): ResponseEntity<ApiResponse<Map<String, Any?>>> {
+    fun getAffordability(
+        @PathVariable portfolioId: java.util.UUID,
+        @RequestParam(required = false) asOf: String?,
+    ): ResponseEntity<ApiResponse<Map<String, Any?>>> {
         val auth = AuthContext.current()
         val user = userRepository.findById(auth.userId).orElseThrow()
         val portfolio = portfolioRepository.findByIdAndTenantId(portfolioId, auth.tenantId)
             ?: throw com.credilink.exception.ResourceNotFoundException("Portfolio not found")
 
-        val isConfigured = user.monthlyIncome != null
-        if (!isConfigured) {
-            return ResponseEntity.ok(ApiResponse(data = mapOf(
-                "isProfileConfigured" to false,
-                "portfolioCurrency" to portfolio.defaultCurrency,
-                "incomeCurrency" to user.incomeCurrency,
-            ), message = "Financial profile not configured", status = 200))
+        // Determine if we're looking at historical or current data
+        val asOfInstant = asOf?.let { java.time.Instant.parse(it + "T23:59:59Z") }
+        val isHistorical = asOfInstant != null
+
+        // Resolve financial profile values — historical or current
+        val incomeCurrency: String
+        val incomeRaw: java.math.BigDecimal
+        val expensesRaw: java.math.BigDecimal
+        val ratio: java.math.BigDecimal
+
+        if (isHistorical) {
+            val historicalProfile = financialProfileHistoryRepository.findEffectiveAt(auth.userId, asOfInstant!!)
+            if (historicalProfile == null) {
+                return ResponseEntity.ok(ApiResponse(data = mapOf(
+                    "isProfileConfigured" to false,
+                    "isHistorical" to true,
+                    "asOf" to asOf,
+                    "portfolioCurrency" to portfolio.defaultCurrency,
+                ), message = "No financial profile existed at this date", status = 200))
+            }
+            incomeCurrency = historicalProfile.incomeCurrency ?: user.incomeCurrency
+            incomeRaw = historicalProfile.monthlyIncome ?: java.math.BigDecimal.ZERO
+            expensesRaw = historicalProfile.monthlyExpenses ?: java.math.BigDecimal.ZERO
+            ratio = historicalProfile.safeInstallmentRatio ?: java.math.BigDecimal("0.25")
+        } else {
+            val isConfigured = user.monthlyIncome != null
+            if (!isConfigured) {
+                return ResponseEntity.ok(ApiResponse(data = mapOf(
+                    "isProfileConfigured" to false,
+                    "portfolioCurrency" to portfolio.defaultCurrency,
+                    "incomeCurrency" to user.incomeCurrency,
+                ), message = "Financial profile not configured", status = 200))
+            }
+            incomeCurrency = user.incomeCurrency
+            incomeRaw = user.monthlyIncome ?: java.math.BigDecimal.ZERO
+            expensesRaw = user.monthlyExpenses ?: java.math.BigDecimal.ZERO
+            ratio = user.safeInstallmentRatio ?: java.math.BigDecimal("0.25")
         }
 
-        val incomeCurrency = user.incomeCurrency
+        // Resolve portfolio budget — historical or current
+        val incomeAlloc: java.math.BigDecimal
+        val expenseAlloc: java.math.BigDecimal
+
+        if (isHistorical) {
+            val budgetHistory = portfolioBudgetHistoryRepository.findEffectiveAt(portfolioId, asOfInstant!!)
+            incomeAlloc = budgetHistory?.incomeAllocationRatio ?: portfolio.incomeAllocationRatio
+            expenseAlloc = budgetHistory?.expenseAllocationRatio ?: portfolio.expenseAllocationRatio
+        } else {
+            incomeAlloc = portfolio.incomeAllocationRatio
+            expenseAlloc = portfolio.expenseAllocationRatio
+        }
+
         val portfolioCurrency = portfolio.defaultCurrency
-        val incomeRaw = user.monthlyIncome ?: java.math.BigDecimal.ZERO
-        val expensesRaw = user.monthlyExpenses ?: java.math.BigDecimal.ZERO
-        val ratio = user.safeInstallmentRatio ?: java.math.BigDecimal("0.25")
-        val incomeAlloc = portfolio.incomeAllocationRatio
-        val expenseAlloc = portfolio.expenseAllocationRatio
 
         // Convert income/expenses to portfolio currency
         val conversionNeeded = incomeCurrency != portfolioCurrency
@@ -114,6 +170,8 @@ class UserProfileController(
 
         return ResponseEntity.ok(ApiResponse(data = mapOf(
             "isProfileConfigured" to true,
+            "isHistorical" to isHistorical,
+            "asOf" to asOf,
             "incomeCurrency" to incomeCurrency,
             "portfolioCurrency" to portfolioCurrency,
             "conversionRate" to conversionRate,

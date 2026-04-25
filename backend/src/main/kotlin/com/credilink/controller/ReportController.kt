@@ -24,7 +24,12 @@ class ReportController(
     private val exportConfigService: com.credilink.service.ExportConfigService,
     private val asyncReportService: com.credilink.service.AsyncReportService,
     private val reportJobRepository: com.credilink.repository.ReportJobRepository,
-    private val fileStorageService: com.credilink.service.FileStorageService
+    private val fileStorageService: com.credilink.service.FileStorageService,
+    private val userRepository: com.credilink.repository.UserRepository,
+    private val portfolioRepository: com.credilink.repository.PortfolioRepository,
+    private val loanRepository: com.credilink.repository.LoanRepository,
+    private val financialProfileHistoryRepository: com.credilink.repository.FinancialProfileHistoryRepository,
+    private val portfolioBudgetHistoryRepository: com.credilink.repository.PortfolioBudgetHistoryRepository,
 ) {
 
     @GetMapping("/types")
@@ -255,6 +260,119 @@ class ReportController(
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val data = reportDataService.getPaymentHistoryReport(auth.tenantId, from, to)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
+    }
+
+    @GetMapping("/affordability")
+    @RequiresPermission(resource = "reports", action = "read")
+    fun getAffordabilityReport(
+        @RequestParam(required = false) dateFrom: String?,
+        @RequestParam(required = false) dateTo: String?,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<Map<String, Any?>>> {
+        val auth = AuthContext.current()
+        val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(6)
+        val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
+        val pid = portfolioId ?: throw com.credilink.exception.BadRequestException("Portfolio ID is required for affordability report")
+
+        val user = userRepository.findById(auth.userId).orElseThrow()
+        val portfolio = portfolioRepository.findByIdAndTenantId(pid, auth.tenantId)
+            ?: throw com.credilink.exception.ResourceNotFoundException("Portfolio not found")
+
+        val fromInstant = from.atStartOfDay(java.time.ZoneOffset.UTC).toInstant()
+        val toInstant = to.atTime(23, 59, 59).atZone(java.time.ZoneOffset.UTC).toInstant()
+
+        // Get profile snapshots at start and end of period
+        val startProfile = financialProfileHistoryRepository.findEffectiveAt(auth.userId, fromInstant)
+        val endProfile = financialProfileHistoryRepository.findEffectiveAt(auth.userId, toInstant)
+
+        // Get all profile changes within the period
+        val allProfileChanges = financialProfileHistoryRepository.findByUserIdOrderByEffectiveFromDesc(auth.userId)
+            .filter { it.effectiveFrom in fromInstant..toInstant }
+            .sortedBy { it.effectiveFrom }
+
+        // Get budget changes within the period
+        val allBudgetChanges = portfolioBudgetHistoryRepository.findByPortfolioIdOrderByEffectiveFromDesc(pid)
+            .filter { it.effectiveFrom in fromInstant..toInstant }
+            .sortedBy { it.effectiveFrom }
+
+        // Current values (for end-of-period if no history)
+        val currentIncome = user.monthlyIncome?.toPlainString()
+        val currentExpenses = user.monthlyExpenses?.toPlainString()
+        val currentRatio = user.safeInstallmentRatio?.toPlainString()
+        val currentIncomeAlloc = portfolio.incomeAllocationRatio.toPlainString()
+
+        // Build start snapshot
+        val startSnapshot = if (startProfile != null) mapOf(
+            "monthlyIncome" to startProfile.monthlyIncome?.toPlainString(),
+            "monthlyExpenses" to startProfile.monthlyExpenses?.toPlainString(),
+            "safeInstallmentRatio" to startProfile.safeInstallmentRatio?.toPlainString(),
+            "incomeCurrency" to startProfile.incomeCurrency,
+            "date" to from.toString(),
+        ) else null
+
+        // Build end snapshot
+        val endSnapshot = mapOf(
+            "monthlyIncome" to (endProfile?.monthlyIncome?.toPlainString() ?: currentIncome),
+            "monthlyExpenses" to (endProfile?.monthlyExpenses?.toPlainString() ?: currentExpenses),
+            "safeInstallmentRatio" to (endProfile?.safeInstallmentRatio?.toPlainString() ?: currentRatio),
+            "incomeCurrency" to (endProfile?.incomeCurrency ?: user.incomeCurrency),
+            "date" to to.toString(),
+        )
+
+        // Calculate DTI at start and end
+        val startIncome = startProfile?.monthlyIncome?.toDouble() ?: 0.0
+        val startExpenses = startProfile?.monthlyExpenses?.toDouble() ?: 0.0
+        val endIncome = endProfile?.monthlyIncome?.toDouble() ?: user.monthlyIncome?.toDouble() ?: 0.0
+        val endExpenses = endProfile?.monthlyExpenses?.toDouble() ?: user.monthlyExpenses?.toDouble() ?: 0.0
+
+        // Sum active loan repayments for this portfolio
+        val existingRepayments = try {
+            loanRepository.findByTenantIdAndStatusNotWithLender(auth.tenantId, com.credilink.enums.LoanStatus.CLOSED)
+                .filter { it.status == com.credilink.enums.LoanStatus.ACTIVE && it.portfolio?.id == pid }
+                .mapNotNull { it.monthlyRepayment?.toDouble() }
+                .sum()
+        } catch (_: Exception) { 0.0 }
+
+        val startAllocIncome = startIncome * (portfolio.incomeAllocationRatio.toDouble())
+        val endAllocIncome = endIncome * (portfolio.incomeAllocationRatio.toDouble())
+        val startDti = if (startAllocIncome > 0) (existingRepayments / startAllocIncome) * 100 else 0.0
+        val endDti = if (endAllocIncome > 0) (existingRepayments / endAllocIncome) * 100 else 0.0
+
+        // Build timeline of changes
+        val timeline = mutableListOf<Map<String, Any?>>()
+        allProfileChanges.forEach { change ->
+            timeline.add(mapOf(
+                "type" to "financial_profile",
+                "date" to change.effectiveFrom.toString(),
+                "monthlyIncome" to change.monthlyIncome?.toPlainString(),
+                "monthlyExpenses" to change.monthlyExpenses?.toPlainString(),
+                "safeInstallmentRatio" to change.safeInstallmentRatio?.toPlainString(),
+            ))
+        }
+        allBudgetChanges.forEach { change ->
+            timeline.add(mapOf(
+                "type" to "budget_allocation",
+                "date" to change.effectiveFrom.toString(),
+                "incomeAllocationRatio" to change.incomeAllocationRatio?.toPlainString(),
+                "expenseAllocationRatio" to change.expenseAllocationRatio?.toPlainString(),
+                "benchmarkRate" to change.benchmarkRate?.toPlainString(),
+            ))
+        }
+        timeline.sortBy { it["date"] as String }
+
+        return ResponseEntity.ok(ApiResponse(data = mapOf(
+            "dateFrom" to from.toString(),
+            "dateTo" to to.toString(),
+            "portfolioCurrency" to portfolio.defaultCurrency,
+            "startSnapshot" to startSnapshot,
+            "endSnapshot" to endSnapshot,
+            "startDti" to String.format("%.1f", startDti),
+            "endDti" to String.format("%.1f", endDti),
+            "existingMonthlyRepayments" to String.format("%.2f", existingRepayments),
+            "changeCount" to timeline.size,
+            "timeline" to timeline,
+            "hasHistory" to (startSnapshot != null || timeline.isNotEmpty()),
+        ), message = "Success", status = 200))
     }
 
     @GetMapping("/task-performance")
