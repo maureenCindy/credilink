@@ -8,6 +8,10 @@ export interface AuditLogParams {
   entityType?: string
   action?: string
   userId?: string
+  /** YYYY-MM-DD */
+  dateFrom?: string
+  /** YYYY-MM-DD */
+  dateTo?: string
 }
 
 export const auditApi = {

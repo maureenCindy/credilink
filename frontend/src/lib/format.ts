@@ -51,3 +51,23 @@ export function formatCurrency(amount: number | string | null | undefined, curre
     return '—'
   }
 }
+
+/**
+ * Format a percentage with adaptive precision so big and tiny values both read clearly.
+ * - ≥0.1 → 1 decimal (e.g. `25.0%`)
+ * - ≥0.0001 → 4 decimals (e.g. `0.0178%`)
+ * - smaller → 6 decimals (e.g. `0.000005%`)
+ * - 0 → `0.0%`
+ *
+ * Pass `kind: 'integer'` to use 0 decimals at the integer scale (e.g. capacity bar `60%`),
+ * still adding precision only when sub-percent.
+ */
+export function formatPct(value: number, kind: 'standard' | 'integer' = 'standard'): string {
+  if (!Number.isFinite(value)) return '—'
+  if (value === 0) return kind === 'integer' ? '0%' : '0.0%'
+  const abs = Math.abs(value)
+  if (kind === 'integer' && abs >= 1) return `${value.toFixed(0)}%`
+  if (abs >= 0.1) return `${value.toFixed(1)}%`
+  if (abs >= 0.0001) return `${value.toFixed(4)}%`
+  return `${value.toFixed(6)}%`
+}

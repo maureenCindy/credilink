@@ -39,4 +39,41 @@ interface PaymentRepository : JpaRepository<Payment, UUID> {
 
     fun findByTenantIdAndPaymentDateBetween(tenantId: UUID, start: java.time.LocalDate, end: java.time.LocalDate): List<Payment>
     fun findByTenantIdAndStatusAndPaymentDateBetween(tenantId: UUID, status: PaymentStatus, start: java.time.LocalDate, end: java.time.LocalDate): List<Payment>
+
+    /** Paged search across loanCode and paymentReference (case-insensitive). */
+    @Query(
+        "SELECT p FROM Payment p LEFT JOIN com.credilink.entity.Loan l ON l.id = p.loanId " +
+        "WHERE p.tenantId = :tenantId " +
+        "AND (LOWER(l.loanCode) LIKE LOWER(CONCAT('%', :search, '%')) " +
+        "  OR LOWER(p.paymentReference) LIKE LOWER(CONCAT('%', :search, '%')))"
+    )
+    fun searchByTenantId(
+        @Param("tenantId") tenantId: UUID,
+        @Param("search") search: String,
+        pageable: Pageable
+    ): Page<Payment>
+
+    /** Sum and count for the summary endpoint (across all VERIFIED + RECORDED). */
+    @Query(
+        "SELECT COALESCE(SUM(p.amount), 0) FROM Payment p " +
+        "WHERE p.tenantId = :tenantId AND p.status IN :statuses"
+    )
+    fun sumAmountByTenantIdAndStatusIn(
+        @Param("tenantId") tenantId: UUID,
+        @Param("statuses") statuses: List<PaymentStatus>,
+    ): BigDecimal
+
+    @Query(
+        "SELECT COALESCE(SUM(p.amount), 0) FROM Payment p " +
+        "WHERE p.tenantId = :tenantId AND p.status IN :statuses " +
+        "AND p.paymentDate BETWEEN :start AND :end"
+    )
+    fun sumAmountByTenantIdAndStatusInAndPaymentDateBetween(
+        @Param("tenantId") tenantId: UUID,
+        @Param("statuses") statuses: List<PaymentStatus>,
+        @Param("start") start: java.time.LocalDate,
+        @Param("end") end: java.time.LocalDate,
+    ): BigDecimal
+
+    fun countByTenantIdAndStatusIn(tenantId: UUID, statuses: List<PaymentStatus>): Long
 }

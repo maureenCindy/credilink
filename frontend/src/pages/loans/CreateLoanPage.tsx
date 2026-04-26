@@ -1,30 +1,34 @@
-import { useState, useMemo, useDeferredValue, useEffect } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { toast } from 'sonner'
-import { useForm, Controller } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { createLoanSchema, type CreateLoanFormData } from '@/schemas/loan.schema'
-import { useCreateLoan } from '@/hooks/useLoans'
+import { useCreateLoan, useLoan, useUpdateDraftLoan } from '@/hooks/useLoans'
 import { useLenders } from '@/hooks/useLenders'
 import { useFieldVisibility } from '@mpofusindie/iam-react'
 import { useActiveLoanProducts } from '@/hooks/useLoanProducts'
 import { useActivePortfolio, usePortfolioCurrency } from '@/stores/portfolio.store'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
-import { Check, ChevronLeft, Info, Wallet } from 'lucide-react'
+import { Check, ChevronLeft, Info } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
-import apiClient from '@/api/client'
-import { formatDate } from '@/lib/date'
 import { inputClassName } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 import type { LoanProduct, PaymentFrequency } from '@/types/loan-product.types'
+import type { InterestMethod, CompoundingFrequency, PrincipalPaymentType } from '@/types/loan-product.types'
 
-const STEPS = [
+const STEPS_CREATE = [
   { label: 'Lender', subtitle: 'Step 1 of 4 — Select lender' },
   { label: 'Loan Terms', subtitle: 'Step 2 of 4 — Configure loan terms' },
   { label: 'Assignment', subtitle: 'Step 3 of 4 — Assign & notes' },
   { label: 'Review', subtitle: 'Step 4 of 4 — Review & confirm' },
+]
+const STEPS_EDIT = [
+  { label: 'Loan Terms', subtitle: 'Step 1 of 3 — Update loan terms' },
+  { label: 'Assignment', subtitle: 'Step 2 of 3 — Assign & notes' },
+  { label: 'Review', subtitle: 'Step 3 of 3 — Review & confirm' },
 ]
 
 const INTEREST_METHODS = [
@@ -68,11 +72,20 @@ interface CreateLoanPageProps {
 
 export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {}) {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const editLoanId = searchParams.get('edit') || undefined
+  const isEdit = !!editLoanId
+  const STEPS = isEdit ? STEPS_EDIT : STEPS_CREATE
+  const TOTAL_STEPS = STEPS.length
+
   const [step, setStep] = useState(1)
   const portfolioCurrency = usePortfolioCurrency()
   const portfolio = useActivePortfolio()
   const { data: loanProducts } = useActiveLoanProducts(portfolio?.id)
   const createLoan = useCreateLoan()
+  const updateDraft = useUpdateDraftLoan()
+  const { data: existingLoanData } = useLoan(editLoanId ?? '')
+  const existingLoan = existingLoanData?.data
   const { data: lendersData, isLoading: lendersLoading } = useLenders({ size: 100 })
   const { data: usersData } = useQuery({
     queryKey: [...queryKeys.users.all, 'staff-list'],
@@ -86,23 +99,47 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   )
 
   const {
-    register, handleSubmit, watch, control, trigger, setValue, formState: { errors },
+    register, handleSubmit, watch, trigger, setValue, reset, formState: { errors },
   } = useForm<CreateLoanFormData>({
     resolver: zodResolver(createLoanSchema),
     defaultValues: { currency: portfolioCurrency, rateFrequency: 'PA' },
   })
 
+  // Prefill when editing.
+  // API sends nulls for optional fields; coerce to undefined so Zod's `.optional()` is happy.
+  useEffect(() => {
+    if (!isEdit || !existingLoan) return
+    const undef = <T,>(v: T | null | undefined): T | undefined => (v == null ? undefined : v)
+    const safeNum = (v: string | null | undefined): number | undefined => {
+      if (v == null || v === '') return undefined
+      const n = parseFloat(v)
+      return Number.isFinite(n) ? n : undefined
+    }
+    const interestSnap = (existingLoan.interestModelSnapshot ?? {}) as Record<string, unknown>
+    const repaySnap = (existingLoan.repaymentModelSnapshot ?? {}) as Record<string, unknown>
+    const tenor = safeNum(existingLoan.tenorMonths)
+    reset({
+      lenderId: existingLoan.lenderId,
+      loanProductId: undef(existingLoan.loanProductId),
+      interestMethod: (interestSnap.interestMethod as InterestMethod | undefined) || undefined,
+      compoundingFrequency: (interestSnap.compoundingFrequency as CompoundingFrequency | undefined) || undefined,
+      rateFrequency: (existingLoan.rateFrequency === 'PM' ? 'PM' : 'PA'),
+      paymentFrequency: undef(existingLoan.paymentFrequency) as PaymentFrequency | undefined,
+      principalPaymentType: (repaySnap.principalPaymentType as PrincipalPaymentType | undefined) || undefined,
+      interestRate: safeNum(existingLoan.interestRate),
+      principalAmount: safeNum(existingLoan.principalAmount),
+      tenorMonths: tenor != null ? Math.round(tenor) : undefined,
+      disbursementDate: undef(existingLoan.disbursementDate)?.split('T')[0],
+      currency: existingLoan.currency || portfolioCurrency,
+      assignedOfficerId: undef(existingLoan.assignedOfficerId),
+      notes: undef(existingLoan.notes),
+    } as Partial<CreateLoanFormData>)
+  }, [isEdit, existingLoan, portfolioCurrency, reset])
+
   const watchAll = watch()
   const selectedProduct = loanProducts?.find((p) => p.id === watchAll.loanProductId)
   const computedPeriods = calcPeriods(watchAll.tenorMonths, watchAll.paymentFrequency)
   const currency = watchAll.currency || portfolioCurrency
-
-  // Affordability check
-  const { data: affordability } = useQuery({
-    queryKey: ['affordability', portfolio?.id],
-    queryFn: () => apiClient.get(`/portfolios/${portfolio!.id}/affordability`).then((r) => r.data.data),
-    enabled: !!portfolio?.id,
-  })
 
   // Real-time product bounds validation
   const boundsErrors = useMemo(() => {
@@ -149,16 +186,20 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
     setValue('loanProductId', undefined)
   }
 
+  // Map UI step → semantic body step.
+  // create: 1=lender 2=terms 3=assign 4=review.  edit: 1=terms 2=assign 3=review.
+  const bodyStep = isEdit ? step + 1 : step
+
   // Step validation
   async function goNext() {
-    if (step === 1) {
+    if (bodyStep === 1) {
       const valid = await trigger(['lenderId'])
       if (!valid) return
-    } else if (step === 2) {
+    } else if (bodyStep === 2) {
       const valid = await trigger(['principalAmount', 'interestRate', 'tenorMonths', 'interestMethod', 'paymentFrequency', 'principalPaymentType'])
       if (!valid) return
     }
-    setStep((s) => Math.min(s + 1, 4))
+    setStep((s) => Math.min(s + 1, TOTAL_STEPS))
   }
 
   function goBack() {
@@ -172,32 +213,41 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
       return
     }
     const periods = calcPeriods(data.tenorMonths, data.paymentFrequency)
-    createLoan.mutate(
-      {
-        lenderId: data.lenderId,
-        loanProductId: data.loanProductId || undefined,
-        principalAmount: data.principalAmount,
-        proceeds: data.principalAmount,
-        currency: data.currency,
-        interestRate: data.interestRate,
-        interestMethod: data.interestMethod,
-        compoundingFrequency: data.compoundingFrequency,
-        rateFrequency: data.rateFrequency,
-        paymentFrequency: data.paymentFrequency,
-        principalPaymentType: data.principalPaymentType,
-        tenorMonths: data.tenorMonths,
-        repaymentPeriods: periods ?? undefined,
-        assignedRole: data.assignedRole || undefined,
-        assignedOfficerId: data.assignedOfficerId || undefined,
-        notes: data.notes || undefined,
-      },
-      {
-        onSuccess: (response) => {
+    const payload = {
+      loanProductId: data.loanProductId || undefined,
+      principalAmount: data.principalAmount,
+      proceeds: data.principalAmount,
+      currency: data.currency,
+      interestRate: data.interestRate,
+      interestMethod: data.interestMethod,
+      compoundingFrequency: data.compoundingFrequency,
+      rateFrequency: data.rateFrequency,
+      paymentFrequency: data.paymentFrequency,
+      principalPaymentType: data.principalPaymentType,
+      tenorMonths: data.tenorMonths,
+      repaymentPeriods: periods ?? undefined,
+      disbursementDate: data.disbursementDate || undefined,
+      assignedOfficerId: data.assignedOfficerId || undefined,
+      notes: data.notes || undefined,
+    }
+    if (isEdit && editLoanId) {
+      updateDraft.mutate({ id: editLoanId, data: payload }, {
+        onSuccess: () => {
           if (onComplete) onComplete()
-          else navigate(`/loans/${response.data.data.id}`)
+          else navigate(`/loans/${editLoanId}`)
         },
-      },
-    )
+      })
+    } else {
+      createLoan.mutate(
+        { lenderId: data.lenderId, ...payload },
+        {
+          onSuccess: (response) => {
+            if (onComplete) onComplete()
+            else navigate(`/loans/${response.data.data.id}`)
+          },
+        },
+      )
+    }
   }
 
   // Lookup helpers
@@ -215,7 +265,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
       <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
         {/* Header */}
         <div className="border-b px-6 pb-4 pt-5">
-          <p className="text-lg font-semibold tracking-tight">New loan agreement</p>
+          <p className="text-lg font-semibold tracking-tight">{isEdit ? `Edit draft loan${existingLoan ? ` ${existingLoan.loanCode}` : ''}` : 'New loan agreement'}</p>
           <p className="text-xs text-muted-foreground">{STEPS[step - 1].subtitle}</p>
         </div>
 
@@ -246,7 +296,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
           <div className="max-h-[60vh] overflow-y-auto p-6">
 
             {/* ── Step 1: Lender ── */}
-            {step === 1 && (
+            {bodyStep === 1 && (
               <div className="space-y-5">
                 <div className="space-y-1.5">
                   <label className="text-[13px] font-medium text-muted-foreground">
@@ -263,7 +313,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
             )}
 
             {/* ── Step 2: Loan Terms ── */}
-            {step === 2 && (
+            {bodyStep === 2 && (
               <div className="space-y-5">
                 {/* Product template selector */}
                 {loanProducts && loanProducts.length > 0 && (
@@ -400,78 +450,30 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   </div>
                 </div>
 
-                {/* Affordability check */}
-                {affordability?.isProfileConfigured && (() => {
-                  const allocIncome = parseFloat(affordability.allocatedIncome ?? '0')
-                  const existing = parseFloat(affordability.existingMonthlyRepayments ?? '0')
-                  const maxSafe = parseFloat(affordability.maxSafeInstalment ?? '0')
-                  const remaining = parseFloat(affordability.remainingCapacity ?? '0')
-                  const dti = allocIncome > 0 ? (existing / allocIncome) * 100 : 0
-                  const capacityUsed = maxSafe > 0 ? (existing / maxSafe) * 100 : 0
-                  return (
-                    <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
-                      <div className="flex items-center gap-2">
-                        <Wallet className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Affordability</span>
-                      </div>
-                      {affordability.conversionWarning && (
-                        <p className="text-xs text-amber-600 dark:text-amber-400">{affordability.conversionWarning}</p>
-                      )}
-                      <div className="grid grid-cols-3 gap-3 text-center">
-                        <div>
-                          <p className="text-[11px] text-muted-foreground">Remaining Capacity</p>
-                          <p className={cn('text-sm font-semibold', remaining > 0 ? 'text-emerald-600' : 'text-red-600')}>
-                            {formatCurrency(remaining, currency, 0)}/mo
-                          </p>
-                          <p className="text-[10px] text-muted-foreground">{(100 - capacityUsed).toFixed(0)}% available</p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] text-muted-foreground">Current Repayments</p>
-                          <p className="text-sm font-semibold">{formatCurrency(existing, currency, 0)}/mo</p>
-                          <p className={cn('text-[10px] font-medium', dti <= 30 ? 'text-emerald-600' : dti <= 50 ? 'text-amber-600' : 'text-red-600')}>
-                            DTI: {dti.toFixed(1)}%
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] text-muted-foreground">Max Safe Instalment</p>
-                          <p className="text-sm font-semibold">{formatCurrency(maxSafe, currency, 0)}/mo</p>
-                          <p className="text-[10px] text-muted-foreground">{parseFloat(affordability.safeInstallmentRatio ?? '0.25') * 100}% of disposable</p>
-                        </div>
-                      </div>
-                      {/* Capacity bar */}
-                      <div>
-                        <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
-                          <span>Capacity used</span>
-                          <span className={cn('font-medium', capacityUsed <= 60 ? 'text-emerald-600' : capacityUsed <= 85 ? 'text-amber-600' : 'text-red-600')}>{capacityUsed.toFixed(0)}%</span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-muted">
-                          <div className={cn('h-1.5 rounded-full transition-all', capacityUsed <= 60 ? 'bg-emerald-500' : capacityUsed <= 85 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${Math.min(100, capacityUsed)}%` }} />
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })()}
+                {/* Disbursement date */}
+                <div className="space-y-1.5">
+                  <label className="text-[13px] font-medium text-muted-foreground">
+                    Loan Start Date <span className="text-muted-foreground/50">(optional)</span>
+                  </label>
+                  <input type="date" {...register('disbursementDate')} className={inputClass} />
+                  <p className="text-xs text-muted-foreground">
+                    Defaults to today. Maturity is derived from start date + loan term. Editable until activation.
+                  </p>
+                </div>
+
               </div>
             )}
 
             {/* ── Step 3: Assignment & Notes ── */}
-            {step === 3 && (
+            {bodyStep === 3 && (
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium text-muted-foreground">Assign role</label>
-                  <select {...register('assignedRole')} className={inputClass}>
-                    <option value="">Select role...</option>
-                    <option value="Admin">Admin</option>
-                    <option value="Finance">Finance</option>
-                    <option value="Loan Officer">Loan Officer</option>
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium text-muted-foreground">Assign user <span className="text-muted-foreground/50">(optional)</span></label>
+                  <label className="text-[13px] font-medium text-muted-foreground">Assign loan officer <span className="text-muted-foreground/50">(optional)</span></label>
                   <select {...register('assignedOfficerId')} className={inputClass}>
-                    <option value="">Unassigned — role members can claim</option>
+                    <option value="">Unassigned — anyone with permission can claim</option>
                     {staffUsers.map((u) => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}
                   </select>
+                  <p className="text-xs text-muted-foreground">Access is controlled by RBAC; this just records who's responsible.</p>
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[13px] font-medium text-muted-foreground">Notes</label>
@@ -481,7 +483,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
             )}
 
             {/* ── Step 4: Review & Confirm ── */}
-            {step === 4 && (
+            {bodyStep === 4 && (
               <div className="space-y-5">
                 <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-[13px] text-primary">
                   <Info className="mt-0.5 h-4 w-4 shrink-0" />
@@ -494,11 +496,11 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   <ReviewField label="Rate" value={watchAll.interestRate != null ? `${watchAll.interestRate}% ${watchAll.rateFrequency}` : '—'} />
                   <ReviewField label="Principal" value={watchAll.principalAmount ? formatCurrency(watchAll.principalAmount, currency) : '—'} />
                   <ReviewField label="Loan Term" value={watchAll.tenorMonths ? `${watchAll.tenorMonths} months` : '—'} />
+                  <ReviewField label="Start Date" value={watchAll.disbursementDate || 'Today'} />
                   <ReviewField label="Payment Frequency" value={watchAll.paymentFrequency?.replace(/_/g, ' ') ?? '—'} />
                   <ReviewField label="Principal Type" value={watchAll.principalPaymentType?.replace(/_/g, ' ') ?? '—'} />
                   {computedPeriods && <ReviewField label="Total Payments" value={`${computedPeriods}`} />}
-                  <ReviewField label="Assigned Role" value={watchAll.assignedRole || 'None'} />
-                  <ReviewField label="Assigned User" value={selectedOfficer ? `${selectedOfficer.firstName} ${selectedOfficer.lastName}` : 'Unassigned'} />
+                  <ReviewField label="Assigned Officer" value={selectedOfficer ? `${selectedOfficer.firstName} ${selectedOfficer.lastName}` : 'Unassigned'} />
                 </div>
               </div>
             )}
@@ -519,21 +521,32 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   Cancel
                 </Link>
               )}
-              {step < 4 ? (
-                <button type="button" onClick={goNext} disabled={step === 2 && hasBoundsError} className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed">
+              {step < TOTAL_STEPS ? (
+                <button type="button" onClick={goNext} disabled={bodyStep === 2 && hasBoundsError} className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed">
                   Next →
                 </button>
               ) : (
-                <button type="button" disabled={createLoan.isPending} onClick={handleSubmit(onSubmit)} className="inline-flex h-9 items-center rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50">
-                  {createLoan.isPending ? 'Creating...' : 'Create loan'}
+                <button
+                  type="button"
+                  disabled={createLoan.isPending || updateDraft.isPending}
+                  onClick={handleSubmit(onSubmit, (errs) => {
+                    const first = Object.values(errs)[0] as { message?: string } | undefined
+                    toast.error(first?.message || 'Please fix the highlighted fields before saving')
+                    // eslint-disable-next-line no-console
+                    console.warn('Loan form validation errors:', errs)
+                  })}
+                  className="inline-flex h-9 items-center rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                >
+                  {isEdit ? (updateDraft.isPending ? 'Saving...' : 'Save changes') : (createLoan.isPending ? 'Creating...' : 'Create loan')}
                 </button>
               )}
             </div>
           </div>
 
-          {createLoan.isError && (
+          {(createLoan.isError || updateDraft.isError) && (
             <div className="border-t border-red-200 bg-red-50 px-6 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-              {(createLoan.error as any)?.response?.data?.message ?? 'Failed to create loan. Please try again.'}
+              {((createLoan.error || updateDraft.error) as any)?.response?.data?.message
+                ?? `Failed to ${isEdit ? 'save changes' : 'create loan'}. Please try again.`}
             </div>
           )}
         </div>

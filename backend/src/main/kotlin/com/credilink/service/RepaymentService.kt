@@ -5,24 +5,58 @@ import com.credilink.dto.response.RepaymentResponse
 import com.credilink.entity.Loan
 import com.credilink.entity.RepaymentSchedule
 import com.credilink.enums.InterestModel
+import com.credilink.enums.PaymentStatus
 import com.credilink.enums.RepaymentStatus
 import com.credilink.mapper.toResponse
+import com.credilink.repository.PaymentAllocationRepository
+import com.credilink.repository.PaymentRepository
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.util.LoanCalculationEngine
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.LocalDate
 import java.util.UUID
 
 @Service
 class RepaymentService(
-    private val repaymentScheduleRepository: RepaymentScheduleRepository
+    private val repaymentScheduleRepository: RepaymentScheduleRepository,
+    private val paymentRepository: PaymentRepository,
+    private val paymentAllocationRepository: PaymentAllocationRepository,
 ) {
     @Transactional(readOnly = true)
     fun getSchedule(loanId: UUID, tenantId: UUID): List<RepaymentResponse> {
-        return repaymentScheduleRepository.findByLoanIdAndTenantId(loanId, tenantId)
-            .map { it.toResponse() }
+        val entries = repaymentScheduleRepository.findByLoanIdAndTenantId(loanId, tenantId)
+
+        // Aggregate paid amounts per entry: legacy 1:1 payments + new multi-allocations.
+        val legacyByEntry: Map<UUID, Pair<BigDecimal, LocalDate?>> = paymentRepository.findByLoanId(loanId)
+            .filter { (it.status == PaymentStatus.RECORDED || it.status == PaymentStatus.VERIFIED) && it.repaymentScheduleId != null }
+            .groupBy { it.repaymentScheduleId!! }
+            .mapValues { (_, list) ->
+                val total = list.fold(BigDecimal.ZERO) { acc, p -> acc.add(p.amount ?: BigDecimal.ZERO) }
+                val latest = list.mapNotNull { it.paymentDate }.maxOrNull()
+                total to latest
+            }
+
+        return entries.map { entry ->
+            val (legacyAmt, legacyDate) = legacyByEntry[entry.id] ?: (BigDecimal.ZERO to null)
+            val allocations = paymentAllocationRepository.findByRepaymentScheduleId(entry.id!!)
+            val allocAmount = allocations.fold(BigDecimal.ZERO) { acc, a -> acc.add(a.amount ?: BigDecimal.ZERO) }
+            // Latest payment date among allocations — by joining via paymentId would require a query; cheap version:
+            val allocDate = allocations.mapNotNull { paymentRepository.findById(it.paymentId!!).orElse(null)?.paymentDate }.maxOrNull()
+
+            val totalPaid = legacyAmt.add(allocAmount)
+            val expected = entry.expectedAmount ?: BigDecimal.ZERO
+            val outstanding = expected.subtract(totalPaid).coerceAtLeast(BigDecimal.ZERO)
+            val latestPaymentDate = listOfNotNull(legacyDate, allocDate).maxOrNull()
+
+            entry.toResponse(
+                actualAmountPaid = if (totalPaid > BigDecimal.ZERO) totalPaid.toPlainString() else null,
+                paymentDate = latestPaymentDate?.toString(),
+                outstandingBalance = outstanding.toPlainString(),
+            )
+        }
     }
 
     @Transactional

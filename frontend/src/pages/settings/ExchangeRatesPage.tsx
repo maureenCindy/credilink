@@ -1,6 +1,12 @@
 import { useState } from 'react'
-import { useExchangeRates, useCurrencyLimits, useCreateExchangeRate } from '@/hooks/useExchangeRates'
-import { Plus, ArrowRightLeft } from 'lucide-react'
+import {
+  useExchangeRates,
+  useCurrencyLimits,
+  useCreateExchangeRate,
+  useUpdateExchangeRate,
+  useDeleteExchangeRate,
+} from '@/hooks/useExchangeRates'
+import { Plus, ArrowRightLeft, Pencil, Trash2, Check, X as XIcon } from 'lucide-react'
 import { CURRENCY_CODES as CURRENCIES } from '@/lib/currency'
 
 export default function ExchangeRatesPage() {
@@ -10,10 +16,18 @@ export default function ExchangeRatesPage() {
   const { data, isLoading } = useExchangeRates({ page, size: 20 })
   const { data: limitsData } = useCurrencyLimits()
   const createRate = useCreateExchangeRate()
+  const updateRate = useUpdateExchangeRate()
+  const deleteRate = useDeleteExchangeRate()
 
   const rates = data?.data ?? []
   const pagination = data?.pagination
   const limits = limitsData?.data
+
+  // Inline edit state
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editRate, setEditRate] = useState('')
+  const [editSource, setEditSource] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     fromCurrency: '',
@@ -162,18 +176,122 @@ export default function ExchangeRatesPage() {
                     <th className="px-4 py-3 text-right font-medium">Rate</th>
                     <th className="px-4 py-3 text-left font-medium">Source</th>
                     <th className="px-4 py-3 text-left font-medium">Effective Date</th>
+                    <th className="px-4 py-3 text-right font-medium" style={{ width: 140 }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rates.map((rate) => (
-                    <tr key={rate.id} className="border-b last:border-0 hover:bg-muted/30">
-                      <td className="px-4 py-3 font-mono">{rate.fromCurrency}</td>
-                      <td className="px-4 py-3 font-mono">{rate.toCurrency}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{rate.rate}</td>
-                      <td className="px-4 py-3">{rate.source ?? '—'}</td>
-                      <td className="px-4 py-3">{rate.effectiveDate}</td>
-                    </tr>
-                  ))}
+                  {rates.map((rate) => {
+                    const isEditing = editingId === rate.id
+                    const isConfirmingDelete = confirmDeleteId === rate.id
+                    return (
+                      <tr key={rate.id} className="border-b last:border-0 hover:bg-muted/30">
+                        <td className="px-4 py-3 font-mono">{rate.fromCurrency}</td>
+                        <td className="px-4 py-3 font-mono">{rate.toCurrency}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {isEditing ? (
+                            <input
+                              type="number"
+                              step="0.000001"
+                              min="0"
+                              value={editRate}
+                              onChange={(e) => setEditRate(e.target.value)}
+                              autoFocus
+                              className="ml-auto h-8 w-32 rounded-md border bg-background px-2 text-right text-sm"
+                            />
+                          ) : (
+                            rate.rate
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={editSource}
+                              onChange={(e) => setEditSource(e.target.value)}
+                              placeholder="(optional)"
+                              className="h-8 w-32 rounded-md border bg-background px-2 text-sm"
+                            />
+                          ) : (
+                            rate.source ?? '—'
+                          )}
+                        </td>
+                        <td className="px-4 py-3">{rate.effectiveDate}</td>
+                        <td className="px-4 py-3 text-right">
+                          {isConfirmingDelete ? (
+                            <div className="flex items-center justify-end gap-1.5 text-xs">
+                              <span className="text-muted-foreground">Delete?</span>
+                              <button
+                                disabled={deleteRate.isPending}
+                                onClick={() =>
+                                  deleteRate.mutate(rate.id, {
+                                    onSuccess: () => setConfirmDeleteId(null),
+                                  })
+                                }
+                                className="rounded-md bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-500 disabled:opacity-50"
+                              >
+                                Yes
+                              </button>
+                              <button
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="rounded-md border px-2 py-1 hover:bg-muted"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : isEditing ? (
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                disabled={updateRate.isPending}
+                                onClick={() => {
+                                  const r = parseFloat(editRate)
+                                  if (!Number.isFinite(r) || r <= 0) return
+                                  updateRate.mutate(
+                                    {
+                                      id: rate.id,
+                                      data: { rate: r, source: editSource || undefined },
+                                    },
+                                    { onSuccess: () => setEditingId(null) }
+                                  )
+                                }}
+                                title="Save"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                onClick={() => setEditingId(null)}
+                                title="Cancel"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border hover:bg-muted"
+                              >
+                                <XIcon className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => {
+                                  setEditingId(rate.id)
+                                  setEditRate(rate.rate)
+                                  setEditSource(rate.source ?? '')
+                                }}
+                                title="Edit rate"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border hover:bg-muted"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                onClick={() => setConfirmDeleteId(rate.id)}
+                                title="Delete rate"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

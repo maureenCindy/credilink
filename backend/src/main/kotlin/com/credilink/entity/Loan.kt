@@ -8,6 +8,7 @@ import jakarta.persistence.*
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -86,9 +87,6 @@ class Loan : TenantAwareBaseEntity() {
     @Column(name = "assigned_to")
     var assignedTo: UUID? = null
 
-    @Column(name = "assigned_role", length = 50)
-    var assignedRole: String? = null
-
     @Column(name = "created_by")
     var createdBy: UUID? = null
 
@@ -118,6 +116,9 @@ class Loan : TenantAwareBaseEntity() {
 
     @Column(name = "rate_frequency", length = 5)
     var rateFrequency: String? = "PA"
+
+    @Column(name = "submitted_for_approval_at")
+    var submittedForApprovalAt: Instant? = null
 
     @OneToMany(mappedBy = "loan", cascade = [CascadeType.PERSIST, CascadeType.MERGE], fetch = FetchType.LAZY)
     val repaymentSchedules: MutableList<RepaymentSchedule> = mutableListOf()

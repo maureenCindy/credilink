@@ -13,12 +13,13 @@ import {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
   BarChart3, ScrollText, Settings, ChevronLeft, ChevronRight,
   LogOut, UsersRound, Calculator, Zap, TrendingUp, SlidersHorizontal,
-  Rocket,
+  Rocket, ArrowRightLeft,
 } from 'lucide-react'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard, Users, Landmark, CreditCard, CheckSquare,
   BarChart3, ScrollText, Settings, UsersRound, Calculator, TrendingUp, SlidersHorizontal,
+  ArrowRightLeft,
 }
 
 export function Sidebar() {

@@ -3,6 +3,8 @@ package com.credilink.entity
 import com.credilink.enums.PortfolioStatus
 import com.credilink.enums.PortfolioType
 import jakarta.persistence.*
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.util.UUID
 
 @Entity
@@ -85,6 +87,16 @@ class Portfolio : TenantAwareBaseEntity() {
 
     @Column(name = "verdict_amber_max_tenor")
     var verdictAmberMaxTenor: Int = 24
+
+    @Column(name = "required_approvers", nullable = false)
+    var requiredApprovers: Int = 0
+
+    @Column(name = "enforce_maker_checker", nullable = false)
+    var enforceMakerChecker: Boolean = true
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "eligible_approver_roles", nullable = false, columnDefinition = "jsonb")
+    var eligibleApproverRoles: List<String> = listOf("Admin")
 
     @OneToMany(mappedBy = "portfolio", fetch = FetchType.LAZY)
     val members: MutableList<PortfolioMember> = mutableListOf()

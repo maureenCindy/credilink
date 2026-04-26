@@ -1,4 +1,10 @@
-export type PaymentStatus = 'PENDING_VERIFICATION' | 'VERIFIED' | 'DISPUTED'
+export type PaymentStatus = 'RECORDED' | 'PENDING_VERIFICATION' | 'VERIFIED' | 'DISPUTED'
+
+export interface PaymentAllocation {
+  repaymentScheduleId: string
+  amount: string
+  periodNumber?: number
+}
 export type PaymentMethod = 'BANK_TRANSFER' | 'CASH' | 'MOBILE_MONEY' | 'OTHER'
 
 export interface Payment {
@@ -21,6 +27,7 @@ export interface Payment {
   rejectionReason?: string
   recordedBy: string
   recordedByName?: string
+  allocations?: PaymentAllocation[]
   createdAt: string
 }
 

@@ -22,7 +22,14 @@ data class PaymentResponse(
     val rejectionReason: String?,
     val recordedBy: String,
     val recordedByName: String?,
+    val allocations: List<PaymentAllocationItem> = emptyList(),
     val createdAt: String
+)
+
+data class PaymentAllocationItem(
+    val repaymentScheduleId: String,
+    val amount: String,
+    val periodNumber: Int? = null,
 )
 
 data class FinanceDashboardResponse(

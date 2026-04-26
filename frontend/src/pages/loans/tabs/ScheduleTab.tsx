@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import type { RepaymentScheduleEntry } from '@/types/loan.types'
+import { Eye } from 'lucide-react'
+import type { Loan, RepaymentScheduleEntry } from '@/types/loan.types'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { formatCurrency } from '@/lib/format'
 import { formatDate } from '@/lib/date'
@@ -9,6 +10,7 @@ interface ScheduleTabProps {
   repaymentsLoading: boolean
   currency: string
   loanStatus: string
+  loan?: Loan
 }
 
 export function ScheduleTab({
@@ -16,14 +18,24 @@ export function ScheduleTab({
   repaymentsLoading,
   currency,
   loanStatus,
+  loan,
 }: ScheduleTabProps) {
   const stats = useMemo(() => {
     if (!repayments.length) return null
     const paid = repayments.filter((r) => r.status === 'PAID').length
     const overdue = repayments.filter((r) => r.status === 'OVERDUE').length
-    const nextDue = repayments.find((r) => r.status === 'OVERDUE' || r.status === 'PENDING' || r.status === 'PARTIAL')
+    // Find the *earliest* unpaid entry — sort by due date first so partials on early periods win.
+    const nextDue = [...repayments]
+      .filter((r) => r.status === 'OVERDUE' || r.status === 'PENDING' || r.status === 'PARTIAL')
+      .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime())[0]
     return { paid, overdue, nextDue }
   }, [repayments])
+
+  // DRAFT preview comes pre-computed from the backend on the loan response.
+  const previewEntries = useMemo(() => {
+    if (loanStatus !== 'DRAFT' || repayments.length > 0) return null
+    return loan?.projectedCost?.schedule ?? null
+  }, [loanStatus, repayments.length, loan])
 
   if (repaymentsLoading) {
     return (
@@ -35,12 +47,51 @@ export function ScheduleTab({
     )
   }
 
+  if (repayments.length === 0 && previewEntries && previewEntries.length > 0) {
+    return (
+      <div>
+        <div className="mb-3 flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-[12px] text-primary">
+          <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <div>
+            <strong>Preview</strong> — final schedule generated when you activate. Dates and amounts may shift if you change terms or activate later.
+          </div>
+        </div>
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="border-b bg-muted">
+                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground" style={{ width: 40 }}>#</th>
+                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Due date</th>
+                <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Amount</th>
+                <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Principal</th>
+                <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Interest</th>
+                <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {previewEntries.map((e) => (
+                <tr key={e.periodNumber} className="border-b last:border-0 hover:bg-muted/30">
+                  <td className="px-3.5 py-2.5 font-mono text-[11.5px] text-muted-foreground">{e.periodNumber}</td>
+                  <td className="px-3.5 py-2.5">{formatDate(e.dueDate)}</td>
+                  <td className="px-3.5 py-2.5 text-right tabular-nums">{formatCurrency(e.totalDue, currency)}</td>
+                  <td className="px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">{formatCurrency(e.principalDue, currency)}</td>
+                  <td className="px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">{formatCurrency(e.interestDue, currency)}</td>
+                  <td className="px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">{formatCurrency(e.outstandingBalance, currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
+  }
+
   if (repayments.length === 0) {
     return (
       <div className="rounded-lg border border-dashed py-12 text-center">
         <p className="text-muted-foreground">No repayment schedule generated yet.</p>
         {loanStatus === 'DRAFT' && (
-          <p className="mt-1 text-xs text-muted-foreground">Activate the loan to generate the schedule.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Add loan terms (rate, tenor, frequency) to see a preview, or activate to generate the schedule.</p>
         )}
       </div>
     )

@@ -1,6 +1,6 @@
 export type LoanStatus = 'DRAFT' | 'ACTIVE' | 'CLOSED'
 export type RiskState = 'HEALTHY' | 'AT_RISK' | 'DELINQUENT'
-export type ClosureReason = 'MATURED' | 'WRITTEN_OFF' | 'DEFAULTED' | 'EARLY_SETTLEMENT'
+export type ClosureReason = 'FULLY_REPAID' | 'EARLY_SETTLEMENT' | 'REFINANCED' | 'WRITTEN_OFF' | 'CANCELLED'
 export type DocumentState = 'NOT_REQUIRED' | 'PENDING' | 'SIGNED'
 export type InterestModel = 'COMPOUNDED_BULLET' | 'NON_COMPOUND_MONTHLY' | 'NON_COMPOUND_BULLET'
 export type RepaymentStatus = 'PENDING' | 'PAID' | 'PARTIAL' | 'OVERDUE' | 'WAIVED'
@@ -12,7 +12,7 @@ export interface Loan {
   lenderCode?: string
   lenderName: string
   lenderInitials?: string
-  interestModel: InterestModel
+  interestModel?: InterestModel
   currency: string
   proceeds: string
   principalAmount: string
@@ -38,7 +38,49 @@ export interface Loan {
   loanProductName?: string
   paymentFrequency?: string
   rateFrequency?: string
+  interestModelSnapshot?: Record<string, unknown>
+  repaymentModelSnapshot?: Record<string, unknown>
+  createdBy?: string
+  submittedForApprovalAt?: string
+  projectedCost?: ProjectedCost
+  verdict?: 'green' | 'amber' | 'red'
+  benchmarkRate?: string
   createdAt: string
+}
+
+export interface ExposureSnapshot {
+  lenderPrincipal: string
+  lenderLoanCount: number
+  portfolioTotalPrincipal: string
+  lenderPctOfPortfolio: string
+}
+
+export interface LoanExposure {
+  lenderId: string
+  lenderName: string
+  portfolioCurrency: string
+  concentrationThresholdPct: number
+  isHighConcentration: boolean
+  current: ExposureSnapshot
+  projected: ExposureSnapshot
+}
+
+export interface ProjectedCost {
+  totalInterest: string
+  maturityAmount: string
+  periodicRepayment?: string
+  effectiveRate?: string
+  schedule: ProjectedScheduleEntry[]
+}
+
+export interface ProjectedScheduleEntry {
+  periodNumber: number
+  dueDate: string
+  principalDue: string
+  interestDue: string
+  totalDue: string
+  outstandingBalance: string
+  isGracePeriod: boolean
 }
 
 export interface RepaymentScheduleEntry {

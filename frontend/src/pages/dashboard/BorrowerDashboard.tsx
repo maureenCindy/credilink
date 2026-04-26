@@ -324,6 +324,7 @@ export default function BorrowerDashboardPage() {
   const [tab, setTab] = useState<'overview' | 'calendar'>('overview')
   const portfolios = usePortfolios()
   const portfolioLoading = usePortfolioStore((s) => s.isLoading)
+  const portfolioHasFetched = usePortfolioStore((s) => s.hasFetched)
   const onboardingComplete = usePortfolioStore((s) => s.onboardingComplete)
   const { data: d, isLoading, isError } = useDashboard()
   const currency = usePortfolioCurrency()
@@ -333,8 +334,13 @@ export default function BorrowerDashboardPage() {
     usePortfolioStore.getState().setOnboardingComplete(true)
   }
 
-  // Show onboarding wizard only if no portfolio exists (and not still loading)
-  if (!portfolioLoading && portfolios.length === 0) {
+  // Wait for the initial portfolio fetch before deciding what to show
+  if (!portfolioHasFetched || portfolioLoading) {
+    return <div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>
+  }
+
+  // Show onboarding wizard only if no portfolio exists
+  if (portfolios.length === 0) {
     return <Suspense fallback={<div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>}><GettingStartedPage key="onboarding" /></Suspense>
   }
 

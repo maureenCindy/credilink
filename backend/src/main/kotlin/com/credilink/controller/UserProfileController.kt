@@ -31,6 +31,26 @@ class UserProfileController(
         return ResponseEntity.ok(ApiResponse(data = user.toResponse(role), message = "Success", status = 200))
     }
 
+    @GetMapping("/users")
+    fun listUsers(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "100") size: Int,
+    ): ResponseEntity<ApiResponse<List<Any>>> {
+        val auth = AuthContext.current()
+        val pageable = org.springframework.data.domain.PageRequest.of(page, size)
+        val tenant = tenantRepository.findById(auth.tenantId).orElseThrow()
+        val result = userRepository.findByTenantId(auth.tenantId, pageable)
+        val data = result.content.map {
+            val role = if (tenant.ownerUserId == it.id) "OWNER" else "STAFF"
+            it.toResponse(role)
+        }
+        val pagination = com.credilink.dto.response.PaginationInfo(
+            page = result.number, size = result.size, totalElements = result.totalElements,
+            totalPages = result.totalPages, isFirst = result.isFirst, isLast = result.isLast,
+        )
+        return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200, pagination = pagination))
+    }
+
     @PatchMapping("/users/me")
     fun updateMe(@RequestBody body: Map<String, String?>): ResponseEntity<ApiResponse<Any>> {
         val auth = AuthContext.current()

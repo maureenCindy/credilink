@@ -26,3 +26,12 @@ data class CreateExchangeRateRequest(
     @field:Size(max = 30, message = "Effective date must be at most 30 characters")
     val effectiveDate: String
 )
+
+data class UpdateExchangeRateRequest(
+    @field:NotNull(message = "Rate is required")
+    @field:DecimalMin(value = "0.000001", message = "Rate must be positive")
+    val rate: BigDecimal,
+
+    @field:Size(max = 255, message = "Source must be at most 255 characters")
+    val source: String? = null,
+)

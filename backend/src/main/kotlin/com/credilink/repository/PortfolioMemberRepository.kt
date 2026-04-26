@@ -20,4 +20,10 @@ interface PortfolioMemberRepository : JpaRepository<PortfolioMember, UUID> {
     fun findByPortfolioIdAndUserId(portfolioId: UUID, userId: UUID): PortfolioMember?
     fun countByPortfolioId(portfolioId: UUID): Long
     fun existsByPortfolioIdAndUserId(portfolioId: UUID, userId: UUID): Boolean
+
+    @Query(
+        "SELECT m.userId FROM PortfolioMember m " +
+        "WHERE m.portfolio.id = :portfolioId AND m.portfolioRole.name IN :roleNames AND m.status <> 'Pending'"
+    )
+    fun findUserIdsByPortfolioIdAndRoleNames(portfolioId: UUID, roleNames: List<String>): List<UUID>
 }

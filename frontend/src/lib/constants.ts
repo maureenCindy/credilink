@@ -35,8 +35,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Reports', path: '/reports', icon: 'BarChart3', entity: 'reports', group: 'Manage' },
   { label: 'Analytics', path: '/analytics', icon: 'TrendingUp', entity: 'analytics', group: 'Manage' },
   { label: 'Loan Calculator', path: '/loan-preview', icon: 'Calculator', group: 'Manage' },
+  { label: 'Exchange Rates', path: '/exchange-rates', icon: 'ArrowRightLeft', group: 'Manage' },
   { label: 'Portfolio Settings', path: '/portfolio-settings', icon: 'SlidersHorizontal', entity: 'settings', group: 'Manage' },
-  { label: 'Audit Log', path: '/audit-logs', icon: 'ScrollText', entity: 'auditlogs', group: 'Manage' },
 ]
 
 /* ─── Date & Time constants ─── */

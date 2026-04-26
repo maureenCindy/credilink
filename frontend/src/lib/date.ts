@@ -8,9 +8,21 @@ const DATE_FORMAT_MAP: Record<string, string> = {
   'YYYY-MM-DD': 'yyyy-MM-dd',
 }
 
+/**
+ * Active portfolio's preferred date format. Subscribed to by `usePortfolioDateFormat`
+ * (or any other source of truth) so that bare `formatDate(date)` calls use the
+ * tenant's chosen format without every caller having to pass it.
+ */
+let activeDateFormat: string | undefined
+
+export function setActiveDateFormat(dateFormat: string | undefined) {
+  activeDateFormat = dateFormat
+}
+
 function toDateFnsPattern(dateFormat?: string): string {
-  if (!dateFormat) return 'MMM d, yyyy'
-  return DATE_FORMAT_MAP[dateFormat] ?? 'MMM d, yyyy'
+  const resolved = dateFormat ?? activeDateFormat
+  if (!resolved) return 'MMM d, yyyy'
+  return DATE_FORMAT_MAP[resolved] ?? 'MMM d, yyyy'
 }
 
 function toDate(date: string | Date): Date | null {

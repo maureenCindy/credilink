@@ -27,7 +27,8 @@ class LoanController(
     private val loanService: LoanService,
     private val repaymentService: RepaymentService,
     private val loanPreviewService: LoanPreviewService,
-    private val staffPermissionService: StaffPermissionService
+    private val staffPermissionService: StaffPermissionService,
+    private val paymentService: com.credilink.service.PaymentService,
 ) {
     private fun shaperFor(auth: AuthContext) =
         staffPermissionService.getResponseShaper(auth.userId, auth.tenantId, auth.role)
@@ -86,6 +87,17 @@ class LoanController(
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan activated", status = 200))
     }
 
+    @PatchMapping("/{id}")
+    @RequiresPermission(resource = "loans", action = "update")
+    fun updateDraftLoan(
+        @PathVariable id: UUID,
+        @Valid @RequestBody request: com.credilink.dto.request.UpdateDraftLoanRequest
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val auth = AuthContext.current()
+        val loan = loanService.updateDraftLoan(id, auth.tenantId, request)
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Draft updated", status = 200))
+    }
+
     @PatchMapping("/{id}/confirm-agreement")
     @RequiresPermission(resource = "loans", action = "activate")
     fun confirmAgreement(
@@ -103,9 +115,22 @@ class LoanController(
         @RequestBody(required = false) body: Map<String, String?>?
     ): ResponseEntity<ApiResponse<LoanResponse>> {
         val auth = AuthContext.current()
-        val reason = body?.get("reason")?.let { com.credilink.enums.ClosureReason.valueOf(it) } ?: com.credilink.enums.ClosureReason.MATURED
-        val loan = loanService.closeLoan(id, auth.tenantId, auth.userId, reason)
+        val reason = body?.get("reason")?.let { com.credilink.enums.ClosureReason.valueOf(it) } ?: com.credilink.enums.ClosureReason.FULLY_REPAID
+        val note = body?.get("note")
+        val loan = loanService.closeLoan(id, auth.tenantId, auth.userId, reason, note)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan closed", status = 200))
+    }
+
+    @PatchMapping("/{id}/reopen")
+    @RequiresPermission(resource = "loans", action = "close")
+    fun reopenLoan(
+        @PathVariable id: UUID,
+        @RequestBody(required = false) body: Map<String, String?>?
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val auth = AuthContext.current()
+        val note = body?.get("note")
+        val loan = loanService.reopenLoan(id, auth.tenantId, auth.userId, note)
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan re-opened", status = 200))
     }
 
     @GetMapping("/{id}/status-history")
@@ -115,6 +140,38 @@ class LoanController(
     ): ResponseEntity<ApiResponse<List<LoanStatusHistory>>> {
         val history = loanService.getLoanStatusHistory(id)
         return ResponseEntity.ok(ApiResponse(data = history, message = "Success", status = 200))
+    }
+
+    @PostMapping("/{id}/repayments")
+    @RequiresPermission(resource = "payments", action = "create")
+    fun recordRepayment(
+        @PathVariable id: UUID,
+        @Valid @RequestBody request: com.credilink.dto.request.RecordRepaymentRequest,
+    ): ResponseEntity<ApiResponse<com.credilink.dto.response.PaymentResponse>> {
+        val auth = AuthContext.current()
+        val payment = paymentService.recordRepayment(id, auth.tenantId, request, auth.userId)
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse(data = payment, message = "Repayment recorded", status = 201))
+    }
+
+    @GetMapping("/{id}/exposure")
+    @RequiresPermission(resource = "loans", action = "read")
+    fun getLoanExposure(
+        @PathVariable id: UUID
+    ): ResponseEntity<ApiResponse<com.credilink.dto.response.LoanExposureResponse>> {
+        val auth = AuthContext.current()
+        val exposure = loanService.getLoanExposure(id, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = exposure, message = "Success", status = 200))
+    }
+
+    @GetMapping("/{id}/activity")
+    @RequiresPermission(resource = "loans", action = "read")
+    fun getLoanActivity(
+        @PathVariable id: UUID
+    ): ResponseEntity<ApiResponse<List<com.credilink.dto.response.LoanActivityEvent>>> {
+        val auth = AuthContext.current()
+        val events = loanService.getLoanActivity(id, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = events, message = "Success", status = 200))
     }
 
     @PatchMapping("/{id}/notes")

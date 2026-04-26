@@ -19,7 +19,6 @@ import {
 } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
 import { CURRENCIES as CURRENCIES_FOR_PROFILE } from '@/lib/currency'
-import { usePortfolioCurrency } from '@/stores/portfolio.store'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import apiClient from '@/api/client'
 import type { ApiResponse } from '@/types/api.types'
@@ -1335,25 +1334,31 @@ function FinancialProfileSection() {
     >
       {!editing ? (
         hasProfile ? (
-          <div className="grid gap-4 sm:grid-cols-4">
-            <div className="rounded-lg border bg-muted/30 p-4">
-              <p className="text-xs font-medium text-muted-foreground">Currency</p>
-              <p className="mt-1 text-lg font-semibold">{incomeCcy}</p>
+          <>
+            <div className="grid gap-4 sm:grid-cols-4">
+              <div className="rounded-lg border bg-muted/30 p-4">
+                <p className="text-xs font-medium text-muted-foreground">Currency</p>
+                <p className="mt-1 text-lg font-semibold">{incomeCcy}</p>
+              </div>
+              <div className="rounded-lg border bg-muted/30 p-4">
+                <p className="text-xs font-medium text-muted-foreground">Monthly Income</p>
+                <p className="mt-1 text-lg font-semibold">{formatCurrency(user.monthlyIncome!, incomeCcy, 0)}</p>
+              </div>
+              <div className="rounded-lg border bg-muted/30 p-4">
+                <p className="text-xs font-medium text-muted-foreground">Monthly Expenses</p>
+                <p className="mt-1 text-lg font-semibold">{formatCurrency(user.monthlyExpenses ?? '0', incomeCcy, 0)}</p>
+              </div>
+              <div className="rounded-lg border bg-muted/30 p-4">
+                <p className="text-xs font-medium text-muted-foreground">Max Safe Instalment</p>
+                <p className="mt-1 text-lg font-semibold text-emerald-600 dark:text-emerald-400">{maxSafe != null ? formatCurrency(maxSafe, incomeCcy, 0) : '—'}</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{((parseFloat(user.safeInstallmentRatio ?? '0.25')) * 100).toFixed(0)}% of {disposable != null ? formatCurrency(disposable, incomeCcy, 0) : '—'} disposable</p>
+              </div>
             </div>
-            <div className="rounded-lg border bg-muted/30 p-4">
-              <p className="text-xs font-medium text-muted-foreground">Monthly Income</p>
-              <p className="mt-1 text-lg font-semibold">{formatCurrency(user.monthlyIncome!, incomeCcy, 0)}</p>
-            </div>
-            <div className="rounded-lg border bg-muted/30 p-4">
-              <p className="text-xs font-medium text-muted-foreground">Monthly Expenses</p>
-              <p className="mt-1 text-lg font-semibold">{formatCurrency(user.monthlyExpenses ?? '0', incomeCcy, 0)}</p>
-            </div>
-            <div className="rounded-lg border bg-muted/30 p-4">
-              <p className="text-xs font-medium text-muted-foreground">Max Safe Instalment</p>
-              <p className="mt-1 text-lg font-semibold text-emerald-600 dark:text-emerald-400">{maxSafe != null ? formatCurrency(maxSafe, incomeCcy, 0) : '—'}</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">{((parseFloat(user.safeInstallmentRatio ?? '0.25')) * 100).toFixed(0)}% of {disposable != null ? formatCurrency(disposable, incomeCcy, 0) : '—'} disposable</p>
-            </div>
-          </div>
+            <p className="mt-3 text-[12px] text-muted-foreground">
+              For affordability checks in portfolios with a different currency, set the conversion on the{' '}
+              <a href="/exchange-rates" className="text-primary hover:underline">Exchange Rates page</a>.
+            </p>
+          </>
         ) : (
           <div className="flex items-start gap-3 rounded-lg border border-dashed p-4">
             <Wallet className="h-5 w-5 text-muted-foreground mt-0.5" />

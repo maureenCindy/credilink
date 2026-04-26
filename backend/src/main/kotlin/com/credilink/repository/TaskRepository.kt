@@ -26,7 +26,7 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     fun countByParentTaskIdAndTenantId(parentTaskId: UUID, tenantId: UUID): Long
     fun countByParentTaskIdAndTenantIdAndStatus(parentTaskId: UUID, tenantId: UUID, status: TaskStatus): Long
     fun findByParentTaskIdAndTenantId(parentTaskId: UUID, tenantId: UUID): List<Task>
-    fun findByLoanIdAndTenantIdAndParentTaskIdIsNull(loanId: UUID, tenantId: UUID): Task?
+    fun findByLoanIdAndTenantIdAndParentTaskIdIsNull(loanId: UUID, tenantId: UUID): List<Task>
     fun findByLoanIdAndTenantIdAndCategoryAndStatusIn(loanId: UUID, tenantId: UUID, category: TaskCategory, statuses: List<TaskStatus>): List<Task>
     fun findByLoanIdAndDueDateAndCategory(loanId: UUID, dueDate: LocalDate, category: TaskCategory): Task?
     fun findByTenantIdAndDueDate(tenantId: UUID, dueDate: LocalDate): List<Task>

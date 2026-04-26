@@ -60,6 +60,10 @@ class LoanService(
     private val loanStatusHistoryRepository: com.credilink.repository.LoanStatusHistoryRepository,
     private val lifecycleStageService: LifecycleStageService,
     private val loanProductRepository: LoanProductRepository,
+    private val loanApprovalService: LoanApprovalService,
+    private val auditLogRepository: com.credilink.repository.AuditLogRepository,
+    private val loanApprovalRepository: com.credilink.repository.LoanApprovalRepository,
+    private val paymentRepository: com.credilink.repository.PaymentRepository,
 ) {
     @Transactional(readOnly = true)
     fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS, portfolioId: UUID? = null): Pair<List<LoanResponse>, PaginationInfo> {
@@ -90,6 +94,138 @@ class LoanService(
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
         return loan.toResponse(masker = masker)
+    }
+
+    @Transactional(readOnly = true)
+    fun getLoanExposure(id: UUID, tenantId: UUID): com.credilink.dto.response.LoanExposureResponse {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+        val portfolio = loan.portfolio ?: throw BadRequestException("Loan is not in a portfolio")
+        val lender = loan.lender ?: throw BadRequestException("Loan has no lender")
+        val portfolioId = portfolio.id!!
+        val lenderId = lender.id!!
+
+        val currentLenderPrincipal = loanRepository
+            .sumPrincipalByPortfolioIdAndLenderIdAndStatus(portfolioId, lenderId, LoanStatus.ACTIVE)
+            ?: BigDecimal.ZERO
+        val currentLenderLoanCount = loanRepository
+            .countByPortfolioIdAndLenderIdAndStatus(portfolioId, lenderId, LoanStatus.ACTIVE)
+            .toInt()
+        val currentPortfolioPrincipal = loanRepository
+            .sumPrincipalByPortfolioIdAndStatus(portfolioId, LoanStatus.ACTIVE)
+            ?: BigDecimal.ZERO
+
+        val isDraft = loan.status == LoanStatus.DRAFT
+        val thisLoanPrincipal = loan.principalAmount ?: BigDecimal.ZERO
+        val projectedLenderPrincipal = if (isDraft) currentLenderPrincipal.add(thisLoanPrincipal) else currentLenderPrincipal
+        val projectedLenderLoanCount = if (isDraft) currentLenderLoanCount + 1 else currentLenderLoanCount
+        val projectedPortfolioPrincipal = if (isDraft) currentPortfolioPrincipal.add(thisLoanPrincipal) else currentPortfolioPrincipal
+
+        fun pct(numerator: BigDecimal, denominator: BigDecimal): String {
+            if (denominator.compareTo(BigDecimal.ZERO) == 0) return "0"
+            return numerator.multiply(BigDecimal("100"))
+                .divide(denominator, 2, java.math.RoundingMode.HALF_UP)
+                .toPlainString()
+        }
+
+        val threshold = 40
+        val projectedPct = pct(projectedLenderPrincipal, projectedPortfolioPrincipal)
+        val isHigh = projectedPct.toBigDecimal() > BigDecimal(threshold)
+
+        return com.credilink.dto.response.LoanExposureResponse(
+            lenderId = lenderId.toString(),
+            lenderName = "${lender.firstName ?: ""} ${lender.surname ?: ""}".trim(),
+            portfolioCurrency = portfolio.defaultCurrency,
+            concentrationThresholdPct = threshold,
+            isHighConcentration = isHigh,
+            current = com.credilink.dto.response.ExposureSnapshot(
+                lenderPrincipal = currentLenderPrincipal.toPlainString(),
+                lenderLoanCount = currentLenderLoanCount,
+                portfolioTotalPrincipal = currentPortfolioPrincipal.toPlainString(),
+                lenderPctOfPortfolio = pct(currentLenderPrincipal, currentPortfolioPrincipal),
+            ),
+            projected = com.credilink.dto.response.ExposureSnapshot(
+                lenderPrincipal = projectedLenderPrincipal.toPlainString(),
+                lenderLoanCount = projectedLenderLoanCount,
+                portfolioTotalPrincipal = projectedPortfolioPrincipal.toPlainString(),
+                lenderPctOfPortfolio = projectedPct,
+            ),
+        )
+    }
+
+    @Transactional(readOnly = true)
+    fun getLoanActivity(id: UUID, tenantId: UUID): List<com.credilink.dto.response.LoanActivityEvent> {
+        loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        val events = mutableListOf<com.credilink.dto.response.LoanActivityEvent>()
+
+        // 1. Status history (loan_status_history table)
+        loanStatusHistoryRepository.findByLoanIdOrderByChangedAtDesc(id).forEach { entry ->
+            events += com.credilink.dto.response.LoanActivityEvent(
+                id = "status-${entry.id}",
+                type = "STATUS_CHANGE",
+                timestamp = entry.changedAt.toString(),
+                title = if (entry.fromStatus.isNullOrBlank())
+                    "Loan created as ${entry.toStatus}"
+                else
+                    "Status changed: ${entry.fromStatus} → ${entry.toStatus}",
+                description = entry.reason,
+                actorId = entry.changedBy?.toString(),
+            )
+        }
+
+        // 2. Audit logs scoped to this loan
+        val pageReq = org.springframework.data.domain.PageRequest.of(0, 200)
+        val auditPage = auditLogRepository
+            .findByTenantIdAndEntityTypeAndEntityIdOrderByCreatedAtDesc(tenantId, "Loan", id, pageReq)
+        auditPage.content.forEach { log ->
+            val type = when (log.action?.name) {
+                "CREATE" -> "CREATED"
+                "UPDATE" -> "UPDATED"
+                "APPROVE" -> "APPROVED"
+                "REJECT" -> "REJECTED"
+                "STATUS_CHANGE" -> "STATUS_CHANGE"
+                else -> "OTHER"
+            }
+            // Skip duplicates: status changes already covered above
+            if (type == "STATUS_CHANGE") return@forEach
+            events += com.credilink.dto.response.LoanActivityEvent(
+                id = "audit-${log.id}",
+                type = type,
+                timestamp = log.createdAt?.toString() ?: java.time.Instant.now().toString(),
+                title = log.description ?: log.action?.name ?: "Activity",
+                actorId = log.userId?.toString(),
+            )
+        }
+
+        // 3. Payment audit logs (entityType=Payment, scoped to this loan's payment IDs)
+        val paymentIds = paymentRepository.findByLoanId(id).mapNotNull { it.id }
+        paymentIds.forEach { paymentId ->
+            val pagePayments = auditLogRepository
+                .findByTenantIdAndEntityTypeAndEntityIdOrderByCreatedAtDesc(tenantId, "Payment", paymentId, pageReq)
+            pagePayments.content.forEach { log ->
+                events += com.credilink.dto.response.LoanActivityEvent(
+                    id = "audit-${log.id}",
+                    type = "PAYMENT",
+                    timestamp = log.createdAt?.toString() ?: java.time.Instant.now().toString(),
+                    title = log.description ?: "Payment activity",
+                    actorId = log.userId?.toString(),
+                )
+            }
+        }
+
+        // Resolve actor emails
+        val userIds = events.mapNotNull { it.actorId }.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.distinct()
+        val emails = if (userIds.isNotEmpty()) {
+            userRepository.findAllById(userIds).associate { it.id!! to (it.email ?: "") }
+        } else emptyMap()
+
+        return events
+            .map { e ->
+                e.copy(actorEmail = e.actorId?.let { runCatching { UUID.fromString(it) }.getOrNull() }?.let { emails[it] })
+            }
+            .sortedByDescending { it.timestamp }
     }
 
     @Transactional
@@ -174,6 +310,11 @@ class LoanService(
             "gracePeriodDuration" to (product?.gracePeriodDuration ?: 0),
         ) else null
 
+        // Resolve disbursement + maturity. Disbursement defaults to today; maturity = disbursement + tenor.
+        val resolvedDisbursementDate = request.disbursementDate?.let { LocalDate.parse(it) } ?: LocalDate.now()
+        val resolvedMaturityDate = resolvedDisbursementDate.plusMonths(resolvedTenorMonths.toLong())
+        val resolvedTenorDays = ChronoUnit.DAYS.between(resolvedDisbursementDate, resolvedMaturityDate).toInt()
+
         // Create loan as DRAFT
         val loan = Loan().apply {
             this.tenantId = tenantId
@@ -186,9 +327,12 @@ class LoanService(
             principalAmount = request.principalAmount
             interestRate = resolvedRate
             repaymentPeriods = resolvedPeriods
+            disbursementDate = resolvedDisbursementDate
+            maturityDate = resolvedMaturityDate
+            tenorDays = resolvedTenorDays
+            tenorMonths = BigDecimal(resolvedTenorMonths)
             status = LoanStatus.DRAFT
             notes = request.notes
-            assignedRole = request.assignedRole
             assignedTo = request.assignedOfficerId?.let { UUID.fromString(it) }
             this.createdBy = createdBy
 
@@ -220,6 +364,99 @@ class LoanService(
     }
 
     @Transactional
+    fun updateDraftLoan(id: UUID, tenantId: UUID, request: com.credilink.dto.request.UpdateDraftLoanRequest): LoanResponse {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+        if (loan.status != LoanStatus.DRAFT) {
+            throw BadRequestException("Only DRAFT loans can be edited")
+        }
+
+        // Resolve product if changing
+        val product = request.loanProductId?.let {
+            loanProductRepository.findByIdAndTenantId(UUID.fromString(it), tenantId)
+                ?: throw ResourceNotFoundException("Loan product not found")
+        }
+        if (product != null) loan.loanProduct = product
+
+        // Apply scalars
+        request.currency?.let { loan.currency = it }
+        request.proceeds?.let { loan.proceeds = it }
+        request.principalAmount?.let { loan.principalAmount = it }
+        request.interestRate?.let { loan.interestRate = it }
+        request.interestMethod?.let { /* tracked via snapshot below */ }
+        request.notes?.let { loan.notes = it }
+        request.assignedOfficerId?.let { loan.assignedTo = UUID.fromString(it) }
+        request.rateFrequency?.let { loan.rateFrequency = it }
+        request.paymentFrequency?.let { loan.paymentFrequency = it.name }
+
+        // Tenor / dates — recompute as a unit when any of them change
+        val newTenor = request.tenorMonths
+        val newDisbStr = request.disbursementDate
+        if (newTenor != null || newDisbStr != null) {
+            val tenorMonths = newTenor ?: loan.tenorMonths?.toInt() ?: loan.repaymentPeriods ?: 12
+            val disbursementDate = newDisbStr?.let { LocalDate.parse(it) } ?: loan.disbursementDate ?: LocalDate.now()
+            val maturityDate = disbursementDate.plusMonths(tenorMonths.toLong())
+            loan.disbursementDate = disbursementDate
+            loan.maturityDate = maturityDate
+            loan.tenorMonths = BigDecimal(tenorMonths)
+            loan.tenorDays = ChronoUnit.DAYS.between(disbursementDate, maturityDate).toInt()
+
+            // Recompute repayment periods from frequency
+            val freq = request.paymentFrequency
+                ?: loan.paymentFrequency?.let { runCatching { PaymentFrequency.valueOf(it) }.getOrNull() }
+            if (freq != null) loan.repaymentPeriods = DateAdvancer.periodsFromTenor(tenorMonths, freq)
+            else if (newTenor != null) loan.repaymentPeriods = newTenor
+        }
+        request.repaymentPeriods?.let { loan.repaymentPeriods = it }
+
+        // Refresh snapshots if any product-engine field changed
+        val touchesEngine = listOf(
+            request.interestMethod, request.compoundingFrequency, request.paymentFrequency,
+            request.principalPaymentType, product
+        ).any { it != null }
+        if (touchesEngine) {
+            val method = request.interestMethod
+                ?: (loan.interestModelSnapshot?.get("interestMethod") as? String)?.let { InterestMethod.valueOf(it) }
+                ?: product?.interestMethod
+            val compounding = request.compoundingFrequency
+                ?: (loan.interestModelSnapshot?.get("compoundingFrequency") as? String)?.let { runCatching { CompoundingFrequency.valueOf(it) }.getOrNull() }
+                ?: product?.compoundingFrequency
+            val pType = request.principalPaymentType
+                ?: (loan.repaymentModelSnapshot?.get("principalPaymentType") as? String)?.let { PrincipalPaymentType.valueOf(it) }
+                ?: product?.principalPaymentType
+            val freq = request.paymentFrequency
+                ?: loan.paymentFrequency?.let { runCatching { PaymentFrequency.valueOf(it) }.getOrNull() }
+                ?: product?.defaultPaymentFrequency
+            if (method != null && pType != null && freq != null) {
+                loan.interestModelSnapshot = mapOf(
+                    "interestMethod" to method.name,
+                    "compoundingFrequency" to (compounding?.name ?: ""),
+                    "rateType" to "FIXED",
+                )
+                loan.repaymentModelSnapshot = mapOf(
+                    "paymentFrequency" to freq.name,
+                    "principalPaymentType" to pType.name,
+                    "interestPaymentTiming" to (product?.interestPaymentTiming?.name ?: InterestPaymentTiming.PERIODIC.name),
+                    "gracePeriodType" to (product?.gracePeriodType?.name ?: GracePeriodType.NONE.name),
+                    "gracePeriodDuration" to (product?.gracePeriodDuration ?: 0),
+                )
+                loan.paymentFrequency = freq.name
+            }
+        }
+
+        val saved = loanRepository.save(loan)
+        val auth = try { AuthContext.current() } catch (_: IllegalStateException) { null }
+        if (auth != null) {
+            auditService.log(
+                tenantId = tenantId, userId = auth.userId, action = AuditAction.UPDATE,
+                entityType = "Loan", entityId = saved.id,
+                description = "Updated draft loan ${saved.loanCode}"
+            )
+        }
+        return saved.toResponse()
+    }
+
+    @Transactional
     fun activateLoan(id: UUID, tenantId: UUID, activateRequest: ActivateLoanRequest? = null): LoanResponse {
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
@@ -228,21 +465,23 @@ class LoanService(
             throw BadRequestException("Only DRAFT loans can be activated")
         }
 
-        val portfolioId = loan.portfolio?.id
+        // Approval gate — no-op when portfolio.requiredApprovers == 0
+        loanApprovalService.assertActivatable(id, tenantId)
+
         val auth = try { AuthContext.current() } catch (_: IllegalStateException) { null }
 
-        // Set dates from request or defaults
-        val disbursementDate = if (activateRequest?.disbursementDate != null)
-            LocalDate.parse(activateRequest.disbursementDate) else LocalDate.now()
-        val maturityDate = if (activateRequest?.maturityDate != null)
-            LocalDate.parse(activateRequest.maturityDate)
-        else disbursementDate.plusMonths(loan.repaymentPeriods?.toLong() ?: 12)
+        // Resolve dates: request override > existing draft values > today + tenor fallback
+        val disbursementDate = activateRequest?.disbursementDate?.let { LocalDate.parse(it) }
+            ?: loan.disbursementDate
+            ?: LocalDate.now()
+        val maturityDate = activateRequest?.maturityDate?.let { LocalDate.parse(it) }
+            ?: loan.maturityDate
+            ?: disbursementDate.plusMonths(loan.repaymentPeriods?.toLong() ?: 12)
 
         if (!maturityDate.isAfter(disbursementDate)) {
             throw BadRequestException("Maturity date must be after disbursement date")
         }
 
-        // Calculate tenor and interest with real dates
         loan.disbursementDate = disbursementDate
         loan.maturityDate = maturityDate
         val tenorDays = ChronoUnit.DAYS.between(disbursementDate, maturityDate).toInt()
@@ -252,7 +491,9 @@ class LoanService(
 
         // Calculate interest — legacy path only (product-based loans defer to performActivation)
         if (loan.loanProduct == null) {
-            val annualRateDecimal = loan.interestRate!!.divide(BigDecimal("100"), 10, java.math.RoundingMode.HALF_UP)
+            val annualRateDecimal = loan.interestRate!!
+                .divide(BigDecimal("100"), 10, java.math.RoundingMode.HALF_UP)
+                .let { if (loan.rateFrequency.equals("PM", ignoreCase = true)) it.multiply(BigDecimal("12")) else it }
             @Suppress("DEPRECATION")
             val calcResult = InterestCalculator.calculate(
                 model = loan.interestModel!!,
@@ -316,7 +557,9 @@ class LoanService(
             // Product-based: use new engine
             val snapshot = savedLoan.repaymentModelSnapshot!!
             val interestSnapshot = savedLoan.interestModelSnapshot!!
-            val annualRate = savedLoan.interestRate!!.divide(BigDecimal("100"), 10, java.math.RoundingMode.HALF_UP)
+            val annualRate = savedLoan.interestRate!!
+                .divide(BigDecimal("100"), 10, java.math.RoundingMode.HALF_UP)
+                .let { if (savedLoan.rateFrequency.equals("PM", ignoreCase = true)) it.multiply(BigDecimal("12")) else it }
 
             val input = LoanCalculationEngine.Input(
                 principal = savedLoan.principalAmount!!,
@@ -369,19 +612,26 @@ class LoanService(
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
-        if (loan.status != LoanStatus.DRAFT) {
-            throw BadRequestException("Only DRAFT loans can be deleted")
+        // DRAFT — freely deletable. CLOSED — only when closure reason is CANCELLED (recorded in error).
+        // ACTIVE or CLOSED with another reason — preserve history; user must re-open and edit instead.
+        val isCancelledClosure = loan.status == LoanStatus.CLOSED && loan.closureReason == ClosureReason.CANCELLED
+        if (loan.status != LoanStatus.DRAFT && !isCancelledClosure) {
+            throw BadRequestException(
+                "Only DRAFT loans, or CLOSED loans cancelled in error, can be deleted. " +
+                "To remove an active or completed loan, re-open it first or change closure reason."
+            )
         }
 
         loanRepository.delete(loan)
 
+        val descriptor = if (loan.status == LoanStatus.DRAFT) "draft" else "cancelled"
         auditService.log(
             tenantId = tenantId,
             userId = deletedBy,
             action = AuditAction.DELETE,
             entityType = "Loan",
             entityId = id,
-            description = "Deleted draft loan: ${loan.loanCode}"
+            description = "Deleted $descriptor loan: ${loan.loanCode}"
         )
     }
 
@@ -450,7 +700,7 @@ class LoanService(
     }
 
     @Transactional
-    fun closeLoan(id: UUID, tenantId: UUID, userId: UUID, reason: ClosureReason = ClosureReason.MATURED): LoanResponse {
+    fun closeLoan(id: UUID, tenantId: UUID, userId: UUID, reason: ClosureReason = ClosureReason.FULLY_REPAID, note: String? = null): LoanResponse {
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
@@ -458,19 +708,22 @@ class LoanService(
             throw BadRequestException("Only ACTIVE loans can be closed")
         }
 
+        val fromStatus = loan.status.name
         loan.status = LoanStatus.CLOSED
         loan.closureReason = reason
         val saved = loanRepository.save(loan)
+        recordStatusChange(saved.id!!, fromStatus, LoanStatus.CLOSED.name, userId, note ?: "Closed: ${reason.name.lowercase().replace('_', ' ')}")
 
-        // Auto-complete parent task
-        val parentTask = taskRepository.findByLoanIdAndTenantIdAndParentTaskIdIsNull(saved.id!!, tenantId)
-        if (parentTask != null && parentTask.status != TaskStatus.COMPLETED) {
-            val oldParentStatus = parentTask.status
+        // Auto-complete any open root-level tasks for this loan (one per category: document/repayment/custom).
+        val parentTasks = taskRepository.findByLoanIdAndTenantIdAndParentTaskIdIsNull(saved.id!!, tenantId)
+        val now = java.time.Instant.now()
+        parentTasks.filter { it.status != TaskStatus.COMPLETED }.forEach { parentTask ->
+            val oldStatus = parentTask.status
             parentTask.status = TaskStatus.COMPLETED
-            parentTask.completedAt = java.time.Instant.now()
+            parentTask.completedAt = now
             parentTask.completedBy = userId
             taskRepository.save(parentTask)
-            taskStatusHistoryService.recordStatusChange(parentTask, oldParentStatus, TaskStatus.COMPLETED, userId)
+            taskStatusHistoryService.recordStatusChange(parentTask, oldStatus, TaskStatus.COMPLETED, userId)
         }
 
         auditService.log(
@@ -479,7 +732,38 @@ class LoanService(
             action = AuditAction.UPDATE,
             entityType = "Loan",
             entityId = saved.id,
-            description = "Closed loan ${saved.loanCode}"
+            description = "Closed loan ${saved.loanCode}: ${reason.name.lowercase().replace('_', ' ')}${note?.let { " — $it" } ?: ""}"
+        )
+
+        val officerName = saved.assignedTo?.let {
+            userRepository.findById(it).orElse(null)?.let { u -> "${u.firstName ?: ""} ${u.lastName ?: ""}".trim() }
+        }
+        return saved.toResponse(officerName)
+    }
+
+    /** Re-open a CLOSED loan: status → ACTIVE, closureReason cleared. */
+    @Transactional
+    fun reopenLoan(id: UUID, tenantId: UUID, userId: UUID, note: String? = null): LoanResponse {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        if (loan.status != LoanStatus.CLOSED) {
+            throw BadRequestException("Only CLOSED loans can be re-opened")
+        }
+
+        val previousReason = loan.closureReason
+        loan.status = LoanStatus.ACTIVE
+        loan.closureReason = null
+        val saved = loanRepository.save(loan)
+        recordStatusChange(saved.id!!, "CLOSED", LoanStatus.ACTIVE.name, userId, note ?: "Re-opened (was: ${previousReason?.name?.lowercase()?.replace('_', ' ') ?: "—"})")
+
+        auditService.log(
+            tenantId = tenantId,
+            userId = userId,
+            action = AuditAction.UPDATE,
+            entityType = "Loan",
+            entityId = saved.id,
+            description = "Re-opened loan ${saved.loanCode}${note?.let { " — $it" } ?: ""}"
         )
 
         val officerName = saved.assignedTo?.let {

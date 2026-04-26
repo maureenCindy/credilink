@@ -27,4 +27,8 @@ interface ExchangeRateRepository : JpaRepository<ExchangeRate, UUID> {
     fun findTopByFromCurrencyAndToCurrencyAndTenantIdOrderByEffectiveDateDesc(
         from: String, to: String, tenantId: UUID
     ): ExchangeRate?
+
+    fun findByTenantIdAndFromCurrencyAndToCurrencyAndEffectiveDate(
+        tenantId: UUID, fromCurrency: String, toCurrency: String, effectiveDate: LocalDate
+    ): ExchangeRate?
 }

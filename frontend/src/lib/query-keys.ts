@@ -25,6 +25,7 @@ export const queryKeys = {
     list: (filters?: Record<string, unknown>) => [...queryKeys.loans.all, 'list', filters] as const,
     detail: (id: string) => [...queryKeys.loans.all, 'detail', id] as const,
     repayments: (id: string) => [...queryKeys.loans.all, id, 'repayments'] as const,
+    approvals: (id: string) => [...queryKeys.loans.all, id, 'approvals'] as const,
     statusCounts: ['loans', 'status-counts'] as const,
   },
   payments: {

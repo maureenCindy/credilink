@@ -11,6 +11,10 @@ import { queryKeys } from '@/lib/query-keys'
 import { LoanDetailSidebar } from './LoanDetailSidebar'
 import { LoanActionBar } from './LoanActionBar'
 import { ActivateLoanModal } from './ActivateLoanModal'
+import { PreActivationReview } from './PreActivationReview'
+import { ApprovalsCard } from './ApprovalsCard'
+import { RecordRepaymentModal } from './RecordRepaymentModal'
+import { useLoanApprovals } from '@/hooks/useLoanApprovals'
 import { ScheduleTab } from './tabs/ScheduleTab'
 import { PaymentHistoryTab } from './tabs/PaymentHistoryTab'
 import { DocumentsTab } from './tabs/DocumentsTab'
@@ -23,19 +27,20 @@ import { ChevronLeft } from 'lucide-react'
 
 // ── Tabs ──
 
-type TabId = 'schedule' | 'payment-history' | 'documents' | 'tasks' | 'comments' | 'activity'
+type TabId = 'schedule' | 'payment-history' | 'documents' | 'tasks' | 'comments' | 'approvals' | 'activity'
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'schedule', label: 'Repayment Schedule' },
-  { id: 'payment-history', label: 'Payment History' },
+  { id: 'payment-history', label: 'Payments' },
   { id: 'documents', label: 'Documents' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'comments', label: 'Comments' },
+  { id: 'approvals', label: 'Approvals' },
   { id: 'activity', label: 'Activity' },
 ]
 
 function isValidTab(tab: string | null): tab is TabId {
-  return tab === 'schedule' || tab === 'payment-history' || tab === 'documents' || tab === 'tasks' || tab === 'comments' || tab === 'activity'
+  return tab === 'schedule' || tab === 'payment-history' || tab === 'documents' || tab === 'tasks' || tab === 'comments' || tab === 'approvals' || tab === 'activity'
 }
 
 // ── Skeleton ──
@@ -107,8 +112,8 @@ export default function LoanDetailPage() {
 
   // Record payment modal
   // Mobile sidebar toggle
-  const [showSidebar, setShowSidebar] = useState(false)
   const [showActivateModal, setShowActivateModal] = useState(false)
+  const [showRepaymentModal, setShowRepaymentModal] = useState(false)
 
   const { data: loanData, isLoading, isError } = useLoan(id!)
   const { data: repaymentsData, isLoading: repaymentsLoading } = useRepayments(id!)
@@ -123,6 +128,18 @@ export default function LoanDetailPage() {
 
   const loan = loanData?.data
   const repayments = repaymentsData?.data ?? []
+
+  const { data: approvalSummary } = useLoanApprovals(id!)
+  const activateBlockedReason: string | null =
+    loan?.status === 'DRAFT' && approvalSummary && approvalSummary.requiredApprovers > 0 && approvalSummary.phase !== 'READY'
+      ? approvalSummary.phase === 'DRAFTING'
+        ? 'Submit for approval first'
+        : approvalSummary.phase === 'AWAITING'
+          ? `Awaiting ${approvalSummary.requiredApprovers - approvalSummary.approvedCount} more approver(s)`
+          : approvalSummary.phase === 'REJECTED'
+            ? 'Loan was rejected — address feedback and resubmit'
+            : null
+      : null
 
   // Document count for badge
   const { data: docsData } = useQuery({
@@ -140,13 +157,13 @@ export default function LoanDetailPage() {
   })
   const paymentCount = loanPaymentsData?.data?.length ?? 0
 
-  // Status history count for activity badge
-  const { data: statusHistoryData } = useQuery({
-    queryKey: ['loan-status-history', id],
-    queryFn: () => apiClient.get<ApiResponse<any[]>>(`/loans/${id}/status-history`).then((r) => r.data.data),
+  // Activity badge count — uses the unified activity feed (status changes + audit events) plus payments.
+  const { data: activityData } = useQuery({
+    queryKey: ['loan-activity', id],
+    queryFn: () => apiClient.get<ApiResponse<any[]>>(`/loans/${id}/activity`).then((r) => r.data.data),
     enabled: !!id,
   })
-  const activityCount = (statusHistoryData?.length ?? 0) + paymentCount
+  const activityCount = (activityData?.length ?? 0) + paymentCount
 
   // Task count for badge
   const { data: tasksData } = useTasks({ loanId: id!, size: 1 })
@@ -198,19 +215,33 @@ export default function LoanDetailPage() {
   const currency = loan.currency
   const isActive = loan.status === 'ACTIVE'
 
+  const isDraft = loan.status === 'DRAFT'
+
   return (
     <div className="min-h-[calc(100vh-64px)] overflow-y-auto p-4 sm:p-6">
 
         <LoanActionBar
           loanId={id!}
+          loanCode={loan.loanCode}
           loanStatus={loan.status}
+          closureReason={loan.closureReason}
+          riskState={loan.riskState}
           repaymentPeriods={loan.repaymentPeriods}
-          onToggleSidebar={() => setShowSidebar(!showSidebar)}
           onActivate={() => setShowActivateModal(true)}
+          onRecordRepayment={() => setShowRepaymentModal(true)}
+          activateBlockedReason={activateBlockedReason}
         />
 
         {showActivateModal && loan && (
           <ActivateLoanModal loan={loan} onClose={() => setShowActivateModal(false)} />
+        )}
+
+        {showRepaymentModal && loan && (
+          <RecordRepaymentModal
+            loan={loan}
+            schedule={repayments}
+            onClose={() => setShowRepaymentModal(false)}
+          />
         )}
 
         {/* Agreement workflow banner */}
@@ -249,38 +280,34 @@ export default function LoanDetailPage() {
           </div>
         )}
 
-        {/* 2-column layout */}
+        {/* Pre-activation review (DRAFT only) */}
+        {loan.status === 'DRAFT' && <PreActivationReview loan={loan} />}
+
+        {/* 2-column on lg+, stacked on mobile (sidebar appears above tabs) */}
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-[380px_1fr] print:grid-cols-1">
 
-          {/* ── Column 1: Sidebar content (desktop) ── */}
-          <div className="hidden lg:block">
-            <div className="sticky top-6 space-y-4">
+          {/* ── Column 1: Sidebar — always rendered, sticky on desktop ── */}
+          <div>
+            <div className="space-y-4 lg:sticky lg:top-6">
               <div className="overflow-hidden rounded-xl border bg-card">
                 <LoanDetailSidebar loan={loan} nextPayment={nextPayment} scheduleStats={scheduleStats} />
               </div>
             </div>
           </div>
 
-          {/* ── Column 1: Mobile overlay ── */}
-          {showSidebar && (
-            <div
-              className="fixed inset-0 z-40 bg-black/40 lg:hidden"
-              onClick={() => setShowSidebar(false)}
-            >
-              <div
-                className="absolute inset-y-0 left-0 w-full max-w-[85vw] overflow-y-auto bg-card shadow-xl sm:w-90"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <LoanDetailSidebar loan={loan} nextPayment={nextPayment} scheduleStats={scheduleStats} />
-              </div>
-            </div>
-          )}
-
           {/* ── Column 2: Tabs + content ── */}
           <div className="overflow-hidden rounded-xl border bg-card">
             {/* Tab bar */}
             <div className="flex items-center gap-0 overflow-x-auto border-b px-4 sm:px-5">
-              {TABS.map((tab) => {
+              {TABS
+                .filter((t) => !(isDraft && t.id === 'payment-history'))
+                .filter((t) => {
+                  // Approvals tab only while DRAFT and a workflow is configured.
+                  if (t.id !== 'approvals') return true
+                  if (!approvalSummary || approvalSummary.requiredApprovers <= 0) return false
+                  return approvalSummary.phase !== 'COMPLETED' && approvalSummary.phase !== 'NOT_APPLICABLE'
+                })
+                .map((tab) => {
                 const isActiveTab = activeTab === tab.id
                 let badge: string | null = null
                 if (tab.id === 'schedule' && scheduleStats?.overdue) badge = `${scheduleStats.overdue} overdue`
@@ -289,6 +316,12 @@ export default function LoanDetailPage() {
                 if (tab.id === 'documents' && docCount > 0) badge = String(docCount)
                 if (tab.id === 'tasks' && taskCount > 0) badge = String(taskCount)
                 if (tab.id === 'comments' && loan.notes) badge = '1'
+                if (tab.id === 'approvals' && approvalSummary) {
+                  badge = approvalSummary.phase === 'AWAITING' || approvalSummary.phase === 'DRAFTING'
+                    ? `${approvalSummary.approvedCount}/${approvalSummary.requiredApprovers}`
+                    : approvalSummary.phase === 'REJECTED' ? 'Rejected'
+                    : approvalSummary.phase === 'READY' || approvalSummary.phase === 'COMPLETED' ? '✓' : null
+                }
                 if (tab.id === 'activity' && activityCount > 0) badge = String(activityCount)
 
                 return (
@@ -328,6 +361,7 @@ export default function LoanDetailPage() {
                   repaymentsLoading={repaymentsLoading}
                   currency={currency}
                   loanStatus={loan.status}
+                  loan={loan}
                 />
               )}
 
@@ -348,6 +382,10 @@ export default function LoanDetailPage() {
 
               {activeTab === 'tasks' && (
                 <TasksTab loanId={id!} loanCurrency={loan?.currency} repaymentSchedule={repaymentsData?.data} />
+              )}
+
+              {activeTab === 'approvals' && (
+                <ApprovalsCard loan={loan} />
               )}
 
               {activeTab === 'comments' && (

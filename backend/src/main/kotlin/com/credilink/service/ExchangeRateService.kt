@@ -1,6 +1,7 @@
 package com.credilink.service
 
 import com.credilink.dto.request.CreateExchangeRateRequest
+import com.credilink.dto.request.UpdateExchangeRateRequest
 import com.credilink.dto.response.CurrencyLimitResponse
 import com.credilink.dto.response.ExchangeRateResponse
 import com.credilink.dto.response.PaginationInfo
@@ -64,27 +65,71 @@ class ExchangeRateService(
 
     @Transactional
     fun createRate(tenantId: UUID, request: CreateExchangeRateRequest, userId: UUID): ExchangeRateResponse {
-        val rate = ExchangeRate().apply {
-            this.tenantId = tenantId
-            fromCurrency = request.fromCurrency.uppercase()
-            toCurrency = request.toCurrency.uppercase()
-            this.rate = request.rate
-            source = request.source
-            effectiveDate = LocalDate.parse(request.effectiveDate)
-            createdBy = userId
+        val from = request.fromCurrency.uppercase()
+        val to = request.toCurrency.uppercase()
+        if (from == to) throw com.credilink.exception.BadRequestException("From and to currencies must differ")
+        val effectiveDate = LocalDate.parse(request.effectiveDate)
+
+        // Upsert — if a rate already exists for this pair on the same effective date, update it.
+        val existing = exchangeRateRepository.findByTenantIdAndFromCurrencyAndToCurrencyAndEffectiveDate(
+            tenantId, from, to, effectiveDate
+        )
+        val (saved, wasUpdate) = if (existing != null) {
+            existing.rate = request.rate
+            existing.source = request.source ?: existing.source
+            exchangeRateRepository.save(existing) to true
+        } else {
+            val rate = ExchangeRate().apply {
+                this.tenantId = tenantId
+                fromCurrency = from
+                toCurrency = to
+                this.rate = request.rate
+                source = request.source
+                this.effectiveDate = effectiveDate
+                createdBy = userId
+            }
+            exchangeRateRepository.save(rate) to false
         }
-        val saved = exchangeRateRepository.save(rate)
 
         auditService.log(
             tenantId = tenantId,
             userId = userId,
-            action = AuditAction.CREATE,
+            action = if (wasUpdate) AuditAction.UPDATE else AuditAction.CREATE,
             entityType = "ExchangeRate",
             entityId = saved.id,
-            description = "Created exchange rate: ${saved.fromCurrency}/${saved.toCurrency} = ${saved.rate}"
+            description = "${if (wasUpdate) "Updated" else "Created"} exchange rate: ${saved.fromCurrency}/${saved.toCurrency} = ${saved.rate}"
         )
 
         return saved.toResponse()
+    }
+
+    @Transactional
+    fun updateRate(id: UUID, tenantId: UUID, request: UpdateExchangeRateRequest, userId: UUID): ExchangeRateResponse {
+        val rate = exchangeRateRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Exchange rate not found")
+        rate.rate = request.rate
+        request.source?.let { rate.source = it }
+        val saved = exchangeRateRepository.save(rate)
+
+        auditService.log(
+            tenantId = tenantId, userId = userId, action = AuditAction.UPDATE,
+            entityType = "ExchangeRate", entityId = saved.id,
+            description = "Updated exchange rate: ${saved.fromCurrency}/${saved.toCurrency} = ${saved.rate}"
+        )
+        return saved.toResponse()
+    }
+
+    @Transactional
+    fun deleteRate(id: UUID, tenantId: UUID, userId: UUID) {
+        val rate = exchangeRateRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Exchange rate not found")
+        exchangeRateRepository.delete(rate)
+
+        auditService.log(
+            tenantId = tenantId, userId = userId, action = AuditAction.DELETE,
+            entityType = "ExchangeRate", entityId = id,
+            description = "Deleted exchange rate: ${rate.fromCurrency}/${rate.toCurrency} on ${rate.effectiveDate}"
+        )
     }
 
     @Transactional(readOnly = true)

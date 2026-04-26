@@ -13,9 +13,9 @@ export const createLoanSchema = z.object({
   interestRate: z.number().min(0, 'Must be at least 0').max(100, 'Must be at most 100').optional(),
   principalAmount: z.number().positive('Principal amount must be positive'),
   tenorMonths: z.number().int().positive('Loan term must be at least 1 month').optional(),
+  disbursementDate: z.string().optional(),
   currency: z.string().min(1),
   // Step 3: Assignment
-  assignedRole: z.string().optional(),
   assignedOfficerId: z.string().optional(),
   notes: z.string().optional(),
   // Legacy — kept for backward compat but not used in new form

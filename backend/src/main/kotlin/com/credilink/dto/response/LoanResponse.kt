@@ -7,7 +7,7 @@ data class LoanResponse(
     val lenderCode: String?,
     val lenderName: String,
     val lenderInitials: String?,
-    val interestModel: String,
+    val interestModel: String?,
     val currency: String,
     val proceeds: String,
     val principalAmount: String,
@@ -33,5 +33,12 @@ data class LoanResponse(
     val loanProductName: String? = null,
     val paymentFrequency: String? = null,
     val rateFrequency: String? = null,
+    val interestModelSnapshot: Map<String, Any>? = null,
+    val repaymentModelSnapshot: Map<String, Any>? = null,
+    val createdBy: String? = null,
+    val submittedForApprovalAt: String? = null,
+    val projectedCost: ProjectedCost? = null,
+    val verdict: String? = null,             // "green" | "amber" | "red" — null when no benchmark or no rate
+    val benchmarkRate: String? = null,       // echoed from portfolio for display
     val createdAt: String
 )

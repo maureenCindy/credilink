@@ -9,12 +9,20 @@ interface PaymentListParams {
   page?: number
   size?: number
   status?: string
+  search?: string
 }
 
 export function usePayments(params?: PaymentListParams) {
   return useQuery({
     queryKey: queryKeys.payments.list(params as Record<string, unknown>),
     queryFn: () => paymentsApi.getAll(params).then((res) => res.data),
+  })
+}
+
+export function usePaymentSummary() {
+  return useQuery({
+    queryKey: [...queryKeys.payments.all, 'summary'],
+    queryFn: () => paymentsApi.getSummary().then((res) => res.data.data),
   })
 }
 
@@ -46,6 +54,41 @@ export function useRecordPayment() {
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, 'Failed to record payment'))
+    },
+  })
+}
+
+export function useEditRepayment(loanId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: import('@/api/loans.api').RecordRepaymentRequest }) =>
+      paymentsApi.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.payments.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loanId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.repayments(loanId) })
+      queryClient.invalidateQueries({ queryKey: ['loan-activity', loanId] })
+      toast.success('Repayment updated')
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update repayment'))
+    },
+  })
+}
+
+export function useDeleteRepayment(loanId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => paymentsApi.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.payments.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loanId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.repayments(loanId) })
+      queryClient.invalidateQueries({ queryKey: ['loan-activity', loanId] })
+      toast.success('Repayment deleted')
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete repayment'))
     },
   })
 }

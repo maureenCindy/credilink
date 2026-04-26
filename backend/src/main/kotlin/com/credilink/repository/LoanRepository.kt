@@ -87,4 +87,28 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
     fun countByPortfolioIdAndStatusNot(portfolioId: UUID, status: com.credilink.enums.LoanStatus): Long
     fun countByPortfolioIdAndStatusIn(portfolioId: UUID, statuses: List<com.credilink.enums.LoanStatus>): Long
     fun existsByLoanProductId(loanProductId: UUID): Boolean
+
+    /** Sum principal of ACTIVE loans for a lender within a portfolio. */
+    @Query(
+        "SELECT COALESCE(SUM(l.principalAmount), 0) FROM Loan l " +
+        "WHERE l.portfolio.id = :portfolioId AND l.lender.id = :lenderId AND l.status = :status"
+    )
+    fun sumPrincipalByPortfolioIdAndLenderIdAndStatus(
+        @Param("portfolioId") portfolioId: UUID,
+        @Param("lenderId") lenderId: UUID,
+        @Param("status") status: LoanStatus
+    ): BigDecimal?
+
+    /** Count of ACTIVE loans for a lender within a portfolio. */
+    fun countByPortfolioIdAndLenderIdAndStatus(portfolioId: UUID, lenderId: UUID, status: LoanStatus): Long
+
+    /** Sum principal of all ACTIVE loans within a portfolio. */
+    @Query(
+        "SELECT COALESCE(SUM(l.principalAmount), 0) FROM Loan l " +
+        "WHERE l.portfolio.id = :portfolioId AND l.status = :status"
+    )
+    fun sumPrincipalByPortfolioIdAndStatus(
+        @Param("portfolioId") portfolioId: UUID,
+        @Param("status") status: LoanStatus
+    ): BigDecimal?
 }

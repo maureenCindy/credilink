@@ -10,6 +10,7 @@ import {
 import { useActivePortfolio, usePortfolioStore } from '@/stores/portfolio.store'
 import { BrandingTab } from '@/pages/settings/tabs/BrandingTab'
 import { LoanProductsTab } from './tabs/LoanProductsTab'
+import { ApprovalsTab } from './tabs/ApprovalsTab'
 import { useTenantInfo } from '@/hooks/useTenant'
 import { CURRENCIES } from '@/lib/currency'
 import { MONTHS } from '@/lib/constants'
@@ -19,7 +20,7 @@ import { cn } from '@/lib/utils'
 import apiClient from '@/api/client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
 
-type SettingsTab = 'identity' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'tasks' | 'reminders' | 'events' | 'documents' | 'exports' | 'loan-products'
+type SettingsTab = 'identity' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'tasks' | 'approvals' | 'reminders' | 'events' | 'documents' | 'exports' | 'loan-products'
 
 const TABS: { key: SettingsTab; label: string; icon: React.ReactNode }[] = [
   { key: 'identity', label: 'Identity', icon: <Paintbrush className="h-4 w-4" /> },
@@ -27,6 +28,7 @@ const TABS: { key: SettingsTab; label: string; icon: React.ReactNode }[] = [
   { key: 'members', label: 'Members', icon: <Users className="h-4 w-4" /> },
   { key: 'loan-products', label: 'Loan Products', icon: <Package className="h-4 w-4" /> },
   { key: 'lifecycle', label: 'Loan Lifecycle', icon: <GitBranch className="h-4 w-4" /> },
+  { key: 'approvals', label: 'Approvals', icon: <ShieldCheck className="h-4 w-4" /> },
   { key: 'tasks', label: 'Loan Task Rules', icon: <ListChecks className="h-4 w-4" /> },
   { key: 'channels', label: 'Notification Preferences', icon: <Radio className="h-4 w-4" /> },
   { key: 'reminders', label: 'Reminders', icon: <Bell className="h-4 w-4" /> },
@@ -157,6 +159,7 @@ export default function PortfolioSettingsPage() {
           {activeTab === 'reminders' && portfolio && <RemindersTab portfolioId={portfolio.id} />}
           {activeTab === 'events' && portfolio && <EventAlertsTab portfolioId={portfolio.id} />}
           {activeTab === 'lifecycle' && portfolio && <LoanLifecycleTab portfolioId={portfolio.id} />}
+          {activeTab === 'approvals' && portfolio && <ApprovalsTab portfolioId={portfolio.id} />}
           {activeTab === 'documents' && portfolio && <DocumentTemplatesTab portfolioId={portfolio.id} />}
           {activeTab === 'exports' && portfolio && <ExportConfigTab portfolioId={portfolio.id} />}
           {activeTab === 'loan-products' && portfolio && <LoanProductsTab portfolioId={portfolio.id} />}

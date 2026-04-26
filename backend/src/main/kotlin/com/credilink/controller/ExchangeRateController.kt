@@ -1,6 +1,7 @@
 package com.credilink.controller
 
 import com.credilink.dto.request.CreateExchangeRateRequest
+import com.credilink.dto.request.UpdateExchangeRateRequest
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.CurrencyLimitResponse
 import com.credilink.dto.response.ExchangeRateResponse
@@ -12,6 +13,7 @@ import org.springframework.data.web.PageableDefault
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
+import java.util.UUID
 
 @RestController
 @RequestMapping("/api/v1/exchange-rates")
@@ -48,6 +50,23 @@ class ExchangeRateController(
         val rate = exchangeRateService.createRate(auth.tenantId, request, auth.userId)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = rate, message = "Exchange rate created", status = 201))
+    }
+
+    @PutMapping("/{id}")
+    fun updateRate(
+        @PathVariable id: UUID,
+        @Valid @RequestBody request: UpdateExchangeRateRequest
+    ): ResponseEntity<ApiResponse<ExchangeRateResponse>> {
+        val auth = AuthContext.current()
+        val rate = exchangeRateService.updateRate(id, auth.tenantId, request, auth.userId)
+        return ResponseEntity.ok(ApiResponse(data = rate, message = "Exchange rate updated", status = 200))
+    }
+
+    @DeleteMapping("/{id}")
+    fun deleteRate(@PathVariable id: UUID): ResponseEntity<ApiResponse<Nothing>> {
+        val auth = AuthContext.current()
+        exchangeRateService.deleteRate(id, auth.tenantId, auth.userId)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Exchange rate deleted", status = 200))
     }
 
     @GetMapping("/limits")

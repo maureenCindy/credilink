@@ -7,8 +7,12 @@ import com.credilink.iam.AuthContext
 import com.credilink.repository.AuditLogRepository
 import com.credilink.repository.UserRepository
 import dev.mpofusindie.iam.security.RequiresPermission
+import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
+import org.springframework.data.domain.Sort
 import org.springframework.data.web.PageableDefault
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.*
@@ -41,31 +45,16 @@ class AuditLogController(
         @RequestParam(required = false) entityType: String?,
         @RequestParam(required = false) action: String?,
         @RequestParam(required = false) userId: UUID?,
+        @RequestParam(required = false) dateFrom: String?,
+        @RequestParam(required = false) dateTo: String?,
         @PageableDefault(size = 20, sort = ["createdAt"]) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<AuditLogResponse>>> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
         val isAdmin = auth.role.equals("Admin", ignoreCase = true) || auth.role.equals("Owner", ignoreCase = true)
-
-        // Admin sees all logs; other roles see only their own actions
         val scopedUserId = if (isAdmin) userId else auth.userId
 
-        val page = if (scopedUserId != null && !isAdmin) {
-            // Non-admin: always scoped to own actions
-            when {
-                entityType != null -> auditLogRepository.findByTenantIdAndUserIdAndEntityType(tenantId, scopedUserId, entityType, pageable)
-                action != null -> auditLogRepository.findByTenantIdAndUserIdAndAction(tenantId, scopedUserId, AuditAction.valueOf(action), pageable)
-                else -> auditLogRepository.findByTenantIdAndUserIdOrderByCreatedAtDesc(tenantId, scopedUserId, pageable)
-            }
-        } else {
-            // Admin: full access with optional filters
-            when {
-                entityType != null -> auditLogRepository.findByTenantIdAndEntityType(tenantId, entityType, pageable)
-                action != null -> auditLogRepository.findByTenantIdAndAction(tenantId, AuditAction.valueOf(action), pageable)
-                scopedUserId != null -> auditLogRepository.findByTenantIdAndUserId(tenantId, scopedUserId, pageable)
-                else -> auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable)
-            }
-        }
+        val page = queryLogs(tenantId, isAdmin, scopedUserId, entityType, action, dateFrom, dateTo, pageable)
 
         // Batch-fetch user emails
         val userIds = page.content.mapNotNull { it.userId }.distinct()
@@ -96,5 +85,127 @@ class AuditLogController(
                 page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
             )
         ))
+    }
+
+    @GetMapping("/export.csv", produces = ["text/csv"])
+    @Transactional(readOnly = true)
+    @RequiresPermission(resource = "auditlogs", action = "read")
+    fun exportCsv(
+        @RequestParam(required = false) entityType: String?,
+        @RequestParam(required = false) action: String?,
+        @RequestParam(required = false) userId: UUID?,
+        @RequestParam(required = false) dateFrom: String?,
+        @RequestParam(required = false) dateTo: String?,
+    ): ResponseEntity<String> {
+        val auth = AuthContext.current()
+        val tenantId = auth.tenantId
+        val isAdmin = auth.role.equals("Admin", ignoreCase = true) || auth.role.equals("Owner", ignoreCase = true)
+        val scopedUserId = if (isAdmin) userId else auth.userId
+
+        // Pull a large page (matches CSV export expectations — full set, not just current page)
+        val pageable: Pageable = PageRequest.of(0, 10_000, Sort.by(Sort.Direction.DESC, "createdAt"))
+        val rows = queryLogs(tenantId, isAdmin, scopedUserId, entityType, action, dateFrom, dateTo, pageable).content
+
+        val userIds = rows.mapNotNull { it.userId }.distinct()
+        val emailMap = if (userIds.isNotEmpty()) {
+            userRepository.findAllById(userIds).associate { it.id!! to (it.email ?: "") }
+        } else emptyMap()
+
+        val csv = buildString {
+            append("Date,User,Action,Entity Type,Entity ID,Description\n")
+            rows.forEach { log ->
+                val email = log.userId?.let { emailMap[it] } ?: ""
+                appendLine(listOf(
+                    log.createdAt?.toString() ?: "",
+                    email,
+                    log.action?.name ?: "",
+                    log.entityType ?: "",
+                    log.entityId?.toString() ?: "",
+                    csvEscape(log.description ?: ""),
+                ).joinToString(","))
+            }
+        }
+
+        val today = java.time.LocalDate.now().toString()
+        val headers = HttpHeaders().apply {
+            contentType = MediaType.parseMediaType("text/csv; charset=utf-8")
+            set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audit-log-$today.csv\"")
+        }
+        return ResponseEntity.ok().headers(headers).body(csv)
+    }
+
+    /**
+     * Single source of truth for filter logic — both list and CSV export call this.
+     * Date range, when provided, takes precedence over plain "no-date" queries.
+     */
+    private fun queryLogs(
+        tenantId: UUID,
+        isAdmin: Boolean,
+        scopedUserId: UUID?,
+        entityType: String?,
+        action: String?,
+        dateFrom: String?,
+        dateTo: String?,
+        pageable: Pageable,
+    ): org.springframework.data.domain.Page<com.credilink.entity.AuditLog> {
+        val (start, end) = parseDateRange(dateFrom, dateTo)
+        val hasDate = start != null && end != null
+        val act = action?.let { runCatching { AuditAction.valueOf(it) }.getOrNull() }
+
+        // Non-admin: scoped to own actions
+        if (scopedUserId != null && !isAdmin) {
+            return when {
+                hasDate && entityType != null ->
+                    auditLogRepository.findByTenantIdAndUserIdAndEntityTypeAndCreatedAtBetween(tenantId, scopedUserId, entityType, start!!, end!!, pageable)
+                hasDate && act != null ->
+                    auditLogRepository.findByTenantIdAndUserIdAndActionAndCreatedAtBetween(tenantId, scopedUserId, act, start!!, end!!, pageable)
+                hasDate ->
+                    auditLogRepository.findByTenantIdAndUserIdAndCreatedAtBetween(tenantId, scopedUserId, start!!, end!!, pageable)
+                entityType != null ->
+                    auditLogRepository.findByTenantIdAndUserIdAndEntityType(tenantId, scopedUserId, entityType, pageable)
+                act != null ->
+                    auditLogRepository.findByTenantIdAndUserIdAndAction(tenantId, scopedUserId, act, pageable)
+                else ->
+                    auditLogRepository.findByTenantIdAndUserIdOrderByCreatedAtDesc(tenantId, scopedUserId, pageable)
+            }
+        }
+        // Admin
+        return when {
+            hasDate && entityType != null ->
+                auditLogRepository.findByTenantIdAndEntityTypeAndCreatedAtBetween(tenantId, entityType, start!!, end!!, pageable)
+            hasDate && act != null ->
+                auditLogRepository.findByTenantIdAndActionAndCreatedAtBetween(tenantId, act, start!!, end!!, pageable)
+            hasDate && scopedUserId != null ->
+                auditLogRepository.findByTenantIdAndUserIdAndCreatedAtBetween(tenantId, scopedUserId, start!!, end!!, pageable)
+            hasDate ->
+                auditLogRepository.findByTenantIdAndCreatedAtBetweenOrderByCreatedAtDesc(tenantId, start!!, end!!, pageable)
+            entityType != null ->
+                auditLogRepository.findByTenantIdAndEntityType(tenantId, entityType, pageable)
+            act != null ->
+                auditLogRepository.findByTenantIdAndAction(tenantId, act, pageable)
+            scopedUserId != null ->
+                auditLogRepository.findByTenantIdAndUserId(tenantId, scopedUserId, pageable)
+            else ->
+                auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable)
+        }
+    }
+
+    /** Parse YYYY-MM-DD strings to start-of-day / end-of-day UTC instants. Returns nulls if either is missing. */
+    private fun parseDateRange(dateFrom: String?, dateTo: String?): Pair<java.time.Instant?, java.time.Instant?> {
+        if (dateFrom.isNullOrBlank() || dateTo.isNullOrBlank()) return null to null
+        return try {
+            val start = java.time.LocalDate.parse(dateFrom).atStartOfDay(java.time.ZoneOffset.UTC).toInstant()
+            val end = java.time.LocalDate.parse(dateTo).atTime(23, 59, 59).atZone(java.time.ZoneOffset.UTC).toInstant()
+            start to end
+        } catch (_: Exception) {
+            null to null
+        }
+    }
+
+    private fun csvEscape(value: String): String {
+        if (value.isEmpty()) return ""
+        val needsQuotes = value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r')
+        val escaped = value.replace("\"", "\"\"")
+        return if (needsQuotes) "\"$escaped\"" else escaped
     }
 }

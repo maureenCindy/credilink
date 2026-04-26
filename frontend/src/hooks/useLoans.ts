@@ -47,6 +47,24 @@ export function useCreateLoan() {
   })
 }
 
+export function useUpdateDraftLoan() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: import('@/api/loans.api').UpdateDraftLoanRequest }) =>
+      loansApi.updateDraft(id, data),
+    onSuccess: (response) => {
+      const loan = response.data.data
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
+      queryClient.invalidateQueries({ queryKey: ['loan-activity', loan.id] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
+      toast.success('Draft updated')
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update draft'))
+    },
+  })
+}
+
 export function useDeleteLoan() {
   const queryClient = useQueryClient()
 
@@ -75,6 +93,7 @@ export function useActivateLoan() {
     onSuccess: (response) => {
       const loan = response.data.data
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
+      queryClient.invalidateQueries({ queryKey: ['loan-activity', loan.id] })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
       queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
@@ -94,6 +113,7 @@ export function useConfirmAgreement() {
     onSuccess: (response) => {
       const loan = response.data.data
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
+      queryClient.invalidateQueries({ queryKey: ['loan-activity', loan.id] })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
       queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
@@ -114,6 +134,7 @@ export function useUpdateNotes() {
     onSuccess: (response) => {
       const loan = response.data.data
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
+      queryClient.invalidateQueries({ queryKey: ['loan-activity', loan.id] })
       toast.success('Notes saved')
     },
     onError: (error) => {
@@ -126,15 +147,17 @@ export function useCloseLoan() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (id: string) => loansApi.close(id),
+    mutationFn: ({ id, reason, note }: { id: string; reason?: string; note?: string }) =>
+      loansApi.close(id, { reason, note }),
     onSuccess: (response) => {
       const loan = response.data.data
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
+      queryClient.invalidateQueries({ queryKey: ['loan-activity', loan.id] })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
       queryClient.invalidateQueries({ queryKey: queryKeys.lenders.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.admin })
-      toast.success('Loan closed successfully')
+      toast.success('Loan closed')
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, 'Failed to close loan'))
@@ -142,6 +165,43 @@ export function useCloseLoan() {
   })
 }
 
+export function useReopenLoan() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note?: string }) => loansApi.reopen(id, note),
+    onSuccess: (response) => {
+      const loan = response.data.data
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
+      queryClient.invalidateQueries({ queryKey: ['loan-activity', loan.id] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.statusCounts })
+      toast.success('Loan re-opened')
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to re-open loan'))
+    },
+  })
+}
+
+
+export function useRecordRepayment(loanId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: import('@/api/loans.api').RecordRepaymentRequest) =>
+      loansApi.recordRepayment(loanId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loanId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.repayments(loanId) })
+      queryClient.invalidateQueries({ queryKey: ['loan-activity', loanId] })
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.payments.all, 'loan', loanId] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.payments.all })
+      toast.success('Repayment recorded')
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to record repayment'))
+    },
+  })
+}
 
 export function useLoanStatusCounts() {
   return useQuery({

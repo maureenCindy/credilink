@@ -249,9 +249,15 @@ object LoanCalculationEngine {
         }
     }
 
-    /** Effective annual rate — only meaningful for compound interest */
+    /**
+     * Effective annual rate.
+     * - SIMPLE: equals the nominal annual rate (no compounding amplification).
+     * - COMPOUND: EAR = (1 + r/n)^n − 1.
+     */
     private fun effectiveAnnualRate(input: Input): BigDecimal? {
-        if (input.interestMethod != InterestMethod.COMPOUND) return null
+        if (input.interestMethod == InterestMethod.SIMPLE) {
+            return input.annualRate.setScale(RATE_SCALE, RoundingMode.HALF_UP)
+        }
         val ppy = DateAdvancer.periodsPerYear(input.paymentFrequency)
         val periodRate = input.annualRate.divide(ppy.toBigDecimal(), RATE_SCALE, RoundingMode.HALF_UP)
         // EAR = (1 + r/n)^n - 1

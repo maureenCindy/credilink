@@ -19,4 +19,28 @@ interface AuditLogRepository : JpaRepository<AuditLog, UUID> {
     fun findByTenantIdAndUserIdAndEntityType(tenantId: UUID, userId: UUID, entityType: String, pageable: Pageable): Page<AuditLog>
     fun findByTenantIdAndUserIdAndAction(tenantId: UUID, userId: UUID, action: AuditAction, pageable: Pageable): Page<AuditLog>
     fun findByTenantIdAndEntityTypeAndEntityIdOrderByCreatedAtDesc(tenantId: UUID, entityType: String, entityId: UUID, pageable: Pageable): Page<AuditLog>
+
+    fun findByTenantIdAndCreatedAtBetweenOrderByCreatedAtDesc(
+        tenantId: UUID, start: java.time.Instant, end: java.time.Instant, pageable: Pageable
+    ): Page<AuditLog>
+
+    fun findByTenantIdAndEntityTypeAndCreatedAtBetween(
+        tenantId: UUID, entityType: String, start: java.time.Instant, end: java.time.Instant, pageable: Pageable
+    ): Page<AuditLog>
+
+    fun findByTenantIdAndActionAndCreatedAtBetween(
+        tenantId: UUID, action: AuditAction, start: java.time.Instant, end: java.time.Instant, pageable: Pageable
+    ): Page<AuditLog>
+
+    fun findByTenantIdAndUserIdAndCreatedAtBetween(
+        tenantId: UUID, userId: UUID, start: java.time.Instant, end: java.time.Instant, pageable: Pageable
+    ): Page<AuditLog>
+
+    fun findByTenantIdAndUserIdAndEntityTypeAndCreatedAtBetween(
+        tenantId: UUID, userId: UUID, entityType: String, start: java.time.Instant, end: java.time.Instant, pageable: Pageable
+    ): Page<AuditLog>
+
+    fun findByTenantIdAndUserIdAndActionAndCreatedAtBetween(
+        tenantId: UUID, userId: UUID, action: AuditAction, start: java.time.Instant, end: java.time.Instant, pageable: Pageable
+    ): Page<AuditLog>
 }

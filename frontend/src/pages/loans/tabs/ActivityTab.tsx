@@ -1,26 +1,24 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import apiClient from '@/api/client'
-import { usePaymentsByLoan } from '@/hooks/usePayments'
 import type { ApiResponse } from '@/types/api.types'
 import {
-  ArrowRight, CreditCard, FileText, CheckCircle2,
-  Clock, Zap, RotateCcw,
+  ArrowRight, CreditCard, FileText,
+  Clock, Zap, Pencil, Send, ShieldCheck, XCircle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-interface StatusHistoryEntry {
+interface ActivityEvent {
   id: string
-  fromStatus: string | null
-  toStatus: string
-  changedBy: string | null
-  reason: string | null
-  changedAt: string
+  type: 'STATUS_CHANGE' | 'CREATED' | 'UPDATED' | 'APPROVED' | 'REJECTED' | 'SUBMITTED' | 'RECALLED' | 'PAYMENT' | 'OTHER'
+  timestamp: string
+  title: string
+  description?: string | null
+  actorEmail?: string | null
 }
 
 interface TimelineEvent {
   id: string
-  type: 'status' | 'payment' | 'system'
   timestamp: string
   title: string
   description?: string
@@ -29,22 +27,16 @@ interface TimelineEvent {
   meta?: string
 }
 
-const STATUS_ICONS: Record<string, typeof ArrowRight> = {
-  DRAFT: FileText,
-  ACTIVE: Zap,
-  CLOSED: CheckCircle2,
-}
-
-const STATUS_COLORS: Record<string, string> = {
-  DRAFT: 'bg-muted-foreground',
-  ACTIVE: 'bg-emerald-500',
-  CLOSED: 'bg-muted-foreground',
-}
-
-const PAYMENT_STATUS_LABELS: Record<string, string> = {
-  PENDING_VERIFICATION: 'recorded (pending verification)',
-  VERIFIED: 'verified',
-  DISPUTED: 'disputed',
+const ACTIVITY_TYPE_META: Record<string, { icon: typeof ArrowRight; color: string }> = {
+  STATUS_CHANGE: { icon: Zap, color: 'bg-emerald-500' },
+  CREATED:       { icon: FileText, color: 'bg-primary' },
+  UPDATED:       { icon: Pencil, color: 'bg-blue-500' },
+  SUBMITTED:     { icon: Send, color: 'bg-blue-500' },
+  RECALLED:      { icon: ArrowRight, color: 'bg-muted-foreground' },
+  APPROVED:      { icon: ShieldCheck, color: 'bg-emerald-500' },
+  REJECTED:      { icon: XCircle, color: 'bg-red-500' },
+  PAYMENT:       { icon: CreditCard, color: 'bg-emerald-500' },
+  OTHER:         { icon: ArrowRight, color: 'bg-muted-foreground' },
 }
 
 interface ActivityTabProps {
@@ -52,64 +44,28 @@ interface ActivityTabProps {
 }
 
 export function ActivityTab({ loanId }: ActivityTabProps) {
-  // Fetch status history
-  const { data: historyData, isLoading: historyLoading } = useQuery({
-    queryKey: ['loan-status-history', loanId],
-    queryFn: () => apiClient.get<ApiResponse<StatusHistoryEntry[]>>(`/loans/${loanId}/status-history`).then((r) => r.data.data),
+  // Unified activity feed — backend builds it from status history + loan + payment audit logs.
+  const { data: activityEvents, isLoading } = useQuery({
+    queryKey: ['loan-activity', loanId],
+    queryFn: () =>
+      apiClient.get<ApiResponse<ActivityEvent[]>>(`/loans/${loanId}/activity`).then((r) => r.data.data),
     enabled: !!loanId,
   })
 
-  // Fetch payments
-  const { data: paymentsData, isLoading: paymentsLoading } = usePaymentsByLoan(loanId)
-
-  const isLoading = historyLoading || paymentsLoading
-
-  // Combine into a single timeline
   const timeline = useMemo<TimelineEvent[]>(() => {
-    const events: TimelineEvent[] = []
-
-    // Status changes
-    const history = historyData ?? []
-    for (const entry of history) {
-      const statusLabel = entry.toStatus.replace(/_/g, ' ')
-      events.push({
-        id: `status-${entry.id}`,
-        type: 'status',
-        timestamp: entry.changedAt,
-        title: entry.fromStatus
-          ? `Status changed to ${statusLabel}`
-          : `Loan created as ${statusLabel}`,
-        description: entry.reason || undefined,
-        icon: STATUS_ICONS[entry.toStatus] ?? ArrowRight,
-        color: STATUS_COLORS[entry.toStatus] ?? 'bg-muted-foreground',
-        meta: entry.fromStatus ? `${entry.fromStatus.replace(/_/g, ' ')} → ${statusLabel}` : undefined,
-      })
-    }
-
-    // Payment events
-    const payments = paymentsData?.data ?? []
-    for (const payment of payments) {
-      const amt = typeof payment.amount === 'string' ? parseFloat(payment.amount) : payment.amount
-      const fmtAmt = `${payment.currency} ${amt.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-      const statusLabel = PAYMENT_STATUS_LABELS[payment.status] ?? payment.status.toLowerCase()
-
-      events.push({
-        id: `payment-${payment.id}`,
-        type: 'payment',
-        timestamp: payment.createdAt,
-        title: `Payment of ${fmtAmt} ${statusLabel}`,
-        description: payment.paymentReference ? `Ref: ${payment.paymentReference}` : undefined,
-        icon: CreditCard,
-        color: payment.status === 'VERIFIED' ? 'bg-emerald-500' : payment.status === 'DISPUTED' ? 'bg-red-500' : 'bg-yellow-500',
-        meta: payment.paymentMethod?.replace(/_/g, ' '),
-      })
-    }
-
-    // Sort by timestamp descending (newest first)
-    events.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-
-    return events
-  }, [historyData, paymentsData])
+    return (activityEvents ?? []).map((ev) => {
+      const meta = ACTIVITY_TYPE_META[ev.type] ?? ACTIVITY_TYPE_META.OTHER
+      return {
+        id: ev.id,
+        timestamp: ev.timestamp,
+        title: ev.title,
+        description: ev.description ?? undefined,
+        icon: meta.icon,
+        color: meta.color,
+        meta: ev.actorEmail ? `by ${ev.actorEmail}` : undefined,
+      }
+    }).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+  }, [activityEvents])
 
   const fmtDateTime = (dateStr: string) =>
     new Date(dateStr).toLocaleString('en-US', {

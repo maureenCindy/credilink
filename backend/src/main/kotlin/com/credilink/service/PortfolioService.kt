@@ -123,12 +123,34 @@ class PortfolioService(
     }
 
     @Transactional
-    fun updatePortfolio(portfolioId: UUID, tenantId: UUID, name: String?, description: String?, brandColor: String? = null, logoUrl: String? = null, benchmarkRate: java.math.BigDecimal? = null, incomeAllocationRatio: java.math.BigDecimal? = null, expenseAllocationRatio: java.math.BigDecimal? = null): Portfolio {
+    fun updatePortfolio(
+        portfolioId: UUID,
+        tenantId: UUID,
+        name: String?,
+        description: String?,
+        brandColor: String? = null,
+        logoUrl: String? = null,
+        benchmarkRate: java.math.BigDecimal? = null,
+        incomeAllocationRatio: java.math.BigDecimal? = null,
+        expenseAllocationRatio: java.math.BigDecimal? = null,
+        requiredApprovers: Int? = null,
+        enforceMakerChecker: Boolean? = null,
+        eligibleApproverRoles: List<String>? = null,
+    ): Portfolio {
         val portfolio = getPortfolio(portfolioId, tenantId)
         name?.let { portfolio.name = it }
         description?.let { portfolio.description = it }
         brandColor?.let { portfolio.brandColor = it }
         logoUrl?.let { portfolio.logoUrl = it }
+        requiredApprovers?.let {
+            if (it < 0 || it > 5) throw com.credilink.exception.BadRequestException("Required approvers must be between 0 and 5")
+            portfolio.requiredApprovers = it
+        }
+        enforceMakerChecker?.let { portfolio.enforceMakerChecker = it }
+        eligibleApproverRoles?.let {
+            if (it.isEmpty()) throw com.credilink.exception.BadRequestException("At least one eligible role is required")
+            portfolio.eligibleApproverRoles = it
+        }
 
         // Snapshot budget allocation before updating (if budget fields are changing)
         if (benchmarkRate != null || incomeAllocationRatio != null || expenseAllocationRatio != null) {

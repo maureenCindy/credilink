@@ -11,13 +11,37 @@ import type { Loan, RepaymentScheduleEntry } from '@/types/loan.types'
 
 // ── Helpers ──
 
-function fmtInterestModel(model: string) {
-  const labels: Record<string, string> = {
-    COMPOUNDED_BULLET: 'Compounded bullet',
-    NON_COMPOUND_MONTHLY: 'Non-compound monthly',
-    NON_COMPOUND_BULLET: 'Non-compound bullet',
+function fmtInterestModel(loan: Loan): string | null {
+  if (loan.interestModel) {
+    const legacy: Record<string, string> = {
+      COMPOUNDED_BULLET: 'Compounded bullet',
+      NON_COMPOUND_MONTHLY: 'Non-compound monthly',
+      NON_COMPOUND_BULLET: 'Non-compound bullet',
+    }
+    return legacy[loan.interestModel] ?? loan.interestModel
   }
-  return labels[model] ?? model
+  const method = loan.interestModelSnapshot?.interestMethod as string | undefined
+  const compounding = loan.interestModelSnapshot?.compoundingFrequency as string | undefined
+  if (!method) return null
+  const m = method.charAt(0) + method.slice(1).toLowerCase()
+  if (method === 'COMPOUND' && compounding) return `${m} · ${compounding.toLowerCase()}`
+  return m
+}
+
+function titleCase(s: string): string {
+  return s.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
+function fmtRepaymentType(loan: Loan): string | null {
+  const t = loan.repaymentModelSnapshot?.principalPaymentType as string | undefined
+  if (!t) return null
+  const labels: Record<string, string> = {
+    AMORTIZED: 'Amortized',
+    EQUAL_PRINCIPAL: 'Equal principal',
+    BULLET: 'Bullet',
+    INTEREST_ONLY: 'Interest only',
+  }
+  return labels[t] ?? titleCase(t)
 }
 
 function safeDateMs(dateStr: string): number | null {
@@ -120,6 +144,17 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
   const dtm = daysToMaturity(loan.maturityDate)
   const currency = loan.currency
   const isActive = loan.status === 'ACTIVE'
+  const isDraft = loan.status === 'DRAFT'
+
+  // For DRAFT loans, the backend includes a `projectedCost` computed by the same engine
+  // that runs at activation. Use it as a fallback for the metric cards.
+  const projected = isDraft ? loan.projectedCost : null
+  const maturityAmount = loan.maturityAmount ?? projected?.maturityAmount ?? null
+  const totalInterest = loan.totalInterest ?? projected?.totalInterest ?? null
+  const monthlyRepayment = loan.monthlyRepayment ?? projected?.periodicRepayment ?? null
+  const effectiveRate = loan.effectiveRate
+    ?? (projected?.effectiveRate ? String(parseFloat(projected.effectiveRate) * 100) : null)
+  const interestModelLabel = fmtInterestModel(loan)
 
   // Fetch lender details
   const { data: lenderData } = useQuery({
@@ -135,30 +170,31 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
       <div className="border-b px-5 pb-5 pt-5">
         <div className="mt-2 flex items-center gap-2">
           <StatusBadge status={loan.status} variant="loan" />
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-            {fmtInterestModel(loan.interestModel)}
-          </span>
         </div>
         <div className="mt-3.5 grid grid-cols-3 gap-2">
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
             <div className="absolute left-0 right-0 top-0 h-0.5 bg-primary" />
-            <p className="text-[10px] text-muted-foreground">Disbursed</p>
-            <p className="text-[12px] font-medium">{isFieldVisible('loans', 'disbursementDate') ? formatDate(loan.disbursementDate) : '—'}</p>
+            <p className="text-[10px] text-muted-foreground">Start date</p>
+            <p className="text-[12px] font-medium">{isFieldVisible('loans', 'disbursementDate') && loan.disbursementDate ? formatDate(loan.disbursementDate) : '—'}</p>
           </div>
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
             <div className={cn('absolute left-0 right-0 top-0 h-0.5', overdueDays ? 'bg-red-500' : 'bg-violet-500')} />
             <p className="text-[10px] text-muted-foreground">Maturity</p>
             <p className={cn('text-[12px] font-medium', overdueDays && 'text-destructive')}>
-              {isFieldVisible('loans', 'maturityDate') ? formatDate(loan.maturityDate) : '—'}
+              {isFieldVisible('loans', 'maturityDate') && loan.maturityDate ? formatDate(loan.maturityDate) : '—'}
             </p>
           </div>
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
-            <div className={cn('absolute left-0 right-0 top-0 h-0.5', overdueDays ? 'bg-red-500' : 'bg-emerald-500')} />
+            <div className={cn('absolute left-0 right-0 top-0 h-0.5', overdueDays ? 'bg-red-500' : isDraft ? 'bg-primary' : 'bg-emerald-500')} />
             <p className="text-[10px] text-muted-foreground">
-              {overdueDays ? 'Overdue' : 'To maturity'}
+              {overdueDays ? 'Overdue' : isDraft ? 'Loan term' : 'Days to completion'}
             </p>
             <p className={cn('text-[12px] font-semibold', overdueDays && 'text-destructive')}>
-              {isFieldVisible('loans', 'maturityDate') ? (overdueDays ? `${overdueDays}d` : loan.status === 'DRAFT' || dtm == null ? '—' : `${Math.max(0, dtm)}d`) : '—'}
+              {overdueDays
+                ? `${overdueDays}d`
+                : isDraft
+                  ? loan.tenorDays != null ? `${loan.tenorDays}d` : (loan.tenorMonths ? `${parseFloat(loan.tenorMonths)} mo` : '—')
+                  : isFieldVisible('loans', 'maturityDate') && dtm != null ? `${Math.max(0, dtm)}d` : '—'}
             </p>
           </div>
         </div>
@@ -237,24 +273,45 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
 
       {/* Key metrics */}
       <div className="border-b px-4 py-4">
-        <SidebarLabel className="px-1">Financials</SidebarLabel>
+        <SidebarLabel className="px-1">{isDraft ? 'Projected financials' : 'Financials'}</SidebarLabel>
         <div className="grid grid-cols-2 gap-2">
           {isFieldVisible('loans', 'principalAmount') && <MetricCard label="Principal" value={formatCurrency(loan.principalAmount, currency)} accent="primary" />}
-          {isFieldVisible('loans', 'maturityAmount') && <MetricCard label="Maturity amount" value={loan.maturityAmount ? formatCurrency(loan.maturityAmount, currency) : '—'} accent="violet" />}
-          {isFieldVisible('loans', 'totalInterest') && <MetricCard label="Total interest" value={loan.totalInterest ? formatCurrency(loan.totalInterest, currency) : '—'} accent="amber" />}
-          {isFieldVisible('loans', 'monthlyRepayment') && <MetricCard label="Monthly repayment" value={loan.monthlyRepayment ? formatCurrency(loan.monthlyRepayment, currency) : '—'} accent="emerald" />}
-          {isFieldVisible('loans', 'interestRate') && <MetricCard label="Interest rate" value={`${fmtRate(loan.interestRate)}%`} accent="primary" />}
-          {isFieldVisible('loans', 'effectiveRate') && <MetricCard label="Effective rate" value={loan.effectiveRate ? `${fmtRate(loan.effectiveRate)}%` : '—'} accent="primary" />}
+          {isFieldVisible('loans', 'interestRate') && <MetricCard label="Interest rate" value={`${fmtRate(loan.interestRate)}%${loan.rateFrequency ? ` ${loan.rateFrequency}` : ''}`} accent="primary" />}
+          {isFieldVisible('loans', 'monthlyRepayment') && <MetricCard label={isDraft ? 'Periodic repayment' : 'Monthly repayment'} value={monthlyRepayment ? formatCurrency(monthlyRepayment, currency) : '—'} accent="emerald" />}
+          {isFieldVisible('loans', 'totalInterest') && <MetricCard label="Total interest" value={totalInterest ? formatCurrency(totalInterest, currency) : '—'} accent="amber" />}
+          {isFieldVisible('loans', 'maturityAmount') && <MetricCard label="Maturity amount" value={maturityAmount ? formatCurrency(maturityAmount, currency) : '—'} accent="violet" />}
+          {isFieldVisible('loans', 'effectiveRate') && <MetricCard label="Effective rate" value={effectiveRate ? `${fmtRate(effectiveRate)}%` : '—'} accent="primary" />}
         </div>
+        {isDraft && projected && (
+          <p className="mt-2 px-1 text-[10px] text-muted-foreground">Projected from current terms — final values set on activation.</p>
+        )}
       </div>
 
       {/* Loan details */}
       <div className="border-b px-5 py-4">
         <SidebarLabel>Loan details</SidebarLabel>
-        {isFieldVisible('loans', 'tenorMonths') && <DetailRow label="Tenor" value={`${loan.tenorMonths ?? '—'} months / ${loan.tenorDays ?? '—'} days`} />}
-        {isFieldVisible('loans', 'repaymentPeriods') && <DetailRow label="Repayment periods" value={String(loan.repaymentPeriods)} />}
-        <DetailRow label="Currency" value={loan.currency} />
-        <DetailRow label="Loan code" value={loan.loanCode} mono />
+        {isFieldVisible('loans', 'tenorMonths') && (
+          <DetailRow
+            label="Tenor"
+            value={
+              loan.tenorMonths
+                ? `${parseFloat(loan.tenorMonths)} months${loan.tenorDays != null ? ` (${loan.tenorDays} days)` : ''}`
+                : '—'
+            }
+          />
+        )}
+        {interestModelLabel && (
+          <DetailRow label="Interest type" value={interestModelLabel} />
+        )}
+        {loan.paymentFrequency && (
+          <DetailRow label="Payment frequency" value={titleCase(loan.paymentFrequency)} />
+        )}
+        {fmtRepaymentType(loan) && (
+          <DetailRow label="Repayment type" value={fmtRepaymentType(loan)!} />
+        )}
+        {isFieldVisible('loans', 'repaymentPeriods') && (
+          <DetailRow label={isDraft ? 'Projected payments' : 'Repayment periods'} value={String(loan.repaymentPeriods ?? '—')} />
+        )}
       </div>
 
       {/* Assigned officer */}

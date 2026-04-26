@@ -37,6 +37,9 @@ data class UpdatePortfolioRequest(
     val benchmarkRate: BigDecimal? = null,
     val incomeAllocationRatio: BigDecimal? = null,
     val expenseAllocationRatio: BigDecimal? = null,
+    val requiredApprovers: Int? = null,
+    val enforceMakerChecker: Boolean? = null,
+    val eligibleApproverRoles: List<String>? = null,
 )
 
 data class PortfolioResponse(
@@ -55,7 +58,10 @@ data class PortfolioResponse(
     val isSample: Boolean,
     val memberCount: Long,
     val brandColor: String?,
-    val logoUrl: String?
+    val logoUrl: String?,
+    val requiredApprovers: Int,
+    val enforceMakerChecker: Boolean,
+    val eligibleApproverRoles: List<String>,
 )
 
 data class LoginDestination(val path: String)
@@ -117,7 +123,11 @@ class PortfolioController(
     @PutMapping("/{id}")
     fun updatePortfolio(@PathVariable id: UUID, @Valid @RequestBody request: UpdatePortfolioRequest): ResponseEntity<ApiResponse<PortfolioResponse>> {
         val auth = AuthContext.current()
-        val portfolio = portfolioService.updatePortfolio(id, auth.tenantId, request.name, request.description, request.brandColor, request.logoUrl, request.benchmarkRate, request.incomeAllocationRatio, request.expenseAllocationRatio)
+        val portfolio = portfolioService.updatePortfolio(
+            id, auth.tenantId, request.name, request.description, request.brandColor, request.logoUrl,
+            request.benchmarkRate, request.incomeAllocationRatio, request.expenseAllocationRatio,
+            request.requiredApprovers, request.enforceMakerChecker, request.eligibleApproverRoles,
+        )
         return ResponseEntity.ok(ApiResponse(data = portfolio.toResponse(), message = "Portfolio updated", status = 200))
     }
 
@@ -166,6 +176,9 @@ class PortfolioController(
         isSample = isSample,
         memberCount = portfolioMemberRepository.countByPortfolioId(id!!),
         brandColor = brandColor,
-        logoUrl = logoUrl
+        logoUrl = logoUrl,
+        requiredApprovers = requiredApprovers,
+        enforceMakerChecker = enforceMakerChecker,
+        eligibleApproverRoles = eligibleApproverRoles,
     )
 }

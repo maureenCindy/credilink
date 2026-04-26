@@ -31,14 +31,23 @@ class PaymentController(
     @RequiresPermission(resource = "payments", action = "read")
     fun getPayments(
         @RequestParam(required = false) status: PaymentStatus?,
+        @RequestParam(required = false) search: String?,
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<PaymentResponse>>> {
         val auth = AuthContext.current()
-        val (payments, pagination) = paymentService.getPayments(auth.tenantId, status, pageable, portfolioId = portfolioId)
+        val (payments, pagination) = paymentService.getPayments(auth.tenantId, status, pageable, portfolioId = portfolioId, search = search)
         return ResponseEntity.ok(
             ApiResponse(data = payments, message = "Success", status = 200, pagination = pagination)
         )
+    }
+
+    @GetMapping("/summary")
+    @RequiresPermission(resource = "payments", action = "read")
+    fun getPaymentSummary(): ResponseEntity<ApiResponse<com.credilink.dto.response.PaymentSummaryResponse>> {
+        val auth = AuthContext.current()
+        val summary = paymentService.getPaymentSummary(auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = summary, message = "Success", status = 200))
     }
 
     @GetMapping("/{id}")
@@ -69,6 +78,25 @@ class PaymentController(
         val payment = paymentService.recordPayment(auth.tenantId, request, auth.userId)
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse(data = payment, message = "Payment recorded successfully", status = 201))
+    }
+
+    @PutMapping("/{id}")
+    @RequiresPermission(resource = "payments", action = "update")
+    fun updateRepayment(
+        @PathVariable id: java.util.UUID,
+        @Valid @RequestBody request: com.credilink.dto.request.RecordRepaymentRequest,
+    ): ResponseEntity<ApiResponse<PaymentResponse>> {
+        val auth = AuthContext.current()
+        val payment = paymentService.editRepayment(id, auth.tenantId, request, auth.userId)
+        return ResponseEntity.ok(ApiResponse(data = payment, message = "Repayment updated", status = 200))
+    }
+
+    @DeleteMapping("/{id}")
+    @RequiresPermission(resource = "payments", action = "delete")
+    fun deleteRepayment(@PathVariable id: java.util.UUID): ResponseEntity<ApiResponse<Nothing>> {
+        val auth = AuthContext.current()
+        paymentService.deleteRepayment(id, auth.tenantId, auth.userId)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Repayment deleted", status = 200))
     }
 
     @PatchMapping("/{id}/verify")

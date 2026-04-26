@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { reportsApi } from '@/api/reports.api'
 import { useReportTypes, useGenerateReportAsync, useReportJobs, useDownloadReport } from '@/hooks/useReports'
@@ -11,9 +12,11 @@ import {
   Download, Loader2, FileSpreadsheet, FileText,
   Users, CalendarDays, BookOpen, CreditCard,
   CheckCircle2, XCircle, Clock, Wallet, TrendingUp, TrendingDown, Minus,
+  ScrollText,
 } from 'lucide-react'
 import { useActivePortfolio } from '@/stores/portfolio.store'
 import apiClient from '@/api/client'
+import { AuditLogReportTab } from './AuditLogReportTab'
 
 // ── Report registry ──
 
@@ -98,7 +101,14 @@ function monthsAgo(n: number) {
 }
 // ── Main component ──
 
+type TopTab = 'reports' | 'audit'
+
 export default function ReportsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab')
+  const topTab: TopTab = tabParam === 'audit' ? 'audit' : 'reports'
+  const setTopTab = (t: TopTab) => setSearchParams(t === 'reports' ? {} : { tab: t }, { replace: true })
+
   const [activeReport, setActiveReport] = useState<ReportId>('loan-book')
   const [datePreset, setDatePreset] = useState<DatePreset>('this-month')
   const [dateFrom, setDateFrom] = useState(() => getPresetDates('this-month').from)
@@ -122,6 +132,18 @@ export default function ReportsPage() {
   const report = REPORTS.find((r) => r.id === activeReport)!
 
   return (
+    <div className="space-y-4">
+      {/* Top tabs — Reports | Audit Log */}
+      <div className="flex items-center gap-0 border-b">
+        <TopTabButton active={topTab === 'reports'} onClick={() => setTopTab('reports')} icon={<FileSpreadsheet className="h-4 w-4" />}>
+          Reports
+        </TopTabButton>
+        <TopTabButton active={topTab === 'audit'} onClick={() => setTopTab('audit')} icon={<ScrollText className="h-4 w-4" />}>
+          Audit Log
+        </TopTabButton>
+      </div>
+
+      {topTab === 'audit' ? <AuditLogReportTab /> : (
     <div className="space-y-4 lg:space-y-0 lg:flex lg:gap-6">
       {/* Left sidebar — horizontal scroll on mobile, vertical on lg+ */}
       <div className="shrink-0 lg:w-56">
@@ -250,6 +272,35 @@ export default function ReportsPage() {
         <RecentExportsPanel />
       </div>
     </div>
+      )}
+    </div>
+  )
+}
+
+function TopTabButton({
+  active,
+  onClick,
+  icon,
+  children,
+}: {
+  active: boolean
+  onClick: () => void
+  icon: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        '-mb-px flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-sm transition-colors',
+        active
+          ? 'border-primary font-medium text-primary'
+          : 'border-transparent text-muted-foreground hover:text-foreground',
+      )}
+    >
+      {icon}
+      {children}
+    </button>
   )
 }
 

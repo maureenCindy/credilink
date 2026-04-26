@@ -1,6 +1,6 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
-import type { Loan, RepaymentScheduleEntry } from '@/types/loan.types'
+import type { Loan, LoanExposure, RepaymentScheduleEntry } from '@/types/loan.types'
 
 export interface CreateLoanRequest {
   lenderId: string
@@ -17,10 +17,12 @@ export interface CreateLoanRequest {
   principalPaymentType?: string
   tenorMonths?: number
   repaymentPeriods?: number
+  disbursementDate?: string
   assignedOfficerId?: string
-  assignedRole?: string
   notes?: string
 }
+
+export type UpdateDraftLoanRequest = Partial<Omit<CreateLoanRequest, 'lenderId'>>
 
 export interface ActivateLoanRequest {
   disbursementDate: string
@@ -86,6 +88,9 @@ export const loansApi = {
   create: (data: CreateLoanRequest) =>
     apiClient.post<ApiResponse<Loan>>('/loans', data),
 
+  updateDraft: (id: string, data: UpdateDraftLoanRequest) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}`, data),
+
   activate: (id: string, dates?: ActivateLoanRequest) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/activate`, dates),
 
@@ -95,8 +100,11 @@ export const loansApi = {
   updateNotes: (id: string, notes: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/notes`, { notes }),
 
-  close: (id: string, reason?: string) =>
-    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/close`, reason ? { reason } : undefined),
+  close: (id: string, payload?: { reason?: string; note?: string }) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/close`, payload),
+
+  reopen: (id: string, note?: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/reopen`, note ? { note } : undefined),
 
   getStatement: (id: string) =>
     apiClient.get<Blob>(`/loans/${id}/statement`, { responseType: 'blob' }),
@@ -107,9 +115,31 @@ export const loansApi = {
   getRepayments: (loanId: string) =>
     apiClient.get<ApiResponse<RepaymentScheduleEntry[]>>(`/loans/${loanId}/repayments`),
 
+  getExposure: (loanId: string) =>
+    apiClient.get<ApiResponse<LoanExposure>>(`/loans/${loanId}/exposure`),
+
   preview: (data: LoanPreviewApiRequest) =>
     apiClient.post<ApiResponse<LoanPreviewApiResponse>>('/loans/preview', data),
 
   getStatusCounts: () =>
     apiClient.get<ApiResponse<Record<string, number>>>('/loans/status-counts'),
+
+  recordRepayment: (loanId: string, data: RecordRepaymentRequest) =>
+    apiClient.post<ApiResponse<unknown>>(`/loans/${loanId}/repayments`, data),
+}
+
+export interface RepaymentAllocationItem {
+  repaymentScheduleId: string
+  amount: number
+}
+
+export interface RecordRepaymentRequest {
+  amount: number
+  currency: string
+  exchangeRate?: number
+  paymentMethod: string
+  paymentReference?: string
+  paymentDate: string
+  proofOfPaymentPath?: string
+  allocations: RepaymentAllocationItem[]
 }

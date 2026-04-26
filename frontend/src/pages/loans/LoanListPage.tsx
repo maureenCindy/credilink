@@ -209,7 +209,7 @@ export default function LoanListPage() {
           {loans.map((loan) => {
             const days = daysUntil(loan.maturityDate)
             const maturity = daysLabel(days, loan.status)
-            const canDelete = loan.status === 'DRAFT'
+            const canDelete = loan.status === 'DRAFT' || (loan.status === 'CLOSED' && loan.closureReason === 'CANCELLED')
 
             return (
               <div

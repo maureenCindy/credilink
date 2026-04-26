@@ -1,13 +1,17 @@
 package com.credilink.service
 
 import com.credilink.dto.request.RecordPaymentRequest
+import com.credilink.dto.request.RecordRepaymentRequest
 import com.credilink.dto.response.FinanceDashboardResponse
 import com.credilink.dto.response.PaginationInfo
 import com.credilink.dto.response.PaymentResponse
 import com.credilink.entity.Payment
+import com.credilink.entity.PaymentAllocation
 import com.credilink.enums.*
+import com.credilink.exception.BadRequestException
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.repository.LoanRepository
+import com.credilink.repository.PaymentAllocationRepository
 import com.credilink.repository.PaymentRepository
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.repository.TaskRepository
@@ -36,7 +40,8 @@ class PaymentService(
     private val notificationService: NotificationService,
     private val auditService: AuditService,
     private val taskStatusHistoryService: TaskStatusHistoryService,
-    private val paymentEnrichmentService: PaymentEnrichmentService
+    private val paymentEnrichmentService: PaymentEnrichmentService,
+    private val paymentAllocationRepository: PaymentAllocationRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -45,12 +50,14 @@ class PaymentService(
         tenantId: UUID,
         status: PaymentStatus?,
         pageable: Pageable,
-        portfolioId: UUID? = null
+        portfolioId: UUID? = null,
+        search: String? = null,
     ): Pair<List<PaymentResponse>, PaginationInfo> {
-        val page = if (status != null) {
-            paymentRepository.findByTenantIdAndStatus(tenantId, status, pageable)
-        } else {
-            paymentRepository.findByTenantId(tenantId, pageable)
+        val q = search?.trim()
+        val page = when {
+            !q.isNullOrEmpty() -> paymentRepository.searchByTenantId(tenantId, q, pageable)
+            status != null -> paymentRepository.findByTenantIdAndStatus(tenantId, status, pageable)
+            else -> paymentRepository.findByTenantId(tenantId, pageable)
         }
 
         // Filter by portfolio: payments are linked to loans which carry a portfolio_id
@@ -66,6 +73,25 @@ class PaymentService(
             page.number, page.size, page.totalElements, page.totalPages, page.isFirst, page.isLast
         )
         return Pair(responses, pagination)
+    }
+
+    /** Lightweight metrics for the Payments page header. */
+    @Transactional(readOnly = true)
+    fun getPaymentSummary(tenantId: UUID): com.credilink.dto.response.PaymentSummaryResponse {
+        val active = listOf(PaymentStatus.RECORDED, PaymentStatus.VERIFIED)
+        val total = paymentRepository.sumAmountByTenantIdAndStatusIn(tenantId, active)
+        val now = java.time.LocalDate.now()
+        val startOfMonth = now.withDayOfMonth(1)
+        val endOfMonth = now.withDayOfMonth(now.lengthOfMonth())
+        val thisMonth = paymentRepository.sumAmountByTenantIdAndStatusInAndPaymentDateBetween(
+            tenantId, active, startOfMonth, endOfMonth
+        )
+        val count = paymentRepository.countByTenantIdAndStatusIn(tenantId, active)
+        return com.credilink.dto.response.PaymentSummaryResponse(
+            totalPaid = total.toPlainString(),
+            paidThisMonth = thisMonth.toPlainString(),
+            count = count,
+        )
     }
 
     @Transactional(readOnly = true)
@@ -117,6 +143,229 @@ class PaymentService(
         )
 
         return paymentEnrichmentService.enrichPaymentResponse(saved)
+    }
+
+    /**
+     * Borrower-side: record a repayment they made to a lender.
+     * - Creates a single Payment row (auto-VERIFIED — borrower self-attests with proof).
+     * - Allocates the payment across one or more installments via payment_allocations.
+     * - Validates: sum(allocations) ≤ payment.amount, and each allocation ≤ remaining due on its entry.
+     * - Updates schedule entries to PARTIAL or PAID based on cumulative allocations.
+     */
+    @Transactional
+    fun recordRepayment(loanId: UUID, tenantId: UUID, request: com.credilink.dto.request.RecordRepaymentRequest, recordedBy: UUID): PaymentResponse {
+        val loan = loanRepository.findByIdAndTenantId(loanId, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        if (request.allocations.isEmpty()) throw BadRequestException("At least one allocation is required")
+
+        // Validate total ≤ payment amount
+        val totalAllocated = request.allocations.fold(BigDecimal.ZERO) { acc, a -> acc.add(a.amount) }
+        if (totalAllocated > request.amount) {
+            throw BadRequestException("Total allocated (${totalAllocated}) exceeds payment amount (${request.amount})")
+        }
+        if (totalAllocated < request.amount) {
+            throw BadRequestException("All of payment amount must be allocated; ${request.amount.subtract(totalAllocated)} unallocated")
+        }
+
+        // Validate each allocation ≤ remaining due on its installment.
+        // Remaining = expected − cumulative VERIFIED payments (legacy 1:1) − cumulative allocations (new model).
+        val scheduleEntries = request.allocations.map { item ->
+            val scheduleId = UUID.fromString(item.repaymentScheduleId)
+            val entry = repaymentScheduleRepository.findById(scheduleId).orElseThrow {
+                ResourceNotFoundException("Repayment schedule entry not found: $scheduleId")
+            }
+            if (entry.loan?.id != loan.id) {
+                throw BadRequestException("Schedule entry $scheduleId does not belong to this loan")
+            }
+            val expected = entry.expectedAmount ?: BigDecimal.ZERO
+            val alreadyPaid = computePaidForEntry(entry.id!!)
+            val remaining = expected.subtract(alreadyPaid)
+            if (remaining <= BigDecimal.ZERO) {
+                throw BadRequestException("Schedule entry ${entry.periodNumber} is already paid in full")
+            }
+            if (item.amount > remaining) {
+                throw BadRequestException("Allocation of ${item.amount} for period ${entry.periodNumber} exceeds remaining due of $remaining")
+            }
+            entry to item.amount
+        }
+
+        // Create the Payment (auto-VERIFIED for borrower self-records)
+        val payment = Payment().apply {
+            this.tenantId = tenantId
+            this.portfolioId = loan.portfolio?.id
+            this.loanId = loan.id
+            this.repaymentScheduleId = null  // multi-allocation — see payment_allocations
+            amount = request.amount
+            currency = request.currency
+            exchangeRate = request.exchangeRate
+            paymentMethod = PaymentMethod.valueOf(request.paymentMethod)
+            paymentReference = request.paymentReference
+            paymentDate = LocalDate.parse(request.paymentDate)
+            proofOfPaymentPath = request.proofOfPaymentPath
+            status = PaymentStatus.RECORDED
+            this.recordedBy = recordedBy
+        }
+        val savedPayment = paymentRepository.save(payment)
+
+        // Save allocations, then recompute each affected entry's status from current totals.
+        scheduleEntries.forEach { (entry, amount) ->
+            val allocation = PaymentAllocation().apply {
+                this.tenantId = tenantId
+                this.paymentId = savedPayment.id
+                this.repaymentScheduleId = entry.id
+                this.amount = amount
+            }
+            paymentAllocationRepository.save(allocation)
+        }
+        paymentAllocationRepository.flush()
+        scheduleEntries.forEach { (entry, _) -> recomputeEntryStatus(entry.id!!) }
+
+        auditService.log(
+            tenantId = tenantId, userId = recordedBy, action = AuditAction.CREATE,
+            entityType = "Payment", entityId = savedPayment.id,
+            description = "Recorded repayment of ${savedPayment.amount} ${savedPayment.currency} for loan ${loan.loanCode} (${request.allocations.size} installment${if (request.allocations.size == 1) "" else "s"})"
+        )
+
+        log.info("Repayment recorded: paymentId={}, amount={} {}, allocations={}, loan={}, by={}",
+            savedPayment.id, savedPayment.amount, savedPayment.currency, request.allocations.size, loan.loanCode, recordedBy)
+
+        return paymentEnrichmentService.enrichPaymentResponse(savedPayment)
+    }
+
+    /**
+     * Cumulative paid amount applied to a schedule entry.
+     * Sums legacy 1:1 payments (where payment.repaymentScheduleId == entryId) + new allocations.
+     */
+    private fun computePaidForEntry(entryId: UUID): BigDecimal {
+        val legacy = paymentRepository.findByRepaymentScheduleId(entryId)
+            .filter { it.status == PaymentStatus.RECORDED || it.status == PaymentStatus.VERIFIED }
+            .fold(BigDecimal.ZERO) { acc, p -> acc.add(p.amount ?: BigDecimal.ZERO) }
+        val allocations = paymentAllocationRepository.findByRepaymentScheduleId(entryId)
+            .fold(BigDecimal.ZERO) { acc, a -> acc.add(a.amount ?: BigDecimal.ZERO) }
+        return legacy.add(allocations)
+    }
+
+    /** Recompute and persist a schedule entry's status based on current paid totals. */
+    private fun recomputeEntryStatus(entryId: UUID) {
+        val entry = repaymentScheduleRepository.findById(entryId).orElse(null) ?: return
+        val expected = entry.expectedAmount ?: BigDecimal.ZERO
+        val paid = computePaidForEntry(entryId)
+        entry.status = when {
+            paid >= expected && expected > BigDecimal.ZERO -> RepaymentStatus.PAID
+            paid > BigDecimal.ZERO -> RepaymentStatus.PARTIAL
+            else -> RepaymentStatus.PENDING
+        }
+        repaymentScheduleRepository.save(entry)
+    }
+
+    /**
+     * Edit an existing repayment — replaces the payment fields and reallocates from scratch.
+     * Validates with the same rules as recordRepayment, but treats the payment's existing
+     * allocations as already paid (so the user can keep or shift them).
+     */
+    @Transactional
+    fun editRepayment(paymentId: UUID, tenantId: UUID, request: com.credilink.dto.request.RecordRepaymentRequest, editedBy: UUID): PaymentResponse {
+        val payment = paymentRepository.findByIdAndTenantId(paymentId, tenantId)
+            ?: throw ResourceNotFoundException("Payment not found")
+        val loanId = payment.loanId ?: throw BadRequestException("Payment is not linked to a loan")
+        val loan = loanRepository.findByIdAndTenantId(loanId, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+
+        if (request.allocations.isEmpty()) throw BadRequestException("At least one allocation is required")
+
+        val totalAllocated = request.allocations.fold(BigDecimal.ZERO) { acc, a -> acc.add(a.amount) }
+        if (totalAllocated > request.amount) throw BadRequestException("Total allocated ($totalAllocated) exceeds payment amount (${request.amount})")
+        if (totalAllocated < request.amount) throw BadRequestException("All of payment amount must be allocated; ${request.amount.subtract(totalAllocated)} unallocated")
+
+        // Snapshot affected entries (old allocations + new allocations)
+        val oldAllocations = paymentAllocationRepository.findByPaymentId(paymentId)
+        val oldEntryIds = oldAllocations.mapNotNull { it.repaymentScheduleId }.toSet()
+        val newEntryIds = request.allocations.map { UUID.fromString(it.repaymentScheduleId) }.toSet()
+        val affectedEntryIds = oldEntryIds + newEntryIds
+
+        // Delete old allocations first (so when we validate "remaining due" they don't double-count this payment)
+        paymentAllocationRepository.deleteByPaymentId(paymentId)
+        paymentAllocationRepository.flush()
+
+        // Validate each new allocation ≤ remaining due (now excludes this payment's old allocations)
+        request.allocations.forEach { item ->
+            val scheduleId = UUID.fromString(item.repaymentScheduleId)
+            val entry = repaymentScheduleRepository.findById(scheduleId).orElseThrow {
+                ResourceNotFoundException("Repayment schedule entry not found: $scheduleId")
+            }
+            if (entry.loan?.id != loan.id) throw BadRequestException("Schedule entry $scheduleId does not belong to this loan")
+            val expected = entry.expectedAmount ?: BigDecimal.ZERO
+            val alreadyPaid = computePaidForEntry(scheduleId)
+            val remaining = expected.subtract(alreadyPaid)
+            if (item.amount > remaining) {
+                throw BadRequestException("Allocation of ${item.amount} for period ${entry.periodNumber} exceeds remaining due of $remaining")
+            }
+        }
+
+        // Update payment fields
+        payment.amount = request.amount
+        payment.currency = request.currency
+        payment.exchangeRate = request.exchangeRate
+        payment.paymentMethod = PaymentMethod.valueOf(request.paymentMethod)
+        payment.paymentReference = request.paymentReference
+        payment.paymentDate = LocalDate.parse(request.paymentDate)
+        payment.proofOfPaymentPath = request.proofOfPaymentPath
+        val savedPayment = paymentRepository.save(payment)
+
+        // Save new allocations
+        request.allocations.forEach { item ->
+            val allocation = PaymentAllocation().apply {
+                this.tenantId = tenantId
+                this.paymentId = savedPayment.id
+                this.repaymentScheduleId = UUID.fromString(item.repaymentScheduleId)
+                this.amount = item.amount
+            }
+            paymentAllocationRepository.save(allocation)
+        }
+
+        // Recompute status for every entry that was affected (gained or lost allocations)
+        affectedEntryIds.forEach { recomputeEntryStatus(it) }
+
+        auditService.log(
+            tenantId = tenantId, userId = editedBy, action = AuditAction.UPDATE,
+            entityType = "Payment", entityId = savedPayment.id,
+            description = "Edited repayment of ${savedPayment.amount} ${savedPayment.currency} for loan ${loan.loanCode}"
+        )
+
+        return paymentEnrichmentService.enrichPaymentResponse(savedPayment)
+    }
+
+    /**
+     * Delete a payment — removes its allocations and recomputes the affected schedule entries.
+     */
+    @Transactional
+    fun deleteRepayment(paymentId: UUID, tenantId: UUID, deletedBy: UUID) {
+        val payment = paymentRepository.findByIdAndTenantId(paymentId, tenantId)
+            ?: throw ResourceNotFoundException("Payment not found")
+        val loanId = payment.loanId
+        val loan = loanId?.let { loanRepository.findByIdAndTenantId(it, tenantId) }
+
+        // Find affected entries
+        val allocations = paymentAllocationRepository.findByPaymentId(paymentId)
+        val affectedFromAllocations = allocations.mapNotNull { it.repaymentScheduleId }.toSet()
+        val affectedFromLegacy = payment.repaymentScheduleId?.let { setOf(it) } ?: emptySet()
+        val affectedEntryIds = affectedFromAllocations + affectedFromLegacy
+
+        // Cascade delete allocations + payment
+        paymentAllocationRepository.deleteByPaymentId(paymentId)
+        paymentAllocationRepository.flush()
+        paymentRepository.delete(payment)
+        paymentRepository.flush()
+
+        // Recompute each affected entry
+        affectedEntryIds.forEach { recomputeEntryStatus(it) }
+
+        auditService.log(
+            tenantId = tenantId, userId = deletedBy, action = AuditAction.DELETE,
+            entityType = "Payment", entityId = paymentId,
+            description = "Deleted repayment of ${payment.amount} ${payment.currency}${loan?.let { " for loan ${it.loanCode}" } ?: ""}"
+        )
     }
 
     @Transactional
@@ -326,7 +575,7 @@ class PaymentService(
         if (schedule.isPresent) {
             val repayment = schedule.get()
             val totalPaid = paymentRepository.findByRepaymentScheduleId(repayment.id!!)
-                .filter { it.status == PaymentStatus.VERIFIED }
+                .filter { it.status == PaymentStatus.RECORDED || it.status == PaymentStatus.VERIFIED }
                 .sumOf { it.amount ?: BigDecimal.ZERO }
 
             val newStatus = when {

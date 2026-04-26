@@ -1,17 +1,15 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { toast } from 'sonner'
 import { paymentsApi } from '@/api/payments.api'
 import { queryKeys } from '@/lib/query-keys'
 import { formatCurrency } from '@/lib/format'
-import { Download, FileText, Receipt } from 'lucide-react'
-import { cn } from '@/lib/utils'
-
-const METHOD_LABELS: Record<string, string> = {
-  BANK_TRANSFER: 'Bank Transfer',
-  MOBILE_MONEY: 'Mobile Money',
-  CASH: 'Cash',
-  OTHER: 'Other',
-}
+import { formatDate } from '@/lib/date'
+import { useDeleteRepayment } from '@/hooks/usePayments'
+import { useLoan, useRepayments } from '@/hooks/useLoans'
+import { Eye, Pencil, Receipt, Trash2 } from 'lucide-react'
+import type { Payment } from '@/types/payment.types'
+import { RecordRepaymentModal } from '../RecordRepaymentModal'
+import { PaymentDetailModal } from '../PaymentDetailModal'
 
 interface PaymentHistoryTabProps {
   loanId: string
@@ -23,45 +21,16 @@ export function PaymentHistoryTab({ loanId, currency }: PaymentHistoryTabProps) 
     queryKey: [...queryKeys.payments.all, 'loan', loanId],
     queryFn: () => paymentsApi.getByLoan(loanId).then((r) => r.data),
   })
+  const { data: loanData } = useLoan(loanId)
+  const { data: repaymentsData } = useRepayments(loanId)
+  const deletePayment = useDeleteRepayment(loanId)
 
   const payments = paymentsData?.data ?? []
   const totalRecorded = payments.reduce((s, p) => s + Number(p.amount), 0)
-  const approvedTotal = payments
-    .filter((p) => p.status === 'VERIFIED')
-    .reduce((s, p) => s + Number(p.amount), 0)
-  const pendingCount = payments.filter((p) => p.status === 'PENDING_VERIFICATION').length
 
-  const fmtDate = (dateStr: string) =>
-    new Date(dateStr).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-
-  const fmtDateTime = (dateStr: string) => {
-    const d = new Date(dateStr)
-    return (
-      d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
-      ' ' +
-      d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-    )
-  }
-
-  async function handleDownloadProof(paymentId: string) {
-    try {
-      const res = await paymentsApi.downloadProof(paymentId)
-      const contentDisposition = res.headers['content-disposition']
-      const fileName = contentDisposition
-        ? contentDisposition.split('filename=')[1]?.replace(/"/g, '') ?? 'proof'
-        : 'proof'
-      const url = window.URL.createObjectURL(new Blob([res.data]))
-      const link = document.createElement('a')
-      link.href = url
-      link.setAttribute('download', fileName)
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      window.URL.revokeObjectURL(url)
-    } catch {
-      toast.error('Failed to download payment proof')
-    }
-  }
+  const [viewing, setViewing] = useState<Payment | null>(null)
+  const [editing, setEditing] = useState<Payment | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
   if (isLoading) {
     return (
@@ -75,43 +44,16 @@ export function PaymentHistoryTab({ loanId, currency }: PaymentHistoryTabProps) 
 
   return (
     <div>
-      {/* Header */}
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <p className="text-[15px] font-semibold">Payment history</p>
+          <p className="text-[15px] font-semibold">Payments</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {payments.length} transaction{payments.length !== 1 ? 's' : ''}
-            {approvedTotal > 0 && ` · ${formatCurrency(approvedTotal, currency)} approved`}
-            {pendingCount > 0 && ` · ${pendingCount} pending`}
+            {totalRecorded > 0 && ` · ${formatCurrency(totalRecorded, currency)} total recorded`}
           </p>
         </div>
       </div>
 
-      {/* Summary cards */}
-      {payments.length > 0 && (
-        <div className="mb-4 grid grid-cols-3 gap-3">
-          <div className="rounded-lg border bg-card px-4 py-3">
-            <p className="text-[11px] text-muted-foreground">Total recorded</p>
-            <p className="mt-0.5 text-[14px] font-semibold tabular-nums">
-              {formatCurrency(totalRecorded, currency)}
-            </p>
-          </div>
-          <div className="rounded-lg border bg-card px-4 py-3">
-            <p className="text-[11px] text-muted-foreground">Approved</p>
-            <p className="mt-0.5 text-[14px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-              {formatCurrency(approvedTotal, currency)}
-            </p>
-          </div>
-          <div className="rounded-lg border bg-card px-4 py-3">
-            <p className="text-[11px] text-muted-foreground">Pending approval</p>
-            <p className="mt-0.5 text-[14px] font-semibold tabular-nums text-amber-600 dark:text-amber-400">
-              {pendingCount}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Payment table */}
       {payments.length === 0 ? (
         <div className="rounded-lg border border-dashed py-12 text-center">
           <Receipt className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
@@ -122,94 +64,85 @@ export function PaymentHistoryTab({ loanId, currency }: PaymentHistoryTabProps) 
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b bg-muted">
-                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Period
-                </th>
-                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Payment date
-                </th>
-                <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Amount
-                </th>
-                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Method
-                </th>
-                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Txn reference
-                </th>
-                <th className="px-3.5 py-2.5 text-center text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Proof
-                </th>
-                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Status
-                </th>
-                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Recorded by
-                </th>
-                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Date recorded
-                </th>
+                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Period(s)</th>
+                <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Payment date</th>
+                <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Amount</th>
+                <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground" style={{ width: 140 }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {payments.map((payment) => (
-                <tr key={payment.id} className="border-b last:border-0 hover:bg-muted/30">
-                  <td className="px-3.5 py-2.5 font-mono text-[11.5px] text-muted-foreground">
-                    {payment.periodNumber ?? '—'}
-                  </td>
-                  <td className="px-3.5 py-2.5">
-                    {fmtDate(payment.paymentDate)}
-                  </td>
-                  <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                    {formatCurrency(Number(payment.amount), currency)}
-                  </td>
-                  <td className="px-3.5 py-2.5 text-muted-foreground">
-                    {payment.paymentMethod ? METHOD_LABELS[payment.paymentMethod] ?? payment.paymentMethod : '—'}
-                  </td>
-                  <td className="px-3.5 py-2.5">
-                    {payment.paymentReference ? (
-                      <span className="font-mono text-[11.5px]">{payment.paymentReference}</span>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-3.5 py-2.5 text-center">
-                    {payment.proofOfPaymentPath ? (
-                      <button
-                        onClick={() => handleDownloadProof(payment.id)}
-                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
-                        title="Download proof"
-                      >
-                        <FileText className="h-3 w-3" />
-                        <Download className="h-3 w-3" />
-                      </button>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-3.5 py-2.5">
-                    <span
-                      className={cn(
-                        'inline-block rounded-full px-2 py-px text-[10px] font-medium',
-                        payment.status === 'VERIFIED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-                        payment.status === 'PENDING_VERIFICATION' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-                        payment.status === 'DISPUTED' && 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
+              {payments.map((payment) => {
+                const isConfirmingDelete = confirmDeleteId === payment.id
+                const periods = payment.allocations && payment.allocations.length > 0
+                  ? payment.allocations.map((a) => a.periodNumber ?? '?').join(', ')
+                  : payment.periodNumber?.toString() ?? '—'
+                return (
+                  <tr key={payment.id} className="border-b last:border-0 hover:bg-muted/30">
+                    <td className="px-3.5 py-2.5 font-mono text-[11.5px] text-muted-foreground">{periods}</td>
+                    <td className="px-3.5 py-2.5">{formatDate(payment.paymentDate)}</td>
+                    <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
+                      {formatCurrency(Number(payment.amount), currency)}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right">
+                      {isConfirmingDelete ? (
+                        <div className="flex items-center justify-end gap-1.5 text-xs">
+                          <span className="text-muted-foreground">Delete?</span>
+                          <button
+                            disabled={deletePayment.isPending}
+                            onClick={() => deletePayment.mutate(payment.id, { onSuccess: () => setConfirmDeleteId(null) })}
+                            className="rounded-md bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-500 disabled:opacity-50"
+                          >
+                            Yes
+                          </button>
+                          <button onClick={() => setConfirmDeleteId(null)} className="rounded-md border px-2 py-1 hover:bg-muted">
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => setViewing(payment)}
+                            title="View details"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border hover:bg-muted"
+                          >
+                            <Eye className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => setEditing(payment)}
+                            title="Edit"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border hover:bg-muted"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeleteId(payment.id)}
+                            title="Delete"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
                       )}
-                    >
-                      {payment.status === 'PENDING_VERIFICATION' ? 'Pending' : payment.status === 'VERIFIED' ? 'Approved' : 'Rejected'}
-                    </span>
-                  </td>
-                  <td className="px-3.5 py-2.5 text-muted-foreground">
-                    {payment.recordedByName ?? '—'}
-                  </td>
-                  <td className="px-3.5 py-2.5 text-muted-foreground">
-                    {fmtDateTime(payment.createdAt)}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
+      )}
+
+      {viewing && (
+        <PaymentDetailModal payment={viewing} currency={currency} onClose={() => setViewing(null)} />
+      )}
+
+      {editing && loanData?.data && repaymentsData?.data && (
+        <RecordRepaymentModal
+          loan={loanData.data}
+          schedule={repaymentsData.data}
+          editing={editing}
+          onClose={() => setEditing(null)}
+        />
       )}
     </div>
   )

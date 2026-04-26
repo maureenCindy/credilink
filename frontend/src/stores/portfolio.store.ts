@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import apiClient from '@/api/client'
+import { setActiveDateFormat } from '@/lib/date'
 
 export interface Portfolio {
   id: string
@@ -19,6 +20,9 @@ export interface Portfolio {
   memberCount: number
   brandColor: string | null
   logoUrl: string | null
+  requiredApprovers: number
+  enforceMakerChecker: boolean
+  eligibleApproverRoles: string[]
 }
 
 interface PortfolioStore {
@@ -26,6 +30,7 @@ interface PortfolioStore {
   activePortfolioId: string | null
   viewingAsRole: string | null
   isLoading: boolean
+  hasFetched: boolean
   onboardingComplete: boolean
   setActive: (id: string | null) => void
   setViewingAsRole: (role: string | null) => void
@@ -41,6 +46,7 @@ export const usePortfolioStore = create<PortfolioStore>()(
       activePortfolioId: null,
       viewingAsRole: null,
       isLoading: false,
+      hasFetched: false,
       onboardingComplete: false,
 
       setActive: (id) => set({ activePortfolioId: id }),
@@ -55,15 +61,16 @@ export const usePortfolioStore = create<PortfolioStore>()(
           set({
             portfolios,
             isLoading: false,
+            hasFetched: true,
             // Auto-select first portfolio if none selected
             activePortfolioId: portfolios.length === 1 ? portfolios[0].id : null,
           })
         } catch {
-          set({ isLoading: false })
+          set({ isLoading: false, hasFetched: true })
         }
       },
 
-      clear: () => set({ portfolios: [], activePortfolioId: null, viewingAsRole: null, isLoading: false, onboardingComplete: false }),
+      clear: () => set({ portfolios: [], activePortfolioId: null, viewingAsRole: null, isLoading: false, hasFetched: false, onboardingComplete: false }),
     }),
     {
       name: 'repayintel-portfolio',
@@ -71,6 +78,13 @@ export const usePortfolioStore = create<PortfolioStore>()(
     }
   )
 )
+
+// Keep the `formatDate` helper in sync with the active portfolio's preferred date format,
+// so every bare `formatDate(...)` call respects the user's setting without each caller having to pass it.
+usePortfolioStore.subscribe((state) => {
+  const active = state.portfolios.find((p) => p.id === state.activePortfolioId)
+  setActiveDateFormat(active?.dateFormat)
+})
 
 export const useActivePortfolio = () =>
   usePortfolioStore((s) => s.portfolios.find((p) => p.id === s.activePortfolioId) ?? null)
