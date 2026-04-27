@@ -381,7 +381,7 @@ export default function LoanDetailPage() {
               )}
 
               {activeTab === 'tasks' && (
-                <TasksTab loanId={id!} loanCurrency={loan?.currency} repaymentSchedule={repaymentsData?.data} />
+                <TasksTab loanId={id!} />
               )}
 
               {activeTab === 'approvals' && (

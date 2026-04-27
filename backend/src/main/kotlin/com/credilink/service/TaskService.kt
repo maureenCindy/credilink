@@ -47,6 +47,7 @@ class TaskService(
     private val taskReminderRepository: TaskReminderRepository,
     private val taskAttachmentRepository: TaskAttachmentRepository,
     private val tenantRepository: TenantRepository,
+    private val portfolioMemberRepository: com.credilink.repository.PortfolioMemberRepository,
     private val lenderPaymentMethodService: LenderPaymentMethodService,
     private val taskStatusHistoryService: TaskStatusHistoryService
 ) {
@@ -105,19 +106,22 @@ class TaskService(
 
     @Transactional
     fun createTask(tenantId: UUID, request: CreateTaskRequest, createdBy: UUID): TaskResponse {
-        if (request.assignedTo == null && request.assignedRole == null) {
-            throw BadRequestException("Task must be assigned to a user or a role")
-        }
+        val requestedRoles = request.assignedRoles?.filter { it.isNotBlank() }?.distinct() ?: emptyList()
+        // Both assignedTo and assignedRoles are optional. A task with neither is "free-for-all" —
+        // anyone with the claim permission can pick it up.
 
         val task = Task().apply {
             this.tenantId = tenantId
             title = request.title
             description = request.description
             assignedTo = request.assignedTo?.let { UUID.fromString(it) }
-            assignedBy = createdBy
-            assignedRole = request.assignedRole
+            assignedRoles = requestedRoles.toMutableList()
             loanId = request.loanId?.let { UUID.fromString(it) }
-            dueDate = request.dueDate?.let { LocalDate.parse(it) }
+            paymentId = request.paymentId?.takeIf { it.isNotBlank() }?.let { UUID.fromString(it) }
+            // If no deadline is supplied, default to 7 days out so every task has a
+            // commitment we can measure on-time completion against.
+            dueDate = request.dueDate?.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }
+                ?: LocalDate.now().plusDays(7)
             priority = TaskPriority.valueOf(request.priority)
             parentTaskId = request.parentTaskId?.let { UUID.fromString(it) }
             category = request.category?.let { TaskCategory.valueOf(it) }
@@ -175,14 +179,32 @@ class TaskService(
         // Selective update — only update fields that are provided
         request.title?.let { task.title = it }
         request.description?.let { task.description = it }
-        request.assignedTo?.let { task.assignedTo = UUID.fromString(it) }
-        request.assignedRole?.let { task.assignedRole = it }
-        request.loanId?.let { task.loanId = UUID.fromString(it) }
+        // assignedTo: a non-null value updates; pass an empty string to clear (unassign).
+        request.assignedTo?.let { task.assignedTo = if (it.isBlank()) null else UUID.fromString(it) }
+        // assignedRoles: null means "no change"; non-null (even empty list) replaces wholesale.
+        request.assignedRoles?.let { roles ->
+            task.assignedRoles.clear()
+            task.assignedRoles.addAll(roles.filter { it.isNotBlank() }.distinct())
+        }
+        request.loanId?.let { task.loanId = if (it.isBlank()) null else UUID.fromString(it) }
+        request.paymentId?.let { task.paymentId = if (it.isBlank()) null else UUID.fromString(it) }
         request.dueDate?.let { task.dueDate = LocalDate.parse(it) }
         request.priority?.let { task.priority = TaskPriority.valueOf(it) }
         request.category?.let { task.category = if (it.isBlank()) null else TaskCategory.valueOf(it) }
 
+        // Status revert: if the assignee changed and the task was IN_PROGRESS,
+        // flip back to OPEN. An unassigned task cannot be "in progress", and a new
+        // assignee should make their own decision to start.
+        val statusRevertedFrom: TaskStatus? = if (task.assignedTo != previousAssignee && task.status == TaskStatus.IN_PROGRESS) {
+            task.status = TaskStatus.OPEN
+            TaskStatus.IN_PROGRESS
+        } else null
+
         val saved = taskRepository.save(task)
+
+        if (statusRevertedFrom != null) {
+            taskStatusHistoryService.recordStatusChange(saved, statusRevertedFrom, TaskStatus.OPEN, userId)
+        }
 
         // Notify new assignee if changed
         val newAssignee = saved.assignedTo
@@ -215,12 +237,14 @@ class TaskService(
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
 
-        if (request.assignedTo == null && request.assignedRole == null) {
-            throw BadRequestException("Must specify a user or role to reassign to")
+        val requestedRoles = request.assignedRoles?.filter { it.isNotBlank() }?.distinct() ?: emptyList()
+        if (request.assignedTo == null && requestedRoles.isEmpty()) {
+            throw BadRequestException("Must specify a user or at least one role to reassign to")
         }
 
-        task.assignedTo = request.assignedTo?.let { UUID.fromString(it) }
-        task.assignedRole = request.assignedRole
+        task.assignedTo = request.assignedTo?.let { if (it.isBlank()) null else UUID.fromString(it) }
+        task.assignedRoles.clear()
+        task.assignedRoles.addAll(requestedRoles)
 
         // Reset to OPEN if reassigned
         val oldStatus = task.status
@@ -252,13 +276,14 @@ class TaskService(
         val subTasks = taskRepository.findByParentTaskIdAndTenantId(saved.id!!, tenantId)
         for (subTask in subTasks) {
             subTask.assignedTo = saved.assignedTo
-            subTask.assignedRole = saved.assignedRole
+            subTask.assignedRoles.clear()
+            subTask.assignedRoles.addAll(saved.assignedRoles)
             taskRepository.save(subTask)
         }
 
         val newAssigneeName = saved.assignedTo?.let { userRepository.findById(it).orElse(null) }
             ?.let { "${it.firstName} ${it.lastName}" }
-        val assigneeDesc = newAssigneeName ?: saved.assignedRole ?: "unknown"
+        val assigneeDesc = newAssigneeName ?: saved.assignedRoles.joinToString(", ").ifEmpty { "unknown" }
 
         auditService.log(
             tenantId = tenantId,
@@ -273,7 +298,14 @@ class TaskService(
     }
 
     @Transactional
-    fun updateStatus(id: UUID, tenantId: UUID, newStatus: TaskStatus, userId: UUID): TaskResponse {
+    fun updateStatus(
+        id: UUID,
+        tenantId: UUID,
+        newStatus: TaskStatus,
+        userId: UUID,
+        closureReason: TaskClosureReason? = null,
+        note: String? = null,
+    ): TaskResponse {
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
 
@@ -283,17 +315,23 @@ class TaskService(
         if (task.status == TaskStatus.PENDING && newStatus == TaskStatus.IN_PROGRESS) {
             throw BadRequestException("PENDING tasks must be activated to OPEN before starting")
         }
+        // Start eligibility — only the assignee can transition OPEN → IN_PROGRESS.
+        // Reassignment is the explicit path for handing the task off; admins must
+        // reassign first, not silently take over via Start.
+        if (newStatus == TaskStatus.IN_PROGRESS && task.status == TaskStatus.OPEN && task.assignedTo != userId) {
+            throw BadRequestException("Only the assignee can start this task — claim or reassign it first")
+        }
 
         val oldStatus = task.status
         task.status = newStatus
         if (newStatus == TaskStatus.COMPLETED) {
             task.completedAt = Instant.now()
             task.completedBy = userId
-            task.closureReason = TaskClosureReason.MANUALLY_COMPLETED
+            task.closureReason = closureReason ?: TaskClosureReason.MANUALLY_COMPLETED
         } else if (newStatus == TaskStatus.CANCELLED) {
             task.completedAt = null
             task.completedBy = null
-            task.closureReason = TaskClosureReason.CANCELLED
+            task.closureReason = closureReason ?: TaskClosureReason.CANCELLED
         } else {
             task.completedAt = null
             task.completedBy = null
@@ -304,13 +342,15 @@ class TaskService(
 
         taskStatusHistoryService.recordStatusChange(saved, oldStatus, newStatus, userId)
 
+        val reasonLabel = task.closureReason?.let { " (${it.name.lowercase().replace('_', ' ')})" } ?: ""
+        val noteLabel = note?.takeIf { it.isNotBlank() }?.let { " — $it" } ?: ""
         auditService.log(
             tenantId = tenantId,
             userId = userId,
             action = AuditAction.STATUS_CHANGE,
             entityType = "Task",
             entityId = saved.id,
-            description = "Changed status of '${saved.title}' from $oldStatus to $newStatus"
+            description = "Changed status of '${saved.title}' from $oldStatus to $newStatus$reasonLabel$noteLabel"
         )
 
         return enrichTaskResponse(saved)
@@ -372,21 +412,27 @@ class TaskService(
         val task = taskRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
 
-        if (task.assignedTo != null && task.assignedTo != userId) {
-            throw BadRequestException("This task is already assigned to someone else")
+        if (task.assignedTo != null) {
+            throw BadRequestException("This task is already claimed")
+        }
+        if (task.status == TaskStatus.COMPLETED || task.status == TaskStatus.CANCELLED) {
+            throw BadRequestException("Closed tasks cannot be claimed")
+        }
+        // If the task is role-pooled, the claimer must hold one of those roles.
+        // If it has no roles set, anyone with the claim permission can take it.
+        if (task.assignedRoles.isNotEmpty()) {
+            val userRoleNames = portfolioMemberRepository.findByUserId(userId)
+                .filter { it.status == "ACTIVE" || it.status == "ACCEPTED" }
+                .mapNotNull { it.portfolioRole?.name }
+                .toSet()
+            if (task.assignedRoles.none { it in userRoleNames }) {
+                throw BadRequestException("You don't hold a role assigned to this task")
+            }
         }
 
-        if (task.status != TaskStatus.OPEN && task.status != TaskStatus.PENDING) {
-            throw BadRequestException("Only OPEN or PENDING tasks can be claimed")
-        }
-
-        val oldStatus = task.status
+        // Pure assignment change — does NOT touch status (Start is a separate action).
         task.assignedTo = userId
-        task.status = TaskStatus.IN_PROGRESS
-
         val saved = taskRepository.save(task)
-
-        taskStatusHistoryService.recordStatusChange(saved, oldStatus, TaskStatus.IN_PROGRESS, userId)
 
         auditService.log(
             tenantId = tenantId,
@@ -402,15 +448,17 @@ class TaskService(
 
     @Transactional
     fun bulkReassign(tenantId: UUID, request: com.credilink.dto.request.BulkReassignRequest, userId: UUID): Int {
-        if (request.assignedTo == null && request.assignedRole == null) {
-            throw BadRequestException("Must specify a user or role to reassign to")
+        val requestedRoles = request.assignedRoles?.filter { it.isNotBlank() }?.distinct() ?: emptyList()
+        if (request.assignedTo == null && requestedRoles.isEmpty()) {
+            throw BadRequestException("Must specify a user or at least one role to reassign to")
         }
         var count = 0
         for (taskIdStr in request.taskIds) {
             val taskId = UUID.fromString(taskIdStr)
             val task = taskRepository.findByIdAndTenantId(taskId, tenantId) ?: continue
-            task.assignedTo = request.assignedTo?.let { UUID.fromString(it) }
-            task.assignedRole = request.assignedRole
+            task.assignedTo = request.assignedTo?.let { if (it.isBlank()) null else UUID.fromString(it) }
+            task.assignedRoles.clear()
+            task.assignedRoles.addAll(requestedRoles)
             val bulkOldStatus = task.status
             if (task.status == TaskStatus.IN_PROGRESS) {
                 task.status = TaskStatus.OPEN
@@ -460,7 +508,6 @@ class TaskService(
 
         // Batch-fetch all referenced users
         val allUserIds = (tasks.mapNotNull { it.assignedTo } +
-            tasks.mapNotNull { it.assignedBy } +
             tasks.mapNotNull { it.completedBy }).distinct()
         val userMap = if (allUserIds.isNotEmpty()) {
             userRepository.findAllById(allUserIds).associate { it.id!! to "${it.firstName} ${it.lastName}" }
@@ -515,7 +562,6 @@ class TaskService(
         return tasks.map { task ->
             task.toResponse(
                 assignedToName = task.assignedTo?.let { userMap[it] },
-                assignedByName = task.assignedBy?.let { userMap[it] },
                 loanCode = task.loanId?.let { loanMap[it]?.loanCode },
                 completedByName = task.completedBy?.let { userMap[it] },
                 subTaskCount = subTaskCountMap[task.id] ?: 0L,
@@ -530,7 +576,6 @@ class TaskService(
 
     private fun enrichTaskResponse(task: Task, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): TaskResponse {
         val assignedToUser = task.assignedTo?.let { userRepository.findById(it).orElse(null) }
-        val assignedByUser = task.assignedBy?.let { userRepository.findById(it).orElse(null) }
         val loan = task.loanId?.let { loanRepository.findById(it).orElse(null) }
         val completedByUser = task.completedBy?.let { userRepository.findById(it).orElse(null) }
         val taskTenantId = task.tenantId ?: throw IllegalStateException("Task tenantId must not be null")
@@ -560,7 +605,6 @@ class TaskService(
 
         return task.toResponse(
             assignedToName = assignedToUser?.let { "${it.firstName} ${it.lastName}" },
-            assignedByName = assignedByUser?.let { "${it.firstName} ${it.lastName}" },
             loanCode = loan?.loanCode,
             completedByName = completedByUser?.let { "${it.firstName} ${it.lastName}" },
             subTaskCount = subTaskCount,

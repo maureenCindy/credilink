@@ -68,12 +68,14 @@ class TaskSearchSpecification(
                 )
             })
         } else if (assignedTo != null && assignedRole != null) {
-            // User's tasks + tasks assigned to their role (unclaimed)
-            specs.add(Specification { root, _, cb ->
+            // User's tasks + tasks where the user's role is one of the assigned roles (unclaimed)
+            specs.add(Specification { root, query, cb ->
+                query?.distinct(true)
+                val rolesJoin = root.joinList<Task, String>("assignedRoles", jakarta.persistence.criteria.JoinType.LEFT)
                 cb.or(
                     cb.equal(root.get<UUID>("assignedTo"), assignedTo),
                     cb.and(
-                        cb.equal(root.get<String>("assignedRole"), assignedRole),
+                        cb.equal(rolesJoin, assignedRole),
                         cb.isNull(root.get<UUID>("assignedTo"))
                     )
                 )
@@ -83,8 +85,10 @@ class TaskSearchSpecification(
         } else if (includeUnassigned) {
             specs.add(Specification { root, _, cb -> cb.isNull(root.get<UUID>("assignedTo")) })
         } else if (assignedRole != null) {
-            specs.add(Specification { root, _, cb ->
-                cb.equal(root.get<String>("assignedRole"), assignedRole)
+            specs.add(Specification { root, query, cb ->
+                query?.distinct(true)
+                val rolesJoin = root.joinList<Task, String>("assignedRoles", jakarta.persistence.criteria.JoinType.LEFT)
+                cb.equal(rolesJoin, assignedRole)
             })
         }
 

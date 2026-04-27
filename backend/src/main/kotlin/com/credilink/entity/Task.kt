@@ -29,11 +29,11 @@ class Task : TenantAwareBaseEntity() {
     @Column(name = "assigned_to")
     var assignedTo: UUID? = null
 
-    @Column(name = "assigned_by", nullable = false)
-    var assignedBy: UUID? = null
-
     @Column(name = "loan_id")
     var loanId: UUID? = null
+
+    @Column(name = "payment_id")
+    var paymentId: UUID? = null
 
     @Column(name = "due_date")
     var dueDate: LocalDate? = null
@@ -49,8 +49,10 @@ class Task : TenantAwareBaseEntity() {
     @Column(name = "completed_at")
     var completedAt: Instant? = null
 
-    @Column(name = "assigned_role", length = 50)
-    var assignedRole: String? = null
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "task_assigned_roles", joinColumns = [JoinColumn(name = "task_id")])
+    @Column(name = "role", nullable = false, length = 50)
+    var assignedRoles: MutableList<String> = mutableListOf()
 
     @Column(name = "completed_by")
     var completedBy: UUID? = null

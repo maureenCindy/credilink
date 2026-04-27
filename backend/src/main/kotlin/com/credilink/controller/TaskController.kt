@@ -188,7 +188,13 @@ class TaskController(
         @Valid @RequestBody request: UpdateTaskStatusRequest
     ): ResponseEntity<ApiResponse<TaskResponse>> {
         val auth = AuthContext.current()
-        val task = taskService.updateStatus(id, auth.tenantId, TaskStatus.valueOf(request.status), auth.userId)
+        val closureReason = request.closureReason?.takeIf { it.isNotBlank() }?.let {
+            runCatching { com.credilink.enums.TaskClosureReason.valueOf(it) }.getOrNull()
+        }
+        val task = taskService.updateStatus(
+            id, auth.tenantId, TaskStatus.valueOf(request.status), auth.userId,
+            closureReason = closureReason, note = request.note?.takeIf { it.isNotBlank() },
+        )
         return ResponseEntity.ok(ApiResponse(data = task, message = "Task status updated", status = 200))
     }
 

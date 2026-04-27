@@ -791,7 +791,6 @@ class LoanService(
             this.category = TaskCategory.WORKFLOW
             this.status = TaskStatus.OPEN
             this.priority = TaskPriority.HIGH
-            this.assignedBy = createdBy
             // Unassigned — anyone with the right permission can pick it up
             this.assignedTo = null
         }

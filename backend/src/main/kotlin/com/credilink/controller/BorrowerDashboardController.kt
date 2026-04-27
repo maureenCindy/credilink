@@ -321,6 +321,11 @@ class BorrowerDashboardController(
                 )
             }
 
+        // Bucket assignment is mutually exclusive — each open task lands in exactly one of:
+        //   overdue   → has a past dueDate
+        //   inProgress → status == IN_PROGRESS and not overdue
+        //   upcoming  → everything else (no due date, or due today/in the future)
+        // This prevents double-counting and ensures every open task surfaces somewhere.
         val overdueTasks = allTasks
             .filter { it.dueDate != null && it.dueDate!!.isBefore(today) }
             .sortedBy { it.dueDate }
@@ -331,6 +336,7 @@ class BorrowerDashboardController(
                     t.dueDate?.let { java.time.temporal.ChronoUnit.DAYS.between(it, today).toInt() }
                 )
             }
+        val overdueIds = overdueTasks.map { it.taskId }.toSet()
 
         val pendingVerificationItems = pendingPayments.map { p ->
             val loan = (activeLoans + actionableLoans).find { it.id == p.loanId }
@@ -359,14 +365,18 @@ class BorrowerDashboardController(
                 UpcomingPayment(s.id!!, loan?.loanCode ?: "", lenderName(loan), s.expectedAmount ?: BigDecimal.ZERO, loan?.currency ?: "USD", s.dueDate!!, s.status.name)
             }
 
-        val upcomingTasks = allTasks
-            .filter { it.dueDate != null && !it.dueDate!!.isBefore(today) && !it.dueDate!!.isAfter(twoWeeksOut) }
-            .sortedBy { it.dueDate }
+        val inProgressTasks = allTasks
+            .filter { it.status.name == "IN_PROGRESS" && it.id !in overdueIds }
+            .sortedBy { it.dueDate }  // null dueDates sort last
             .take(10)
             .map { TaskSummary(it.id!!, it.title ?: "", it.dueDate, it.priority.name, it.status.name, it.category?.name) }
+        val inProgressIds = inProgressTasks.map { it.id }.toSet()
 
-        val inProgressTasks = allTasks
-            .filter { it.status.name == "IN_PROGRESS" }
+        // Upcoming = everything still open that isn't overdue or in-progress.
+        // Includes OPEN tasks with no due date and OPEN tasks scheduled beyond two weeks.
+        val upcomingTasks = allTasks
+            .filter { it.id !in overdueIds && it.id !in inProgressIds }
+            .sortedWith(compareBy(nullsLast()) { it.dueDate })
             .take(10)
             .map { TaskSummary(it.id!!, it.title ?: "", it.dueDate, it.priority.name, it.status.name, it.category?.name) }
 

@@ -147,6 +147,13 @@ object PermissionRegistry {
                 ActionDef("View Own", "View own tasks"),
                 ActionDef("View All", "View all tasks"),
                 ActionDef("Create", "Create task", requires = listOf("View Own")),
+                ActionDef("Edit", "Edit task", requires = listOf("View Own")),
+                ActionDef("Start", "Start task", requires = listOf("View Own")),
+                ActionDef("Claim", "Claim task", requires = listOf("View Own")),
+                ActionDef("Complete", "Complete task", requires = listOf("View Own")),
+                ActionDef("Cancel", "Cancel task", requires = listOf("View Own")),
+                ActionDef("Reassign", "Reassign task", requires = listOf("View Own")),
+                ActionDef("Delete", "Delete task", requires = listOf("View Own")),
                 ActionDef("Mark Complete", "Mark task complete", requires = listOf("View Own"))
             ),
             tiers = listOf("none", "basic", "full"),
@@ -155,8 +162,7 @@ object PermissionRegistry {
                 FieldDef("dueDate", "Due Date", "basic"),
                 FieldDef("status", "Status", "basic"),
                 FieldDef("description", "Description", "full"),
-                FieldDef("priority", "Priority", "full"),
-                FieldDef("assignedByName", "Assigned By", "full")
+                FieldDef("priority", "Priority", "full")
             )
         ),
 

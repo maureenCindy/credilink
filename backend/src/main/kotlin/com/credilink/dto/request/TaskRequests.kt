@@ -13,9 +13,11 @@ data class CreateTaskRequest(
 
     val assignedTo: String? = null,
 
-    val assignedRole: String? = null,
+    val assignedRoles: List<String>? = null,
 
     val loanId: String? = null,
+
+    val paymentId: String? = null,
 
     @field:Size(max = 30, message = "Due date must be at most 30 characters")
     val dueDate: String? = null,
@@ -39,9 +41,11 @@ data class UpdateTaskRequest(
 
     val assignedTo: String? = null,
 
-    val assignedRole: String? = null,
+    val assignedRoles: List<String>? = null,
 
     val loanId: String? = null,
+
+    val paymentId: String? = null,
 
     @field:Size(max = 30, message = "Due date must be at most 30 characters")
     val dueDate: String? = null,
@@ -55,13 +59,13 @@ data class UpdateTaskRequest(
 
 data class ReassignTaskRequest(
     val assignedTo: String? = null,
-    val assignedRole: String? = null
+    val assignedRoles: List<String>? = null
 )
 
 data class BulkReassignRequest(
     val taskIds: List<String>,
     val assignedTo: String? = null,
-    val assignedRole: String? = null
+    val assignedRoles: List<String>? = null
 )
 
 data class CreateTaskReminderRequest(
@@ -74,5 +78,11 @@ data class CreateTaskReminderRequest(
 data class UpdateTaskStatusRequest(
     @field:NotBlank(message = "Status is required")
     @field:Size(max = 50, message = "Status must be at most 50 characters")
-    val status: String
+    val status: String,
+    /** Optional explicit closureReason — used when status=COMPLETED and the caller wants to record a specific reason (e.g. PAID_OFFLINE). Falls back to MANUALLY_COMPLETED. */
+    @field:Size(max = 30, message = "Closure reason must be at most 30 characters")
+    val closureReason: String? = null,
+    /** Optional free-text note attached to the status change for audit. */
+    @field:Size(max = 500, message = "Note must be at most 500 characters")
+    val note: String? = null,
 )

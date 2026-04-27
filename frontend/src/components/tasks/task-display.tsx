@@ -54,11 +54,13 @@ export const CATEGORY_LABELS: Record<string, string> = {
 
 export function closureReasonLabel(reason: string): string {
   switch (reason) {
-    case 'REPAYMENT_RECORDED': return 'auto · payment recorded'
-    case 'AUTO_LOAN_CLOSED':   return 'auto · loan closed'
-    case 'MANUALLY_COMPLETED': return 'manual'
-    case 'CANCELLED':          return 'cancelled'
-    default:                   return reason
+    case 'REPAYMENT_RECORDED':  return 'auto · payment recorded'
+    case 'AUTO_LOAN_CLOSED':    return 'auto · loan closed'
+    case 'MANUALLY_COMPLETED':  return 'manual'
+    case 'PAID_OFFLINE':        return 'paid offline'
+    case 'RECORDED_ELSEWHERE':  return 'recorded elsewhere'
+    case 'CANCELLED':           return 'cancelled'
+    default:                    return reason
   }
 }
 
@@ -166,7 +168,7 @@ export function TaskActionBar({ task }: { task: Task }) {
 
   const isRepayment = task.category === 'REPAYMENT'
   const isDone = task.status === 'COMPLETED' || task.status === 'CANCELLED'
-  const canClaim = task.assignedRole && !task.assignedTo && task.status === 'OPEN'
+  const canClaim = (task.assignedRoles?.length ?? 0) > 0 && !task.assignedTo && task.status === 'OPEN'
 
   const { data: usersData } = useQuery({
     queryKey: queryKeys.users.list(),
@@ -266,12 +268,12 @@ export function TaskActionBar({ task }: { task: Task }) {
                     <button
                       key={g.id}
                       onClick={() => {
-                        reassignTask.mutate({ id: task.id, data: { assignedRole: g.name } })
+                        reassignTask.mutate({ id: task.id, data: { assignedRoles: [g.name] } })
                         setShowReassign(false)
                       }}
                       className={cn(
                         'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted',
-                        task.assignedRole === g.name && 'font-medium text-primary',
+                        task.assignedRoles?.includes(g.name) && 'font-medium text-primary',
                       )}
                     >
                       <div
@@ -281,7 +283,7 @@ export function TaskActionBar({ task }: { task: Task }) {
                         {g.name?.[0]}
                       </div>
                       {g.name}
-                      {task.assignedRole === g.name && <span className="ml-auto text-[10px] text-muted-foreground">current</span>}
+                      {task.assignedRoles?.includes(g.name) && <span className="ml-auto text-[10px] text-muted-foreground">current</span>}
                     </button>
                   ))
                 )}

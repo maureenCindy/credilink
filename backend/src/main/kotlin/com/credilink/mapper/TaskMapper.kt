@@ -7,7 +7,6 @@ import com.credilink.permission.ResponseShaper
 
 fun Task.toResponse(
     assignedToName: String? = null,
-    assignedByName: String? = null,
     loanCode: String? = null,
     completedByName: String? = null,
     subTaskCount: Long = 0,
@@ -20,23 +19,21 @@ fun Task.toResponse(
     nextReminderAt: String? = null,
     masker: ResponseShaper = ResponseShaper.OWNER_BYPASS
 ): TaskResponse {
-    val m = ResponseShaper.MASKED
     return TaskResponse(
         id = id.toString(),
         title = title!!,
-        description = masker.mask("tasks", "full", description, m),
+        description = masker.mask("tasks", "full", description, ResponseShaper.MASKED),
         assignedTo = assignedTo?.toString() ?: "",
         assignedToName = assignedToName,
-        assignedBy = assignedBy.toString(),
-        assignedByName = masker.mask("tasks", "full", assignedByName, m),
         loanId = loanId?.toString(),
         loanCode = loanCode,
+        paymentId = paymentId?.toString(),
         dueDate = dueDate?.toString(),
-        priority = if (masker.canSee("tasks", "full")) priority.name else m,
+        priority = if (masker.canSee("tasks", "full")) priority.name else ResponseShaper.MASKED,
         status = status.name,
         completedAt = completedAt?.toString(),
         createdAt = createdAt.toString(),
-        assignedRole = assignedRole,
+        assignedRoles = assignedRoles.toList(),
         parentTaskId = parentTaskId?.toString(),
         category = category?.name,
         subTaskCount = subTaskCount,

@@ -49,8 +49,8 @@ export const tasksApi = {
   update: (id: string, data: UpdateTaskRequest) =>
     apiClient.put<ApiResponse<Task>>(`/tasks/${id}`, data),
 
-  updateStatus: (id: string, status: string) =>
-    apiClient.patch<ApiResponse<Task>>(`/tasks/${id}/status`, { status }),
+  updateStatus: (id: string, status: string, closureReason?: string, note?: string) =>
+    apiClient.patch<ApiResponse<Task>>(`/tasks/${id}/status`, { status, closureReason, note }),
 
   delete: (id: string) =>
     apiClient.delete<ApiResponse<null>>(`/tasks/${id}`),

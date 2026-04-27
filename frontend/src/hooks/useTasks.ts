@@ -89,8 +89,8 @@ export function useUpdateTaskStatus() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) =>
-      tasksApi.updateStatus(id, status),
+    mutationFn: ({ id, status, closureReason, note }: { id: string; status: string; closureReason?: string; note?: string }) =>
+      tasksApi.updateStatus(id, status, closureReason, note),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
       toast.success('Task status updated')

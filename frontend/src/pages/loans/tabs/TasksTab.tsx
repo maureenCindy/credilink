@@ -1,34 +1,27 @@
-import { useState, useMemo, Fragment } from 'react'
+import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { tasksApi } from '@/api/tasks.api'
-import { usersApi } from '@/api/users.api'
-import { staffGroupsApi } from '@/api/staff-groups.api'
 import { queryKeys } from '@/lib/query-keys'
-import { useCreateTask, useSubTasks } from '@/hooks/useTasks'
 import type { Task } from '@/types/task.types'
-import type { RepaymentScheduleEntry } from '@/types/loan.types'
 import { cn } from '@/lib/utils'
 import { PRIORITY_STYLES } from '@/lib/task-constants'
 import { Plus, ClipboardList, ChevronDown, ChevronRight } from 'lucide-react'
 import {
   displayState, STATE_STYLES, CATEGORY_LABELS, closureReasonLabel,
-  fmtDate, relativeDay, TaskDetailBody,
+  fmtDate, relativeDay,
 } from '@/components/tasks/task-display'
+import { CreateTaskModal } from '@/components/tasks/CreateTaskModal'
 
 interface TasksTabProps {
   loanId: string
-  loanCurrency?: string
-  repaymentSchedule?: RepaymentScheduleEntry[]
 }
 
-export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabProps) {
+export function TasksTab({ loanId }: TasksTabProps) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [showCreate, setShowCreate] = useState(false)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [showCompleted, setShowCompleted] = useState(false)
-  const [, setSearchParams] = useSearchParams()
-  const goToScheduleTab = () => setSearchParams({}, { replace: false })
 
   const { data: tasksData, isLoading } = useQuery({
     queryKey: queryKeys.tasks.list({ loanId, parentOnly: true }),
@@ -103,11 +96,10 @@ export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabPr
       </div>
 
       {showCreate && (
-        <CreateTaskForm
-          loanId={loanId}
+        <CreateTaskModal
+          defaultLoanId={loanId}
           onClose={() => setShowCreate(false)}
           onCreated={() => {
-            setShowCreate(false)
             queryClient.invalidateQueries({ queryKey: queryKeys.tasks.list({ loanId, parentOnly: true }) })
           }}
         />
@@ -140,14 +132,10 @@ export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabPr
               </thead>
               <tbody className="divide-y">
                 {visibleTasks.map((task) => (
-                  <TaskRows
+                  <TaskRow
                     key={task.id}
                     task={task}
-                    expandedId={expandedId}
-                    setExpandedId={setExpandedId}
-                    loanCurrency={loanCurrency}
-                    repaymentSchedule={repaymentSchedule}
-                    onGoToSchedule={goToScheduleTab}
+                    onOpen={() => navigate(`/tasks/${task.id}`)}
                   />
                 ))}
               </tbody>
@@ -169,92 +157,7 @@ export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabPr
   )
 }
 
-// ── A task row plus (optionally) its sub-task rows and its expanded detail panel ──
-
-function TaskRows({
-  task, expandedId, setExpandedId, loanCurrency, repaymentSchedule, onGoToSchedule,
-}: {
-  task: Task
-  expandedId: string | null
-  setExpandedId: (id: string | null) => void
-  loanCurrency?: string
-  repaymentSchedule?: RepaymentScheduleEntry[]
-  onGoToSchedule: () => void
-}) {
-  const isExpanded = expandedId === task.id
-  const hasSubtasks = task.subTaskCount > 0
-  const [subsOpen, setSubsOpen] = useState(true)
-  const { data: subTasksData } = useSubTasks(hasSubtasks ? task.id : '')
-  const subTasks = subTasksData?.data ?? []
-
-  return (
-    <>
-      <TaskRow
-        task={task}
-        depth={0}
-        isExpanded={isExpanded}
-        onToggleExpand={() => setExpandedId(isExpanded ? null : task.id)}
-        hasChildren={hasSubtasks}
-        childrenOpen={subsOpen}
-        onToggleChildren={() => setSubsOpen((v) => !v)}
-      />
-      {isExpanded && (
-        <tr className="bg-muted/15">
-          <td colSpan={6} className="px-5 py-4">
-            <TaskDetailBody
-              task={task}
-              loanCurrency={loanCurrency}
-              repaymentSchedule={repaymentSchedule}
-              onGoToSchedule={onGoToSchedule}
-            />
-          </td>
-        </tr>
-      )}
-      {hasSubtasks && subsOpen && subTasks.map((sub) => {
-        const subExpanded = expandedId === sub.id
-        return (
-          <Fragment key={sub.id}>
-            <TaskRow
-              task={sub}
-              depth={1}
-              isExpanded={subExpanded}
-              onToggleExpand={() => setExpandedId(subExpanded ? null : sub.id)}
-              hasChildren={false}
-              childrenOpen={false}
-              onToggleChildren={() => {}}
-            />
-            {subExpanded && (
-              <tr className="bg-muted/15">
-                <td colSpan={6} className="px-5 py-4">
-                  <TaskDetailBody
-                    task={sub}
-                    loanCurrency={loanCurrency}
-                    repaymentSchedule={repaymentSchedule}
-                    onGoToSchedule={onGoToSchedule}
-                  />
-                </td>
-              </tr>
-            )}
-          </Fragment>
-        )
-      })}
-    </>
-  )
-}
-
-// ── A single row ──
-
-function TaskRow({
-  task, depth, isExpanded, onToggleExpand, hasChildren, childrenOpen, onToggleChildren,
-}: {
-  task: Task
-  depth: number
-  isExpanded: boolean
-  onToggleExpand: () => void
-  hasChildren: boolean
-  childrenOpen: boolean
-  onToggleChildren: () => void
-}) {
+function TaskRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
   const state = displayState(task)
   const style = STATE_STYLES[state]
   const StateIcon = style.icon
@@ -263,34 +166,21 @@ function TaskRow({
 
   return (
     <tr
+      onClick={onOpen}
       className={cn(
         'cursor-pointer transition-colors hover:bg-muted/30',
-        isExpanded && 'bg-muted/30',
         isDone && 'opacity-70',
       )}
-      onClick={onToggleExpand}
     >
       <td className="px-3 py-2.5 align-top">
-        <div className="flex items-center gap-1.5">
-          {isExpanded ? <ChevronDown className="h-3 w-3 text-muted-foreground" /> : <ChevronRight className="h-3 w-3 text-muted-foreground" />}
-          <span className={cn('h-2 w-2 shrink-0 rounded-full', PRIORITY_STYLES[task.priority]?.dot)} title={`${task.priority.toLowerCase()} priority`} />
-        </div>
+        <span
+          className={cn('h-2 w-2 shrink-0 rounded-full', PRIORITY_STYLES[task.priority]?.dot)}
+          title={`${task.priority.toLowerCase()} priority`}
+        />
       </td>
-      <td className="px-2 py-2.5 align-top" style={{ paddingLeft: depth ? `${depth * 1.25 + 0.5}rem` : undefined }}>
-        <div className="flex items-center gap-1.5">
-          {hasChildren && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onToggleChildren() }}
-              className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              title={childrenOpen ? 'Collapse sub-tasks' : 'Expand sub-tasks'}
-            >
-              {childrenOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-            </button>
-          )}
-          <span className={cn('font-medium', isDone && 'line-through')}>{task.title}</span>
-        </div>
-        {hasChildren && (
+      <td className="px-2 py-2.5 align-top">
+        <span className={cn('font-medium', isDone && 'line-through')}>{task.title}</span>
+        {task.subTaskCount > 0 && (
           <p className="mt-0.5 text-[10.5px] text-muted-foreground">
             {task.completedSubTaskCount}/{task.subTaskCount} sub-task{task.subTaskCount !== 1 ? 's' : ''} done
           </p>
@@ -332,166 +222,13 @@ function TaskRow({
         ) : <span className="text-muted-foreground">—</span>}
       </td>
       <td className="px-2 py-2.5 align-top text-[12px]">
-        {task.assignedToName ?? (task.assignedRole ? `Role: ${task.assignedRole}` : <span className="text-muted-foreground">—</span>)}
+        {task.assignedToName ?? (
+          (task.assignedRoles?.length ?? 0) > 0
+            ? <span title={task.assignedRoles?.join(', ')}>Role: {task.assignedRoles![0]}{task.assignedRoles!.length > 1 ? ` +${task.assignedRoles!.length - 1}` : ''}</span>
+            : <span className="text-muted-foreground">—</span>
+        )}
       </td>
     </tr>
   )
 }
 
-// ── Inline create form ──
-
-function CreateTaskForm({ loanId, onClose, onCreated }: {
-  loanId: string
-  onClose: () => void
-  onCreated: () => void
-}) {
-  const createTask = useCreateTask()
-
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [assignType, setAssignType] = useState<'individual' | 'role'>('individual')
-  const [assignedTo, setAssignedTo] = useState('')
-  const [assignedRole, setAssignedRole] = useState('')
-  const [dueDate, setDueDate] = useState('')
-  const [priority, setPriority] = useState('MEDIUM')
-  const [taskCategory, setTaskCategory] = useState('')
-
-  const { data: usersData } = useQuery({
-    queryKey: queryKeys.users.list(),
-    queryFn: () => usersApi.getAll({ page: 0, size: 100 }).then((r) => r.data),
-  })
-  const users = usersData?.data ?? []
-  const { data: groupsData } = useQuery({
-    queryKey: queryKeys.staffGroups.list(),
-    queryFn: () => staffGroupsApi.getAll().then((r) => r.data),
-  })
-  const groups = groupsData?.data ?? []
-
-  const hasAssignment = assignType === 'individual' ? !!assignedTo : !!assignedRole
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!title.trim() || !hasAssignment) return
-    createTask.mutate(
-      {
-        title: title.trim(),
-        description: description.trim() || undefined,
-        assignedTo: assignType === 'individual' ? assignedTo : undefined,
-        assignedRole: assignType === 'role' ? assignedRole : undefined,
-        loanId,
-        dueDate: dueDate || undefined,
-        priority,
-        category: taskCategory || undefined,
-      },
-      { onSuccess: onCreated },
-    )
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="mb-4 rounded-xl border bg-card p-4">
-      <p className="mb-3 text-sm font-medium">New task</p>
-      <div className="space-y-3">
-        <input
-          type="text"
-          placeholder="Task title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus:border-primary"
-          autoFocus
-        />
-        <textarea
-          placeholder="Description (optional)"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={2}
-          className="w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
-        />
-        <div className="mb-2 flex gap-1">
-          <button
-            type="button"
-            onClick={() => { setAssignType('individual'); setAssignedRole('') }}
-            className={cn('h-7 rounded-md border px-2 text-[11px] font-medium', assignType === 'individual' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
-          >
-            Individual
-          </button>
-          <button
-            type="button"
-            onClick={() => { setAssignType('role'); setAssignedTo('') }}
-            className={cn('h-7 rounded-md border px-2 text-[11px] font-medium', assignType === 'role' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
-          >
-            Role
-          </button>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {assignType === 'individual' ? (
-            <select
-              value={assignedTo}
-              onChange={(e) => setAssignedTo(e.target.value)}
-              className="h-9 rounded-lg border bg-background px-2 text-xs outline-none focus:border-primary"
-            >
-              <option value="">Assign to...</option>
-              {users.map((u: any) => (
-                <option key={u.id} value={u.id}>
-                  {u.firstName} {u.lastName}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <select
-              value={assignedRole}
-              onChange={(e) => setAssignedRole(e.target.value)}
-              className="h-9 rounded-lg border bg-background px-2 text-xs outline-none focus:border-primary"
-            >
-              <option value="">Assign to role...</option>
-              {groups.map((g: any) => (
-                <option key={g.id} value={g.name}>{g.name}</option>
-              ))}
-            </select>
-          )}
-          <select
-            value={priority}
-            onChange={(e) => setPriority(e.target.value)}
-            className="h-9 rounded-lg border bg-background px-2 text-xs outline-none focus:border-primary"
-          >
-            <option value="LOW">Low</option>
-            <option value="MEDIUM">Medium</option>
-            <option value="HIGH">High</option>
-            <option value="URGENT">Urgent</option>
-          </select>
-          <input
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-            className="h-9 rounded-lg border bg-background px-2 text-xs outline-none focus:border-primary"
-          />
-          <select
-            value={taskCategory}
-            onChange={(e) => setTaskCategory(e.target.value)}
-            className="h-9 rounded-lg border bg-background px-2 text-xs outline-none focus:border-primary"
-          >
-            <option value="">Category...</option>
-            <option value="DOCUMENT">Document</option>
-            <option value="REPAYMENT">Repayment</option>
-            <option value="CUSTOM">Custom</option>
-          </select>
-        </div>
-      </div>
-      <div className="mt-3 flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="h-8 rounded-md px-3 text-xs font-medium text-muted-foreground hover:bg-muted"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={!title.trim() || !hasAssignment || createTask.isPending}
-          className="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-        >
-          {createTask.isPending ? 'Creating...' : 'Create'}
-        </button>
-      </div>
-    </form>
-  )
-}

@@ -38,7 +38,7 @@ class TaskExportService(
         val tasks = taskRepository.findAll(spec)
 
         // Cache user names
-        val userIds = (tasks.mapNotNull { it.assignedTo } + tasks.mapNotNull { it.assignedBy }).distinct()
+        val userIds = tasks.mapNotNull { it.assignedTo }.distinct()
         val userMap = if (userIds.isNotEmpty()) {
             userRepository.findAllById(userIds).associate { it.id!! to "${it.firstName} ${it.lastName}" }
         } else emptyMap()

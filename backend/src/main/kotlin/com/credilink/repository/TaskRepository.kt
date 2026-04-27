@@ -20,7 +20,8 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     fun countByTenantIdAndStatus(tenantId: UUID, status: TaskStatus): Long
     fun countByAssignedToAndStatus(assignedTo: UUID, status: TaskStatus): Long
     fun countByAssignedToAndTenantIdAndStatus(assignedTo: UUID, tenantId: UUID, status: TaskStatus): Long
-    fun countByAssignedRoleAndTenantIdAndStatus(assignedRole: String, tenantId: UUID, status: TaskStatus): Long
+    @Query("SELECT COUNT(t) FROM Task t WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId AND t.status = :status")
+    fun countByAssignedRoleAndTenantIdAndStatus(role: String, tenantId: UUID, status: TaskStatus): Long
     fun countByTenantIdAndStatusInAndDueDateBefore(tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
     fun findByDueDateBetweenAndStatusIn(startDate: LocalDate, endDate: LocalDate, statuses: List<TaskStatus>): List<Task>
     fun countByParentTaskIdAndTenantId(parentTaskId: UUID, tenantId: UUID): Long
@@ -36,11 +37,18 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     ): List<Task>
     fun findByTenantIdAndCreatedAtBetween(tenantId: UUID, start: java.time.Instant, end: java.time.Instant): List<Task>
     fun countByAssignedToAndTenantIdAndStatusInAndDueDateBefore(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
-    fun countByAssignedRoleAndTenantIdAndStatusInAndDueDateBefore(assignedRole: String, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
+    @Query("SELECT COUNT(t) FROM Task t WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate < :date")
+    fun countByAssignedRoleAndTenantIdAndStatusInAndDueDateBefore(role: String, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
+
     fun countByAssignedToAndTenantIdAndStatusInAndDueDateBetween(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, start: LocalDate, end: LocalDate): Long
-    fun countByAssignedRoleAndTenantIdAndStatusInAndDueDateBetween(assignedRole: String, tenantId: UUID, statuses: List<TaskStatus>, start: LocalDate, end: LocalDate): Long
+
+    @Query("SELECT COUNT(t) FROM Task t WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate BETWEEN :start AND :end")
+    fun countByAssignedRoleAndTenantIdAndStatusInAndDueDateBetween(role: String, tenantId: UUID, statuses: List<TaskStatus>, start: LocalDate, end: LocalDate): Long
+
     fun findByAssignedToAndTenantIdAndStatusInOrderByDueDateAsc(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, pageable: Pageable): Page<Task>
-    fun findByAssignedRoleAndTenantId(assignedRole: String, tenantId: UUID, pageable: Pageable): Page<Task>
+
+    @Query("SELECT t FROM Task t WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId")
+    fun findByAssignedRoleAndTenantId(role: String, tenantId: UUID, pageable: Pageable): Page<Task>
 
     // Summary counts excluding parent tasks (tasks that have children)
     @Query("SELECT COUNT(t) FROM Task t WHERE t.tenantId = :tenantId AND t.status = :status AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
@@ -52,13 +60,13 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status = :status AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
     fun countLeafTasksByAssignedToAndTenantIdAndStatus(assignedTo: UUID, tenantId: UUID, status: TaskStatus): Long
 
-    @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedRole = :role AND t.tenantId = :tenantId AND t.status = :status AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
+    @Query("SELECT COUNT(t) FROM Task t WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId AND t.status = :status AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
     fun countLeafTasksByAssignedRoleAndTenantIdAndStatus(role: String, tenantId: UUID, status: TaskStatus): Long
 
     @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate < :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
     fun countLeafTasksByAssignedToAndTenantIdAndStatusInAndDueDateBefore(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
 
-    @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedRole = :role AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate < :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
+    @Query("SELECT COUNT(t) FROM Task t WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate < :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
     fun countLeafTasksByAssignedRoleAndTenantIdAndStatusInAndDueDateBefore(role: String, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
 
     // Batch count queries for N+1 fix
@@ -84,7 +92,7 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     /** Returns rows of [status, count] for leaf tasks assigned to a role, grouped by status. */
     @Query(
         "SELECT t.status, COUNT(t) FROM Task t " +
-        "WHERE t.assignedRole = :role AND t.tenantId = :tenantId AND t.status IN :statuses " +
+        "WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId AND t.status IN :statuses " +
         "AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id) " +
         "GROUP BY t.status"
     )
@@ -111,7 +119,7 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
         "  SUM(CASE WHEN t.dueDate < :today THEN 1 ELSE 0 END), " +
         "  SUM(CASE WHEN t.dueDate BETWEEN :today AND :weekEnd THEN 1 ELSE 0 END) " +
         "FROM Task t " +
-        "WHERE t.assignedRole = :role AND t.tenantId = :tenantId AND t.status IN :statuses " +
+        "WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId AND t.status IN :statuses " +
         "AND t.dueDate <= :weekEnd"
     )
     fun countOverdueAndDueSoonByAssignedRole(
@@ -140,7 +148,7 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
 
     @Query(
         "SELECT t FROM Task t " +
-        "WHERE t.assignedRole = :role AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate BETWEEN :start AND :end " +
+        "WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate BETWEEN :start AND :end " +
         "AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)"
     )
     fun findLeafTasksByAssignedRoleAndTenantIdAndDueDateBetweenAndStatusIn(
@@ -161,7 +169,7 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     /** Count claimable tasks: OPEN, unassigned leaf tasks for a role. */
     @Query(
         "SELECT COUNT(t) FROM Task t " +
-        "WHERE t.assignedRole = :role AND t.tenantId = :tenantId " +
+        "WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId " +
         "AND t.status = com.credilink.enums.TaskStatus.OPEN AND t.assignedTo IS NULL " +
         "AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)"
     )

@@ -1,8 +1,9 @@
 import { useState, useDeferredValue } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { useTasks, useMyTasks, useTaskSummary, useCreateTask, useUpdateTaskStatus } from '@/hooks/useTasks'
+import { useTasks, useMyTasks, useTaskSummary, useUpdateTaskStatus } from '@/hooks/useTasks'
 import { usePermissions } from '@/providers/PermissionProvider'
+import { CreateTaskModal } from '@/components/tasks/CreateTaskModal'
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/date'
 import {
@@ -97,7 +98,6 @@ export default function TaskListPage() {
   const summary = summaryData?.data
 
   const updateStatus = useUpdateTaskStatus()
-  const createTask = useCreateTask()
 
   const handleQuickComplete = (taskId: string, e: React.MouseEvent) => {
     e.stopPropagation()
@@ -275,68 +275,9 @@ export default function TaskListPage() {
         </div>
       )}
 
-      {/* Quick Create Modal */}
-      {showCreateForm && <QuickCreateTaskModal onClose={() => setShowCreateForm(false)} onCreate={createTask} />}
+      {/* Create Task Modal — shared with the loan-detail Tasks tab */}
+      {showCreateForm && <CreateTaskModal onClose={() => setShowCreateForm(false)} />}
     </div>
   )
 }
 
-function QuickCreateTaskModal({ onClose, onCreate }: { onClose: () => void; onCreate: ReturnType<typeof useCreateTask> }) {
-  const [title, setTitle] = useState('')
-  const [dueDate, setDueDate] = useState('')
-  const [priority, setPriority] = useState('MEDIUM')
-  const [category, setCategory] = useState('CUSTOM')
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!title.trim()) return
-    onCreate.mutate(
-      { title: title.trim(), dueDate: dueDate || undefined, priority, category },
-      { onSuccess: () => { toast.success('Task created'); onClose() } }
-    )
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="relative my-16 w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg">
-        <h2 className="text-lg font-semibold">New Task</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Create a task for your team.</p>
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
-            <label className="mb-1 block text-sm font-medium">Title</label>
-            <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What needs to be done?" autoFocus className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-sm font-medium">Due date</label>
-              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">Priority</label>
-              <select value={priority} onChange={(e) => setPriority(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-                <option value="LOW">Low</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="HIGH">High</option>
-                <option value="URGENT">Urgent</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium">Category</label>
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-              <option value="CUSTOM">General</option>
-              <option value="REPAYMENT">Repayment</option>
-              <option value="DOCUMENT">Document</option>
-            </select>
-          </div>
-          <div className="flex gap-2 pt-2">
-            <button type="submit" disabled={!title.trim() || onCreate.isPending} className="flex-1 rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-              {onCreate.isPending ? 'Creating...' : 'Create task'}
-            </button>
-            <button type="button" onClick={onClose} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">Cancel</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  )
-}

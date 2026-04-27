@@ -8,16 +8,15 @@ export interface Task {
   description?: string
   assignedTo: string
   assignedToName?: string
-  assignedBy: string
-  assignedByName?: string
   loanId?: string
   loanCode?: string
+  paymentId?: string
   dueDate?: string
   priority: TaskPriority
   status: TaskStatus
   completedAt?: string
   createdAt: string
-  assignedRole?: string
+  assignedRoles: string[]
   parentTaskId?: string
   category?: TaskCategory
   subTaskCount: number
@@ -35,7 +34,13 @@ export interface Task {
   closureReason?: TaskClosureReason
 }
 
-export type TaskClosureReason = 'REPAYMENT_RECORDED' | 'MANUALLY_COMPLETED' | 'AUTO_LOAN_CLOSED' | 'CANCELLED'
+export type TaskClosureReason =
+  | 'REPAYMENT_RECORDED'
+  | 'MANUALLY_COMPLETED'
+  | 'PAID_OFFLINE'
+  | 'RECORDED_ELSEWHERE'
+  | 'AUTO_LOAN_CLOSED'
+  | 'CANCELLED'
 
 export interface InvestorPaymentMethod {
   id: string
@@ -64,8 +69,9 @@ export interface CreateTaskRequest {
   title: string
   description?: string
   assignedTo?: string
-  assignedRole?: string
+  assignedRoles?: string[]
   loanId?: string
+  paymentId?: string
   dueDate?: string
   priority: string
   parentTaskId?: string
@@ -76,8 +82,9 @@ export interface UpdateTaskRequest {
   title: string
   description?: string
   assignedTo?: string
-  assignedRole?: string
+  assignedRoles?: string[]
   loanId?: string
+  paymentId?: string
   dueDate?: string
   priority: string
   category?: string
@@ -85,7 +92,7 @@ export interface UpdateTaskRequest {
 
 export interface ReassignTaskRequest {
   assignedTo?: string
-  assignedRole?: string
+  assignedRoles?: string[]
 }
 
 export interface TaskSummary {
@@ -142,5 +149,5 @@ export interface TaskActivityEntry {
 export interface BulkReassignRequest {
   taskIds: string[]
   assignedTo?: string
-  assignedRole?: string
+  assignedRoles?: string[]
 }

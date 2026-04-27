@@ -434,7 +434,6 @@ export default function BorrowerDashboardPage() {
                 <Can entity="lenders" action="View">
                   <QuickAction icon={<Users className="h-4 w-4" />} label="Add Lender" onClick={() => nav('/lenders/new')} />
                 </Can>
-                <QuickAction icon={<CheckSquare className="h-4 w-4" />} label="My Tasks" onClick={() => nav('/tasks')} />
                 <QuickAction icon={<TrendingUp className="h-4 w-4" />} label="Loan Calculator" onClick={() => nav('/loan-preview')} />
               </div>
             </Section>

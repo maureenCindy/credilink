@@ -9,6 +9,7 @@ import com.credilink.enums.PaymentStatus
 import com.credilink.enums.RepaymentStatus
 import com.credilink.iam.AuthContext
 import com.credilink.repository.*
+import org.springframework.data.domain.PageRequest
 import org.springframework.http.ResponseEntity
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.*
@@ -151,7 +152,9 @@ class AnalyticsController(
     private val loanRepository: LoanRepository,
     private val repaymentScheduleRepository: RepaymentScheduleRepository,
     private val paymentRepository: PaymentRepository,
-    private val lenderRepository: LenderRepository
+    private val lenderRepository: LenderRepository,
+    private val taskRepository: com.credilink.repository.TaskRepository,
+    private val userRepository: com.credilink.repository.UserRepository,
 ) {
 
     companion object {
@@ -560,4 +563,162 @@ class AnalyticsController(
 
     private fun pct(part: BigDecimal, total: BigDecimal): Double =
         if (total > BigDecimal.ZERO) part.multiply(BigDecimal(100)).divide(total, 1, RoundingMode.HALF_UP).toDouble() else 0.0
+
+    /**
+     * Task analytics — operational health of the team's task pipeline.
+     * Period determines the lookback for time-bound metrics (on-time rate,
+     * leaderboard, throughput trend). Point-in-time metrics (currently overdue,
+     * open by role) ignore the period and reflect the present moment.
+     */
+    @GetMapping("/tasks")
+    @Transactional(readOnly = true)
+    fun getTaskAnalytics(
+        @RequestParam(defaultValue = "MONTHLY") period: String,
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?,
+    ): ResponseEntity<ApiResponse<com.credilink.dto.response.TaskAnalyticsResponse>> {
+        val auth = AuthContext.current()
+        val tenantId = auth.tenantId
+        val today = LocalDate.now()
+        val (windowStart, periodLabel) = when (period.uppercase()) {
+            "WEEKLY"    -> today.minusDays(7)   to "Last 7 days"
+            "QUARTERLY" -> today.minusDays(90)  to "Last 90 days"
+            "HALF_YEAR" -> today.minusDays(180) to "Last 6 months"
+            "ANNUAL"    -> today.minusDays(365) to "Last 12 months"
+            else        -> today.minusDays(30)  to "Last 30 days"
+        }
+        val windowStartInstant = windowStart.atStartOfDay(java.time.ZoneOffset.UTC).toInstant()
+        val windowEndInstant = today.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant()
+
+        // Pull tasks scoped by portfolio (via loan -> portfolio) when set, else tenant-wide.
+        val tasksPage = if (portfolioId != null) {
+            taskRepository.findTasksForPortfolio(tenantId, portfolioId, PageRequest.of(0, 5000))
+        } else {
+            taskRepository.findByTenantId(tenantId, PageRequest.of(0, 5000))
+        }
+        val allTasks = tasksPage.content
+
+        // ── On-time completion rate (window) ──
+        val completedInWindow = allTasks.filter {
+            it.status == com.credilink.enums.TaskStatus.COMPLETED &&
+                it.completedAt != null &&
+                !it.completedAt!!.isBefore(windowStartInstant) &&
+                it.completedAt!!.isBefore(windowEndInstant)
+        }
+        val onTimeCount = completedInWindow.count { t ->
+            val due = t.dueDate ?: return@count true  // no due date → counted as on-time
+            val completedDate = t.completedAt!!.atZone(java.time.ZoneOffset.UTC).toLocalDate()
+            !completedDate.isAfter(due)
+        }.toLong()
+        val totalCompleted = completedInWindow.size.toLong()
+        val onTimeRate = if (totalCompleted > 0) onTimeCount.toDouble() / totalCompleted * 100 else null
+
+        // ── Currently overdue (point-in-time) ──
+        val openTasks = allTasks.filter { it.status.name in listOf("OPEN", "IN_PROGRESS", "PENDING") }
+        val overdueOpen = openTasks.filter { it.dueDate != null && it.dueDate!!.isBefore(today) }
+        val overdueAges = overdueOpen.map { java.time.temporal.ChronoUnit.DAYS.between(it.dueDate, today) }
+        val overdueResp = com.credilink.dto.response.OverdueBreakdownResponse(
+            total = overdueOpen.size.toLong(),
+            under7Days = overdueAges.count { it < 7 }.toLong(),
+            days7to30 = overdueAges.count { it in 7..30 }.toLong(),
+            over30Days = overdueAges.count { it > 30 }.toLong(),
+        )
+
+        // ── Throughput: created vs completed grouped by sub-period ──
+        // Use weekly buckets for periods >= 30 days, daily otherwise.
+        val daySpan = java.time.temporal.ChronoUnit.DAYS.between(windowStart, today).toInt()
+        val bucketDays = if (daySpan >= 28) 7 else 1
+        val buckets = mutableListOf<Pair<LocalDate, LocalDate>>()
+        var cursor = windowStart
+        while (!cursor.isAfter(today)) {
+            val bucketEnd = cursor.plusDays((bucketDays - 1).toLong()).coerceAtMost(today)
+            buckets.add(cursor to bucketEnd)
+            cursor = cursor.plusDays(bucketDays.toLong())
+        }
+        val throughput = buckets.map { (s, e) ->
+            val sInstant = s.atStartOfDay(java.time.ZoneOffset.UTC).toInstant()
+            val eInstant = e.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant()
+            val created = allTasks.count {
+                it.createdAt != null && !it.createdAt!!.isBefore(sInstant) && it.createdAt!!.isBefore(eInstant)
+            }.toLong()
+            val completed = allTasks.count {
+                it.status == com.credilink.enums.TaskStatus.COMPLETED &&
+                    it.completedAt != null && !it.completedAt!!.isBefore(sInstant) && it.completedAt!!.isBefore(eInstant)
+            }.toLong()
+            com.credilink.dto.response.ThroughputPointResponse(
+                periodLabel = if (bucketDays == 1) s.toString().substring(5) else "${s.toString().substring(5)}–${e.toString().substring(5)}",
+                created = created,
+                completed = completed,
+            )
+        }
+
+        // ── Assignee leaderboard (top 10 by completed count in window) ──
+        val byAssignee = completedInWindow.groupingBy { it.assignedTo }.eachCount()
+            .filterKeys { it != null }
+            .entries
+            .sortedByDescending { it.value }
+            .take(10)
+        val assigneeUserIds = byAssignee.mapNotNull { it.key }.distinct()
+        val userMap = if (assigneeUserIds.isNotEmpty()) {
+            userRepository.findAllById(assigneeUserIds).associate { it.id!! to "${it.firstName ?: ""} ${it.lastName ?: ""}".trim() }
+        } else emptyMap()
+        val leaderboard = byAssignee.mapNotNull { (uid, count) ->
+            uid?.let {
+                com.credilink.dto.response.AssigneeStatResponse(
+                    userId = it.toString(),
+                    name = userMap[it] ?: "Unknown user",
+                    completedCount = count.toLong(),
+                )
+            }
+        }
+
+        // ── Open by role pool (tasks where assignedTo is null and a role is set) ──
+        val openByRole = openTasks
+            .filter { it.assignedTo == null && it.assignedRoles.isNotEmpty() }
+            .flatMap { it.assignedRoles }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(10)
+            .map { (role, count) -> com.credilink.dto.response.RoleStatResponse(role = role, openCount = count.toLong()) }
+
+        // ── Median turnaround (createdAt → completedAt) for completions in the window ──
+        val turnaroundDays = completedInWindow
+            .filter { it.createdAt != null && it.completedAt != null }
+            .map { java.time.Duration.between(it.createdAt, it.completedAt).toMinutes().toDouble() / (60 * 24) }
+            .sorted()
+        val medianTurnaround = if (turnaroundDays.isEmpty()) {
+            null
+        } else {
+            val mid = turnaroundDays.size / 2
+            val raw = if (turnaroundDays.size % 2 == 1) turnaroundDays[mid]
+                      else (turnaroundDays[mid - 1] + turnaroundDays[mid]) / 2.0
+            kotlin.math.round(raw * 10) / 10.0
+        }
+
+        // ── Completion mix: auto (system fired the close) vs manual (user clicked) ──
+        val autoReasons = setOf(
+            com.credilink.enums.TaskClosureReason.REPAYMENT_RECORDED,
+            com.credilink.enums.TaskClosureReason.AUTO_LOAN_CLOSED,
+        )
+        val autoCount = completedInWindow.count { it.closureReason in autoReasons }.toLong()
+        val manualCount = (completedInWindow.size - autoCount).coerceAtLeast(0)
+
+        val response = com.credilink.dto.response.TaskAnalyticsResponse(
+            periodLabel = periodLabel,
+            periodStart = windowStart.toString(),
+            periodEnd = today.toString(),
+            onTimeCompletionRate = onTimeRate?.let { kotlin.math.round(it * 10) / 10.0 },
+            onTimeCompletedCount = onTimeCount,
+            totalCompletedInPeriod = totalCompleted,
+            currentlyOverdue = overdueResp,
+            throughput = throughput,
+            assigneeLeaderboard = leaderboard,
+            openByRole = openByRole,
+            medianTurnaroundDays = medianTurnaround,
+            completionMix = com.credilink.dto.response.CompletionMixResponse(auto = autoCount, manual = manualCount),
+        )
+
+        return ResponseEntity.ok(ApiResponse(data = response, message = "Success", status = 200))
+    }
 }

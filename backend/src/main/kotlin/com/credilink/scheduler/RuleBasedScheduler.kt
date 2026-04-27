@@ -210,7 +210,6 @@ class RuleBasedScheduler(
                 this.priority = TaskPriority.valueOf(rule.priority)
                 this.status = TaskStatus.OPEN
                 this.assignedTo = assignee
-                this.assignedBy = assignee ?: portfolioRepository.findById(portfolioId).orElse(null)?.ownerId
                 this.loanId = loan.id
                 this.dueDate = rep.dueDate
                 this.automationRuleId = rule.id
@@ -242,7 +241,6 @@ class RuleBasedScheduler(
                 this.priority = TaskPriority.valueOf(rule.priority)
                 this.status = TaskStatus.OPEN
                 this.assignedTo = assignee
-                this.assignedBy = assignee ?: portfolioRepository.findById(portfolioId).orElse(null)?.ownerId
                 this.loanId = loan.id
                 this.dueDate = loan.maturityDate
                 this.automationRuleId = rule.id
@@ -265,7 +263,6 @@ class RuleBasedScheduler(
             this.priority = TaskPriority.valueOf(rule.priority)
             this.status = TaskStatus.OPEN
             this.assignedTo = assignee
-            this.assignedBy = assignee ?: portfolioRepository.findById(portfolioId).orElse(null)?.ownerId
             this.dueDate = today.plusDays(7) // Due 7 days after creation
             this.automationRuleId = rule.id
             this.automationRuleName = rule.taskTitle

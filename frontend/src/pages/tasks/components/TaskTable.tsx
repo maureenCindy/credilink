@@ -162,7 +162,11 @@ export function TaskTable({
                       ) : <span className="text-muted-foreground">—</span>}
                     </td>
                     <td className="px-2 py-2.5 align-top text-[12px]">
-                      {task.assignedToName ?? (task.assignedRole ? `Role: ${task.assignedRole}` : <span className="text-muted-foreground">—</span>)}
+                      {task.assignedToName ?? (
+                        (task.assignedRoles?.length ?? 0) > 0
+                          ? <span title={task.assignedRoles?.join(', ')}>Role: {task.assignedRoles![0]}{task.assignedRoles!.length > 1 ? ` +${task.assignedRoles!.length - 1}` : ''}</span>
+                          : <span className="text-muted-foreground">—</span>
+                      )}
                     </td>
                     <td className="px-2 py-2.5 align-top" onClick={(e) => e.stopPropagation()}>
                       <RowActionMenu actions={getRowActions(task)} />

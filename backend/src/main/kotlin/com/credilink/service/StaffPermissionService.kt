@@ -6,6 +6,7 @@ import com.credilink.exception.ForbiddenException
 import com.credilink.iam.PortfolioScopeManager
 import com.credilink.permission.PermissionRegistry
 import com.credilink.repository.PortfolioMemberRepository
+import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import com.credilink.permission.ResponseShaper
 import dev.mpofusindie.iam.service.PermissionResolverService
@@ -28,6 +29,7 @@ import java.util.UUID
 class StaffPermissionService(
     private val userRepository: UserRepository,
     private val portfolioMemberRepository: PortfolioMemberRepository,
+    private val tenantRepository: TenantRepository,
     private val permissionResolverService: PermissionResolverService,
     private val scopeService: ScopeService
 ) {
@@ -47,8 +49,8 @@ class StaffPermissionService(
 
     @Transactional(readOnly = true)
     fun getUserPermissions(userId: UUID, tenantId: UUID, role: String): UserPermissionsResponse {
-        // OWNER gets full access — no group lookup needed
-        if (role == "OWNER") {
+        // OWNER (or tenant owner whose role resolved to a portfolio role) gets full access.
+        if (role == "OWNER" || isTenantOwner(userId, tenantId)) {
             return UserPermissionsResponse(
                 role = role,
                 isFullAccess = true,
@@ -59,22 +61,107 @@ class StaffPermissionService(
             )
         }
 
-        // TODO: StaffGroup lookup removed — stub no-access until portfolio roles replace this
-        log.debug("STAFF permission lookup stubbed for user {} — returning no-access defaults", userId)
+        // Build feature access from the user's portfolio role permissions JSON.
+        val portfolioId = extractPortfolioIdFromRequest()
+        val membership = try {
+            if (portfolioId != null) {
+                portfolioMemberRepository.findByPortfolioIdAndUserIdWithRole(portfolioId, userId)
+            } else {
+                portfolioMemberRepository.findByUserIdWithRole(userId).firstOrNull()
+            }
+        } catch (_: Exception) { null }
+        val rolePermissions = membership?.portfolioRole?.permissions
+        if (rolePermissions != null) {
+            val featureAccess = PermissionRegistry.ENTITIES.mapValues { (entityKey, _) ->
+                @Suppress("UNCHECKED_CAST")
+                val block = rolePermissions[entityKey] as? Map<String, Any>
+                if (block == null || block["enabled"] != true) {
+                    EntityAccessResponse(false, emptyList())
+                } else {
+                    val actions = (block["actions"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                    EntityAccessResponse(true, actions)
+                }
+            }
+            val visibility = featureAccess.mapValues { if (it.value.enabled) "full" else "none" }
+            return UserPermissionsResponse(
+                role = role,
+                isFullAccess = false,
+                staffGroupId = membership.portfolioRole?.id?.toString(),
+                staffGroupName = membership.portfolioRole?.name,
+                featureAccess = featureAccess,
+                fieldVisibility = visibility
+            )
+        }
+
+        log.debug("No portfolio role membership for user {} — returning no-access defaults", userId)
         return buildNoAccessResponse(role)
     }
 
+    private fun isTenantOwner(userId: UUID, tenantId: UUID): Boolean = try {
+        tenantRepository.findById(tenantId).orElse(null)?.ownerUserId == userId
+    } catch (_: Exception) { false }
+
     /**
      * Check if a user has access to a specific entity action.
-     * OWNER always has access. STAFF checks their group.
+     *
+     * Resolution order:
+     *  1. role == "OWNER" → granted (IAM global owner).
+     *  2. user is the tenant's owner (`tenant.ownerUserId == userId`) → granted.
+     *     This covers the case where a tenant owner joins a portfolio with role "Admin"
+     *     and the portfolio role wins over the IAM owner role in AuthContext.
+     *  3. Look up the user's portfolio role permissions JSON (seeded by PortfolioRoleSeeder
+     *     as `{ "<entity>": { "enabled": true, "actions": [...] } }`) and check membership.
+     *  4. Fallback to IAM scoped RBAC resolver if no portfolio role membership matched.
      */
     @Transactional(readOnly = true)
     fun hasAccess(userId: UUID, tenantId: UUID, role: String, entity: String, action: String): Boolean {
         if (role == "OWNER") return true
 
-        // TODO: StaffGroup lookup removed — deny STAFF access until portfolio roles replace this
-        log.debug("STAFF access check stubbed for user {} — denying {}.{}", userId, entity, action)
-        return false
+        // Tenant-owner bypass — authoritative regardless of portfolio role.
+        try {
+            val tenant = tenantRepository.findById(tenantId).orElse(null)
+            if (tenant?.ownerUserId == userId) return true
+        } catch (_: Exception) { /* fall through */ }
+
+        // Portfolio role permissions JSON (set by PortfolioRoleSeeder).
+        val portfolioId = extractPortfolioIdFromRequest()
+        val membership = try {
+            if (portfolioId != null) {
+                portfolioMemberRepository.findByPortfolioIdAndUserIdWithRole(portfolioId, userId)
+            } else {
+                portfolioMemberRepository.findByUserIdWithRole(userId).firstOrNull()
+            }
+        } catch (_: Exception) { null }
+        val rolePermissions = membership?.portfolioRole?.permissions
+        if (rolePermissions != null) {
+            @Suppress("UNCHECKED_CAST")
+            val entityBlock = rolePermissions[entity] as? Map<String, Any>
+            if (entityBlock != null && entityBlock["enabled"] == true) {
+                val actions = entityBlock["actions"] as? List<*> ?: emptyList<Any>()
+                if (actions.contains(action)) return true
+            }
+        }
+
+        // Final fallback: IAM scoped RBAC resolver (mirrors getResponseShaper path).
+        val scopeId = resolveScopeFromRequest(tenantId)
+        return try {
+            val resolved = permissionResolverService.resolve(userId, tenantId, scopeId)
+            val feature = resolved.features[entity] ?: return false
+            if (!feature.access) return false
+            val allowed = feature.actions.crud + feature.actions.crossCutting + feature.actions.workflow
+            allowed.contains(action)
+        } catch (e: Exception) {
+            log.warn("Failed to check IAM access for user {} on {}.{}: {}", userId, entity, action, e.message)
+            false
+        }
+    }
+
+    private fun extractPortfolioIdFromRequest(): UUID? {
+        return try {
+            val request = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request
+                ?: return null
+            request.getHeader("X-Portfolio-Id")?.let { UUID.fromString(it) }
+        } catch (_: Exception) { null }
     }
 
     fun requireAccess(auth: com.credilink.iam.AuthContext, entity: String, action: String) {

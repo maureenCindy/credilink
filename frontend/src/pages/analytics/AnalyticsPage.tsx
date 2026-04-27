@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   DollarSign, Clock, AlertTriangle, TrendingUp, ArrowRight,
   CheckCircle2, BarChart3, Flame, Snowflake,
-  Calendar, Zap, Info, Wallet, Target
+  Calendar, Zap, Info, Wallet, Target, CheckSquare, Users,
 } from 'lucide-react'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { cn } from '@/lib/utils'
@@ -44,6 +44,21 @@ interface PerformanceTab {
   lenderPerformance: { lenderName: string; lenderCode: string; totalScheduled: number; paidOnTime: number; onTimeRate: number; avgDaysToPay: number | null }[]
 }
 
+interface TaskAnalytics {
+  periodLabel: string
+  periodStart: string
+  periodEnd: string
+  onTimeCompletionRate: number | null
+  onTimeCompletedCount: number
+  totalCompletedInPeriod: number
+  currentlyOverdue: { total: number; under7Days: number; days7to30: number; over30Days: number }
+  throughput: { periodLabel: string; created: number; completed: number }[]
+  assigneeLeaderboard: { userId: string; name: string; completedCount: number }[]
+  openByRole: { role: string; openCount: number }[]
+  medianTurnaroundDays: number | null
+  completionMix: { auto: number; manual: number }
+}
+
 // ── Helpers ──
 
 const fmt = (n: number, currency: string) => formatCurrency(n, currency, 0)
@@ -59,6 +74,7 @@ const TABS = [
   { key: 'overview', label: 'Overview', icon: BarChart3 },
   { key: 'cost', label: 'Cost & Exposure', icon: DollarSign },
   { key: 'performance', label: 'Performance', icon: TrendingUp },
+  { key: 'tasks', label: 'Tasks', icon: CheckSquare },
 ] as const
 
 type TabKey = typeof TABS[number]['key']
@@ -119,11 +135,21 @@ function Card({ label, sub, icon, color, info, ...rest }: CardProps) {
   )
 }
 
-function Section({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
+function Section({ title, sub, info, children }: { title: string; sub?: string; info?: string; children: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-border bg-card">
       <div className="border-b border-border px-5 py-3">
-        <h3 className="text-sm font-semibold">{title}</h3>
+        <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+          {title}
+          {info && (
+            <span className="group relative">
+              <Info className="h-3 w-3 cursor-help text-muted-foreground/50 hover:text-muted-foreground" />
+              <span className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-64 -translate-x-1/2 whitespace-normal rounded-lg border bg-popover px-3 py-2 text-xs font-normal text-popover-foreground shadow-md opacity-0 transition-opacity group-hover:opacity-100">
+                {info}
+              </span>
+            </span>
+          )}
+        </h3>
         {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
       </div>
       {children}
@@ -152,7 +178,11 @@ function OverviewView({ data, currency, affordability, benchmarkRate }: { data: 
 
       {/* Period Trend */}
       {data.periodTrend.length > 0 && (
-        <Section title="Period Trend" sub="Due vs Paid over recent periods">
+        <Section
+          title="Period Trend"
+          sub="Due vs Paid over recent periods"
+          info="Side-by-side bars per period. The blue bar is what was scheduled; the green bar is what you actually paid. When green tracks blue, you're keeping up; large gaps mean falling behind."
+        >
           <div className="p-5">
             <TrendBars entries={data.periodTrend} currency={currency} />
           </div>
@@ -162,7 +192,11 @@ function OverviewView({ data, currency, affordability, benchmarkRate }: { data: 
       {/* Two-column: Lenders + Maturity */}
       <div className="grid gap-6 lg:grid-cols-2">
         {data.obligationsByLender.length > 0 && (
-          <Section title="Obligations by Lender" sub="Outstanding balance per lender">
+          <Section
+            title="Obligations by Lender"
+            sub="Outstanding balance per lender"
+            info="Where your debt sits today, broken down by who you owe. Concentration with one lender is a refinance risk — diversifying is healthier."
+          >
             <div className="divide-y divide-border">
               {data.obligationsByLender.map((l) => (
                 <div key={l.lenderCode} className="px-5 py-3">
@@ -178,7 +212,11 @@ function OverviewView({ data, currency, affordability, benchmarkRate }: { data: 
         )}
 
         {data.maturityTimeline.length > 0 && (
-          <Section title="Maturity Timeline" sub="When each loan matures">
+          <Section
+            title="Maturity Timeline"
+            sub="When each loan matures"
+            info="Loans listed by maturity date. Useful for cash-flow planning — large amounts maturing close together can create a payment cliff."
+          >
             <div className="p-5">
               <div className="relative space-y-3">
                 <div className="absolute left-3 top-0 bottom-0 w-px bg-border" />
@@ -205,7 +243,11 @@ function OverviewView({ data, currency, affordability, benchmarkRate }: { data: 
 
       {/* Affordability & Benchmark */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Affordability" sub="Based on your financial profile">
+        <Section
+          title="Affordability"
+          sub="Based on your financial profile"
+          info="Your headroom to borrow more, derived from disposable income minus existing repayment commitments. Falling headroom means tightening capacity."
+        >
           {affordability?.isProfileConfigured ? (() => {
             const allocIncome = parseFloat(affordability.allocatedIncome ?? '0')
             const existing = parseFloat(affordability.existingMonthlyRepayments ?? '0')
@@ -259,7 +301,11 @@ function OverviewView({ data, currency, affordability, benchmarkRate }: { data: 
           )}
         </Section>
 
-        <Section title="Benchmark Rate" sub="Is your borrowing expensive?">
+        <Section
+          title="Benchmark Rate"
+          sub="Is your borrowing expensive?"
+          info="Your blended effective rate compared to the portfolio's reference rate. Above benchmark = paying more than typical; below = below-market deals worth keeping."
+        >
           {bench != null ? (
             <div className="p-5">
               <div className="flex items-center gap-3">
@@ -350,7 +396,11 @@ function CostExposureView({ data, currency }: { data: CostExposureTab; currency:
 
       {/* Loan Cost Breakdown */}
       {data.loanCosts.length > 0 && (
-        <Section title="Loan Cost Breakdown" sub="Each loan's true cost, sorted by total interest">
+        <Section
+          title="Loan Cost Breakdown"
+          sub="Each loan's true cost, sorted by total interest"
+          info="Total interest you'll pay over each loan's lifetime, biggest first. A useful prioritisation if you're considering early repayment — paying down the loan with the highest total interest cost saves the most."
+        >
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead><tr className="border-b bg-muted/50">
@@ -384,7 +434,11 @@ function CostExposureView({ data, currency }: { data: CostExposureTab; currency:
 
       {/* Lender Exposure */}
       {data.lenderExposure.length > 0 && (
-        <Section title="Lender Exposure" sub="Concentration, rates, and remaining tenure per lender">
+        <Section
+          title="Lender Exposure"
+          sub="Concentration, rates, and remaining tenure per lender"
+          info="Per-lender view: how much principal sits with each, the average rate they charge you, and how long until you've paid them off. High exposure with one lender at a high rate is a refinance candidate."
+        >
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead><tr className="border-b bg-muted/50">
@@ -462,7 +516,11 @@ function PerformanceView({ data }: { data: PerformanceTab }) {
 
       {/* Period Scorecard */}
       {data.periodScorecard.length > 0 && (
-        <Section title="Period Scorecard" sub="Payment performance per period">
+        <Section
+          title="Period Scorecard"
+          sub="Payment performance per period"
+          info="A row per period (month / quarter / etc.) showing what was due, what was paid on time, and what slipped. Trend shows whether you're improving, holding steady, or backsliding."
+        >
           <div className="p-5">
             <div className="flex flex-wrap gap-2">
               {data.periodScorecard.map((p) => {
@@ -487,7 +545,11 @@ function PerformanceView({ data }: { data: PerformanceTab }) {
 
       {/* Per-Lender Performance */}
       {data.lenderPerformance.length > 0 && (
-        <Section title="Performance by Lender" sub="On-time rate and payment speed per lender">
+        <Section
+          title="Performance by Lender"
+          sub="On-time rate and payment speed per lender"
+          info="How reliably you've paid each lender. Lenders with lower on-time rates or slower payment speeds are the relationships most at risk — these are the ones to focus on."
+        >
           <div className="divide-y divide-border">
             {data.lenderPerformance.map((l) => {
               const rateColor = l.onTimeRate >= 80 ? 'text-green-600 dark:text-green-400' : l.onTimeRate >= 50 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'
@@ -522,6 +584,189 @@ function PerformanceView({ data }: { data: PerformanceTab }) {
 }
 
 // ══════════════════════════════════════════
+// Tab 4: Tasks
+// ══════════════════════════════════════════
+
+function TasksView({ data }: { data?: TaskAnalytics }) {
+  if (!data) return <div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>
+
+  const onTimePct = data.onTimeCompletionRate
+  const onTimeColor = onTimePct == null ? 'slate' : onTimePct >= 80 ? 'green' : onTimePct >= 50 ? 'amber' : 'red'
+  const overdueColor = data.currentlyOverdue.total === 0 ? 'green' : 'red'
+  const turnaround = data.medianTurnaroundDays
+  const turnaroundColor = turnaround == null ? 'slate' : turnaround <= 1 ? 'green' : turnaround <= 3 ? 'amber' : 'red'
+  const mixTotal = data.completionMix.auto + data.completionMix.manual
+  const autoPct = mixTotal === 0 ? 0 : Math.round((data.completionMix.auto / mixTotal) * 100)
+  const manualPct = mixTotal === 0 ? 0 : 100 - autoPct
+  const maxThroughput = Math.max(1, ...data.throughput.flatMap((p) => [p.created, p.completed]))
+  const maxLeader = Math.max(1, ...data.assigneeLeaderboard.map((a) => a.completedCount))
+  const maxRole = Math.max(1, ...data.openByRole.map((r) => r.openCount))
+
+  return (
+    <div className="space-y-6">
+      {/* Top metric cards */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card
+          label="On-time completion"
+          value={onTimePct == null ? '—' : `${onTimePct}%`}
+          sub={`${data.onTimeCompletedCount}/${data.totalCompletedInPeriod} on time · ${data.periodLabel}`}
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          color={onTimeColor}
+          info="Share of tasks completed on or before their due date in this period. Higher is better; aim for 90%+. Tasks created without a due date now default to 7 days out so every task is held to a commitment."
+        />
+        <Card
+          label="Currently overdue"
+          value={String(data.currentlyOverdue.total)}
+          sub={
+            data.currentlyOverdue.total === 0
+              ? 'nothing past due'
+              : `<7d: ${data.currentlyOverdue.under7Days} · 7–30d: ${data.currentlyOverdue.days7to30} · >30d: ${data.currentlyOverdue.over30Days}`
+          }
+          icon={<AlertTriangle className="h-4 w-4" />}
+          color={overdueColor}
+          info="Open tasks past their due date right now (point-in-time, not period-bound). Older overdue items deserve attention first — the >30d bucket is the strongest signal something has slipped through the cracks."
+        />
+        <Card
+          label="Median turnaround"
+          value={turnaround == null ? '—' : `${turnaround}d`}
+          sub={turnaround == null ? 'no completions in period' : 'created → completed'}
+          icon={<Clock className="h-4 w-4" />}
+          color={turnaroundColor}
+          info="Median number of days from task creation to completion for tasks closed in this period. Median (not average) so a few outliers don't skew the number. Lower is faster."
+        />
+        <Card
+          label="Completed in period"
+          value={String(data.totalCompletedInPeriod)}
+          sub={data.periodLabel}
+          icon={<CheckSquare className="h-4 w-4" />}
+          color="blue"
+          info="Total tasks closed (status = COMPLETED, including auto-closed by the system) in the selected period."
+        />
+      </div>
+
+      {/* Auto vs manual completion mix */}
+      <Section
+        title="Auto vs manual completions"
+        sub={`How many closures fired automatically (e.g. payment recorded, loan closed) vs were marked complete by a user · ${data.periodLabel}`}
+      >
+        <div className="space-y-3 p-5">
+          {mixTotal === 0 ? (
+            <p className="text-sm text-muted-foreground">No completions in this period.</p>
+          ) : (
+            <>
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
+                <div className="bg-emerald-500 transition-all" style={{ width: `${autoPct}%` }} title={`Auto: ${data.completionMix.auto}`} />
+                <div className="bg-amber-500 transition-all" style={{ width: `${manualPct}%` }} title={`Manual: ${data.completionMix.manual}`} />
+              </div>
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs">
+                <span className="flex items-center gap-1.5 text-muted-foreground">
+                  <span className="h-2 w-2 rounded-sm bg-emerald-500" />
+                  <span className="font-medium text-foreground">Auto · {data.completionMix.auto}</span> ({autoPct}%)
+                </span>
+                <span className="flex items-center gap-1.5 text-muted-foreground">
+                  <span className="h-2 w-2 rounded-sm bg-amber-500" />
+                  <span className="font-medium text-foreground">Manual · {data.completionMix.manual}</span> ({manualPct}%)
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Auto = closure reason is <span className="font-mono">REPAYMENT_RECORDED</span> or <span className="font-mono">AUTO_LOAN_CLOSED</span>. Manual = a user clicked Complete (or used the Force-close admin path). A rising manual share can mean the automation isn't catching cases it should.
+              </p>
+            </>
+          )}
+        </div>
+      </Section>
+
+      {/* Throughput trend */}
+      <Section
+        title="Throughput — created vs completed"
+        sub={`Each bar = a sub-period in ${data.periodLabel.toLowerCase()}.`}
+        info="If the blue (created) bars consistently outpace the green (completed), the team is falling behind. If they track each other, you're keeping up; if green leads blue, you're working through a backlog."
+      >
+        <div className="p-5">
+          {data.throughput.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No data in this period.</p>
+          ) : (
+            <div className="flex items-end gap-3 overflow-x-auto pb-1">
+              {data.throughput.map((p, i) => (
+                <div key={i} className="flex flex-col items-center gap-1.5">
+                  <div className="flex h-44 items-end gap-1">
+                    <div
+                      className="w-5 rounded-t bg-blue-300 transition-all dark:bg-blue-800"
+                      style={{ height: Math.max((p.created / maxThroughput) * 175, 2) }}
+                      title={`Created: ${p.created}`}
+                    />
+                    <div
+                      className="w-5 rounded-t bg-green-400 transition-all dark:bg-green-600"
+                      style={{ height: Math.max((p.completed / maxThroughput) * 175, 2) }}
+                      title={`Completed: ${p.completed}`}
+                    />
+                  </div>
+                  <p className="text-[10px] text-muted-foreground tabular-nums">{p.periodLabel}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-3 flex gap-4 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-blue-300 dark:bg-blue-800" /> Created</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-green-400 dark:bg-green-600" /> Completed</span>
+          </div>
+        </div>
+      </Section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Assignee leaderboard */}
+        <Section
+          title="Top assignees"
+          sub={`By completed count · ${data.periodLabel}`}
+          info="Who closed the most tasks in this period. Useful for accountability and recognition. Watch for one person dominating — it can mean others are blocked or workload isn't balanced."
+        >
+          <div className="divide-y divide-border">
+            {data.assigneeLeaderboard.length === 0 ? (
+              <p className="px-5 py-6 text-sm text-muted-foreground">No completions yet in this period.</p>
+            ) : (
+              data.assigneeLeaderboard.map((a, idx) => (
+                <div key={a.userId} className="flex items-center gap-3 px-5 py-3">
+                  <span className="w-5 text-xs font-semibold text-muted-foreground tabular-nums">{idx + 1}.</span>
+                  <span className="flex-1 truncate text-sm font-medium">{a.name}</span>
+                  <div className="h-2 w-24 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(a.completedCount / maxLeader) * 100}%` }} />
+                  </div>
+                  <span className="w-10 text-right text-sm font-semibold tabular-nums">{a.completedCount}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </Section>
+
+        {/* Open by role pool */}
+        <Section
+          title="Open by role pool"
+          sub="Unclaimed tasks waiting on each role."
+          info="Tasks assigned to a role but not yet claimed by a person. A role with a long queue here means that team is the bottleneck — either understaffed or processing too slowly."
+        >
+          <div className="divide-y divide-border">
+            {data.openByRole.length === 0 ? (
+              <p className="px-5 py-6 text-sm text-muted-foreground">No role-pooled tasks waiting to be claimed.</p>
+            ) : (
+              data.openByRole.map((r) => (
+                <div key={r.role} className="flex items-center gap-3 px-5 py-3">
+                  <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="flex-1 truncate text-sm font-medium">{r.role}</span>
+                  <div className="h-2 w-24 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-amber-500 transition-all" style={{ width: `${(r.openCount / maxRole) * 100}%` }} />
+                  </div>
+                  <span className="w-10 text-right text-sm font-semibold tabular-nums">{r.openCount}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </Section>
+      </div>
+    </div>
+  )
+}
+
+// ══════════════════════════════════════════
 // Main Page
 // ══════════════════════════════════════════
 
@@ -543,6 +788,16 @@ export default function AnalyticsPage() {
       const { data } = await apiClient.get<{ data: AnalyticsData }>('/analytics', { params: { period } })
       return data.data
     },
+    staleTime: 2 * 60_000,
+  })
+
+  const { data: taskAnalytics } = useQuery({
+    queryKey: ['analytics', 'tasks', period],
+    queryFn: async () => {
+      const { data } = await apiClient.get<{ data: TaskAnalytics }>('/analytics/tasks', { params: { period } })
+      return data.data
+    },
+    enabled: activeTab === 'tasks',
     staleTime: 2 * 60_000,
   })
 
@@ -603,6 +858,7 @@ export default function AnalyticsPage() {
         {activeTab === 'overview' && <OverviewView data={data.overview} currency={currency} affordability={affordability} benchmarkRate={portfolio?.benchmarkRate} />}
         {activeTab === 'cost' && <CostExposureView data={data.costExposure} currency={currency} />}
         {activeTab === 'performance' && <PerformanceView data={data.performance} />}
+        {activeTab === 'tasks' && <TasksView data={taskAnalytics} />}
       </div>
     </div>
   )
