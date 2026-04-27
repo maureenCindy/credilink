@@ -1,108 +1,245 @@
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
-import { Banknote, Phone, Mail, User, Building2, Smartphone, Coins } from 'lucide-react'
+import { Banknote, Phone, Mail, User, Building2, Smartphone, Coins, AlertCircle } from 'lucide-react'
 import type { PaymentInstructions as PaymentInstructionsType, InvestorPaymentMethod } from '@/types/task.types'
 
 interface PaymentInstructionsProps {
   data: PaymentInstructionsType
+  /** Amount owed for the installment this task represents, sourced from the schedule entry. */
+  amount?: { expected: number; paid: number; currency: string }
 }
 
-const METHOD_CONFIG: Record<string, { icon: typeof Banknote; label: string; color: string }> = {
-  BANK_TRANSFER: { icon: Building2, label: 'Bank Transfer', color: 'text-blue-600 dark:text-blue-400' },
-  MOBILE_MONEY: { icon: Smartphone, label: 'Mobile Money', color: 'text-green-600 dark:text-green-400' },
-  CASH: { icon: Coins, label: 'Cash', color: 'text-amber-600 dark:text-amber-400' },
-  OTHER: { icon: Banknote, label: 'Other', color: 'text-muted-foreground' },
+const METHOD_LABELS: Record<string, string> = {
+  BANK_TRANSFER: 'Bank Transfer',
+  MOBILE_MONEY: 'Mobile Money',
+  CASH: 'Cash',
+  OTHER: 'Other',
+}
+
+const METHOD_ICON: Record<string, typeof Banknote> = {
+  BANK_TRANSFER: Building2,
+  MOBILE_MONEY: Smartphone,
+  CASH: Coins,
+  OTHER: Banknote,
 }
 
 function maskAccount(value?: string): string {
-  if (!value || value.length <= 4) return value ?? ''
+  if (!value) return ''
+  if (value.length <= 4) return value
   return '*'.repeat(value.length - 4) + value.slice(-4)
 }
 
-function PaymentMethodCard({ method }: { method: InvestorPaymentMethod }) {
-  const config = METHOD_CONFIG[method.method] ?? METHOD_CONFIG.OTHER
-  const Icon = config.icon
+function pickPrimary(methods: InvestorPaymentMethod[]): InvestorPaymentMethod | null {
+  if (methods.length === 0) return null
+  return methods.find((m) => m.isDefault) ?? (methods.length === 1 ? methods[0] : null)
+}
 
+function ContactLine({ name, phone, email }: { name?: string; phone?: string; email?: string }) {
   return (
-    <div className={cn(
-      'rounded-lg border p-3',
-      method.isDefault && 'border-primary/40 bg-primary/5'
-    )}>
-      <div className="flex items-center gap-2">
-        <Icon className={cn('h-4 w-4', config.color)} />
-        <span className="text-sm font-medium">{method.label}</span>
-        {method.isDefault && (
-          <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-            Default
-          </span>
-        )}
-      </div>
-
-      <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-        {method.accountName && (
-          <div className="flex items-center gap-1.5">
-            <User className="h-3 w-3" />
-            <span>{method.accountName}</span>
-          </div>
-        )}
-        {method.bankName && (
-          <div className="flex items-center gap-1.5">
-            <Building2 className="h-3 w-3" />
-            <span>{method.bankName}{method.branchCode ? ` (${method.branchCode})` : ''}</span>
-          </div>
-        )}
-        {method.mobileProvider && (
-          <div className="flex items-center gap-1.5">
-            <Smartphone className="h-3 w-3" />
-            <span>{method.mobileProvider}</span>
-          </div>
-        )}
-        {method.accountNumber && (
-          <div className="flex items-center gap-1.5">
-            <Banknote className="h-3 w-3" />
-            <span className="font-mono">{maskAccount(method.accountNumber)}</span>
-          </div>
-        )}
-      </div>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
+      {name && (
+        <span className="flex items-center gap-1.5">
+          <User className="h-3.5 w-3.5 text-muted-foreground" />
+          {name}
+        </span>
+      )}
+      {phone && (
+        <a href={`tel:${phone}`} className="flex items-center gap-1.5 text-primary hover:underline">
+          <Phone className="h-3.5 w-3.5" />
+          {phone}
+        </a>
+      )}
+      {email && (
+        <a href={`mailto:${email}`} className="flex items-center gap-1.5 text-primary hover:underline">
+          <Mail className="h-3.5 w-3.5" />
+          {email}
+        </a>
+      )}
     </div>
   )
 }
 
-export function PaymentInstructions({ data }: PaymentInstructionsProps) {
+function DetailRow({ label, value, mono }: { label: string; value: React.ReactNode; mono?: boolean }) {
   return (
-    <div className="space-y-4">
-      {/* Investor contact */}
-      <div className="space-y-1.5">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Investor Contact</p>
-        <div className="flex flex-wrap gap-4 text-sm">
-          <span className="flex items-center gap-1.5">
-            <User className="h-3.5 w-3.5 text-muted-foreground" />
-            {data.lenderName}
-          </span>
-          {data.lenderPhone && (
-            <a href={`tel:${data.lenderPhone}`} className="flex items-center gap-1.5 text-primary hover:underline">
-              <Phone className="h-3.5 w-3.5" />
-              {data.lenderPhone}
-            </a>
-          )}
-          {data.lenderEmail && (
-            <a href={`mailto:${data.lenderEmail}`} className="flex items-center gap-1.5 text-primary hover:underline">
-              <Mail className="h-3.5 w-3.5" />
-              {data.lenderEmail}
-            </a>
-          )}
-        </div>
-      </div>
+    <div className="flex items-baseline gap-3 py-1">
+      <span className="w-20 shrink-0 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+        {label}
+      </span>
+      <span className={cn('text-[13px]', mono && 'font-mono')}>{value}</span>
+    </div>
+  )
+}
 
-      {/* Payment methods */}
-      {data.paymentMethods.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No payment methods on file</p>
-      ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {data.paymentMethods.map((pm) => (
-            <PaymentMethodCard key={pm.id} method={pm} />
-          ))}
+function PaymentSlip({
+  method, contact, amount,
+}: {
+  method: InvestorPaymentMethod
+  contact: { name: string; phone?: string; email?: string }
+  amount?: { expected: number; paid: number; currency: string }
+}) {
+  const Icon = METHOD_ICON[method.method] ?? METHOD_ICON.OTHER
+  const methodLabel = METHOD_LABELS[method.method] ?? method.method
+  const isBank = method.method === 'BANK_TRANSFER'
+  const isMobile = method.method === 'MOBILE_MONEY'
+
+  return (
+    <div className="divide-y">
+      {amount && <AmountInlineRow amount={amount} />}
+      {method.accountName && <DetailRow label="Pay to" value={method.accountName} />}
+      {isBank && (method.bankName || method.branchCode) && (
+        <DetailRow
+          label="Bank"
+          value={`${method.bankName ?? ''}${method.branchCode ? ` · Branch ${method.branchCode}` : ''}`.trim()}
+        />
+      )}
+      {isMobile && method.mobileProvider && (
+        <DetailRow label="Provider" value={method.mobileProvider} />
+      )}
+      {(isBank || isMobile) && method.accountNumber && (
+        <DetailRow
+          label={isMobile ? 'Phone' : 'Account'}
+          value={maskAccount(method.accountNumber)}
+          mono
+        />
+      )}
+      {method.currency && (
+        <DetailRow label="Currency" value={<span className="font-mono">{method.currency}</span>} />
+      )}
+      <DetailRow
+        label="Method"
+        value={
+          <span className="inline-flex items-center gap-1.5">
+            <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+            {methodLabel}
+          </span>
+        }
+      />
+      <DetailRow label="Contact" value={<ContactLine name={contact.name} phone={contact.phone} email={contact.email} />} />
+    </div>
+  )
+}
+
+export function PaymentInstructions({ data, amount }: PaymentInstructionsProps) {
+  const [showOthers, setShowOthers] = useState(false)
+  const primary = pickPrimary(data.paymentMethods)
+  const others = data.paymentMethods.filter((m) => m.id !== primary?.id)
+
+  // No method on file — show contact-only fallback.
+  if (!primary) {
+    return (
+      <div className="space-y-3">
+        {amount && <AmountRow amount={amount} />}
+        <DetailRow
+          label="Contact"
+          value={<ContactLine name={data.lenderName} phone={data.lenderPhone} email={data.lenderEmail} />}
+        />
+        <Notice text="No payment method on file. Reach out to confirm where to send payment." />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-3">
+      <PaymentSlip
+        method={primary}
+        amount={amount}
+        contact={{ name: data.lenderName, phone: data.lenderPhone, email: data.lenderEmail }}
+      />
+      <Notice text="Always confirm with the contact above that these payment details are still current before sending funds." />
+      {others.length > 0 && (
+        <div className="border-t pt-2">
+          <button
+            type="button"
+            onClick={() => setShowOthers((v) => !v)}
+            className="text-[11.5px] font-medium text-primary hover:underline"
+          >
+            {showOthers ? 'Hide' : `+ Show ${others.length} other method${others.length === 1 ? '' : 's'}`}
+          </button>
+          {showOthers && (
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {others.map((m) => (
+                <AlternativeMethodCard key={m.id} method={m} />
+              ))}
+            </div>
+          )}
         </div>
       )}
+    </div>
+  )
+}
+
+function fmtAmount(value: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency, minimumFractionDigits: 2 }).format(value)
+  } catch {
+    return `${currency} ${value.toFixed(2)}`
+  }
+}
+
+function amountValue(amount: { expected: number; paid: number; currency: string }) {
+  const remaining = Math.max(0, amount.expected - amount.paid)
+  const isPartial = amount.paid > 0 && remaining > 0
+  const isPaid = remaining === 0
+  if (isPaid) {
+    return (
+      <span className="font-mono text-emerald-700 dark:text-emerald-400">
+        {fmtAmount(amount.expected, amount.currency)} <span className="text-[10.5px] font-normal">paid in full</span>
+      </span>
+    )
+  }
+  if (isPartial) {
+    return (
+      <span className="font-mono">
+        {fmtAmount(remaining, amount.currency)} <span className="text-[10.5px] font-normal text-muted-foreground">remaining of {fmtAmount(amount.expected, amount.currency)}</span>
+      </span>
+    )
+  }
+  return <span className="font-mono">{fmtAmount(amount.expected, amount.currency)}</span>
+}
+
+function AmountInlineRow({ amount }: { amount: { expected: number; paid: number; currency: string } }) {
+  return <DetailRow label="Amount" value={amountValue(amount)} />
+}
+
+function AmountRow({ amount }: { amount: { expected: number; paid: number; currency: string } }) {
+  return (
+    <div className="rounded-md border bg-card p-2.5">
+      <DetailRow label="Amount" value={amountValue(amount)} />
+    </div>
+  )
+}
+
+function Notice({ text }: { text: string }) {
+  return (
+    <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2.5 text-[12px] text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span><strong>Notice:</strong> {text}</span>
+    </div>
+  )
+}
+
+function AlternativeMethodCard({ method }: { method: InvestorPaymentMethod }) {
+  const Icon = METHOD_ICON[method.method] ?? METHOD_ICON.OTHER
+  const methodLabel = METHOD_LABELS[method.method] ?? method.method
+  const isBank = method.method === 'BANK_TRANSFER'
+  const isMobile = method.method === 'MOBILE_MONEY'
+
+  return (
+    <div className="rounded-md border bg-card p-2.5 text-[12px]">
+      <div className="mb-1 flex items-center gap-1.5">
+        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+        <span className="font-medium">{method.label || methodLabel}</span>
+      </div>
+      <div className="space-y-0.5 text-muted-foreground">
+        {method.accountName && <p>{method.accountName}</p>}
+        {isBank && (method.bankName || method.branchCode) && (
+          <p>{method.bankName}{method.branchCode ? ` · Branch ${method.branchCode}` : ''}</p>
+        )}
+        {isMobile && method.mobileProvider && <p>{method.mobileProvider}</p>}
+        {(isBank || isMobile) && method.accountNumber && (
+          <p className="font-mono">{maskAccount(method.accountNumber)}</p>
+        )}
+      </div>
     </div>
   )
 }

@@ -502,7 +502,8 @@ class LoanService(
                 tenorMonths = tenorMonths,
                 repaymentPeriods = loan.repaymentPeriods!!
             )
-            loan.effectiveRate = calcResult.effectiveRate
+            // Engine returns effectiveRate as a fraction (0.72); persist as percent (72.00) — codebase convention.
+            loan.effectiveRate = calcResult.effectiveRate?.multiply(BigDecimal("100"))
             loan.totalInterest = calcResult.totalInterest
             loan.maturityAmount = calcResult.maturityAmount
             loan.monthlyRepayment = calcResult.monthlyRepayment
@@ -578,7 +579,8 @@ class LoanService(
             )
             val output = LoanCalculationEngine.calculate(input)
 
-            savedLoan.effectiveRate = output.effectiveRate
+            // Engine returns effectiveRate as a fraction (0.72); persist as percent (72.00) — codebase convention.
+            savedLoan.effectiveRate = output.effectiveRate?.multiply(BigDecimal("100"))
             savedLoan.totalInterest = output.totalInterest
             savedLoan.maturityAmount = output.maturityAmount
             savedLoan.monthlyRepayment = output.periodicRepayment
@@ -722,6 +724,7 @@ class LoanService(
             parentTask.status = TaskStatus.COMPLETED
             parentTask.completedAt = now
             parentTask.completedBy = userId
+            parentTask.closureReason = com.credilink.enums.TaskClosureReason.AUTO_LOAN_CLOSED
             taskRepository.save(parentTask)
             taskStatusHistoryService.recordStatusChange(parentTask, oldStatus, TaskStatus.COMPLETED, userId)
         }

@@ -10,4 +10,7 @@ interface TaskReminderRepository : JpaRepository<TaskReminder, UUID> {
     fun deleteByTaskId(taskId: UUID)
     fun findByTaskIdAndTenantIdOrderByScheduledAtAsc(taskId: UUID, tenantId: UUID): List<TaskReminder>
     fun findByIdAndTenantId(id: UUID, tenantId: UUID): TaskReminder?
+    fun countByTaskIdAndTenantId(taskId: UUID, tenantId: UUID): Long
+    fun countByTaskIdAndTenantIdAndSentAtIsNotNull(taskId: UUID, tenantId: UUID): Long
+    fun findFirstByTaskIdAndTenantIdAndSentAtIsNullOrderByScheduledAtAsc(taskId: UUID, tenantId: UUID): TaskReminder?
 }

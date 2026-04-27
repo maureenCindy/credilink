@@ -251,6 +251,25 @@ export function useSendReminder() {
   })
 }
 
+export function useUpdateTaskPaymentMethod(taskId: string, loanId?: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (data: import('@/api/tasks.api').TaskPaymentMethodPayload) =>
+      tasksApi.updatePaymentMethod(taskId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
+      if (loanId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loanId) })
+      }
+      toast.success('Payment details updated')
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update payment details'))
+    },
+  })
+}
+
 export function useBulkReassign() {
   const queryClient = useQueryClient()
 

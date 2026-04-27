@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { lendersApi } from '@/api/lenders.api'
@@ -5,7 +6,7 @@ import { usePermissions } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
 import { formatCurrency } from '@/lib/format'
 import { formatDate } from '@/lib/date'
-import { ArrowRight, CalendarClock } from 'lucide-react'
+import { ArrowRight, CalendarClock, Info } from 'lucide-react'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import type { Loan, RepaymentScheduleEntry } from '@/types/loan.types'
 
@@ -92,10 +93,11 @@ function SidebarLabel({ children, className }: { children: React.ReactNode; clas
   )
 }
 
-function MetricCard({ label, value, accent }: {
+function MetricCard({ label, value, accent, info }: {
   label: string
-  value: string
+  value: ReactNode
   accent: 'primary' | 'violet' | 'amber' | 'emerald'
+  info?: string
 }) {
   const accentColors = {
     primary: 'bg-primary',
@@ -103,21 +105,67 @@ function MetricCard({ label, value, accent }: {
     amber: 'bg-amber-500',
     emerald: 'bg-emerald-500',
   }
+  const [open, setOpen] = useState(false)
 
   return (
-    <div className="relative overflow-hidden rounded-xl border p-3">
-      <div className={cn('absolute left-0 right-0 top-0 h-0.5', accentColors[accent])} />
-      <p className="mb-1 text-[10px] text-muted-foreground">{label}</p>
+    <div className="relative rounded-xl border p-3">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
+        <div className={cn('absolute left-0 right-0 top-0 h-0.5', accentColors[accent])} />
+      </div>
+      <div className="relative mb-1 flex items-center gap-1">
+        <p className="text-[10px] text-muted-foreground">{label}</p>
+        {info && (
+          <span className="relative inline-flex">
+            <button
+              type="button"
+              onClick={(e) => { e.preventDefault(); setOpen((o) => !o) }}
+              onMouseEnter={() => setOpen(true)}
+              onMouseLeave={() => setOpen(false)}
+              className="inline-flex items-center justify-center rounded-full text-muted-foreground/50 hover:text-muted-foreground"
+              aria-label={`What is ${label}?`}
+            >
+              <Info className="h-3 w-3" />
+            </button>
+            {open && (
+              <div className="absolute bottom-full left-1/2 z-50 mb-2 w-60 -translate-x-1/2 rounded-lg border bg-popover p-3 text-[11px] leading-snug text-foreground shadow-lg">
+                {info}
+                <div className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-border" />
+              </div>
+            )}
+          </span>
+        )}
+      </div>
       <p className="text-[15px] font-light tabular-nums leading-none tracking-tight">{value}</p>
     </div>
   )
 }
 
-function DetailRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function DetailRow({ label, value, mono, info }: { label: string; value: string; mono?: boolean; info?: string }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="flex items-center justify-between border-b border-border py-2.5 last:border-0">
-      <span className="text-sm text-muted-foreground">{label}</span>
+    <div className="relative flex items-center justify-between border-b border-border py-2.5 last:border-0">
+      <span className="flex items-center gap-1 text-sm text-muted-foreground">
+        {label}
+        {info && (
+          <button
+            type="button"
+            onClick={(e) => { e.preventDefault(); setOpen((o) => !o) }}
+            onMouseEnter={() => setOpen(true)}
+            onMouseLeave={() => setOpen(false)}
+            className="inline-flex items-center justify-center rounded-full text-muted-foreground/50 hover:text-muted-foreground"
+            aria-label={`What is ${label}?`}
+          >
+            <Info className="h-3 w-3" />
+          </button>
+        )}
+      </span>
       <span className={cn('text-sm font-medium', mono && 'font-mono')}>{value}</span>
+      {info && open && (
+        <div className="absolute bottom-full left-0 right-0 z-50 mb-2 rounded-lg border bg-popover p-3 text-[11px] leading-snug text-foreground shadow-lg">
+          {info}
+          <div className="absolute left-3 top-full border-4 border-transparent border-t-border" />
+        </div>
+      )}
     </div>
   )
 }
@@ -276,11 +324,33 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
         <SidebarLabel className="px-1">{isDraft ? 'Projected financials' : 'Financials'}</SidebarLabel>
         <div className="grid grid-cols-2 gap-2">
           {isFieldVisible('loans', 'principalAmount') && <MetricCard label="Principal" value={formatCurrency(loan.principalAmount, currency)} accent="primary" />}
-          {isFieldVisible('loans', 'interestRate') && <MetricCard label="Interest rate" value={`${fmtRate(loan.interestRate)}%${loan.rateFrequency ? ` ${loan.rateFrequency}` : ''}`} accent="primary" />}
+          {isFieldVisible('loans', 'interestRate') && (
+            <MetricCard
+              label="Interest rate"
+              value={
+                <>
+                  {fmtRate(loan.interestRate)}%
+                  {loan.rateFrequency && (
+                    <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                      {loan.rateFrequency === 'PM' ? 'per month' : 'per annum'}
+                    </span>
+                  )}
+                </>
+              }
+              accent="primary"
+            />
+          )}
           {isFieldVisible('loans', 'monthlyRepayment') && <MetricCard label={isDraft ? 'Periodic repayment' : 'Monthly repayment'} value={monthlyRepayment ? formatCurrency(monthlyRepayment, currency) : '—'} accent="emerald" />}
           {isFieldVisible('loans', 'totalInterest') && <MetricCard label="Total interest" value={totalInterest ? formatCurrency(totalInterest, currency) : '—'} accent="amber" />}
           {isFieldVisible('loans', 'maturityAmount') && <MetricCard label="Maturity amount" value={maturityAmount ? formatCurrency(maturityAmount, currency) : '—'} accent="violet" />}
-          {isFieldVisible('loans', 'effectiveRate') && <MetricCard label="Effective rate" value={effectiveRate ? `${fmtRate(effectiveRate)}%` : '—'} accent="primary" />}
+          {isFieldVisible('loans', 'effectiveRate') && (
+            <MetricCard
+              label="EIR"
+              value={effectiveRate ? `${fmtRate(effectiveRate)}%` : '—'}
+              accent="primary"
+              info="Effective Interest Rate — the true annual cost of the loan after compounding. Lets you compare loans on like-for-like terms regardless of how often interest is charged."
+            />
+          )}
         </div>
         {isDraft && projected && (
           <p className="mt-2 px-1 text-[10px] text-muted-foreground">Projected from current terms — final values set on activation.</p>
@@ -298,19 +368,36 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
                 ? `${parseFloat(loan.tenorMonths)} months${loan.tenorDays != null ? ` (${loan.tenorDays} days)` : ''}`
                 : '—'
             }
+            info="The full duration of the loan, from disbursement to maturity. A 12-month tenor means the loan is scheduled to be fully repaid 12 months after it was disbursed."
           />
         )}
         {interestModelLabel && (
-          <DetailRow label="Interest type" value={interestModelLabel} />
+          <DetailRow
+            label="Interest type"
+            value={interestModelLabel}
+            info="How interest accrues on the balance. Simple interest applies only to the original principal. Compound interest applies to principal plus any accumulated interest, recalculated each compounding period."
+          />
         )}
         {loan.paymentFrequency && (
-          <DetailRow label="Payment frequency" value={titleCase(loan.paymentFrequency)} />
+          <DetailRow
+            label="Repayment frequency"
+            value={titleCase(loan.paymentFrequency)}
+            info="How often a repayment falls due. Monthly means one payment per month; bullet means a single payment at maturity."
+          />
         )}
         {fmtRepaymentType(loan) && (
-          <DetailRow label="Repayment type" value={fmtRepaymentType(loan)!} />
+          <DetailRow
+            label="Repayment type"
+            value={fmtRepaymentType(loan)!}
+            info="How principal is repaid. Amortized: equal total payments. Equal principal: same principal each period with declining interest. Bullet: principal paid in full at maturity. Interest only: interest each period, principal at maturity."
+          />
         )}
         {isFieldVisible('loans', 'repaymentPeriods') && (
-          <DetailRow label={isDraft ? 'Projected payments' : 'Repayment periods'} value={String(loan.repaymentPeriods ?? '—')} />
+          <DetailRow
+            label={isDraft ? 'Projected payments' : 'Repayment periods'}
+            value={String(loan.repaymentPeriods ?? '—')}
+            info="The total number of scheduled repayments over the loan tenor. For a 12-month monthly loan this is 12; for a bullet loan it is 1."
+          />
         )}
       </div>
 

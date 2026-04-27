@@ -47,7 +47,10 @@ class TaskController(
     private val userRepository: UserRepository,
     private val auditService: AuditService,
     private val taskExportService: TaskExportService,
-    private val taskStatusHistoryService: TaskStatusHistoryService
+    private val taskStatusHistoryService: TaskStatusHistoryService,
+    private val taskRepository: com.credilink.repository.TaskRepository,
+    private val loanRepository: com.credilink.repository.LoanRepository,
+    private val paymentMethodService: com.credilink.service.LenderPaymentMethodService,
 ) {
     private fun shaperFor(auth: AuthContext) =
         staffPermissionService.getResponseShaper(auth.userId, auth.tenantId, auth.role)
@@ -297,6 +300,41 @@ class TaskController(
             ?: throw ResourceNotFoundException("Reminder not found")
         taskReminderRepository.delete(reminder)
         return ResponseEntity.ok(ApiResponse(data = null, message = "Reminder deleted", status = 200))
+    }
+
+    /**
+     * Task-scoped "Update payment details" — collects new payment method details from the
+     * task executor's perspective and sets them as the lender's default. Frontend never
+     * exposes the lender concept; this endpoint hides the resolution from task → loan →
+     * lender so the UI can stay framed as "the payment details for this task."
+     */
+    @PutMapping("/{id}/payment-method")
+    @RequiresPermission(resource = "tasks", action = "update")
+    fun updateTaskPaymentMethod(
+        @PathVariable id: UUID,
+        @Valid @RequestBody request: com.credilink.dto.request.CreateLenderPaymentMethodRequest,
+    ): ResponseEntity<ApiResponse<com.credilink.dto.response.LenderPaymentMethodResponse>> {
+        val auth = AuthContext.current()
+        val task = taskRepository.findByIdAndTenantId(id, auth.tenantId)
+            ?: throw ResourceNotFoundException("Task not found")
+        val loanId = task.loanId
+            ?: throw com.credilink.exception.BadRequestException("Task is not linked to a loan")
+        val loan = loanRepository.findByIdAndTenantId(loanId, auth.tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+        val lenderId = loan.lender?.id
+            ?: throw com.credilink.exception.BadRequestException("Loan has no lender on file")
+
+        val updated = paymentMethodService.upsertDefaultPaymentMethod(lenderId, auth.tenantId, request)
+
+        auditService.log(
+            tenantId = auth.tenantId,
+            userId = auth.userId,
+            action = com.credilink.enums.AuditAction.UPDATE,
+            entityType = "Task",
+            entityId = id,
+            description = "Updated payment details from task '${task.title}'"
+        )
+        return ResponseEntity.ok(ApiResponse(data = updated, message = "Payment details updated", status = 200))
     }
 
     @GetMapping("/{id}/activity")

@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import apiClient from '@/api/client'
 import { useActivePortfolio, usePortfolioCurrency } from '@/stores/portfolio.store'
 import { formatCurrency } from '@/lib/format'
+import { MoneyValue } from '@/components/common/MoneyValue'
 
 // ── Types ──
 
@@ -64,9 +65,18 @@ type TabKey = typeof TABS[number]['key']
 
 // ── Shared Components ──
 
-function Card({ label, value, sub, icon, color, info }: {
-  label: string; value: string; sub?: string; icon: React.ReactNode; color: string; info?: string
-}) {
+type CardProps = {
+  label: string
+  sub?: string
+  icon: React.ReactNode
+  color: string
+  info?: string
+} & (
+  | { value: string; amount?: never; currency?: never; decimals?: never }
+  | { amount: number; currency: string; decimals?: number; value?: never }
+)
+
+function Card({ label, sub, icon, color, info, ...rest }: CardProps) {
   const colors: Record<string, string> = {
     blue: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
     amber: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400',
@@ -75,13 +85,14 @@ function Card({ label, value, sub, icon, color, info }: {
     slate: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
     purple: 'bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-400',
   }
+  const isMoney = 'amount' in rest && rest.amount !== undefined
   return (
-    <div className="rounded-lg border border-border bg-card p-4">
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-          {label}
+    <div className="min-w-0 rounded-lg border border-border bg-card p-4">
+      <div className="flex items-start justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-1 text-xs font-medium text-muted-foreground">
+          <span className="truncate">{label}</span>
           {info && (
-            <span className="group relative">
+            <span className="group relative shrink-0">
               <Info className="h-3 w-3 cursor-help text-muted-foreground/50 hover:text-muted-foreground" />
               <span className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 whitespace-normal rounded-lg border bg-popover px-3 py-2 text-xs font-normal text-popover-foreground shadow-md opacity-0 transition-opacity group-hover:opacity-100 w-52">
                 {info}
@@ -89,10 +100,21 @@ function Card({ label, value, sub, icon, color, info }: {
             </span>
           )}
         </span>
-        <div className={`rounded-md p-1.5 ${colors[color] || colors.slate}`}>{icon}</div>
+        <div className={`shrink-0 rounded-md p-1.5 ${colors[color] || colors.slate}`}>{icon}</div>
       </div>
-      <p className="mt-2 text-2xl font-bold text-foreground">{value}</p>
-      {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
+      {isMoney ? (
+        <div className="mt-2 text-xl font-bold tracking-tight text-foreground tabular-nums sm:text-2xl">
+          <MoneyValue amount={rest.amount!} currency={rest.currency!} decimals={rest.decimals ?? 0} />
+        </div>
+      ) : (
+        <p
+          className="mt-2 break-words text-xl font-bold tracking-tight text-foreground tabular-nums sm:text-2xl"
+          title={rest.value}
+        >
+          {rest.value}
+        </p>
+      )}
+      {sub && <p className="truncate text-xs text-muted-foreground" title={sub}>{sub}</p>}
     </div>
   )
 }
@@ -120,11 +142,11 @@ function OverviewView({ data, currency, affordability, benchmarkRate }: { data: 
     <div className="space-y-6">
       {/* At a Glance */}
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
-        <Card label="Total Obligations" value={fmt(m.totalObligations, currency)} icon={<DollarSign className="h-4 w-4" />} color="blue" info="The total amount you owe across all your active loans, including principal and interest." />
-        <Card label={`Due ${m.periodLabel}`} value={fmt(m.thisPeriodDue, currency)} sub="this period" icon={<Clock className="h-4 w-4" />} color="amber" info="The total amount of repayments scheduled for this period. This is what you need to pay." />
-        <Card label={`Paid ${m.periodLabel}`} value={fmt(m.paidThisPeriod, currency)} sub="this period" icon={<CheckCircle2 className="h-4 w-4" />} color="green" info="How much you've actually paid and had verified by lenders this period." />
-        <Card label="Overdue" value={fmt(m.overdue, currency)} sub={m.overdueCount > 0 ? `${m.overdueCount} payment(s)` : 'none'} icon={<AlertTriangle className="h-4 w-4" />} color={m.overdueCount > 0 ? 'red' : 'green'} info="Payments that were due in the past but haven't been made yet. Pay these first to avoid penalties." />
-        <Card label={`Due ${m.nextPeriodLabel}`} value={fmt(m.nextPeriodDue, currency)} sub="next period" icon={<ArrowRight className="h-4 w-4" />} color="purple" info="What you'll need to pay next period. Use this to plan ahead and set aside funds." />
+        <Card label="Total Obligations" amount={m.totalObligations} currency={currency} icon={<DollarSign className="h-4 w-4" />} color="blue" info="The total amount you owe across all your active loans, including principal and interest." />
+        <Card label={`Due ${m.periodLabel}`} amount={m.thisPeriodDue} currency={currency} sub="this period" icon={<Clock className="h-4 w-4" />} color="amber" info="The total amount of repayments scheduled for this period. This is what you need to pay." />
+        <Card label={`Paid ${m.periodLabel}`} amount={m.paidThisPeriod} currency={currency} sub="this period" icon={<CheckCircle2 className="h-4 w-4" />} color="green" info="How much you've actually paid and had verified by lenders this period." />
+        <Card label="Overdue" amount={m.overdue} currency={currency} sub={m.overdueCount > 0 ? `${m.overdueCount} payment(s)` : 'none'} icon={<AlertTriangle className="h-4 w-4" />} color={m.overdueCount > 0 ? 'red' : 'green'} info="Payments that were due in the past but haven't been made yet. Pay these first to avoid penalties." />
+        <Card label={`Due ${m.nextPeriodLabel}`} amount={m.nextPeriodDue} currency={currency} sub="next period" icon={<ArrowRight className="h-4 w-4" />} color="purple" info="What you'll need to pay next period. Use this to plan ahead and set aside funds." />
         <Card label="On-Track Rate" value={`${m.onTrackRate}%`} sub="past payments on time" icon={<TrendingUp className="h-4 w-4" />} color={m.onTrackRate >= 80 ? 'green' : m.onTrackRate >= 50 ? 'amber' : 'red'} info="The percentage of all your past scheduled payments that were paid on time. Higher is better — aim for 90%+." />
       </div>
 
@@ -306,7 +328,7 @@ function CostExposureView({ data, currency }: { data: CostExposureTab; currency:
     <div className="space-y-6">
       {/* Summary cards */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <Card label="Total Interest Cost" value={fmt(s.totalInterestCost, currency)} sub="across all loans" icon={<DollarSign className="h-4 w-4" />} color="red" info="The total amount of interest you'll pay across all your loans. This is the price of borrowing — lower is better." />
+        <Card label="Total Interest Cost" amount={s.totalInterestCost} currency={currency} sub="across all loans" icon={<DollarSign className="h-4 w-4" />} color="red" info="The total amount of interest you'll pay across all your loans. This is the price of borrowing — lower is better." />
         <Card label="Avg Effective Rate" value={`${s.avgEffectiveRate}%`} sub="weighted by principal" icon={<TrendingUp className="h-4 w-4" />} color="amber" info="Your average interest rate across all loans, weighted by how much you borrowed from each. Bigger loans count more." />
         <Card
           label="Most Expensive"
@@ -555,58 +577,32 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {/* Vertical tab layout */}
-      <div className="flex gap-6">
-        {/* Tab sidebar */}
-        <div className="hidden sm:flex w-48 shrink-0 flex-col gap-1">
-          {TABS.map((tab) => {
-            const Icon = tab.icon
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={cn(
-                  'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors text-left',
-                  activeTab === tab.key
-                    ? 'bg-primary/10 text-primary'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                )}
-              >
-                <Icon className="h-4 w-4" />
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
+      {/* Horizontal tabs above, full-width content below */}
+      <div className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
+        {TABS.map((tab) => {
+          const Icon = tab.icon
+          return (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={cn(
+                '-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors',
+                activeTab === tab.key
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {tab.label}
+            </button>
+          )
+        })}
+      </div>
 
-        {/* Mobile tab bar */}
-        <div className="sm:hidden flex gap-1 mb-4 w-full">
-          {TABS.map((tab) => {
-            const Icon = tab.icon
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={cn(
-                  'flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-medium transition-colors',
-                  activeTab === tab.key
-                    ? 'border-primary bg-primary/10 text-primary'
-                    : 'border-transparent text-muted-foreground hover:bg-muted'
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Tab content */}
-        <div className="flex-1 min-w-0">
-          {activeTab === 'overview' && <OverviewView data={data.overview} currency={currency} affordability={affordability} benchmarkRate={portfolio?.benchmarkRate} />}
-          {activeTab === 'cost' && <CostExposureView data={data.costExposure} currency={currency} />}
-          {activeTab === 'performance' && <PerformanceView data={data.performance} />}
-        </div>
+      <div className="min-w-0">
+        {activeTab === 'overview' && <OverviewView data={data.overview} currency={currency} affordability={affordability} benchmarkRate={portfolio?.benchmarkRate} />}
+        {activeTab === 'cost' && <CostExposureView data={data.costExposure} currency={currency} />}
+        {activeTab === 'performance' && <PerformanceView data={data.performance} />}
       </div>
     </div>
   )

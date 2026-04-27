@@ -89,6 +89,39 @@ class LenderPaymentMethodService(
         return paymentMethodRepository.save(entity).toResponse()
     }
 
+    /**
+     * Append a new payment method and set it as the lender's default. The previous default
+     * is preserved (record kept) but its `isDefault` flag is cleared. Used by the task-scoped
+     * "Update payment details" flow — the caller doesn't need to know about lender ids or
+     * which methods already exist.
+     */
+    @Transactional
+    fun upsertDefaultPaymentMethod(
+        lenderId: UUID,
+        tenantId: UUID,
+        request: CreateLenderPaymentMethodRequest,
+    ): LenderPaymentMethodResponse {
+        lenderRepository.findByIdAndTenantId(lenderId, tenantId)
+            ?: throw ResourceNotFoundException("Lender not found")
+
+        clearDefaultFlag(lenderId, tenantId)
+
+        val entity = LenderPaymentMethod().apply {
+            this.tenantId = tenantId
+            this.lenderId = lenderId
+            method = request.method
+            label = request.label
+            accountName = request.accountName
+            accountNumber = request.accountNumber
+            bankName = request.bankName
+            branchCode = request.branchCode
+            mobileProvider = request.mobileProvider
+            currency = request.currency
+            isDefault = true
+        }
+        return paymentMethodRepository.save(entity).toResponse()
+    }
+
     @Transactional
     fun deletePaymentMethod(id: UUID, tenantId: UUID) {
         val entity = paymentMethodRepository.findByIdAndTenantId(id, tenantId)

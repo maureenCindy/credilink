@@ -15,6 +15,18 @@ export interface TaskListParams {
   category?: string
 }
 
+export interface TaskPaymentMethodPayload {
+  method: string
+  label: string
+  accountName?: string
+  accountNumber?: string
+  bankName?: string
+  branchCode?: string
+  mobileProvider?: string
+  currency: string
+  isDefault?: boolean
+}
+
 export const tasksApi = {
   getAll: (params?: TaskListParams) =>
     apiClient.get<PaginatedResponse<Task>>('/tasks', { params }),
@@ -95,6 +107,10 @@ export const tasksApi = {
 
   deleteReminder: (taskId: string, reminderId: string) =>
     apiClient.delete<ApiResponse<null>>(`/tasks/${taskId}/reminders/${reminderId}`),
+
+  // Payment details (task-scoped — abstracts the lender resolution server-side)
+  updatePaymentMethod: (taskId: string, data: TaskPaymentMethodPayload) =>
+    apiClient.put<ApiResponse<unknown>>(`/tasks/${taskId}/payment-method`, data),
 
   // Bulk
   bulkReassign: (data: BulkReassignRequest) =>

@@ -15,6 +15,9 @@ fun Task.toResponse(
     commentCount: Long = 0,
     attachmentCount: Long = 0,
     paymentInstructions: PaymentInstructionsResponse? = null,
+    reminderTotalCount: Long = 0,
+    reminderSentCount: Long = 0,
+    nextReminderAt: String? = null,
     masker: ResponseShaper = ResponseShaper.OWNER_BYPASS
 ): TaskResponse {
     val m = ResponseShaper.MASKED
@@ -44,6 +47,10 @@ fun Task.toResponse(
         completedBy = completedBy?.toString(),
         completedByName = completedByName,
         automationRuleId = automationRuleId?.toString(),
-        automationRuleName = automationRuleName
+        automationRuleName = automationRuleName,
+        reminderTotalCount = reminderTotalCount,
+        reminderSentCount = reminderSentCount,
+        nextReminderAt = nextReminderAt,
+        closureReason = closureReason?.name,
     )
 }

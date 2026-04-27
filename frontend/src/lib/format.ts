@@ -1,5 +1,5 @@
 /** Map currency codes to locales that format them idiomatically */
-const CURRENCY_LOCALE_MAP: Record<string, string> = {
+export const CURRENCY_LOCALE_MAP: Record<string, string> = {
   USD: 'en-US',
   EUR: 'de-DE',
   GBP: 'en-GB',

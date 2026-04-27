@@ -394,7 +394,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                 {/* Repayment config */}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <label className="text-[13px] font-medium text-muted-foreground">Payment Frequency <span className="text-destructive">*</span></label>
+                    <label className="text-[13px] font-medium text-muted-foreground">Repayment Frequency <span className="text-destructive">*</span></label>
                     <select {...register('paymentFrequency')} className={inputClass}>
                       <option value="">Select...</option>
                       {availableFrequencies.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
@@ -497,7 +497,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   <ReviewField label="Principal" value={watchAll.principalAmount ? formatCurrency(watchAll.principalAmount, currency) : '—'} />
                   <ReviewField label="Loan Term" value={watchAll.tenorMonths ? `${watchAll.tenorMonths} months` : '—'} />
                   <ReviewField label="Start Date" value={watchAll.disbursementDate || 'Today'} />
-                  <ReviewField label="Payment Frequency" value={watchAll.paymentFrequency?.replace(/_/g, ' ') ?? '—'} />
+                  <ReviewField label="Repayment Frequency" value={watchAll.paymentFrequency?.replace(/_/g, ' ') ?? '—'} />
                   <ReviewField label="Principal Type" value={watchAll.principalPaymentType?.replace(/_/g, ' ') ?? '—'} />
                   {computedPeriods && <ReviewField label="Total Payments" value={`${computedPeriods}`} />}
                   <ReviewField label="Assigned Officer" value={selectedOfficer ? `${selectedOfficer.firstName} ${selectedOfficer.lastName}` : 'Unassigned'} />

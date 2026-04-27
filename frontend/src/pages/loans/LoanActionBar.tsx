@@ -4,7 +4,7 @@ import { useCloseLoan, useDeleteLoan, useReopenLoan } from '@/hooks/useLoans'
 import { useApproveLoan, useLoanApprovals, useRecallSubmission, useRejectLoan, useSubmitForApproval } from '@/hooks/useLoanApprovals'
 import { Can } from '@/providers/PermissionProvider'
 import {
-  Download, Pencil, Lock, RotateCcw, Send, Undo2, CheckCircle2, XCircle, Wallet, Trash2, AlertTriangle,
+  Pencil, Lock, RotateCcw, Send, Undo2, CheckCircle2, XCircle, Wallet, Trash2, AlertTriangle,
 } from 'lucide-react'
 import type { ClosureReason, LoanStatus, RiskState } from '@/types/loan.types'
 
@@ -98,13 +98,6 @@ export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, ris
             </button>
           </Can>
         )}
-
-        {/* Export */}
-        <Can entity="loans" action="Export">
-          <button className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted">
-            <Download className="h-3 w-3" /> <span className="hidden sm:inline">Export PDF</span>
-          </button>
-        </Can>
 
         {/* ── DRAFT actions ── */}
         {canRecall && (

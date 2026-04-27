@@ -29,7 +29,13 @@ export interface Task {
   completedByName?: string
   automationRuleId?: string
   automationRuleName?: string
+  reminderTotalCount: number
+  reminderSentCount: number
+  nextReminderAt?: string
+  closureReason?: TaskClosureReason
 }
+
+export type TaskClosureReason = 'REPAYMENT_RECORDED' | 'MANUALLY_COMPLETED' | 'AUTO_LOAN_CLOSED' | 'CANCELLED'
 
 export interface InvestorPaymentMethod {
   id: string

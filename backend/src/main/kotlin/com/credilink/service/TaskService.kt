@@ -10,6 +10,7 @@ import com.credilink.entity.TaskReminder
 import com.credilink.enums.AuditAction
 import com.credilink.enums.NotificationChannel
 import com.credilink.enums.NotificationType
+import com.credilink.enums.TaskClosureReason
 import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
@@ -288,9 +289,15 @@ class TaskService(
         if (newStatus == TaskStatus.COMPLETED) {
             task.completedAt = Instant.now()
             task.completedBy = userId
+            task.closureReason = TaskClosureReason.MANUALLY_COMPLETED
+        } else if (newStatus == TaskStatus.CANCELLED) {
+            task.completedAt = null
+            task.completedBy = null
+            task.closureReason = TaskClosureReason.CANCELLED
         } else {
             task.completedAt = null
             task.completedBy = null
+            task.closureReason = null
         }
 
         val saved = taskRepository.save(task)
@@ -533,6 +540,15 @@ class TaskService(
         } else 0L
         val commentCount = taskCommentRepository.countByTaskIdAndTenantId(task.id!!, taskTenantId)
         val attachmentCount = taskAttachmentRepository.countByTaskIdAndTenantId(task.id!!, taskTenantId)
+        val reminderTotalCount = taskReminderRepository.countByTaskIdAndTenantId(task.id!!, taskTenantId)
+        val reminderSentCount = if (reminderTotalCount > 0) {
+            taskReminderRepository.countByTaskIdAndTenantIdAndSentAtIsNotNull(task.id!!, taskTenantId)
+        } else 0L
+        val nextReminderAt = if (reminderTotalCount > reminderSentCount) {
+            taskReminderRepository
+                .findFirstByTaskIdAndTenantIdAndSentAtIsNullOrderByScheduledAtAsc(task.id!!, taskTenantId)
+                ?.scheduledAt?.toString()
+        } else null
 
         // Enrich repayment tasks with payment instructions
         val paymentInstructions: PaymentInstructionsResponse? =
@@ -552,6 +568,9 @@ class TaskService(
             commentCount = commentCount,
             attachmentCount = attachmentCount,
             paymentInstructions = paymentInstructions,
+            reminderTotalCount = reminderTotalCount,
+            reminderSentCount = reminderSentCount,
+            nextReminderAt = nextReminderAt,
             masker = masker
         )
     }

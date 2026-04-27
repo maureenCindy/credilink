@@ -26,7 +26,11 @@ data class TaskResponse(
     val completedBy: String? = null,
     val completedByName: String? = null,
     val automationRuleId: String? = null,
-    val automationRuleName: String? = null
+    val automationRuleName: String? = null,
+    val reminderTotalCount: Long = 0,
+    val reminderSentCount: Long = 0,
+    val nextReminderAt: String? = null,
+    val closureReason: String? = null,
 )
 
 data class TaskStatusHistoryResponse(

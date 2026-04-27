@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
 import { useQuery } from '@tanstack/react-query'
 import { useTask, useSubTasks, useCreateTask, useUpdateTask, useUpdateTaskStatus, useDeleteTask, useClaimTask, useReassignTask, useTaskReminders, useAddReminder, useDeleteReminder, useTaskActivity } from '@/hooks/useTasks'
 import { useRepayments } from '@/hooks/useLoans'
@@ -12,15 +11,14 @@ import { queryKeys } from '@/lib/query-keys'
 import { TaskCommentThread } from '@/components/tasks/TaskCommentThread'
 import { TaskAttachments } from '@/components/tasks/TaskAttachments'
 import { PaymentInstructions } from '@/components/tasks/PaymentInstructions'
+import { RepaymentTaskInstructions } from '@/components/tasks/task-display'
 import { RecordRepaymentModal } from '@/pages/loans/tabs/RecordRepaymentModal'
 import { cn } from '@/lib/utils'
-import { paymentsApi } from '@/api/payments.api'
-import { formatCurrency } from '@/lib/format'
 import { formatDate, formatDateTime } from '@/lib/date'
 import {
-  ChevronLeft, Play, CheckCircle2, XCircle, Trash2, Hand, RotateCcw, Pencil,
+  ChevronLeft, ChevronDown, ChevronRight, Play, CheckCircle2, XCircle, Trash2, Hand, RotateCcw, Pencil,
   User, Calendar, Flag, ListTree, MessageSquare, Link as LinkIcon, Paperclip, Banknote, CreditCard,
-  Receipt, FileText, Download, UserRoundCog, Plus, Bell, AlertTriangle, Activity,
+  UserRoundCog, Plus, Bell, AlertTriangle, Activity, FileText,
 } from 'lucide-react'
 import type { Task, ReassignTaskRequest, CreateTaskRequest } from '@/types/task.types'
 import { STATUS_STYLES, PRIORITY_STYLES } from '@/lib/task-constants'
@@ -77,6 +75,7 @@ export default function TaskDetailPage() {
   // Sub-task creation
   const [showSubTaskForm, setShowSubTaskForm] = useState(false)
   const [subTaskForm, setSubTaskForm] = useState({ title: '', assignedTo: '', dueDate: '', priority: 'MEDIUM' })
+  const [subTasksExpanded, setSubTasksExpanded] = useState(true)
 
   // Reminders
   const { data: remindersData } = useTaskReminders(id!)
@@ -89,6 +88,9 @@ export default function TaskDetailPage() {
   // Activity
   const [activityPage, setActivityPage] = useState(0)
   const { data: activityData } = useTaskActivity(id!, { page: activityPage, size: 10 })
+
+  // Related-card tab
+  const [relatedTab, setRelatedTab] = useState<'comments' | 'reminders' | 'attachments' | 'activity'>('comments')
 
   const { data: usersData } = useQuery({
     queryKey: queryKeys.users.list(),
@@ -135,18 +137,9 @@ export default function TaskDetailPage() {
   const loan = loanData?.data
   const repaymentSchedule = repaymentsData?.data ?? []
 
-  // Fetch payments for this repayment task
   const matchingEntry = isRepaymentTask && task?.dueDate
     ? repaymentSchedule.find((e) => e.dueDate?.slice(0, 10) === task.dueDate?.slice(0, 10))
     : null
-  const { data: loanPaymentsData } = useQuery({
-    queryKey: [...queryKeys.payments.all, 'loan', loanId],
-    queryFn: () => paymentsApi.getByLoan(loanId!).then((r) => r.data),
-    enabled: !!loanId && isRepaymentTask,
-  })
-  const taskPayments = (loanPaymentsData?.data ?? []).filter(
-    (p) => matchingEntry && p.repaymentScheduleId === matchingEntry.id,
-  )
 
   if (isLoading) {
     return (
@@ -186,158 +179,153 @@ export default function TaskDetailPage() {
 
       {/* Header */}
       <div className="rounded-xl border bg-card p-6 shadow-sm">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              {editingTask ? (
-                <input
-                  type="text"
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  className="text-xl font-bold tracking-tight bg-transparent border-b border-primary outline-none w-full"
-                  autoFocus
-                />
-              ) : (
-                <h1 className="text-xl font-bold tracking-tight">{task.title}</h1>
+        {/* Action row — labelled actions + icon-only group, both pushed to the far right */}
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+            {/* Labelled actions group, pushed to the right */}
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {editingTask && (
+                <>
+                  <button
+                    onClick={() => {
+                      updateTask.mutate({ id: task.id, data: { title: editTitle, description: editDescription || undefined } as any })
+                      setEditingTask(false)
+                    }}
+                    disabled={!editTitle.trim() || updateTask.isPending}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                  >
+                    {updateTask.isPending ? 'Saving...' : 'Save'}
+                  </button>
+                  <button
+                    onClick={() => setEditingTask(false)}
+                    className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
+                  >
+                    Cancel
+                  </button>
+                </>
               )}
-              <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', style.bg, style.text)}>
-                {style.label}
-              </span>
-              {task.category && (
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground uppercase">
-                  {task.category}
-                </span>
-              )}
-              {task.automationRuleName && (
-                <Link
-                  to="/portfolio-settings"
-                  className="flex items-center gap-1 rounded-full bg-violet-100 dark:bg-violet-900/30 px-2 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-400 hover:bg-violet-200 dark:hover:bg-violet-900/50 transition-colors"
-                  title="Created by automation rule — click to view Task Rules settings"
-                  onClick={(e) => e.stopPropagation()}
+              {!task.parentTaskId && canCreate && !isDone && !editingTask && (
+                <button
+                  onClick={() => setShowSubTaskForm(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
                 >
-                  <svg className="h-2.5 w-2.5" fill="currentColor" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                  {task.automationRuleName}
-                </Link>
+                  <ListTree className="h-4 w-4" /> Add Sub-task
+                </button>
+              )}
+              {showClaim && (
+                <button
+                  onClick={() => claimTask.mutate(task.id)}
+                  disabled={claimTask.isPending}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
+                >
+                  <Hand className="h-4 w-4" /> Claim
+                </button>
+              )}
+              {showStart && (
+                <button
+                  onClick={() => updateStatus.mutate({ id: task.id, status: 'IN_PROGRESS' })}
+                  disabled={updateStatus.isPending}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  <Play className="h-4 w-4" /> Start
+                </button>
+              )}
+              {showComplete && (
+                <button
+                  onClick={() => updateStatus.mutate({ id: task.id, status: 'COMPLETED' })}
+                  disabled={updateStatus.isPending}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-sm font-medium text-white hover:bg-emerald-700"
+                >
+                  <CheckCircle2 className="h-4 w-4" /> Complete
+                </button>
+              )}
+              {isDone && canStart && (
+                <button
+                  onClick={() => updateStatus.mutate({ id: task.id, status: 'OPEN' })}
+                  disabled={updateStatus.isPending}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
+                >
+                  <RotateCcw className="h-4 w-4" /> Reopen
+                </button>
               )}
             </div>
-            {isFieldVisible('tasks', 'description') && (editingTask || task.description) && (
-              editingTask ? (
-                <textarea
-                  value={editDescription}
-                  onChange={(e) => setEditDescription(e.target.value)}
-                  rows={3}
-                  className="mt-2 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  placeholder="Task description (optional)"
-                />
-              ) : (
-                <p className="mt-2 text-sm text-muted-foreground">{task.description}</p>
-              )
-            )}
-          </div>
 
-          {/* Status actions — each gated by permission + status */}
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {/* Edit toggle */}
-            {canEdit && !isDone && !editingTask && (
-              <button
-                onClick={() => { setEditTitle(task.title); setEditDescription(task.description ?? ''); setEditingTask(true) }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
-              >
-                <Pencil className="h-4 w-4" /> Edit
-              </button>
+            {/* Icon-only group, sits at the very end of the row */}
+            {(canEdit || canReassign || canCancel || canDelete) && !editingTask && (
+              <div className="flex items-center gap-2 border-l pl-2">
+                {canEdit && !isDone && (
+                  <button
+                    onClick={() => { setEditTitle(task.title); setEditDescription(task.description ?? ''); setEditingTask(true) }}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-md border text-muted-foreground hover:bg-muted hover:text-foreground"
+                    title="Edit"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                )}
+                {!isDone && canReassign && (
+                  <button
+                    onClick={() => openReassign(task)}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50 dark:border-blue-900 dark:text-blue-400 dark:hover:bg-blue-950/20"
+                    title={task.assignedToName ? 'Reassign' : 'Assign'}
+                  >
+                    <UserRoundCog className="h-4 w-4" />
+                  </button>
+                )}
+                {!isDone && canCancel && (
+                  <button
+                    onClick={() => updateStatus.mutate({ id: task.id, status: 'CANCELLED' })}
+                    disabled={updateStatus.isPending}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-amber-200 text-amber-600 hover:bg-amber-50 disabled:opacity-50 dark:border-amber-900 dark:hover:bg-amber-950/20"
+                    title="Cancel task"
+                  >
+                    <XCircle className="h-4 w-4" />
+                  </button>
+                )}
+                {canDelete && (
+                  <button
+                    onClick={() => deleteTask.mutate(task.id, { onSuccess: () => navigate('/tasks') })}
+                    disabled={deleteTask.isPending}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 dark:bg-red-700 dark:hover:bg-red-600"
+                    title="Delete"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             )}
-            {editingTask && (
-              <>
-                <button
-                  onClick={() => {
-                    updateTask.mutate({ id: task.id, data: { title: editTitle, description: editDescription || undefined } as any })
-                    setEditingTask(false)
-                  }}
-                  disabled={!editTitle.trim() || updateTask.isPending}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                >
-                  {updateTask.isPending ? 'Saving...' : 'Save'}
-                </button>
-                <button
-                  onClick={() => setEditingTask(false)}
-                  className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
-                >
-                  Cancel
-                </button>
-              </>
+        </div>
+
+        {/* Title row */}
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            {editingTask ? (
+              <input
+                type="text"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="text-xl font-bold tracking-tight bg-transparent border-b border-primary outline-none w-full"
+                autoFocus
+              />
+            ) : (
+              <h1 className="text-xl font-bold tracking-tight">{task.title}</h1>
             )}
-            {showClaim && (
-              <button
-                onClick={() => claimTask.mutate(task.id)}
-                disabled={claimTask.isPending}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
-              >
-                <Hand className="h-4 w-4" /> Claim
-              </button>
+            <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', style.bg, style.text)}>
+              {style.label}
+            </span>
+            {task.category && (
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground uppercase">
+                {task.category}
+              </span>
             )}
-            {showStart && (
-              <button
-                onClick={() => updateStatus.mutate({ id: task.id, status: 'IN_PROGRESS' })}
-                disabled={updateStatus.isPending}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            {task.automationRuleName && (
+              <Link
+                to="/portfolio-settings"
+                className="flex items-center gap-1 rounded-full bg-violet-100 dark:bg-violet-900/30 px-2 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-400 hover:bg-violet-200 dark:hover:bg-violet-900/50 transition-colors"
+                title="Created by automation rule — click to view Task Rules settings"
+                onClick={(e) => e.stopPropagation()}
               >
-                <Play className="h-4 w-4" /> Start
-              </button>
-            )}
-            {showComplete && isRepaymentTask && loan && can('repayments', 'Record Payment') && (
-              <button
-                onClick={() => setRecordPaymentTask(task)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-200 px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
-              >
-                <CreditCard className="h-4 w-4" /> Record Payment
-              </button>
-            )}
-            {showComplete && (
-              <button
-                onClick={() => updateStatus.mutate({ id: task.id, status: 'COMPLETED' })}
-                disabled={updateStatus.isPending}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-sm font-medium text-white hover:bg-emerald-700"
-              >
-                <CheckCircle2 className="h-4 w-4" /> Complete
-              </button>
-            )}
-            {!isDone && canReassign && (
-              <button
-                onClick={() => openReassign(task)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
-              >
-                <UserRoundCog className="h-4 w-4" /> Reassign
-              </button>
-            )}
-            {!isDone && canCancel && (
-              <button
-                onClick={() => updateStatus.mutate({ id: task.id, status: 'CANCELLED' })}
-                disabled={updateStatus.isPending}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20"
-              >
-                <XCircle className="h-4 w-4" /> Cancel
-              </button>
-            )}
-            {isDone && canStart && (
-              <button
-                onClick={() => updateStatus.mutate({ id: task.id, status: 'OPEN' })}
-                disabled={updateStatus.isPending}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
-              >
-                <RotateCcw className="h-4 w-4" /> Reopen
-              </button>
-            )}
-            {canDelete && (
-              <button
-                onClick={() => {
-                  deleteTask.mutate(task.id, { onSuccess: () => navigate('/tasks') })
-                }}
-                disabled={deleteTask.isPending}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20"
-                title="Delete"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+                <svg className="h-2.5 w-2.5" fill="currentColor" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                {task.automationRuleName}
+              </Link>
             )}
           </div>
         </div>
@@ -413,427 +401,366 @@ export default function TaskDetailPage() {
         </div>
       </div>
 
-      {/* Sub-tasks */}
-      {!task.parentTaskId && (
-        <div className="rounded-xl border bg-card p-6 shadow-sm">
-          <div className="flex items-center justify-between">
+      {/* Sub-tasks — only rendered when there are sub-tasks or the inline create form is open */}
+      {!task.parentTaskId && (task.subTaskCount > 0 || showSubTaskForm) && (
+        <div className="rounded-xl border bg-card shadow-sm">
+          <button
+            type="button"
+            onClick={() => setSubTasksExpanded((v) => !v)}
+            className="flex w-full items-center justify-between px-6 py-4 hover:bg-muted/30"
+            aria-expanded={subTasksExpanded}
+          >
             <h2 className="flex items-center gap-2 text-sm font-semibold">
+              {subTasksExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
               <ListTree className="h-4 w-4" />
               Sub-tasks ({task.subTaskCount})
             </h2>
-            {canCreate && (
-              <button
-                onClick={() => setShowSubTaskForm(!showSubTaskForm)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium hover:bg-muted"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add Sub-task
-              </button>
+            {task.subTaskCount > 0 && (
+              <span className="text-xs text-muted-foreground">
+                {task.completedSubTaskCount}/{task.subTaskCount} completed
+                {' · '}
+                {Math.round((task.completedSubTaskCount / task.subTaskCount) * 100)}%
+              </span>
+            )}
+          </button>
+          {subTasksExpanded && (
+            <div className="border-t px-6 pb-6 pt-4">
+              {task.subTaskCount > 0 && (
+                <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    style={{ width: `${Math.round((task.completedSubTaskCount / task.subTaskCount) * 100)}%` }}
+                  />
+                </div>
+              )}
+              {showSubTaskForm && (
+                <form
+                  className="mb-4 space-y-3 rounded-lg border bg-muted/30 p-4"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (!subTaskForm.title.trim()) return
+                    const payload: CreateTaskRequest = {
+                      title: subTaskForm.title,
+                      assignedTo: subTaskForm.assignedTo || task.assignedTo || undefined,
+                      dueDate: subTaskForm.dueDate || undefined,
+                      priority: subTaskForm.priority,
+                      parentTaskId: task.id,
+                    }
+                    createTask.mutate(payload, {
+                      onSuccess: () => {
+                        setShowSubTaskForm(false)
+                        setSubTaskForm({ title: '', assignedTo: '', dueDate: '', priority: 'MEDIUM' })
+                      },
+                    })
+                  }}
+                >
+                  <input
+                    value={subTaskForm.title}
+                    onChange={(e) => setSubTaskForm({ ...subTaskForm, title: e.target.value })}
+                    placeholder="Sub-task title"
+                    required
+                    className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    autoFocus
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={subTaskForm.assignedTo}
+                      onChange={(e) => setSubTaskForm({ ...subTaskForm, assignedTo: e.target.value })}
+                      className="rounded-md border bg-background px-2 py-1.5 text-xs"
+                    >
+                      <option value="">Same assignee</option>
+                      {allUsers.map((u: any) => (
+                        <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="date"
+                      value={subTaskForm.dueDate}
+                      onChange={(e) => setSubTaskForm({ ...subTaskForm, dueDate: e.target.value })}
+                      className="rounded-md border bg-background px-2 py-1.5 text-xs"
+                    />
+                    <select
+                      value={subTaskForm.priority}
+                      onChange={(e) => setSubTaskForm({ ...subTaskForm, priority: e.target.value })}
+                      className="rounded-md border bg-background px-2 py-1.5 text-xs"
+                    >
+                      <option value="LOW">Low</option>
+                      <option value="MEDIUM">Medium</option>
+                      <option value="HIGH">High</option>
+                      <option value="URGENT">Urgent</option>
+                    </select>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => setShowSubTaskForm(false)} className="h-8 rounded-md border px-3 text-xs font-medium hover:bg-muted">Cancel</button>
+                    <button type="submit" disabled={createTask.isPending} className="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+                      {createTask.isPending ? 'Creating...' : 'Create'}
+                    </button>
+                  </div>
+                </form>
+              )}
+              {task.subTaskCount > 0 && (
+                <div className="space-y-2">
+                  {subTasks.map((sub) => (
+                    <SubTaskRow
+                      key={sub.id}
+                      task={sub}
+                      updateStatus={updateStatus}
+                      hasLoan={!!loan}
+                      onRecordPayment={() => setRecordPaymentTask(sub)}
+                      canReassign={canCreate}
+                      onReassign={() => openReassign(sub)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Task description — combines free-text description, repayment instructions, and payment slip */}
+      {(editingTask || task.description || (isRepaymentTask && !isDone) || task.paymentInstructions) && (
+        <div className="rounded-xl border bg-card p-6 shadow-sm">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <FileText className="h-4 w-4" />
+            Task description
+          </h2>
+          <div className="mt-4 space-y-4">
+            {isFieldVisible('tasks', 'description') && (editingTask || task.description) && (
+              editingTask ? (
+                <textarea
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  rows={3}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  placeholder="Task description (optional)"
+                />
+              ) : (
+                <p className="text-sm leading-relaxed text-muted-foreground">{task.description}</p>
+              )
+            )}
+
+            {isRepaymentTask && !isDone && (
+              <RepaymentTaskInstructions
+                task={task}
+                matchedEntry={matchingEntry ?? undefined}
+                hasMatchedEntry={!!matchingEntry}
+                defaultCurrency={loan?.currency}
+                onGoToSchedule={loanId ? () => navigate(`/loans/${loanId}`) : undefined}
+              />
+            )}
+
+            {task.paymentInstructions && (
+              <div>
+                <p className="mb-2 flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+                  <Banknote className="h-3 w-3" /> Payment details
+                </p>
+                <div className="rounded-lg border bg-card p-3">
+                  <PaymentInstructions
+                    data={task.paymentInstructions}
+                    amount={
+                      isRepaymentTask && matchingEntry && loan?.currency
+                        ? {
+                            expected: Number(matchingEntry.expectedAmount) || 0,
+                            paid: Number(matchingEntry.actualAmountPaid ?? 0) || 0,
+                            currency: loan.currency,
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              </div>
             )}
           </div>
-          {task.subTaskCount > 0 && (
-            <div className="mt-3">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span>{task.completedSubTaskCount}/{task.subTaskCount} completed</span>
-                <span className="text-muted-foreground">
-                  ({Math.round((task.completedSubTaskCount / task.subTaskCount) * 100)}%)
-                </span>
-              </div>
-              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all"
-                  style={{ width: `${Math.round((task.completedSubTaskCount / task.subTaskCount) * 100)}%` }}
-                />
-              </div>
-            </div>
-          )}
-          {showSubTaskForm && (
-            <form
-              className="mt-4 space-y-3 rounded-lg border bg-muted/30 p-4"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!subTaskForm.title.trim()) return
-                const payload: CreateTaskRequest = {
-                  title: subTaskForm.title,
-                  assignedTo: subTaskForm.assignedTo || task.assignedTo || undefined,
-                  dueDate: subTaskForm.dueDate || undefined,
-                  priority: subTaskForm.priority,
-                  parentTaskId: task.id,
-                }
-                createTask.mutate(payload, {
-                  onSuccess: () => {
-                    setShowSubTaskForm(false)
-                    setSubTaskForm({ title: '', assignedTo: '', dueDate: '', priority: 'MEDIUM' })
-                  },
-                })
-              }}
-            >
-              <input
-                value={subTaskForm.title}
-                onChange={(e) => setSubTaskForm({ ...subTaskForm, title: e.target.value })}
-                placeholder="Sub-task title"
-                required
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                autoFocus
-              />
-              <div className="grid grid-cols-3 gap-2">
-                <select
-                  value={subTaskForm.assignedTo}
-                  onChange={(e) => setSubTaskForm({ ...subTaskForm, assignedTo: e.target.value })}
-                  className="rounded-md border bg-background px-2 py-1.5 text-xs"
-                >
-                  <option value="">Same assignee</option>
-                  {allUsers.map((u: any) => (
-                    <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>
-                  ))}
-                </select>
-                <input
-                  type="date"
-                  value={subTaskForm.dueDate}
-                  onChange={(e) => setSubTaskForm({ ...subTaskForm, dueDate: e.target.value })}
-                  className="rounded-md border bg-background px-2 py-1.5 text-xs"
-                />
-                <select
-                  value={subTaskForm.priority}
-                  onChange={(e) => setSubTaskForm({ ...subTaskForm, priority: e.target.value })}
-                  className="rounded-md border bg-background px-2 py-1.5 text-xs"
-                >
-                  <option value="LOW">Low</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="HIGH">High</option>
-                  <option value="URGENT">Urgent</option>
-                </select>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setShowSubTaskForm(false)} className="h-8 rounded-md border px-3 text-xs font-medium hover:bg-muted">Cancel</button>
-                <button type="submit" disabled={createTask.isPending} className="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-                  {createTask.isPending ? 'Creating...' : 'Create'}
-                </button>
-              </div>
-            </form>
-          )}
-          {task.subTaskCount > 0 && (
-            <div className="mt-4 space-y-2">
-              {subTasks.map((sub) => (
-                <SubTaskRow
-                  key={sub.id}
-                  task={sub}
-                  updateStatus={updateStatus}
-                  hasLoan={!!loan}
-                  onRecordPayment={() => setRecordPaymentTask(sub)}
-                  canReassign={canCreate}
-                  onReassign={() => openReassign(sub)}
-                />
-              ))}
-            </div>
-          )}
-          {task.subTaskCount === 0 && !showSubTaskForm && (
-            <div className="mt-4 rounded-lg border border-dashed py-8 text-center">
-              <ListTree className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">No sub-tasks yet</p>
-            </div>
-          )}
         </div>
       )}
 
-      {/* Payment Instructions (repayment tasks only) */}
-      {task.paymentInstructions && (
-        <div className="rounded-xl border bg-card p-6 shadow-sm">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Banknote className="h-4 w-4" />
-            Payment Instructions
-          </h2>
-          <div className="mt-4">
-            <PaymentInstructions data={task.paymentInstructions} />
-          </div>
-        </div>
-      )}
-
-      {/* Payment History (repayment tasks) */}
-      {isRepaymentTask && loanId && loan && (
-        <div className="rounded-xl border bg-card p-6 shadow-sm">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Receipt className="h-4 w-4" />
-            Payment History ({taskPayments.length})
-          </h2>
-          {taskPayments.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed py-10 text-center">
-              <Receipt className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">No payments recorded yet.</p>
-            </div>
-          ) : (
-            <>
-              <div className="mt-4 mb-4 grid grid-cols-3 gap-3">
-                <div className="rounded-lg border bg-card px-4 py-3">
-                  <p className="text-[11px] text-muted-foreground">Total recorded</p>
-                  <p className="mt-0.5 text-[14px] font-semibold tabular-nums">
-                    {formatCurrency(taskPayments.reduce((s, p) => s + Number(p.amount), 0), loan.currency)}
-                  </p>
-                </div>
-                <div className="rounded-lg border bg-card px-4 py-3">
-                  <p className="text-[11px] text-muted-foreground">Approved</p>
-                  <p className="mt-0.5 text-[14px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                    {formatCurrency(
-                      taskPayments.filter((p) => p.status === 'VERIFIED').reduce((s, p) => s + Number(p.amount), 0),
-                      loan.currency,
-                    )}
-                  </p>
-                </div>
-                <div className="rounded-lg border bg-card px-4 py-3">
-                  <p className="text-[11px] text-muted-foreground">Pending</p>
-                  <p className="mt-0.5 text-[14px] font-semibold tabular-nums text-amber-600 dark:text-amber-400">
-                    {taskPayments.filter((p) => p.status === 'PENDING_VERIFICATION').length}
-                  </p>
-                </div>
-              </div>
-              <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full text-[13px]">
-                  <thead>
-                    <tr className="border-b bg-muted">
-                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Payment date</th>
-                      <th className="px-3.5 py-2.5 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Amount</th>
-                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Method</th>
-                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Txn reference</th>
-                      <th className="px-3.5 py-2.5 text-center text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Proof</th>
-                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Status</th>
-                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Recorded by</th>
-                      <th className="px-3.5 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Date recorded</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {taskPayments.map((payment) => (
-                      <tr key={payment.id} className="border-b last:border-0 hover:bg-muted/30">
-                        <td className="px-3.5 py-2.5">{formatDate(payment.paymentDate)}</td>
-                        <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                          {formatCurrency(Number(payment.amount), loan.currency)}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-muted-foreground">
-                          {payment.paymentMethod
-                            ? ({ BANK_TRANSFER: 'Bank Transfer', MOBILE_MONEY: 'Mobile Money', CASH: 'Cash', OTHER: 'Other' }[payment.paymentMethod] ?? payment.paymentMethod)
-                            : '—'}
-                        </td>
-                        <td className="px-3.5 py-2.5">
-                          {payment.paymentReference
-                            ? <span className="font-mono text-[11.5px]">{payment.paymentReference}</span>
-                            : <span className="text-muted-foreground">—</span>}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-center">
-                          {payment.proofOfPaymentPath ? (
-                            <button
-                              onClick={async () => {
-                                try {
-                                  const res = await paymentsApi.downloadProof(payment.id)
-                                  const cd = res.headers['content-disposition']
-                                  const fn = cd ? cd.split('filename=')[1]?.replace(/"/g, '') ?? 'proof' : 'proof'
-                                  const url = window.URL.createObjectURL(new Blob([res.data]))
-                                  const a = document.createElement('a')
-                                  a.href = url
-                                  a.setAttribute('download', fn)
-                                  document.body.appendChild(a)
-                                  a.click()
-                                  a.remove()
-                                  window.URL.revokeObjectURL(url)
-                                } catch {
-                                  toast.error('Failed to download proof')
-                                }
-                              }}
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
-                              title="Download proof"
-                            >
-                              <FileText className="h-3 w-3" />
-                              <Download className="h-3 w-3" />
-                            </button>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </td>
-                        <td className="px-3.5 py-2.5">
-                          <span
-                            className={cn(
-                              'inline-block rounded-full px-2 py-px text-[10px] font-medium',
-                              payment.status === 'VERIFIED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-                              payment.status === 'PENDING_VERIFICATION' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-                              payment.status === 'DISPUTED' && 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
-                            )}
-                          >
-                            {payment.status === 'PENDING_VERIFICATION' ? 'Pending' : payment.status === 'VERIFIED' ? 'Approved' : 'Rejected'}
-                          </span>
-                        </td>
-                        <td className="px-3.5 py-2.5 text-muted-foreground">{payment.recordedByName ?? '—'}</td>
-                        <td className="px-3.5 py-2.5 text-muted-foreground">{formatDateTime(payment.createdAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Attachments */}
-      <div className="rounded-xl border bg-card p-6 shadow-sm">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <Paperclip className="h-4 w-4" />
-          Attachments ({task.attachmentCount})
-        </h2>
-        <div className="mt-4">
-          <TaskAttachments taskId={task.id} />
-        </div>
-      </div>
-
-      {/* Comments */}
-      <div className="rounded-xl border bg-card p-6 shadow-sm">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <MessageSquare className="h-4 w-4" />
-          Comments ({task.commentCount})
-        </h2>
-        <div className="mt-4">
-          <TaskCommentThread taskId={task.id} />
-        </div>
-      </div>
-
-      {/* Reminders */}
-      <div className="rounded-xl border bg-card p-6 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Bell className="h-4 w-4" />
-            Reminders ({reminders.length})
-          </h2>
-          {canCreate && (
-            <button
-              onClick={() => setShowReminderForm(!showReminderForm)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium hover:bg-muted"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Reminder
-            </button>
-          )}
-        </div>
-        {showReminderForm && (
-          <form
-            className="mt-4 flex items-end gap-2 rounded-lg border bg-muted/30 p-3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!reminderForm.scheduledAt) return
-              const scheduledInstant = new Date(reminderForm.scheduledAt).toISOString()
-              addReminder.mutate({ taskId: task.id, data: { scheduledAt: scheduledInstant, channel: reminderForm.channel } }, {
-                onSuccess: () => {
-                  setShowReminderForm(false)
-                  setReminderForm({ scheduledAt: '', channel: 'IN_APP' })
-                },
-              })
-            }}
-          >
-            <div className="flex-1">
-              <label className="text-xs font-medium">Date & Time</label>
-              <input
-                type="datetime-local"
-                value={reminderForm.scheduledAt}
-                onChange={(e) => setReminderForm({ ...reminderForm, scheduledAt: e.target.value })}
-                required
-                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium">Channel</label>
-              <select
-                value={reminderForm.channel}
-                onChange={(e) => setReminderForm({ ...reminderForm, channel: e.target.value })}
-                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+      {/* Related — comments / reminders / attachments / activity behind a tab bar */}
+      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+        <div className="flex items-center gap-0 overflow-x-auto border-b px-4 sm:px-5">
+          {([
+            { id: 'comments',    label: 'Comments',    icon: MessageSquare, badge: task.commentCount },
+            { id: 'reminders',   label: 'Reminders',   icon: Bell,          badge: reminders.length },
+            { id: 'attachments', label: 'Attachments', icon: Paperclip,     badge: task.attachmentCount },
+            { id: 'activity',    label: 'Activity',    icon: Activity,      badge: undefined },
+          ] as const).map((tab) => {
+            const Icon = tab.icon
+            const isActive = relatedTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setRelatedTab(tab.id)}
+                className={cn(
+                  '-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-3 text-[13.5px] transition-colors',
+                  isActive
+                    ? 'border-primary font-medium text-primary'
+                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                )}
               >
-                <option value="IN_APP">In-App</option>
-                <option value="EMAIL">Email</option>
-                <option value="SMS">SMS</option>
-              </select>
-            </div>
-            <button
-              type="submit"
-              disabled={addReminder.isPending}
-              className="h-9 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              Add
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowReminderForm(false)}
-              className="h-9 rounded-md border px-3 text-xs font-medium hover:bg-muted"
-            >
-              Cancel
-            </button>
-          </form>
-        )}
-        <div className="mt-4 space-y-2">
-          {reminders.length === 0 ? (
-            <div className="rounded-lg border border-dashed py-8 text-center">
-              <Bell className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">No reminders scheduled</p>
-            </div>
-          ) : (
-            reminders.map((r) => (
-              <div key={r.id} className="flex items-center justify-between rounded-lg border px-4 py-2.5">
-                <div className="flex items-center gap-3">
-                  <div className={cn('h-2 w-2 rounded-full', r.sentAt ? 'bg-emerald-500' : 'bg-amber-500')} />
-                  <div>
-                    <p className="text-sm">
-                      {new Date(r.scheduledAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-                      {' '}
-                      {new Date(r.scheduledAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {r.channel} · {r.sentAt ? 'Sent' : 'Pending'}
-                    </p>
-                  </div>
-                </div>
-                {!r.sentAt && canCreate && (
-                  <button
-                    onClick={() => deleteReminder.mutate({ taskId: task.id, reminderId: r.id })}
-                    disabled={deleteReminder.isPending}
-                    className="rounded p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-600"
-                    title="Delete reminder"
+                <Icon className="h-3.5 w-3.5" />
+                {tab.label}
+                {tab.badge != null && tab.badge > 0 && (
+                  <span
+                    className={cn(
+                      'rounded-full px-1.5 py-px text-[10.5px] font-medium',
+                      isActive ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
+                    )}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="p-5 sm:p-6">
+          {relatedTab === 'comments' && (
+            <TaskCommentThread taskId={task.id} />
+          )}
+
+          {relatedTab === 'reminders' && (
+            <>
+              {canCreate && (
+                <div className="mb-4 flex items-center justify-between">
+                  <p className="text-xs text-muted-foreground">
+                    {reminders.length === 0 ? 'No reminders scheduled' : `${reminders.length} reminder${reminders.length === 1 ? '' : 's'}`}
+                  </p>
+                  <button
+                    onClick={() => setShowReminderForm(!showReminderForm)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium hover:bg-muted"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Reminder
                   </button>
+                </div>
+              )}
+              {showReminderForm && (
+                <form
+                  className="mb-4 flex items-end gap-2 rounded-lg border bg-muted/30 p-3"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (!reminderForm.scheduledAt) return
+                    const scheduledInstant = new Date(reminderForm.scheduledAt).toISOString()
+                    addReminder.mutate({ taskId: task.id, data: { scheduledAt: scheduledInstant, channel: reminderForm.channel } }, {
+                      onSuccess: () => {
+                        setShowReminderForm(false)
+                        setReminderForm({ scheduledAt: '', channel: 'IN_APP' })
+                      },
+                    })
+                  }}
+                >
+                  <div className="flex-1">
+                    <label className="text-xs font-medium">Date & Time</label>
+                    <input
+                      type="datetime-local"
+                      value={reminderForm.scheduledAt}
+                      onChange={(e) => setReminderForm({ ...reminderForm, scheduledAt: e.target.value })}
+                      required
+                      className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium">Channel</label>
+                    <select
+                      value={reminderForm.channel}
+                      onChange={(e) => setReminderForm({ ...reminderForm, channel: e.target.value })}
+                      className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+                    >
+                      <option value="IN_APP">In-App</option>
+                      <option value="EMAIL">Email</option>
+                      <option value="SMS">SMS</option>
+                    </select>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={addReminder.isPending}
+                    className="h-9 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowReminderForm(false)}
+                    className="h-9 rounded-md border px-3 text-xs font-medium hover:bg-muted"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              )}
+              <div className="space-y-2">
+                {reminders.length === 0 ? (
+                  <div className="rounded-lg border border-dashed py-8 text-center">
+                    <Bell className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">No reminders scheduled</p>
+                  </div>
+                ) : (
+                  reminders.map((r) => (
+                    <div key={r.id} className="flex items-center justify-between rounded-lg border px-4 py-2.5">
+                      <div className="flex items-center gap-3">
+                        <div className={cn('h-2 w-2 rounded-full', r.sentAt ? 'bg-emerald-500' : 'bg-amber-500')} />
+                        <div>
+                          <p className="text-sm">
+                            {new Date(r.scheduledAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                            {' '}
+                            {new Date(r.scheduledAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {r.channel} · {r.sentAt ? 'Sent' : 'Pending'}
+                          </p>
+                        </div>
+                      </div>
+                      {!r.sentAt && canCreate && (
+                        <button
+                          onClick={() => deleteReminder.mutate({ taskId: task.id, reminderId: r.id })}
+                          disabled={deleteReminder.isPending}
+                          className="rounded p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                          title="Delete reminder"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))
                 )}
               </div>
-            ))
-          )}
-        </div>
-      </div>
-
-      {/* Activity Log */}
-      <div className="rounded-xl border bg-card p-6 shadow-sm">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <Activity className="h-4 w-4" />
-          Activity
-        </h2>
-        <div className="mt-4 space-y-3">
-          {(activityData?.data ?? []).length === 0 ? (
-            <div className="rounded-lg border border-dashed py-8 text-center">
-              <Activity className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">No activity recorded</p>
-            </div>
-          ) : (
-            <>
-              {(activityData?.data ?? []).map((entry) => (
-                <div key={entry.id} className="flex items-start gap-3 border-l-2 border-muted pl-4 py-1">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm">{entry.description}</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {entry.action.replace(/_/g, ' ')} · {formatDateTime(entry.createdAt)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-              {activityData?.pagination && !activityData.pagination.isLast && (
-                <button
-                  onClick={() => setActivityPage((p) => p + 1)}
-                  className="w-full rounded-md border py-2 text-xs font-medium text-muted-foreground hover:bg-muted"
-                >
-                  Load more
-                </button>
-              )}
             </>
+          )}
+
+          {relatedTab === 'attachments' && (
+            <TaskAttachments taskId={task.id} />
+          )}
+
+          {relatedTab === 'activity' && (
+            <div className="space-y-3">
+              {(activityData?.data ?? []).length === 0 ? (
+                <div className="rounded-lg border border-dashed py-8 text-center">
+                  <Activity className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">No activity recorded</p>
+                </div>
+              ) : (
+                <>
+                  {(activityData?.data ?? []).map((entry) => (
+                    <div key={entry.id} className="flex items-start gap-3 border-l-2 border-muted pl-4 py-1">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm">{entry.description}</p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {entry.action.replace(/_/g, ' ')} · {formatDateTime(entry.createdAt)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                  {activityData?.pagination && !activityData.pagination.isLast && (
+                    <button
+                      onClick={() => setActivityPage((p) => p + 1)}
+                      className="w-full rounded-md border py-2 text-xs font-medium text-muted-foreground hover:bg-muted"
+                    >
+                      Load more
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           )}
         </div>
       </div>

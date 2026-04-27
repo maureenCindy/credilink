@@ -219,7 +219,7 @@ class PaymentService(
             paymentAllocationRepository.save(allocation)
         }
         paymentAllocationRepository.flush()
-        scheduleEntries.forEach { (entry, _) -> recomputeEntryStatus(entry.id!!) }
+        scheduleEntries.forEach { (entry, _) -> recomputeEntryStatus(entry.id!!, recordedBy) }
 
         auditService.log(
             tenantId = tenantId, userId = recordedBy, action = AuditAction.CREATE,
@@ -247,16 +247,63 @@ class PaymentService(
     }
 
     /** Recompute and persist a schedule entry's status based on current paid totals. */
-    private fun recomputeEntryStatus(entryId: UUID) {
+    private fun recomputeEntryStatus(entryId: UUID, actingUserId: UUID? = null) {
         val entry = repaymentScheduleRepository.findById(entryId).orElse(null) ?: return
         val expected = entry.expectedAmount ?: BigDecimal.ZERO
         val paid = computePaidForEntry(entryId)
+        val oldStatus = entry.status
         entry.status = when {
             paid >= expected && expected > BigDecimal.ZERO -> RepaymentStatus.PAID
             paid > BigDecimal.ZERO -> RepaymentStatus.PARTIAL
             else -> RepaymentStatus.PENDING
         }
         repaymentScheduleRepository.save(entry)
+
+        // Auto-sync the linked repayment task: closes when entry transitions into PAID,
+        // reopens if entry leaves PAID (e.g. payment deleted/edited down).
+        syncLinkedRepaymentTask(entry, oldStatus, entry.status, actingUserId)
+    }
+
+    /**
+     * Mirror the schedule entry's PAID/non-PAID transition onto the matching repayment task.
+     * Lookup is by loan + dueDate + REPAYMENT category — the same join the frontend uses.
+     */
+    private fun syncLinkedRepaymentTask(
+        entry: com.credilink.entity.RepaymentSchedule,
+        oldStatus: com.credilink.enums.RepaymentStatus?,
+        newStatus: com.credilink.enums.RepaymentStatus?,
+        actingUserId: UUID?,
+    ) {
+        val loanId = entry.loan?.id ?: return
+        val dueDate = entry.dueDate ?: return
+        val task = taskRepository.findByLoanIdAndDueDateAndCategory(
+            loanId, dueDate, com.credilink.enums.TaskCategory.REPAYMENT,
+        ) ?: return
+
+        val transitionedToPaid = newStatus == com.credilink.enums.RepaymentStatus.PAID && oldStatus != com.credilink.enums.RepaymentStatus.PAID
+        val transitionedFromPaid = oldStatus == com.credilink.enums.RepaymentStatus.PAID && newStatus != com.credilink.enums.RepaymentStatus.PAID
+
+        if (transitionedToPaid && task.status != com.credilink.enums.TaskStatus.COMPLETED && task.status != com.credilink.enums.TaskStatus.CANCELLED) {
+            val from = task.status
+            task.status = com.credilink.enums.TaskStatus.COMPLETED
+            task.completedAt = java.time.Instant.now()
+            task.completedBy = actingUserId
+            task.closureReason = com.credilink.enums.TaskClosureReason.REPAYMENT_RECORDED
+            taskRepository.save(task)
+            if (actingUserId != null) {
+                taskStatusHistoryService.recordStatusChange(task, from, com.credilink.enums.TaskStatus.COMPLETED, actingUserId)
+            }
+        } else if (transitionedFromPaid && task.status == com.credilink.enums.TaskStatus.COMPLETED && task.closureReason == com.credilink.enums.TaskClosureReason.REPAYMENT_RECORDED) {
+            val from = task.status
+            task.status = com.credilink.enums.TaskStatus.IN_PROGRESS
+            task.completedAt = null
+            task.completedBy = null
+            task.closureReason = null
+            taskRepository.save(task)
+            if (actingUserId != null) {
+                taskStatusHistoryService.recordStatusChange(task, from, com.credilink.enums.TaskStatus.IN_PROGRESS, actingUserId)
+            }
+        }
     }
 
     /**
@@ -325,7 +372,7 @@ class PaymentService(
         }
 
         // Recompute status for every entry that was affected (gained or lost allocations)
-        affectedEntryIds.forEach { recomputeEntryStatus(it) }
+        affectedEntryIds.forEach { recomputeEntryStatus(it, editedBy) }
 
         auditService.log(
             tenantId = tenantId, userId = editedBy, action = AuditAction.UPDATE,
@@ -359,7 +406,7 @@ class PaymentService(
         paymentRepository.flush()
 
         // Recompute each affected entry
-        affectedEntryIds.forEach { recomputeEntryStatus(it) }
+        affectedEntryIds.forEach { recomputeEntryStatus(it, deletedBy) }
 
         auditService.log(
             tenantId = tenantId, userId = deletedBy, action = AuditAction.DELETE,

@@ -1,6 +1,7 @@
 package com.credilink.entity
 
 import com.credilink.enums.TaskCategory
+import com.credilink.enums.TaskClosureReason
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
 import jakarta.persistence.*
@@ -59,4 +60,8 @@ class Task : TenantAwareBaseEntity() {
 
     @Column(name = "automation_rule_name", length = 255)
     var automationRuleName: String? = null
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "closure_reason", length = 30)
+    var closureReason: TaskClosureReason? = null
 }

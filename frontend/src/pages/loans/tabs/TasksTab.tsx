@@ -1,28 +1,20 @@
-import { useState } from 'react'
+import { useState, useMemo, Fragment } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { tasksApi } from '@/api/tasks.api'
 import { usersApi } from '@/api/users.api'
+import { staffGroupsApi } from '@/api/staff-groups.api'
 import { queryKeys } from '@/lib/query-keys'
-import { useCreateTask, useUpdateTaskStatus, useClaimTask, useSubTasks, useSendReminder, useReassignTask } from '@/hooks/useTasks'
-import { TaskCommentThread } from '@/components/tasks/TaskCommentThread'
-import { PaymentInstructions } from '@/components/tasks/PaymentInstructions'
-import { RecordRepaymentModal } from './RecordRepaymentModal'
+import { useCreateTask, useSubTasks } from '@/hooks/useTasks'
 import type { Task } from '@/types/task.types'
 import type { RepaymentScheduleEntry } from '@/types/loan.types'
 import { cn } from '@/lib/utils'
-import { staffGroupsApi } from '@/api/staff-groups.api'
-import { Plus, CheckCircle2, Play, ClipboardList, User, Users, UserPlus, MessageSquare, ChevronDown, ChevronRight, Banknote, Bell, CreditCard, AlertTriangle } from 'lucide-react'
-import { STATUS_STYLES, PRIORITY_STYLES } from '@/lib/task-constants'
-
-function isDueSoon(t: Task): boolean {
-  if (!t.dueDate) return false
-  if (t.status === 'COMPLETED' || t.status === 'CANCELLED') return false
-  const dueDate = new Date(t.dueDate)
-  const now = new Date()
-  if (dueDate < now) return false // overdue, not due soon
-  const diffMs = dueDate.getTime() - new Date(now.toDateString()).getTime()
-  return diffMs / (1000 * 60 * 60 * 24) <= 3
-}
+import { PRIORITY_STYLES } from '@/lib/task-constants'
+import { Plus, ClipboardList, ChevronDown, ChevronRight } from 'lucide-react'
+import {
+  displayState, STATE_STYLES, CATEGORY_LABELS, closureReasonLabel,
+  fmtDate, relativeDay, TaskDetailBody,
+} from '@/components/tasks/task-display'
 
 interface TasksTabProps {
   loanId: string
@@ -33,77 +25,72 @@ interface TasksTabProps {
 export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabProps) {
   const queryClient = useQueryClient()
   const [showCreate, setShowCreate] = useState(false)
-  const [commentTaskId, setCommentTaskId] = useState<string | null>(null)
-  const [paymentTaskId, setPaymentTaskId] = useState<string | null>(null)
-  const [recordPaymentTask, setRecordPaymentTask] = useState<Task | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [showCompleted, setShowCompleted] = useState(false)
+  const [, setSearchParams] = useSearchParams()
+  const goToScheduleTab = () => setSearchParams({}, { replace: false })
 
   const { data: tasksData, isLoading } = useQuery({
     queryKey: queryKeys.tasks.list({ loanId, parentOnly: true }),
-    queryFn: () => tasksApi.getAll({ loanId, parentOnly: true, size: 50 }).then((r) => r.data),
+    queryFn: () => tasksApi.getAll({ loanId, parentOnly: true, size: 100 }).then((r) => r.data),
   })
   const tasks = tasksData?.data ?? []
 
-  const updateStatus = useUpdateTaskStatus()
-  const claimTask = useClaimTask()
-  const reassignTask = useReassignTask()
-  const [reassignTaskId, setReassignTaskId] = useState<string | null>(null)
-  const [reassignTab, setReassignTab] = useState<'individual' | 'role'>('individual')
+  const { activeTasks, completedTasks } = useMemo(() => {
+    const active: Task[] = []
+    const done: Task[] = []
+    for (const t of tasks) {
+      if (t.status === 'COMPLETED' || t.status === 'CANCELLED') done.push(t)
+      else active.push(t)
+    }
+    return { activeTasks: active, completedTasks: done }
+  }, [tasks])
 
-  const { data: usersData } = useQuery({
-    queryKey: queryKeys.users.list(),
-    queryFn: () => usersApi.getAll({ page: 0, size: 100 }).then((r) => r.data),
-    enabled: reassignTaskId !== null,
-  })
-  const { data: staffGroupsData } = useQuery({
-    queryKey: queryKeys.staffGroups.list(),
-    queryFn: () => staffGroupsApi.getAll().then((r) => r.data),
-    enabled: reassignTaskId !== null,
-  })
-
-  // Find the parent task (the one with subTaskCount > 0 and no parentTaskId)
-  const parentTask = tasks.find((t) => t.subTaskCount > 0 && !t.parentTaskId)
-  const standaloneTasks = tasks.filter((t) => t.subTaskCount === 0 || t.parentTaskId)
-
-  const allTasks = tasksData?.data ?? []
-  const openCount = allTasks.filter((t) => t.status === 'OPEN').length
-  const inProgressCount = allTasks.filter((t) => t.status === 'IN_PROGRESS').length
-  const overdueCount = allTasks.filter(
-    (t) => t.dueDate && (t.status === 'OPEN' || t.status === 'IN_PROGRESS') && new Date(t.dueDate) < new Date(),
-  ).length
-
-  const fmtDate = (dateStr: string) =>
-    new Date(dateStr).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-
-  const isOverdue = (t: Task) =>
-    t.dueDate && (t.status === 'OPEN' || t.status === 'IN_PROGRESS') && new Date(t.dueDate) < new Date()
+  const counts = useMemo(() => {
+    let open = 0, inProgress = 0, scheduled = 0, overdue = 0
+    for (const t of activeTasks) {
+      const s = displayState(t)
+      if (s === 'OVERDUE') overdue++
+      else if (s === 'IN_PROGRESS') inProgress++
+      else if (s === 'SCHEDULED') scheduled++
+      else if (s === 'OPEN') open++
+    }
+    return { open, inProgress, scheduled, overdue }
+  }, [activeTasks])
 
   if (isLoading) {
     return (
-      <div className="space-y-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="h-16 animate-pulse rounded-xl bg-muted" />
+      <div className="space-y-2">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="h-12 animate-pulse rounded-md bg-muted/40" />
         ))}
       </div>
     )
   }
 
+  const visibleTasks = showCompleted ? [...activeTasks, ...completedTasks] : activeTasks
+
   return (
     <div>
-      {/* Summary strip */}
-      <div className="mb-4 flex items-center gap-2">
-        {openCount > 0 && (
-          <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-            {openCount} open
-          </span>
-        )}
-        {inProgressCount > 0 && (
-          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-            {inProgressCount} in progress
-          </span>
-        )}
-        {overdueCount > 0 && (
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {counts.overdue > 0 && (
           <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">
-            {overdueCount} overdue
+            {counts.overdue} overdue
+          </span>
+        )}
+        {counts.inProgress > 0 && (
+          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+            {counts.inProgress} in progress
+          </span>
+        )}
+        {counts.open > 0 && (
+          <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+            {counts.open} open
+          </span>
+        )}
+        {counts.scheduled > 0 && (
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-900/60 dark:text-slate-400">
+            {counts.scheduled} scheduled
           </span>
         )}
         <div className="flex-1" />
@@ -115,7 +102,6 @@ export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabPr
         </button>
       </div>
 
-      {/* Create form */}
       {showCreate && (
         <CreateTaskForm
           loanId={loanId}
@@ -127,50 +113,7 @@ export function TasksTab({ loanId, loanCurrency, repaymentSchedule }: TasksTabPr
         />
       )}
 
-      {/* Record repayment modal */}
-      {recordPaymentTask && loanCurrency && repaymentSchedule && (() => {
-        const entry = repaymentSchedule.find(
-          (e) => e.dueDate?.slice(0, 10) === recordPaymentTask.dueDate?.slice(0, 10),
-        )
-        if (!entry) return null
-        return (
-          <RecordRepaymentModal
-            task={recordPaymentTask}
-            entry={entry}
-            loanId={loanId}
-            currency={loanCurrency}
-            onClose={() => setRecordPaymentTask(null)}
-          />
-        )
-      })()}
-
-      {/* Parent task with sub-tasks */}
-      {parentTask && (
-        <ParentTaskCard
-          task={parentTask}
-          isOverdue={isOverdue}
-          fmtDate={fmtDate}
-          updateStatus={updateStatus}
-          claimTask={claimTask}
-          reassignTask={reassignTask}
-          reassignTaskId={reassignTaskId}
-          setReassignTaskId={setReassignTaskId}
-          reassignTab={reassignTab}
-          setReassignTab={setReassignTab}
-          usersData={usersData}
-          staffGroupsData={staffGroupsData}
-          commentTaskId={commentTaskId}
-          setCommentTaskId={setCommentTaskId}
-          paymentTaskId={paymentTaskId}
-          setPaymentTaskId={setPaymentTaskId}
-setRecordPaymentTask={setRecordPaymentTask}
-          loanCurrency={loanCurrency}
-          repaymentSchedule={repaymentSchedule}
-        />
-      )}
-
-      {/* Standalone tasks */}
-      {standaloneTasks.length === 0 && !parentTask ? (
+      {visibleTasks.length === 0 && completedTasks.length === 0 ? (
         <div className="rounded-xl border border-dashed py-12 text-center">
           <ClipboardList className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">No tasks for this loan</p>
@@ -181,422 +124,217 @@ setRecordPaymentTask={setRecordPaymentTask}
             Create one
           </button>
         </div>
-      ) : standaloneTasks.length > 0 && (
-        <div className="space-y-2">
-          {standaloneTasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              isOverdue={isOverdue}
-              fmtDate={fmtDate}
-              updateStatus={updateStatus}
-              claimTask={claimTask}
-              reassignTask={reassignTask}
-              reassignTaskId={reassignTaskId}
-              setReassignTaskId={setReassignTaskId}
-              reassignTab={reassignTab}
-              setReassignTab={setReassignTab}
-              usersData={usersData}
-              staffGroupsData={staffGroupsData}
-              commentTaskId={commentTaskId}
-              setCommentTaskId={setCommentTaskId}
-              paymentTaskId={paymentTaskId}
-              setPaymentTaskId={setPaymentTaskId}
-setRecordPaymentTask={setRecordPaymentTask}
-              loanCurrency={loanCurrency}
-              repaymentSchedule={repaymentSchedule}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Parent task card with nested sub-tasks ──
-
-function ParentTaskCard({
-  task, isOverdue, fmtDate, updateStatus, claimTask, reassignTask,
-  reassignTaskId, setReassignTaskId, reassignTab, setReassignTab, usersData, staffGroupsData,
-  commentTaskId, setCommentTaskId,
-  paymentTaskId, setPaymentTaskId,
-  setRecordPaymentTask, loanCurrency, repaymentSchedule,
-}: {
-  task: Task
-  isOverdue: (t: Task) => boolean | undefined | string
-  fmtDate: (dateStr: string) => string
-  updateStatus: any
-  claimTask: any
-  reassignTask: any
-  reassignTaskId: string | null
-  setReassignTaskId: (id: string | null) => void
-  reassignTab: 'individual' | 'role'
-  setReassignTab: (tab: 'individual' | 'role') => void
-  usersData: any
-  staffGroupsData: any
-  commentTaskId: string | null
-  setCommentTaskId: (id: string | null) => void
-  paymentTaskId: string | null
-  setPaymentTaskId: (id: string | null) => void
-  setRecordPaymentTask: (task: Task | null) => void
-  loanCurrency?: string
-  repaymentSchedule?: RepaymentScheduleEntry[]
-}) {
-  const [expanded, setExpanded] = useState(true)
-  const { data: subTasksData } = useSubTasks(task.id)
-  const subTasks = subTasksData?.data ?? []
-  const style = STATUS_STYLES[task.status] ?? STATUS_STYLES.OPEN
-
-  return (
-    <div className="mb-4 rounded-xl border">
-      {/* Parent header */}
-      <div
-        className="flex cursor-pointer items-center gap-3 rounded-t-xl border-b bg-muted/30 p-3.5"
-        onClick={() => setExpanded(!expanded)}
-      >
-        {expanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold">{task.title}</p>
-            <span className={cn('rounded-full px-2 py-px text-[10px] font-medium', style.bg, style.text)}>
-              {style.label}
-            </span>
-            <span className="text-[10px] text-muted-foreground">
-              {task.completedSubTaskCount}/{task.subTaskCount} sub-task{task.subTaskCount !== 1 ? 's' : ''} completed
-            </span>
-          </div>
-        </div>
-        <button
-          onClick={(e) => { e.stopPropagation(); setCommentTaskId(commentTaskId === task.id ? null : task.id) }}
-          className="flex items-center gap-1 rounded px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted"
-        >
-          <MessageSquare className="h-3 w-3" />
-          {task.commentCount > 0 && task.commentCount}
-        </button>
-      </div>
-
-      {/* Comments for parent */}
-      {commentTaskId === task.id && (
-        <div className="border-b px-4 py-3">
-          <TaskCommentThread taskId={task.id} />
-        </div>
-      )}
-
-      {/* Sub-tasks */}
-      {expanded && (
-        <div className="space-y-0 divide-y">
-          {subTasks.map((sub) => (
-            <TaskCard
-              key={sub.id}
-              task={sub}
-              isOverdue={isOverdue}
-              fmtDate={fmtDate}
-              updateStatus={updateStatus}
-              claimTask={claimTask}
-              reassignTask={reassignTask}
-              reassignTaskId={reassignTaskId}
-              setReassignTaskId={setReassignTaskId}
-              reassignTab={reassignTab}
-              setReassignTab={setReassignTab}
-              usersData={usersData}
-              staffGroupsData={staffGroupsData}
-              commentTaskId={commentTaskId}
-              setCommentTaskId={setCommentTaskId}
-              paymentTaskId={paymentTaskId}
-              setPaymentTaskId={setPaymentTaskId}
-setRecordPaymentTask={setRecordPaymentTask}
-              loanCurrency={loanCurrency}
-              repaymentSchedule={repaymentSchedule}
-              nested
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Single task card ──
-
-function TaskCard({
-  task, isOverdue, fmtDate, updateStatus, claimTask, reassignTask,
-  reassignTaskId, setReassignTaskId, reassignTab, setReassignTab, usersData, staffGroupsData,
-  commentTaskId, setCommentTaskId,
-  paymentTaskId, setPaymentTaskId,
-  setRecordPaymentTask, loanCurrency, repaymentSchedule, nested,
-}: {
-  task: Task
-  isOverdue: (t: Task) => boolean | undefined | string
-  fmtDate: (dateStr: string) => string
-  updateStatus: any
-  claimTask: any
-  reassignTask: any
-  reassignTaskId: string | null
-  setReassignTaskId: (id: string | null) => void
-  reassignTab: 'individual' | 'role'
-  setReassignTab: (tab: 'individual' | 'role') => void
-  usersData: any
-  staffGroupsData: any
-  commentTaskId: string | null
-  setCommentTaskId: (id: string | null) => void
-  paymentTaskId: string | null
-  setPaymentTaskId: (id: string | null) => void
-  setRecordPaymentTask: (task: Task | null) => void
-  loanCurrency?: string
-  repaymentSchedule?: RepaymentScheduleEntry[]
-  nested?: boolean
-}) {
-  const sendReminder = useSendReminder()
-  const style = STATUS_STYLES[task.status] ?? STATUS_STYLES.OPEN
-  const canStart = task.status === 'OPEN'
-  const canComplete = task.status === 'IN_PROGRESS'
-  const canClaim = task.assignedRole && !task.assignedTo && task.status === 'OPEN'
-  const isDone = task.status === 'COMPLETED' || task.status === 'CANCELLED'
-  const isRepayment = task.category === 'REPAYMENT'
-  const hasMatchingEntry = isRepayment && repaymentSchedule?.some(
-    (e) => e.dueDate?.slice(0, 10) === task.dueDate?.slice(0, 10),
-  )
-
-  return (
-    <div>
-      <div className={cn('p-3.5 transition-colors', isDone && 'opacity-60', !nested && 'rounded-xl border')}>
-        <div className="flex items-start gap-3">
-          {/* Priority dot */}
-          <div className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', PRIORITY_STYLES[task.priority]?.dot)} />
-
-          {/* Content */}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <p className={cn('text-sm font-medium', isDone && 'line-through')}>{task.title}</p>
-              <span className={cn('rounded-full px-2 py-px text-[10px] font-medium', style.bg, style.text)}>
-                {style.label}
-              </span>
-              {task.category && (
-                <span className="rounded-full bg-muted px-1.5 py-px text-[9px] font-medium text-muted-foreground">
-                  {task.category}
-                </span>
-              )}
-            </div>
-            {task.description && (
-              <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{task.description}</p>
-            )}
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-              {task.assignedToName && (
-                <span className="flex items-center gap-1">
-                  <User className="h-3 w-3" />
-                  {task.assignedToName}
-                </span>
-              )}
-              {task.assignedRole && !task.assignedTo && (
-                <span>Role: {task.assignedRole}</span>
-              )}
-              {task.dueDate && (
-                <span className={cn(
-                  isOverdue(task) && 'font-medium text-red-600 dark:text-red-400',
-                  isDueSoon(task) && 'font-medium text-amber-600 dark:text-amber-400',
-                )}>
-                  {(isOverdue(task) || isDueSoon(task)) && <AlertTriangle className="mr-0.5 inline h-3 w-3" />}
-                  Due {fmtDate(task.dueDate)}
-                </span>
-              )}
-            </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border">
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="border-b bg-muted/40 text-left text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+                <tr>
+                  <th className="w-6 px-3 py-2"></th>
+                  <th className="px-2 py-2">Task</th>
+                  <th className="px-2 py-2">Category</th>
+                  <th className="px-2 py-2">Status</th>
+                  <th className="px-2 py-2">Due</th>
+                  <th className="px-2 py-2">Assignee</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {visibleTasks.map((task) => (
+                  <TaskRows
+                    key={task.id}
+                    task={task}
+                    expandedId={expandedId}
+                    setExpandedId={setExpandedId}
+                    loanCurrency={loanCurrency}
+                    repaymentSchedule={repaymentSchedule}
+                    onGoToSchedule={goToScheduleTab}
+                  />
+                ))}
+              </tbody>
+            </table>
           </div>
 
-          {/* Actions */}
-          <div className="flex shrink-0 items-center gap-1">
-            {/* Record Payment (repayment tasks that are in progress) */}
-            {isRepayment && canComplete && hasMatchingEntry && loanCurrency && (
-              <button
-                onClick={() => setRecordPaymentTask(task)}
-                className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
-                title="Record Payment"
-              >
-                <CreditCard className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Record Payment</span>
-              </button>
-            )}
-            {/* Send Reminder (repayment tasks that are not done) */}
-            {isRepayment && !isDone && (
-              <button
-                onClick={() => sendReminder.mutate(task.id)}
-                disabled={sendReminder.isPending}
-                className="inline-flex items-center gap-1 rounded p-1.5 text-muted-foreground hover:bg-amber-100 hover:text-amber-700 dark:hover:bg-amber-950/40 dark:hover:text-amber-400 disabled:opacity-50"
-                title="Send Reminder"
-              >
-                <Bell className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {/* Payment info toggle (repayment tasks only) */}
-            {task.paymentInstructions && (
-              <button
-                onClick={() => setPaymentTaskId(paymentTaskId === task.id ? null : task.id)}
-                className={cn(
-                  'rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground',
-                  paymentTaskId === task.id && 'bg-muted text-foreground',
-                )}
-                title="Payment Instructions"
-              >
-                <Banknote className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {/* Comment toggle */}
+          {completedTasks.length > 0 && (
             <button
-              onClick={() => setCommentTaskId(commentTaskId === task.id ? null : task.id)}
-              className={cn(
-                'flex items-center gap-0.5 rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground',
-                commentTaskId === task.id && 'bg-muted text-foreground',
-              )}
-              title="Comments"
+              onClick={() => setShowCompleted((v) => !v)}
+              className="flex w-full items-center justify-center gap-1.5 border-t bg-muted/20 px-4 py-2 text-[11.5px] font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground"
             >
-              <MessageSquare className="h-3.5 w-3.5" />
-              {task.commentCount > 0 && (
-                <span className="text-[10px]">{task.commentCount}</span>
-              )}
+              {showCompleted ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+              {showCompleted ? 'Hide' : 'Show'} completed ({completedTasks.length})
             </button>
-            {/* Assign / Reassign */}
-            {!isDone && (
-              <div className="relative">
-                <button
-                  onClick={() => setReassignTaskId(reassignTaskId === task.id ? null : task.id)}
-                  className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  title={task.assignedToName ? 'Reassign' : 'Assign'}
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                </button>
-                {reassignTaskId === task.id && (
-                  <div className="absolute right-0 top-full z-10 mt-1 w-56 rounded-lg border bg-card shadow-lg">
-                    {/* Tab toggle */}
-                    <div className="flex border-b">
-                      <button
-                        onClick={() => setReassignTab('individual')}
-                        className={cn(
-                          'flex-1 px-3 py-1.5 text-[11px] font-medium',
-                          reassignTab === 'individual' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        <User className="mr-1 inline h-3 w-3" />Individual
-                      </button>
-                      <button
-                        onClick={() => setReassignTab('role')}
-                        className={cn(
-                          'flex-1 px-3 py-1.5 text-[11px] font-medium',
-                          reassignTab === 'role' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        <Users className="mr-1 inline h-3 w-3" />Group
-                      </button>
-                    </div>
-                    <div className="max-h-48 overflow-y-auto py-1">
-                      {reassignTab === 'individual' ? (
-                        (usersData?.data ?? []).map((u: any) => (
-                          <button
-                            key={u.id}
-                            onClick={() => {
-                              reassignTask.mutate({ id: task.id, data: { assignedTo: u.id } })
-                              setReassignTaskId(null)
-                            }}
-                            className={cn(
-                              'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted',
-                              task.assignedTo === u.id && 'font-medium text-primary',
-                            )}
-                          >
-                            <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9px] font-semibold text-primary">
-                              {u.firstName?.[0]}{u.lastName?.[0]}
-                            </div>
-                            {u.firstName} {u.lastName}
-                            {task.assignedTo === u.id && <span className="ml-auto text-[10px] text-muted-foreground">current</span>}
-                          </button>
-                        ))
-                      ) : (
-                        (staffGroupsData?.data ?? []).map((g: any) => (
-                          <button
-                            key={g.id}
-                            onClick={() => {
-                              reassignTask.mutate({ id: task.id, data: { assignedRole: g.name } })
-                              setReassignTaskId(null)
-                            }}
-                            className={cn(
-                              'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted',
-                              task.assignedRole === g.name && 'font-medium text-primary',
-                            )}
-                          >
-                            <div
-                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white"
-                              style={{ backgroundColor: g.colour || '#6366f1' }}
-                            >
-                              {g.name?.[0]}
-                            </div>
-                            {g.name}
-                            {task.assignedRole === g.name && <span className="ml-auto text-[10px] text-muted-foreground">current</span>}
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-            {canClaim && (
-              <button
-                onClick={() => claimTask.mutate(task.id)}
-                disabled={claimTask.isPending}
-                className="rounded px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/10"
-                title="Claim"
-              >
-                Claim
-              </button>
-            )}
-            {canStart && (
-              <button
-                onClick={() => updateStatus.mutate({ id: task.id, status: 'IN_PROGRESS' })}
-                disabled={updateStatus.isPending}
-                className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                title="Start"
-              >
-                <Play className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {/* Mark Repayment Completed — prominent button for repayment tasks */}
-            {isRepayment && canComplete && (
-              <button
-                onClick={() => updateStatus.mutate({ id: task.id, status: 'COMPLETED' })}
-                disabled={updateStatus.isPending}
-                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
-                title="Mark Repayment Completed"
-              >
-                <CheckCircle2 className="h-3 w-3" />
-                Mark Paid
-              </button>
-            )}
-            {/* Generic complete for non-repayment tasks */}
-            {!isRepayment && canComplete && (
-              <button
-                onClick={() => updateStatus.mutate({ id: task.id, status: 'COMPLETED' })}
-                disabled={updateStatus.isPending}
-                className="rounded p-1.5 text-muted-foreground hover:bg-emerald-100 hover:text-emerald-700"
-                title="Complete"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Inline payment instructions */}
-      {paymentTaskId === task.id && task.paymentInstructions && (
-        <div className={cn('px-4 pb-3', nested ? 'border-b' : 'rounded-b-xl border border-t-0 bg-card')}>
-          <PaymentInstructions data={task.paymentInstructions} />
-        </div>
-      )}
-
-      {/* Inline comment thread */}
-      {commentTaskId === task.id && (
-        <div className={cn('px-4 pb-3', nested ? 'border-b' : 'rounded-b-xl border border-t-0 bg-card')}>
-          <TaskCommentThread taskId={task.id} />
+          )}
         </div>
       )}
     </div>
+  )
+}
+
+// ── A task row plus (optionally) its sub-task rows and its expanded detail panel ──
+
+function TaskRows({
+  task, expandedId, setExpandedId, loanCurrency, repaymentSchedule, onGoToSchedule,
+}: {
+  task: Task
+  expandedId: string | null
+  setExpandedId: (id: string | null) => void
+  loanCurrency?: string
+  repaymentSchedule?: RepaymentScheduleEntry[]
+  onGoToSchedule: () => void
+}) {
+  const isExpanded = expandedId === task.id
+  const hasSubtasks = task.subTaskCount > 0
+  const [subsOpen, setSubsOpen] = useState(true)
+  const { data: subTasksData } = useSubTasks(hasSubtasks ? task.id : '')
+  const subTasks = subTasksData?.data ?? []
+
+  return (
+    <>
+      <TaskRow
+        task={task}
+        depth={0}
+        isExpanded={isExpanded}
+        onToggleExpand={() => setExpandedId(isExpanded ? null : task.id)}
+        hasChildren={hasSubtasks}
+        childrenOpen={subsOpen}
+        onToggleChildren={() => setSubsOpen((v) => !v)}
+      />
+      {isExpanded && (
+        <tr className="bg-muted/15">
+          <td colSpan={6} className="px-5 py-4">
+            <TaskDetailBody
+              task={task}
+              loanCurrency={loanCurrency}
+              repaymentSchedule={repaymentSchedule}
+              onGoToSchedule={onGoToSchedule}
+            />
+          </td>
+        </tr>
+      )}
+      {hasSubtasks && subsOpen && subTasks.map((sub) => {
+        const subExpanded = expandedId === sub.id
+        return (
+          <Fragment key={sub.id}>
+            <TaskRow
+              task={sub}
+              depth={1}
+              isExpanded={subExpanded}
+              onToggleExpand={() => setExpandedId(subExpanded ? null : sub.id)}
+              hasChildren={false}
+              childrenOpen={false}
+              onToggleChildren={() => {}}
+            />
+            {subExpanded && (
+              <tr className="bg-muted/15">
+                <td colSpan={6} className="px-5 py-4">
+                  <TaskDetailBody
+                    task={sub}
+                    loanCurrency={loanCurrency}
+                    repaymentSchedule={repaymentSchedule}
+                    onGoToSchedule={onGoToSchedule}
+                  />
+                </td>
+              </tr>
+            )}
+          </Fragment>
+        )
+      })}
+    </>
+  )
+}
+
+// ── A single row ──
+
+function TaskRow({
+  task, depth, isExpanded, onToggleExpand, hasChildren, childrenOpen, onToggleChildren,
+}: {
+  task: Task
+  depth: number
+  isExpanded: boolean
+  onToggleExpand: () => void
+  hasChildren: boolean
+  childrenOpen: boolean
+  onToggleChildren: () => void
+}) {
+  const state = displayState(task)
+  const style = STATE_STYLES[state]
+  const StateIcon = style.icon
+  const isDone = state === 'COMPLETED' || state === 'CANCELLED'
+  const dueLabel = relativeDay(task.dueDate)
+
+  return (
+    <tr
+      className={cn(
+        'cursor-pointer transition-colors hover:bg-muted/30',
+        isExpanded && 'bg-muted/30',
+        isDone && 'opacity-70',
+      )}
+      onClick={onToggleExpand}
+    >
+      <td className="px-3 py-2.5 align-top">
+        <div className="flex items-center gap-1.5">
+          {isExpanded ? <ChevronDown className="h-3 w-3 text-muted-foreground" /> : <ChevronRight className="h-3 w-3 text-muted-foreground" />}
+          <span className={cn('h-2 w-2 shrink-0 rounded-full', PRIORITY_STYLES[task.priority]?.dot)} title={`${task.priority.toLowerCase()} priority`} />
+        </div>
+      </td>
+      <td className="px-2 py-2.5 align-top" style={{ paddingLeft: depth ? `${depth * 1.25 + 0.5}rem` : undefined }}>
+        <div className="flex items-center gap-1.5">
+          {hasChildren && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onToggleChildren() }}
+              className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              title={childrenOpen ? 'Collapse sub-tasks' : 'Expand sub-tasks'}
+            >
+              {childrenOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+            </button>
+          )}
+          <span className={cn('font-medium', isDone && 'line-through')}>{task.title}</span>
+        </div>
+        {hasChildren && (
+          <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+            {task.completedSubTaskCount}/{task.subTaskCount} sub-task{task.subTaskCount !== 1 ? 's' : ''} done
+          </p>
+        )}
+      </td>
+      <td className="px-2 py-2.5 align-top">
+        {task.category && (
+          <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+            {CATEGORY_LABELS[task.category] ?? task.category}
+          </span>
+        )}
+      </td>
+      <td className="px-2 py-2.5 align-top">
+        <div className="flex flex-col gap-0.5 leading-tight">
+          <span className={cn('inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium', style.bg, style.text)}>
+            <StateIcon className="h-3 w-3" />
+            {style.label}
+          </span>
+          {isDone && task.closureReason && (
+            <span className="text-[10px] text-muted-foreground">
+              {closureReasonLabel(task.closureReason)}
+            </span>
+          )}
+        </div>
+      </td>
+      <td className="px-2 py-2.5 align-top text-[12px]">
+        {task.dueDate ? (
+          <div className="flex flex-col leading-tight">
+            <span>{fmtDate(task.dueDate)}</span>
+            {dueLabel && (
+              <span className={cn(
+                'text-[10.5px] text-muted-foreground',
+                state === 'OVERDUE' && 'text-red-600 dark:text-red-400',
+              )}>
+                {dueLabel}
+              </span>
+            )}
+          </div>
+        ) : <span className="text-muted-foreground">—</span>}
+      </td>
+      <td className="px-2 py-2.5 align-top text-[12px]">
+        {task.assignedToName ?? (task.assignedRole ? `Role: ${task.assignedRole}` : <span className="text-muted-foreground">—</span>)}
+      </td>
+    </tr>
   )
 }
 
@@ -668,7 +406,7 @@ function CreateTaskForm({ loanId, onClose, onCreated }: {
           rows={2}
           className="w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
         />
-        <div className="flex gap-1 mb-2">
+        <div className="mb-2 flex gap-1">
           <button
             type="button"
             onClick={() => { setAssignType('individual'); setAssignedRole('') }}
