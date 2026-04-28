@@ -88,6 +88,7 @@ export const router = createBrowserRouter([
           { path: '/audit-logs', element: <SuspenseWrapper><AuditLogPage /></SuspenseWrapper> },
           { path: '/loan-preview', element: <SuspenseWrapper><LoanPreviewCalculatorPage /></SuspenseWrapper> },
           { path: '/portfolio-settings', element: <SuspenseWrapper><PortfolioSettingsPage /></SuspenseWrapper> },
+          { path: '/portfolio-settings/:section', element: <SuspenseWrapper><PortfolioSettingsPage /></SuspenseWrapper> },
         ],
       },
     ],

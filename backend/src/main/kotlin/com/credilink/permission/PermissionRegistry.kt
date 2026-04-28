@@ -45,14 +45,35 @@ object PermissionRegistry {
                 ActionDef("View Documents", "View lender documents", requires = listOf("View Profile")),
                 ActionDef("Upload Documents", "Upload lender documents", requires = listOf("View Documents"))
             ),
+            // Field tiers chosen so a privacy-default role (`reference` tier) can identify a lender
+            // by code or company name without seeing any contact PII. Payment-execution data
+            // (account, reference, notes) is intentionally NOT here — it lives on
+            // LenderPaymentInstruction / LenderPaymentMethod and is gated by repayments / payments
+            // permissions, so a low-lender-tier user can still execute repayment tasks.
             fields = listOf(
                 FieldDef("lenderCode", "Lender Code", "reference"),
-                FieldDef("surname", "Surname", "basic"),
+                FieldDef("companyName", "Company Name", "reference"),
+                FieldDef("status", "Status", "reference"),
                 FieldDef("firstName", "First Name", "basic"),
-                FieldDef("email", "Email", "basic"),
+                FieldDef("surname", "Surname", "basic"),
+                FieldDef("lenderType", "Type", "basic"),
+                FieldDef("email", "Email", "standard"),
                 FieldDef("phone", "Phone", "standard"),
-                FieldDef("address", "Address", "standard"),
-                FieldDef("idNumber", "ID Number", "full")
+                FieldDef("idNumber", "ID / Registration No.", "full"),
+                FieldDef("address", "Address", "full"),
+                FieldDef("createdAt", "Joined Date", "full"),
+                FieldDef("nokName", "Next of Kin — Name", "full"),
+                FieldDef("nokPhone", "Next of Kin — Phone", "full"),
+                FieldDef("nokEmail", "Next of Kin — Email", "full"),
+                FieldDef("nokRelationship", "Next of Kin — Relationship", "full"),
+                FieldDef("nokAddress", "Next of Kin — Address", "full"),
+                // Payment-instruction fields. These live in child entities (LenderPaymentInstruction
+                // and LenderPaymentMethod) but are gated here as part of "what you see about this
+                // lender" on the lender detail page. Repayment task DTOs bypass this — see
+                // LenderPaymentMethodService.getPaymentInstructions for path-A rationale.
+                FieldDef("paymentInstructionReference", "Payment Reference", "basic", maskable = false),
+                FieldDef("paymentInstructionNotes", "Payment Notes", "standard", maskable = false),
+                FieldDef("paymentMethods", "Account Details", "full", maskable = false),
             )
         ),
 
@@ -93,12 +114,13 @@ object PermissionRegistry {
         ),
 
         // ─── Repayments ──────────────────────────────────────────────
+        // The "schedule view" of loan installments. Read-only operations + supporting docs.
+        // Money-movement actions (Record Payment, Edit, Delete, Approve, Reject) live on `payments`.
         "repayments" to EntityDef(
             key = "repayments",
             label = "Repayments",
             actions = listOf(
                 ActionDef("View Schedule", "View repayment schedule"),
-                ActionDef("Record Payment", "Record a payment", requires = listOf("View Schedule")),
                 ActionDef("Upload Proof", "Upload proof of payment", requires = listOf("View Schedule")),
                 ActionDef("View Documents", "View repayment documents", requires = listOf("View Schedule")),
                 ActionDef("Export", "Export repayment data")
@@ -121,6 +143,11 @@ object PermissionRegistry {
             label = "Payments",
             actions = listOf(
                 ActionDef("View", "View payments"),
+                // "Record Payment" lives here, not on repayments — recording inserts a payments row,
+                // and the controller already enforces payments:create. Keeping the permission close
+                // to the write avoids the "UI button visible, server returns 403" divergence that
+                // existed when the permission lived on repayments.
+                ActionDef("Record Payment", "Record a repayment made by the borrower", requires = listOf("View")),
                 ActionDef("Edit", "Edit payment record (amount, date, notes, method)", requires = listOf("View")),
                 ActionDef("Delete", "Delete a payment record", requires = listOf("View")),
                 ActionDef("Approve", "Approve payment", requires = listOf("View")),

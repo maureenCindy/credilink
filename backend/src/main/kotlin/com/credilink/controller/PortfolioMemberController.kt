@@ -34,7 +34,8 @@ data class ReassignRoleRequest(
 @RequestMapping("/api/v1/portfolios/{portfolioId}/members")
 class PortfolioMemberController(
     private val memberService: PortfolioMemberService,
-    private val portfolioScopeManager: PortfolioScopeManager
+    private val portfolioScopeManager: PortfolioScopeManager,
+    private val portfolioRoleRepository: com.credilink.repository.PortfolioRoleRepository,
 ) {
 
     @GetMapping("/me")
@@ -71,7 +72,10 @@ class PortfolioMemberController(
 
         // Sync IAM after transaction commits — non-fatal if user doesn't exist in IAM yet
         try {
-            portfolioScopeManager.assignScopedRole(auth.tenantId, portfolioId, UUID.fromString(member.userId), request.role)
+            val role = portfolioRoleRepository.findByPortfolioIdAndName(portfolioId, request.role)
+            if (role != null) {
+                portfolioScopeManager.assignScopedRole(auth.tenantId, portfolioId, UUID.fromString(member.userId), role.iamRoleName)
+            }
         } catch (_: Exception) {
             // New user not in IAM yet — will be synced when they accept invite
         }

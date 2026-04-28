@@ -40,6 +40,10 @@ data class UpdatePortfolioRequest(
     val requiredApprovers: Int? = null,
     val enforceMakerChecker: Boolean? = null,
     val eligibleApproverRoles: List<String>? = null,
+    @field:Size(max = 3) val defaultCurrency: String? = null,
+    @field:Size(max = 50) val timezone: String? = null,
+    val fiscalYearStartMonth: Int? = null,
+    @field:Size(max = 20) val dateFormat: String? = null,
 )
 
 data class PortfolioResponse(
@@ -99,11 +103,13 @@ class PortfolioController(
             portfolioType = request.portfolioType
         )
 
-        // Sync IAM after transaction commits — outside @Transactional boundary
+        // Sync IAM after transaction commits — outside @Transactional boundary.
+        // No scoped-role assignment for the creator: they're the tenant Owner with god-mode via
+        // StaffPermissionService.hasAccess bypass. Inviting other members will create portfolio
+        // role grants the normal way (PortfolioMemberController).
         try {
             portfolioScopeManager.ensureRoles(auth.tenantId)
             portfolioScopeManager.ensureScope(auth.tenantId, portfolio.id!!, request.name)
-            portfolioScopeManager.assignScopedRole(auth.tenantId, portfolio.id!!, auth.userId, "Admin")
         } catch (e: Exception) {
             // Non-fatal — backfill on next restart will fix it
             org.slf4j.LoggerFactory.getLogger(javaClass).warn("IAM sync after portfolio creation: {}", e.message)
@@ -120,6 +126,13 @@ class PortfolioController(
         return ResponseEntity.ok(ApiResponse(data = portfolio.toResponse(), message = "Success", status = 200))
     }
 
+    @GetMapping("/{id}/approver-pool")
+    fun getApproverPool(@PathVariable id: UUID): ResponseEntity<ApiResponse<com.credilink.service.ApproverPool>> {
+        val auth = AuthContext.current()
+        val pool = portfolioService.getApproverPool(id, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = pool, message = "Success", status = 200))
+    }
+
     @PutMapping("/{id}")
     fun updatePortfolio(@PathVariable id: UUID, @Valid @RequestBody request: UpdatePortfolioRequest): ResponseEntity<ApiResponse<PortfolioResponse>> {
         val auth = AuthContext.current()
@@ -127,6 +140,7 @@ class PortfolioController(
             id, auth.tenantId, request.name, request.description, request.brandColor, request.logoUrl,
             request.benchmarkRate, request.incomeAllocationRatio, request.expenseAllocationRatio,
             request.requiredApprovers, request.enforceMakerChecker, request.eligibleApproverRoles,
+            request.defaultCurrency, request.timezone, request.fiscalYearStartMonth, request.dateFormat,
         )
         return ResponseEntity.ok(ApiResponse(data = portfolio.toResponse(), message = "Portfolio updated", status = 200))
     }
@@ -148,15 +162,18 @@ class PortfolioController(
     /**
      * Returns where the frontend should redirect after login.
      * Called after OTP verification to determine the landing page.
+     *
+     * Tenant Owners reach the dashboard regardless of portfolio_member membership — they have
+     * god-mode via the StaffPermissionService bypass and access portfolios they own without
+     * needing a row in portfolio_members. Non-owners route based on membership.
      */
     @GetMapping("/login-destination")
     fun getLoginDestination(): ResponseEntity<ApiResponse<LoginDestination>> {
         val auth = AuthContext.current()
-        val memberships = portfolioMemberRepository.findByUserId(auth.userId)
-        val destination = when {
-            memberships.isEmpty() -> LoginDestination("/portfolios/create")
-            else -> LoginDestination("/dashboard")
-        }
+        val isOwner = portfolioService.userOwnsAnyPortfolio(auth.userId)
+        val hasMembership = portfolioMemberRepository.findByUserId(auth.userId).isNotEmpty()
+        val destination = if (isOwner || hasMembership) LoginDestination("/dashboard")
+                          else LoginDestination("/portfolios/create")
         return ResponseEntity.ok(ApiResponse(data = destination, message = "Success", status = 200))
     }
 

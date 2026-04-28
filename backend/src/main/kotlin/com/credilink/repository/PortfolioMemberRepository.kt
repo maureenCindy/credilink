@@ -17,8 +17,20 @@ interface PortfolioMemberRepository : JpaRepository<PortfolioMember, UUID> {
     fun findByPortfolioIdAndUserIdWithRole(portfolioId: UUID, userId: UUID): PortfolioMember?
     fun findByPortfolioId(portfolioId: UUID): List<PortfolioMember>
     fun findByPortfolioId(portfolioId: UUID, pageable: Pageable): Page<PortfolioMember>
+
+    /** Used by approver-pool computation — needs the role name eagerly loaded for grouping. */
+    @Query("SELECT m FROM PortfolioMember m JOIN FETCH m.portfolioRole WHERE m.portfolio.id = :portfolioId")
+    fun findByPortfolioIdWithRole(portfolioId: UUID): List<PortfolioMember>
     fun findByPortfolioIdAndUserId(portfolioId: UUID, userId: UUID): PortfolioMember?
     fun countByPortfolioId(portfolioId: UUID): Long
+
+    /** Used by role-delete to enforce "reassign members before deleting role". */
+    @Query("SELECT COUNT(m) FROM PortfolioMember m WHERE m.portfolioRole.id = :portfolioRoleId")
+    fun countByPortfolioRoleId(portfolioRoleId: UUID): Long
+
+    /** Used by role-delete to separate genuine assignees from legacy tenant-Owner stub rows. */
+    fun findByPortfolioRoleId(portfolioRoleId: UUID): List<PortfolioMember>
+
     fun existsByPortfolioIdAndUserId(portfolioId: UUID, userId: UUID): Boolean
 
     @Query(

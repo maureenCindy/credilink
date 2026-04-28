@@ -9,10 +9,14 @@ import org.springframework.stereotype.Component
 /**
  * Seeds sensible default reminder rules and event alerts for a new portfolio.
  *
- * Defaults are designed from the borrower's perspective:
- * - Repayment reminders at 7 days, 3 days, 1 day before, and 1 day after (overdue)
- * - Task reminders at 3 days before and on deadline
- * - Key event alerts: loan created, repayment received, loan status changed, loan maturing
+ * Audience uses ONLY special tokens — never role names. At portfolio-creation time the only
+ * existing role is the implicit Owner; all other roles are created by the Owner later. Seeding
+ * with role names like "Admin" or "Finance" would create dead rules that fire to no one until
+ * the Owner re-assigns audience. Tokens stay valid forever:
+ *   @portfolio_owner — tenant Owner (always exists)
+ *   @loan_creator    — whoever made the loan (always set on loan create)
+ *
+ * The Owner can edit any seeded rule to broaden audience to specific roles once they exist.
  */
 @Component
 class ReminderRuleSeeder(
@@ -20,24 +24,39 @@ class ReminderRuleSeeder(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    private companion object {
+        const val OWNER = "@portfolio_owner"
+        const val CREATOR = "@loan_creator"
+        const val TASK_ASSIGNEE = "@task_assignee"
+    }
+
     fun seedDefaults(portfolio: Portfolio) {
         val rules = mutableListOf<PortfolioReminderRule>()
 
-        // Repayment reminders
-        rules += rule(portfolio, "REPAYMENT_BEFORE_DUE", 7, listOf("email"), listOf("Admin", "Finance"))
-        rules += rule(portfolio, "REPAYMENT_BEFORE_DUE", 3, listOf("email"), listOf("Admin", "Finance"))
-        rules += rule(portfolio, "REPAYMENT_BEFORE_DUE", 1, listOf("email", "sms"), listOf("Admin", "Finance"))
-        rules += rule(portfolio, "REPAYMENT_AFTER_DUE", 1, listOf("email", "sms"), listOf("Admin"))
+        // Repayment reminders — borrower-facing pre-due ramp + overdue alert
+        rules += rule(portfolio, "REPAYMENT_BEFORE_DUE", 7, listOf("email", "in_app"), listOf(CREATOR, OWNER))
+        rules += rule(portfolio, "REPAYMENT_BEFORE_DUE", 3, listOf("email", "in_app"), listOf(CREATOR, OWNER))
+        rules += rule(portfolio, "REPAYMENT_BEFORE_DUE", 1, listOf("email", "in_app"), listOf(CREATOR, OWNER))
+        rules += rule(portfolio, "REPAYMENT_ON_DUE", 0, listOf("email", "in_app"), listOf(CREATOR, OWNER))
+        rules += rule(portfolio, "REPAYMENT_AFTER_DUE", 1, listOf("email", "in_app"), listOf(CREATOR, OWNER))
+        rules += rule(portfolio, "REPAYMENT_AFTER_DUE", 7, listOf("email", "in_app"), listOf(CREATOR, OWNER))
 
-        // Task reminders
-        rules += rule(portfolio, "TASK_BEFORE_DEADLINE", 3, listOf("email"), listOf("Admin", "Loan Officer"))
-        rules += rule(portfolio, "TASK_ON_DEADLINE", 0, listOf("email", "sms"), listOf("Admin", "Loan Officer"))
+        // Weekly look-ahead — single roll-up to the Owner Monday morning
+        rules += rule(portfolio, "REPAYMENT_DIGEST_WEEKLY", 0, listOf("email", "in_app"), listOf(OWNER))
 
-        // Event alerts
-        rules += rule(portfolio, "EVENT_LOAN_CREATED", 0, listOf("email"), listOf("Admin"))
-        rules += rule(portfolio, "EVENT_REPAYMENT_RECEIVED", 0, listOf("email"), listOf("Admin", "Finance"))
-        rules += rule(portfolio, "EVENT_LOAN_STATUS_CHANGED", 0, listOf("email"), listOf("Admin"))
-        rules += rule(portfolio, "EVENT_LOAN_MATURING", 0, listOf("email"), listOf("Admin", "Finance"))
+        // Loan maturity — separate from individual repayment due (relevant for balloon-style loans)
+        rules += rule(portfolio, "REPAYMENT_BEFORE_MATURITY", 14, listOf("email", "in_app"), listOf(CREATOR, OWNER))
+
+        // Task reminders — fire only on non-repayment tasks (documents, custom). Repayment tasks
+        // are filtered out at dispatch time to avoid double-fire with the repayment rules above.
+        rules += rule(portfolio, "TASK_BEFORE_DEADLINE", 3, listOf("email", "in_app"), listOf(TASK_ASSIGNEE, OWNER))
+        rules += rule(portfolio, "TASK_ON_DEADLINE", 0, listOf("email", "in_app"), listOf(TASK_ASSIGNEE, OWNER))
+
+        // Event alerts — go to Owner only at seed time; broaden later as roles are created
+        rules += rule(portfolio, "EVENT_LOAN_CREATED", 0, listOf("email", "in_app"), listOf(OWNER))
+        rules += rule(portfolio, "EVENT_REPAYMENT_RECEIVED", 0, listOf("email", "in_app"), listOf(OWNER))
+        rules += rule(portfolio, "EVENT_LOAN_STATUS_CHANGED", 0, listOf("email", "in_app"), listOf(OWNER))
+        rules += rule(portfolio, "EVENT_LOAN_MATURING", 0, listOf("email", "in_app"), listOf(OWNER))
 
         ruleRepository.saveAll(rules)
         log.info("Seeded {} default reminder/alert rules for portfolio {}", rules.size, portfolio.id)

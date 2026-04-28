@@ -107,7 +107,7 @@ export function PortfolioSettingsDrawer({ isOpen, onClose }: PortfolioSettingsDr
               <div>
                 <h3 className="mb-2 text-sm font-medium text-foreground">Members</h3>
                 <div className="rounded-lg border border-border divide-y divide-border">
-                  <MemberRow name="You" email="(owner)" role="Admin" isOwner />
+                  <MemberRow name="You" email="(owner)" role="Owner" isOwner />
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
                   Invite team members to collaborate on this portfolio.
@@ -116,27 +116,13 @@ export function PortfolioSettingsDrawer({ isOpen, onClose }: PortfolioSettingsDr
             </div>
           )}
 
-          {/* Roles Tab */}
+          {/* Roles Tab — pointer to the proper editor; no longer hardcodes system roles */}
           {activeTab === 'roles' && (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
-                System roles are pre-configured. Custom roles available on Enterprise plan.
+                Manage roles and permissions in Portfolio Settings → Roles & Permissions. The Owner can
+                add custom roles or start from a template (Repayments Officer, Loan Officer).
               </p>
-              <div className="space-y-2">
-                {[
-                  { name: 'Admin', desc: 'Full control: settings, members, all data', system: true },
-                  { name: 'Finance', desc: 'Payments, reports, exports', system: true },
-                  { name: 'Loan Officer', desc: 'Loans, lenders, tasks', system: true },
-                ].map((role) => (
-                  <div key={role.name} className="flex items-center justify-between rounded-lg border border-border px-4 py-3">
-                    <div>
-                      <p className="text-sm font-medium text-foreground">{role.name}</p>
-                      <p className="text-xs text-muted-foreground">{role.desc}</p>
-                    </div>
-                    {role.system && <span className="text-[10px] text-muted-foreground bg-muted px-2 py-0.5 rounded-full">System</span>}
-                  </div>
-                ))}
-              </div>
             </div>
           )}
 

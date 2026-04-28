@@ -84,18 +84,14 @@ export function RoleSwitcher() {
   if (!portfolio || !canSwitchRoles) return null
 
   const availableRoles = roles ?? []
-  const currentLabel = isSimulating ? (activeRoleName ?? 'Admin') : 'Admin'
+  // Owner's "actual" label is just "Owner" — no portfolio role assignment in the new model.
+  // When simulating, show the simulated role's name; when not, show "Owner".
+  const currentLabel = isSimulating ? (activeRoleName ?? 'Owner') : 'Owner'
 
   const handleSelectRole = (role: PortfolioRoleInfo) => {
-    if (role.name === 'Admin') {
-      clearSimulation()
-      setActiveRoleName(null)
-      setViewingAsRole(null)
-    } else {
-      setSimulatedRole(rolePermsToResolved(role.permissions))
-      setActiveRoleName(role.name)
-      setViewingAsRole(role.name)
-    }
+    setSimulatedRole(rolePermsToResolved(role.permissions))
+    setActiveRoleName(role.name)
+    setViewingAsRole(role.name)
     setIsOpen(false)
   }
 
@@ -134,11 +130,22 @@ export function RoleSwitcher() {
               Preview as role
             </p>
 
-            {availableRoles.map((role) => {
-              const isActive = isSimulating
-                ? activeRoleName === role.name
-                : role.name === 'Admin'
+            {/* Owner is the user's "actual" role and isn't a portfolio_role row — render it as
+                the first option above the simulatable roles. Clicking it clears simulation. */}
+            <button
+              onClick={handleReset}
+              className={cn(
+                'flex w-full items-center gap-2 px-3 py-1.5 text-xs transition-colors hover:bg-accent',
+                !isSimulating ? 'font-medium text-foreground' : 'text-muted-foreground'
+              )}
+            >
+              {!isSimulating ? <Check className="h-3 w-3 shrink-0" /> : <span className="w-3 shrink-0" />}
+              <span>Owner</span>
+              <span className="ml-auto text-[10px] text-muted-foreground">your role</span>
+            </button>
 
+            {availableRoles.map((role) => {
+              const isActive = isSimulating && activeRoleName === role.name
               return (
                 <button
                   key={role.id}
@@ -150,9 +157,6 @@ export function RoleSwitcher() {
                 >
                   {isActive ? <Check className="h-3 w-3 shrink-0" /> : <span className="w-3 shrink-0" />}
                   <span>{role.name}</span>
-                  {role.name === 'Admin' && (
-                    <span className="ml-auto text-[10px] text-muted-foreground">your role</span>
-                  )}
                 </button>
               )
             })}

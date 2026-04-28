@@ -1,11 +1,13 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
-  Users, Paintbrush, FileText, Shield, Plus, Copy, Trash2,
+  Users, Paintbrush, FileText, Shield, Plus, Trash2,
   MoreVertical, UserMinus, RefreshCw, ShieldCheck,
-  Bell, X, Power, Zap, Radio, ChevronRight, ListChecks, Gauge, GitBranch, Lock, Pencil, Download,
-  Globe, Calendar, CalendarRange, Package,
+  Bell, X, Power, Zap, Radio, ChevronRight, ListChecks, GitBranch, Lock, Pencil, Download,
+  Globe, Package, Coins, ArrowLeft,
 } from 'lucide-react'
 import { useActivePortfolio, usePortfolioStore } from '@/stores/portfolio.store'
 import { BrandingTab } from '@/pages/settings/tabs/BrandingTab'
@@ -13,29 +15,77 @@ import { LoanProductsTab } from './tabs/LoanProductsTab'
 import { ApprovalsTab } from './tabs/ApprovalsTab'
 import { useTenantInfo } from '@/hooks/useTenant'
 import { CURRENCIES } from '@/lib/currency'
-import { MONTHS } from '@/lib/constants'
+import { MONTHS, TIMEZONES, DATE_FORMATS } from '@/lib/constants'
 import { tenantApi } from '@/api/tenant.api'
+import { portfoliosApi } from '@/api/portfolios.api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 import apiClient from '@/api/client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
 
-type SettingsTab = 'identity' | 'channels' | 'roles' | 'members' | 'lifecycle' | 'tasks' | 'approvals' | 'reminders' | 'events' | 'documents' | 'exports' | 'loan-products'
+type SectionKey =
+  | 'localization' | 'budget'
+  | 'identity' | 'roles' | 'members'
+  | 'loan-products' | 'lifecycle' | 'approvals' | 'task-rules'
+  | 'notification-prefs' | 'reminders' | 'event-alerts'
+  | 'documents' | 'data-export'
 
-const TABS: { key: SettingsTab; label: string; icon: React.ReactNode }[] = [
-  { key: 'identity', label: 'Identity', icon: <Paintbrush className="h-4 w-4" /> },
-  { key: 'roles', label: 'Roles', icon: <Shield className="h-4 w-4" /> },
-  { key: 'members', label: 'Members', icon: <Users className="h-4 w-4" /> },
-  { key: 'loan-products', label: 'Loan Products', icon: <Package className="h-4 w-4" /> },
-  { key: 'lifecycle', label: 'Loan Lifecycle', icon: <GitBranch className="h-4 w-4" /> },
-  { key: 'approvals', label: 'Approvals', icon: <ShieldCheck className="h-4 w-4" /> },
-  { key: 'tasks', label: 'Loan Task Rules', icon: <ListChecks className="h-4 w-4" /> },
-  { key: 'channels', label: 'Notification Preferences', icon: <Radio className="h-4 w-4" /> },
-  { key: 'reminders', label: 'Reminders', icon: <Bell className="h-4 w-4" /> },
-  { key: 'events', label: 'Event Alerts', icon: <Zap className="h-4 w-4" /> },
-  { key: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
-  { key: 'exports', label: 'Data Export', icon: <Download className="h-4 w-4" /> },
+interface SectionItem {
+  key: SectionKey
+  label: string
+  description: string
+  icon: React.ReactNode
+}
+
+interface SectionGroup {
+  label: string
+  items: SectionItem[]
+}
+
+const SECTION_GROUPS: SectionGroup[] = [
+  {
+    label: 'General',
+    items: [
+      { key: 'localization', label: 'Localization', description: 'Currency, timezone, fiscal year, and date format', icon: <Globe className="h-4 w-4" /> },
+      { key: 'budget', label: 'Budget Allocation', description: 'How this portfolio contributes to your overall finances', icon: <Coins className="h-4 w-4" /> },
+    ],
+  },
+  {
+    label: 'Identity & Access',
+    items: [
+      { key: 'identity', label: 'Identity', description: 'Portfolio name, brand color, and logo', icon: <Paintbrush className="h-4 w-4" /> },
+      { key: 'roles', label: 'Roles', description: 'Custom roles and feature permissions', icon: <Shield className="h-4 w-4" /> },
+      { key: 'members', label: 'Members', description: 'Invite and manage your team', icon: <Users className="h-4 w-4" /> },
+    ],
+  },
+  {
+    label: 'Loan Configuration',
+    items: [
+      { key: 'loan-products', label: 'Loan Products', description: 'Reusable loan templates with default terms', icon: <Package className="h-4 w-4" /> },
+      { key: 'lifecycle', label: 'Loan Lifecycle', description: 'Stages and verdict thresholds', icon: <GitBranch className="h-4 w-4" /> },
+      { key: 'approvals', label: 'Loan Approvals', description: 'Maker/checker rules and approver roles', icon: <ShieldCheck className="h-4 w-4" /> },
+      { key: 'task-rules', label: 'Loan Task Rules', description: 'Auto-generate tasks from loan events', icon: <ListChecks className="h-4 w-4" /> },
+    ],
+  },
+  {
+    label: 'Notifications',
+    items: [
+      { key: 'notification-prefs', label: 'Preferences', description: 'Default notification channels', icon: <Radio className="h-4 w-4" /> },
+      { key: 'reminders', label: 'Reminders', description: 'Repayment and task reminders', icon: <Bell className="h-4 w-4" /> },
+      { key: 'event-alerts', label: 'Event Alerts', description: 'Lifecycle event notifications', icon: <Zap className="h-4 w-4" /> },
+    ],
+  },
+  {
+    label: 'Data',
+    items: [
+      { key: 'documents', label: 'Documents', description: 'Document templates and required files', icon: <FileText className="h-4 w-4" /> },
+      { key: 'data-export', label: 'Data Export', description: 'Export configuration and download', icon: <Download className="h-4 w-4" /> },
+    ],
+  },
 ]
+
+const ALL_SECTIONS: SectionItem[] = SECTION_GROUPS.flatMap((g) => g.items)
+const DEFAULT_SECTION: SectionKey = 'localization'
 
 interface Member {
   id: string
@@ -50,122 +100,304 @@ interface Member {
   joinedAt: string
 }
 
-const PORTFOLIO_ROLES = ['Admin', 'Finance', 'Loan Officer'] as const
+/**
+ * Fetches the role names defined for a portfolio. Replaces the old hardcoded
+ * `['Admin', 'Finance', 'Loan Officer']` list — those are no longer system roles after the
+ * custom-portfolio-roles refactor; the actual list is whatever the Owner has configured.
+ *
+ * Cached for 5 min. Multiple consumers on the same page share the cache via the same query key.
+ */
+function usePortfolioRoleNames(portfolioId: string): string[] {
+  const { data } = useQuery({
+    queryKey: ['portfolio-role-names', portfolioId],
+    queryFn: () => apiClient
+      .get<ApiResponse<{ id: string; name: string; isSystem: boolean }[]>>(`/portfolios/${portfolioId}/roles`)
+      .then((r) => r.data.data.map((role) => role.name)),
+    staleTime: 5 * 60 * 1000,
+    enabled: !!portfolioId,
+  })
+  return data ?? []
+}
 
 export default function PortfolioSettingsPage() {
   const portfolio = useActivePortfolio()
-  const [activeTab, setActiveTab] = useState<SettingsTab>('identity')
+  const navigate = useNavigate()
+  const params = useParams<{ section?: string }>()
+
+  // null when URL is /portfolio-settings (no section). On mobile this is the menu screen;
+  // on desktop the rail still renders and the right pane shows DEFAULT_SECTION's content.
+  const activeSection = useMemo<SectionKey | null>(() => {
+    const found = ALL_SECTIONS.find((s) => s.key === params.section)
+    return found ? found.key : null
+  }, [params.section])
+
+  const sectionToRender: SectionKey = activeSection ?? DEFAULT_SECTION
+  const meta = ALL_SECTIONS.find((s) => s.key === sectionToRender)!
+
+  const handleSelect = (key: SectionKey) => navigate(`/portfolio-settings/${key}`)
+  const handleBack = () => navigate('/portfolio-settings')
 
   return (
-    <div className="w-full space-y-8">
-      {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="mb-1 inline-flex rounded-lg bg-gradient-to-r from-primary/10 to-primary/5 px-3 py-1">
-            <p className="text-xs font-semibold text-primary">Active Portfolio</p>
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight">Portfolio Settings</h1>
-          <p className="text-sm text-muted-foreground mt-1">Manage your loan portfolio configuration, team access, and automation rules</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button className="group flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-muted-foreground shadow-sm transition-all hover:bg-accent hover:text-foreground">
-            <Copy className="h-4 w-4 transition group-hover:scale-105" />
-            Clone Portfolio
-          </button>
-          <button className="group flex items-center gap-2 rounded-xl border border-red-200 bg-card px-4 py-2 text-sm font-medium text-red-600 shadow-sm transition-all hover:bg-red-50 dark:border-red-900/50 dark:hover:bg-red-950/30">
-            <Trash2 className="h-4 w-4 transition group-hover:scale-105" />
-            Delete Portfolio
-          </button>
-        </div>
-      </div>
-
-      {/* ── Overview Cards ── */}
-      {portfolio && (() => {
-        const currencyMeta = CURRENCIES.find((c) => c.code === portfolio.defaultCurrency)
-        return (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <div className="rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
-                  <span className="text-xs font-bold text-primary">{currencyMeta?.symbol ?? '$'}</span>
-                </div>
-                Currency
-              </div>
-              <p className="mt-2 text-lg font-semibold">{portfolio.defaultCurrency}</p>
-              <p className="text-xs text-muted-foreground">{currencyMeta?.name ?? 'Unknown'}</p>
+    <div className="w-full">
+      <div className="lg:flex lg:gap-8">
+        {/* ── Left Rail ── */}
+        <aside
+          className={cn(
+            'lg:w-64 lg:flex-shrink-0',
+            activeSection ? 'hidden lg:block' : 'block'
+          )}
+        >
+          <div className="mb-6">
+            <div className="mb-1 inline-flex rounded-lg bg-gradient-to-r from-primary/10 to-primary/5 px-3 py-1">
+              <p className="text-xs font-semibold text-primary">Active Portfolio</p>
             </div>
-            <div className="rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
-                  <Globe className="h-3.5 w-3.5 text-primary" />
-                </div>
-                Timezone
-              </div>
-              <p className="mt-2 text-lg font-semibold">{portfolio.timezone?.replace(/_/g, ' ') ?? 'UTC'}</p>
-            </div>
-            <div className="rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
-                  <CalendarRange className="h-3.5 w-3.5 text-primary" />
-                </div>
-                Fiscal Year
-              </div>
-              <p className="mt-2 text-lg font-semibold">{MONTHS[(portfolio.fiscalYearStartMonth ?? 1) - 1]}</p>
-              <p className="text-xs text-muted-foreground">Start month</p>
-            </div>
-            <div className="rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
-                  <Calendar className="h-3.5 w-3.5 text-primary" />
-                </div>
-                Date Format
-              </div>
-              <p className="mt-2 text-lg font-semibold">{portfolio.dateFormat ?? 'DD/MM/YYYY'}</p>
-            </div>
-          </div>
-        )
-      })()}
-
-      {/* ── Budget Allocation ── */}
-      {portfolio && <BudgetAllocationCard portfolioId={portfolio.id} incomeRatio={portfolio.incomeAllocationRatio} expenseRatio={portfolio.expenseAllocationRatio} benchmarkRate={portfolio.benchmarkRate} />}
-
-      {/* ── Flat Tab Navigation ── */}
-      <div className="flex flex-wrap gap-1.5 border-b border-border pb-4">
-        {TABS.map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={cn(
-              'flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all',
-              activeTab === tab.key
-                ? 'bg-primary text-primary-foreground shadow-md'
-                : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
+            <h1 className="text-2xl font-bold tracking-tight">Portfolio Settings</h1>
+            {portfolio && (
+              <p className="text-xs text-muted-foreground mt-0.5 truncate">{portfolio.name}</p>
             )}
-          >
-            {tab.icon}
-            {tab.label}
-          </button>
-        ))}
-      </div>
+          </div>
 
-      {/* ── Tab Content Container ── */}
-      <div className="rounded-2xl border bg-card shadow-sm overflow-hidden">
-        <div className="p-6">
-          {activeTab === 'identity' && <BrandingTabWrapper />}
-          {activeTab === 'channels' && <NotificationChannelsTab />}
-          {activeTab === 'members' && portfolio && <MembersTab portfolioId={portfolio.id} />}
-          {activeTab === 'roles' && portfolio && <RolesPermissionsTab portfolioId={portfolio.id} />}
-          {activeTab === 'tasks' && portfolio && <TaskRulesTab portfolioId={portfolio.id} />}
-          {activeTab === 'reminders' && portfolio && <RemindersTab portfolioId={portfolio.id} />}
-          {activeTab === 'events' && portfolio && <EventAlertsTab portfolioId={portfolio.id} />}
-          {activeTab === 'lifecycle' && portfolio && <LoanLifecycleTab portfolioId={portfolio.id} />}
-          {activeTab === 'approvals' && portfolio && <ApprovalsTab portfolioId={portfolio.id} />}
-          {activeTab === 'documents' && portfolio && <DocumentTemplatesTab portfolioId={portfolio.id} />}
-          {activeTab === 'exports' && portfolio && <ExportConfigTab portfolioId={portfolio.id} />}
-          {activeTab === 'loan-products' && portfolio && <LoanProductsTab portfolioId={portfolio.id} />}
-        </div>
+          <nav className="space-y-5">
+            {SECTION_GROUPS.map((group) => (
+              <div key={group.label}>
+                <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  {group.label}
+                </p>
+                <div className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const isActive =
+                      activeSection === item.key ||
+                      (!activeSection && item.key === DEFAULT_SECTION)
+                    return (
+                      <button
+                        key={item.key}
+                        onClick={() => handleSelect(item.key)}
+                        className={cn(
+                          'w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors text-left',
+                          isActive
+                            ? 'bg-primary/10 text-primary font-medium'
+                            : 'text-foreground hover:bg-muted'
+                        )}
+                      >
+                        <span className={cn('flex-shrink-0', isActive ? 'text-primary' : 'text-muted-foreground')}>
+                          {item.icon}
+                        </span>
+                        <span className="flex-1">{item.label}</span>
+                        <ChevronRight className="h-4 w-4 text-muted-foreground lg:hidden" />
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </nav>
+        </aside>
+
+        {/* ── Right Pane / Mobile Detail ── */}
+        <main
+          className={cn(
+            'flex-1 min-w-0',
+            !activeSection && 'hidden lg:block'
+          )}
+        >
+          {activeSection && (
+            <button
+              onClick={handleBack}
+              className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-4 lg:hidden"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Settings
+            </button>
+          )}
+
+          <div className="mb-6">
+            <h2 className="text-2xl font-bold tracking-tight">{meta.label}</h2>
+            <p className="text-sm text-muted-foreground mt-1">{meta.description}</p>
+          </div>
+
+          <div className="rounded-2xl border bg-card shadow-sm">
+            <div className="p-6">
+              <SectionContent section={sectionToRender} portfolio={portfolio} />
+            </div>
+          </div>
+        </main>
       </div>
     </div>
+  )
+}
+
+function SectionContent({ section, portfolio }: { section: SectionKey; portfolio: ReturnType<typeof useActivePortfolio> }) {
+  // Identity (Branding) reads its own portfolio from the store; everything else needs portfolioId.
+  if (section === 'identity') return <BrandingTabWrapper />
+  if (section === 'notification-prefs') return <NotificationChannelsTab />
+
+  if (!portfolio) {
+    return <p className="text-sm text-muted-foreground">No portfolio selected.</p>
+  }
+  switch (section) {
+    case 'localization': return <LocalizationSection />
+    case 'budget': return <BudgetAllocationSection />
+    case 'roles': return <RolesPermissionsTab portfolioId={portfolio.id} />
+    case 'members': return <MembersTab portfolioId={portfolio.id} />
+    case 'loan-products': return <LoanProductsTab portfolioId={portfolio.id} />
+    case 'lifecycle': return <LoanLifecycleTab portfolioId={portfolio.id} />
+    case 'approvals': return <ApprovalsTab portfolioId={portfolio.id} />
+    case 'task-rules': return <TaskRulesTab portfolioId={portfolio.id} />
+    case 'reminders': return <RemindersTab portfolioId={portfolio.id} />
+    case 'event-alerts': return <EventAlertsTab portfolioId={portfolio.id} />
+    case 'documents': return <DocumentTemplatesTab portfolioId={portfolio.id} />
+    case 'data-export': return <ExportConfigTab portfolioId={portfolio.id} />
+    default: return null
+  }
+}
+
+/* ─── Localization Section ─── */
+
+function LocalizationSection() {
+  const portfolio = useActivePortfolio()
+  const fetchPortfolios = usePortfolioStore((s) => s.fetch)
+  const [defaultCurrency, setDefaultCurrency] = useState(portfolio?.defaultCurrency ?? 'USD')
+  const [timezone, setTimezone] = useState(portfolio?.timezone ?? 'UTC')
+  const [fiscalYearStartMonth, setFiscalYearStartMonth] = useState<number>(portfolio?.fiscalYearStartMonth ?? 1)
+  const [dateFormat, setDateFormat] = useState(portfolio?.dateFormat ?? 'DD/MM/YYYY')
+  const [saving, setSaving] = useState(false)
+
+  // Sync local form state when the active portfolio changes.
+  useEffect(() => {
+    if (!portfolio) return
+    setDefaultCurrency(portfolio.defaultCurrency ?? 'USD')
+    setTimezone(portfolio.timezone ?? 'UTC')
+    setFiscalYearStartMonth(portfolio.fiscalYearStartMonth ?? 1)
+    setDateFormat(portfolio.dateFormat ?? 'DD/MM/YYYY')
+  }, [portfolio?.id, portfolio?.defaultCurrency, portfolio?.timezone, portfolio?.fiscalYearStartMonth, portfolio?.dateFormat])
+
+  if (!portfolio) return <p className="text-sm text-muted-foreground">No portfolio selected.</p>
+
+  const dirty =
+    defaultCurrency !== (portfolio.defaultCurrency ?? 'USD') ||
+    timezone !== (portfolio.timezone ?? 'UTC') ||
+    fiscalYearStartMonth !== (portfolio.fiscalYearStartMonth ?? 1) ||
+    dateFormat !== (portfolio.dateFormat ?? 'DD/MM/YYYY')
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await portfoliosApi.update(portfolio.id, {
+        defaultCurrency,
+        timezone,
+        fiscalYearStartMonth,
+        dateFormat,
+      })
+      await fetchPortfolios()
+      toast.success('Localization updated')
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to update localization')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleReset = () => {
+    setDefaultCurrency(portfolio.defaultCurrency ?? 'USD')
+    setTimezone(portfolio.timezone ?? 'UTC')
+    setFiscalYearStartMonth(portfolio.fiscalYearStartMonth ?? 1)
+    setDateFormat(portfolio.dateFormat ?? 'DD/MM/YYYY')
+  }
+
+  return (
+    <div className="space-y-5">
+      <Field label="Currency" hint="Default currency used for new loans in this portfolio">
+        <select
+          value={defaultCurrency}
+          onChange={(e) => setDefaultCurrency(e.target.value)}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          {CURRENCIES.map((c) => (
+            <option key={c.code} value={c.code}>{c.code} — {c.name} ({c.symbol})</option>
+          ))}
+        </select>
+      </Field>
+
+      <Field label="Timezone" hint="Used for due dates, reminders, and reports">
+        <select
+          value={timezone}
+          onChange={(e) => setTimezone(e.target.value)}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          {TIMEZONES.map((tz) => (
+            <option key={tz} value={tz}>{tz.replace(/_/g, ' ')}</option>
+          ))}
+        </select>
+      </Field>
+
+      <Field label="Fiscal Year Start" hint="Month when this portfolio's fiscal year begins">
+        <select
+          value={fiscalYearStartMonth}
+          onChange={(e) => setFiscalYearStartMonth(parseInt(e.target.value, 10))}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          {MONTHS.map((m, i) => (
+            <option key={m} value={i + 1}>{m}</option>
+          ))}
+        </select>
+      </Field>
+
+      <Field label="Date Format" hint="How dates are displayed throughout the portfolio">
+        <select
+          value={dateFormat}
+          onChange={(e) => setDateFormat(e.target.value)}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          {DATE_FORMATS.map((f) => (
+            <option key={f.value} value={f.value}>{f.label}</option>
+          ))}
+        </select>
+      </Field>
+
+      {dirty && (
+        <div className="flex items-center gap-2 pt-2 border-t">
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          >
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
+          <button
+            onClick={handleReset}
+            disabled={saving}
+            className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <label className="text-sm font-medium">{label}</label>
+      {children}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  )
+}
+
+/* ─── Budget Allocation Section (wraps existing card) ─── */
+
+function BudgetAllocationSection() {
+  const portfolio = useActivePortfolio()
+  if (!portfolio) return <p className="text-sm text-muted-foreground">No portfolio selected.</p>
+  return (
+    <BudgetAllocationCard
+      portfolioId={portfolio.id}
+      incomeRatio={portfolio.incomeAllocationRatio}
+      expenseRatio={portfolio.expenseAllocationRatio}
+      benchmarkRate={portfolio.benchmarkRate}
+    />
   )
 }
 
@@ -174,8 +406,15 @@ export default function PortfolioSettingsPage() {
 function MembersTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
   const [inviteEmail, setInviteEmail] = useState('')
-  const [inviteRole, setInviteRole] = useState('Finance')
+  const [inviteRole, setInviteRole] = useState('')
   const [page, setPage] = useState(0)
+  const portfolioRoles = usePortfolioRoleNames(portfolioId)
+
+  // Default the invite-role dropdown to the first available role once they load. Avoids the
+  // empty-string state submitting an invite with no role.
+  useEffect(() => {
+    if (!inviteRole && portfolioRoles.length > 0) setInviteRole(portfolioRoles[0])
+  }, [portfolioRoles, inviteRole])
 
   const membersQuery = useQuery({
     queryKey: ['portfolio-members', portfolioId, page],
@@ -247,9 +486,11 @@ function MembersTab({ portfolioId }: { portfolioId: string }) {
           <select
             value={inviteRole}
             onChange={(e) => setInviteRole(e.target.value)}
-            className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            disabled={portfolioRoles.length === 0}
+            className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
           >
-            {PORTFOLIO_ROLES.map((role) => (
+            {portfolioRoles.length === 0 && <option value="">No roles configured</option>}
+            {portfolioRoles.map((role) => (
               <option key={role} value={role}>{role}</option>
             ))}
           </select>
@@ -282,6 +523,7 @@ function MembersTab({ portfolioId }: { portfolioId: string }) {
               key={member.id}
               member={member}
               portfolioId={portfolioId}
+              availableRoles={portfolioRoles}
               onSuspend={() => suspendMutation.mutate(member.id)}
               onRemove={() => removeMutation.mutate(member.id)}
               onResendInvite={() => resendMutation.mutate(member.id)}
@@ -339,6 +581,7 @@ const REPAYMENT_TRIGGER_TYPES = [
   { value: 'REPAYMENT_ON_DUE', label: 'On due date' },
   { value: 'REPAYMENT_AFTER_DUE', label: 'After due date (overdue)' },
   { value: 'REPAYMENT_BEFORE_MATURITY', label: 'Before loan maturity' },
+  { value: 'REPAYMENT_DIGEST_WEEKLY', label: 'Weekly digest (Monday roll-up)' },
 ] as const
 
 const TASK_TRIGGER_TYPES = [
@@ -347,7 +590,21 @@ const TASK_TRIGGER_TYPES = [
   { value: 'TASK_AFTER_DEADLINE', label: 'After task deadline (overdue)' },
 ] as const
 
-const CHANNELS = ['email', 'sms'] as const
+// Mirrors the backend channel list. email + in_app are mandatory at the portfolio level
+// (Notification Preferences) but per-rule a user can still skip in-app to keep email-only.
+const CHANNELS = ['email', 'in_app', 'sms', 'whatsapp'] as const
+
+// Audience tokens — special prefixed entries that resolve at fire time. Mixed into the same
+// audienceRoles array as plain role names; the backend AudienceResolver tells them apart by '@'.
+// These solve the "Owner is in no role" problem and let seeded rules stay valid before the
+// Owner creates any custom roles.
+const AUDIENCE_TOKENS: { value: string; label: string; desc: string }[] = [
+  { value: '@portfolio_owner', label: 'Portfolio Owner', desc: 'The tenant Owner — always exists, never silent by default.' },
+  { value: '@loan_creator',    label: 'Loan creator',    desc: 'The user who created the loan this reminder is about.' },
+  { value: '@loan_assignee',   label: 'Loan assignee',   desc: "The loan's assigned officer (if one is set)." },
+  { value: '@task_assignee',   label: 'Task assignee',   desc: "The task's assignee (task reminders only)." },
+]
+const TOKEN_LABEL = Object.fromEntries(AUDIENCE_TOKENS.map((t) => [t.value, t.label]))
 
 const EVENT_ALERT_TYPES = [
   { value: 'EVENT_LOAN_CREATED', label: 'Loan created', desc: 'A new loan is added to this portfolio' },
@@ -364,6 +621,7 @@ function triggerLabel(type: string, days: number): string {
   if (type === 'REPAYMENT_BEFORE_DUE') return `${days} ${unit} before due date`
   if (type === 'REPAYMENT_AFTER_DUE') return `${days} ${unit} after due date (overdue)`
   if (type === 'REPAYMENT_BEFORE_MATURITY') return `${days} ${unit} before loan maturity`
+  if (type === 'REPAYMENT_DIGEST_WEEKLY') return 'Weekly roll-up — Monday morning'
   if (type === 'TASK_ON_DEADLINE') return 'On the task deadline'
   if (type === 'TASK_BEFORE_DEADLINE') return `${days} ${unit} before task deadline`
   if (type === 'TASK_AFTER_DEADLINE') return `${days} ${unit} after task deadline (overdue)`
@@ -375,12 +633,15 @@ function triggerLabel(type: string, days: number): string {
   return `${days} ${unit}`
 }
 
-const isOnTrigger = (t: string) => t === 'REPAYMENT_ON_DUE' || t === 'TASK_ON_DEADLINE' || t === 'ON_DUE'
+// Triggers that don't take a "days offset" — the daysOffset input is hidden for these.
+const isOnTrigger = (t: string) =>
+  t === 'REPAYMENT_ON_DUE' || t === 'TASK_ON_DEADLINE' || t === 'ON_DUE' || t === 'REPAYMENT_DIGEST_WEEKLY'
 
 function RemindersTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
+  const portfolioRoles = usePortfolioRoleNames(portfolioId)
   const [addingFor, setAddingFor] = useState<'repayment' | 'task' | null>(null)
-  const [newRule, setNewRule] = useState({ triggerType: 'REPAYMENT_BEFORE_DUE', daysOffset: 3, channels: ['email'] as string[], audienceRoles: ['Admin', 'Finance'] as string[] })
+  const [newRule, setNewRule] = useState({ triggerType: 'REPAYMENT_BEFORE_DUE', daysOffset: 3, channels: ['email'] as string[], audienceRoles: [] as string[] })
   const [editingDefaults, setEditingDefaults] = useState(false)
   const [defaultsForm, setDefaultsForm] = useState({ quietHoursStart: '22:00', quietHoursEnd: '07:00', maxRemindersPerLoan: 5 })
 
@@ -439,7 +700,12 @@ function RemindersTab({ portfolioId }: { portfolioId: string }) {
 
   const startAdding = (type: 'repayment' | 'task') => {
     const defaultTrigger = type === 'task' ? 'TASK_BEFORE_DEADLINE' : 'REPAYMENT_BEFORE_DUE'
-    setNewRule({ triggerType: defaultTrigger, daysOffset: 3, channels: ['email'], audienceRoles: ['Admin', 'Finance'] })
+    // Audience defaults to tokens — they resolve to real users without depending on role names
+    // that the Owner may or may not have created yet.
+    const defaultAudience = type === 'task'
+      ? ['@task_assignee', '@portfolio_owner']
+      : ['@loan_creator', '@portfolio_owner']
+    setNewRule({ triggerType: defaultTrigger, daysOffset: 3, channels: ['email', 'in_app'], audienceRoles: defaultAudience })
     setAddingFor(type)
   }
 
@@ -451,7 +717,7 @@ function RemindersTab({ portfolioId }: { portfolioId: string }) {
         <div>
           <h3 className="text-sm font-semibold text-foreground">Repayment Reminders</h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Scheduled alerts for upcoming and overdue loan repayments.
+            Scheduled alerts for upcoming and overdue loan repayments. Includes maturity alerts and an optional weekly roll-up.
           </p>
         </div>
 
@@ -465,6 +731,7 @@ function RemindersTab({ portfolioId }: { portfolioId: string }) {
         {addingFor === 'repayment' ? (
           <AddRuleForm
             triggerOptions={triggerOptions}
+            availableRoles={portfolioRoles}
             newRule={newRule}
             setNewRule={setNewRule}
             onSubmit={() => createMutation.mutate(newRule)}
@@ -485,7 +752,7 @@ function RemindersTab({ portfolioId }: { portfolioId: string }) {
         <div>
           <h3 className="text-sm font-semibold text-foreground">Task Reminders</h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Scheduled alerts for upcoming and overdue task deadlines.
+            Alerts for non-repayment tasks (documents, custom). Repayment tasks are covered by the Repayment Reminders above to avoid duplicate pings.
           </p>
         </div>
 
@@ -499,6 +766,7 @@ function RemindersTab({ portfolioId }: { portfolioId: string }) {
         {addingFor === 'task' ? (
           <AddRuleForm
             triggerOptions={triggerOptions}
+            availableRoles={portfolioRoles}
             newRule={newRule}
             setNewRule={setNewRule}
             onSubmit={() => createMutation.mutate(newRule)}
@@ -531,19 +799,21 @@ function RemindersTab({ portfolioId }: { portfolioId: string }) {
         {!editingDefaults ? (
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
-              <p className="text-xs text-muted-foreground">Quiet hours (no SMS)</p>
+              <p className="text-xs text-muted-foreground">Quiet hours (SMS / WhatsApp)</p>
               <p className="mt-0.5 text-sm font-medium">{defaults?.quietHoursStart} – {defaults?.quietHoursEnd}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground/70">Email and in-app are unaffected.</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Max reminders per loan</p>
+              <p className="text-xs text-muted-foreground">Stop after N consecutive overdue alerts</p>
               <p className="mt-0.5 text-sm font-medium">{defaults?.maxRemindersPerLoan}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground/70">Prevents indefinite-overdue spam.</p>
             </div>
           </div>
         ) : (
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Quiet hours start</label>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Quiet hours start (SMS / WhatsApp)</label>
                 <input
                   type="time"
                   value={defaultsForm.quietHoursStart}
@@ -561,7 +831,7 @@ function RemindersTab({ portfolioId }: { portfolioId: string }) {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Max reminders per loan</label>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Stop after N overdue alerts</label>
                 <input
                   type="number"
                   min={1}
@@ -631,6 +901,7 @@ function triggerDescription(rule: TaskRule): string {
 
 function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
+  const portfolioRoles = usePortfolioRoleNames(portfolioId)
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({
     triggerType: 'REPAYMENT_APPROACHING',
@@ -788,7 +1059,8 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Assign to role</label>
               <select value={form.assigneeRole} onChange={(e) => setForm((f) => ({ ...f, assigneeRole: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
-                {PORTFOLIO_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+                {portfolioRoles.length === 0 && <option value="">No roles configured</option>}
+                {portfolioRoles.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             </div>
             <div>
@@ -837,12 +1109,26 @@ function RuleList({ rules, onToggle, onDelete, emptyMessage }: { rules: Reminder
               <p className="text-sm font-medium text-foreground">{triggerLabel(rule.triggerType, rule.daysOffset)}</p>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {rule.channels.map((ch) => (
-                  <span key={ch} className="rounded bg-blue-100 dark:bg-blue-900/30 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400 uppercase">{ch}</span>
+                  <span key={ch} className="rounded bg-blue-100 dark:bg-blue-900/30 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400 uppercase">{ch.replace('_', '-')}</span>
                 ))}
                 <span className="text-[10px] text-muted-foreground mx-0.5">&rarr;</span>
-                {rule.audienceRoles.map((role) => (
-                  <span key={role} className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{role}</span>
-                ))}
+                {rule.audienceRoles.map((entry) => {
+                  const isToken = entry.startsWith('@')
+                  return (
+                    <span
+                      key={entry}
+                      className={cn(
+                        'rounded px-1.5 py-0.5 text-[10px] font-medium',
+                        isToken
+                          ? 'bg-primary/10 text-primary border border-primary/20'
+                          : 'bg-muted text-muted-foreground'
+                      )}
+                      title={isToken ? `Special audience: ${TOKEN_LABEL[entry] ?? entry}` : `Role: ${entry}`}
+                    >
+                      {isToken ? (TOKEN_LABEL[entry] ?? entry) : entry}
+                    </span>
+                  )
+                })}
               </div>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -870,8 +1156,10 @@ function RuleList({ rules, onToggle, onDelete, emptyMessage }: { rules: Reminder
   )
 }
 
-function AddRuleForm({ triggerOptions, newRule, setNewRule, onSubmit, onCancel, isPending, toggleChannel, toggleRole }: {
+function AddRuleForm({ triggerOptions, availableRoles, newRule, setNewRule, onSubmit, onCancel, isPending, toggleChannel, toggleRole }: {
   triggerOptions: readonly { value: string; label: string }[]
+  /** Live portfolio role names — replaces the old hardcoded Admin/Finance/Loan Officer list. */
+  availableRoles: string[]
   newRule: { triggerType: string; daysOffset: number; channels: string[]; audienceRoles: string[] }
   setNewRule: React.Dispatch<React.SetStateAction<typeof newRule>>
   onSubmit: () => void
@@ -903,26 +1191,55 @@ function AddRuleForm({ triggerOptions, newRule, setNewRule, onSubmit, onCancel, 
       </div>
       <div>
         <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Channels</label>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-3">
           {CHANNELS.map((ch) => (
             <label key={ch} className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={newRule.channels.includes(ch)} onChange={() => setNewRule((r) => ({ ...r, channels: toggleChannel(r.channels, ch) }))} className="h-4 w-4 rounded border-input" />
-              <span className="text-sm capitalize">{ch}</span>
+              <span className="text-sm">{ch === 'in_app' ? 'In-app' : ch.charAt(0).toUpperCase() + ch.slice(1)}</span>
             </label>
           ))}
         </div>
       </div>
+
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Notify these roles</label>
-        <div className="flex flex-wrap gap-2">
-          {PORTFOLIO_ROLES.map((role) => (
-            <label key={role} className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={newRule.audienceRoles.includes(role)} onChange={() => setNewRule((r) => ({ ...r, audienceRoles: toggleRole(r.audienceRoles, role) }))} className="h-4 w-4 rounded border-input" />
-              <span className="text-sm">{role}</span>
+        <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Notify (special audiences)</label>
+        <p className="mb-2 text-[11px] text-muted-foreground">
+          Tokens resolve at fire time. Use these so reminders work even when no roles exist yet.
+        </p>
+        <div className="space-y-1.5">
+          {AUDIENCE_TOKENS.map((token) => (
+            <label key={token.value} className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newRule.audienceRoles.includes(token.value)}
+                onChange={() => setNewRule((r) => ({ ...r, audienceRoles: toggleRole(r.audienceRoles, token.value) }))}
+                className="mt-0.5 h-4 w-4 rounded border-input"
+              />
+              <span className="text-xs">
+                <span className="font-medium">{token.label}</span>
+                <span className="text-muted-foreground"> — {token.desc}</span>
+              </span>
             </label>
           ))}
         </div>
       </div>
+
+      <div>
+        <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Notify (roles)</label>
+        <div className="flex flex-wrap gap-2">
+          {availableRoles.length === 0 ? (
+            <p className="text-xs text-muted-foreground italic">No custom roles configured yet — use a special audience above.</p>
+          ) : (
+            availableRoles.map((role) => (
+              <label key={role} className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={newRule.audienceRoles.includes(role)} onChange={() => setNewRule((r) => ({ ...r, audienceRoles: toggleRole(r.audienceRoles, role) }))} className="h-4 w-4 rounded border-input" />
+                <span className="text-sm">{role}</span>
+              </label>
+            ))
+          )}
+        </div>
+      </div>
+
       <div className="flex gap-2 pt-1">
         <button onClick={onSubmit} disabled={newRule.channels.length === 0 || newRule.audienceRoles.length === 0 || isPending} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
           {isPending ? 'Adding...' : 'Add rule'}
@@ -937,6 +1254,7 @@ function AddRuleForm({ triggerOptions, newRule, setNewRule, onSubmit, onCancel, 
 
 function EventAlertsTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
+  const portfolioRoles = usePortfolioRoleNames(portfolioId)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editChannels, setEditChannels] = useState<string[]>([])
   const [editRoles, setEditRoles] = useState<string[]>([])
@@ -1004,12 +1322,25 @@ function EventAlertsTab({ portfolioId }: { portfolioId: string }) {
                   {existing && !isEditing && (
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       {existing.channels.map((ch) => (
-                        <span key={ch} className="rounded bg-blue-100 dark:bg-blue-900/30 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400 uppercase">{ch}</span>
+                        <span key={ch} className="rounded bg-blue-100 dark:bg-blue-900/30 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400 uppercase">{ch.replace('_', '-')}</span>
                       ))}
                       <span className="text-[10px] text-muted-foreground mx-0.5">&rarr;</span>
-                      {existing.audienceRoles.map((role) => (
-                        <span key={role} className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{role}</span>
-                      ))}
+                      {existing.audienceRoles.map((entry) => {
+                        const isToken = entry.startsWith('@')
+                        return (
+                          <span
+                            key={entry}
+                            className={cn(
+                              'rounded px-1.5 py-0.5 text-[10px] font-medium',
+                              isToken
+                                ? 'bg-primary/10 text-primary border border-primary/20'
+                                : 'bg-muted text-muted-foreground'
+                            )}
+                          >
+                            {isToken ? (TOKEN_LABEL[entry] ?? entry) : entry}
+                          </span>
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -1034,7 +1365,7 @@ function EventAlertsTab({ portfolioId }: { portfolioId: string }) {
                     </>
                   ) : (
                     <button
-                      onClick={() => createMutation.mutate({ triggerType: eventType.value, daysOffset: 0, channels: ['email'], audienceRoles: ['Admin'] })}
+                      onClick={() => createMutation.mutate({ triggerType: eventType.value, daysOffset: 0, channels: ['email', 'in_app'], audienceRoles: ['@portfolio_owner'] })}
                       className="rounded-md bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary hover:bg-primary/20"
                     >
                       Enable
@@ -1047,24 +1378,47 @@ function EventAlertsTab({ portfolioId }: { portfolioId: string }) {
                 <div className="mt-3 space-y-3 border-t border-border pt-3">
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Channels</label>
-                    <div className="flex gap-3">
+                    <div className="flex flex-wrap gap-3">
                       {CHANNELS.map((ch) => (
                         <label key={ch} className="flex items-center gap-2 cursor-pointer">
                           <input type="checkbox" checked={editChannels.includes(ch)} onChange={() => setEditChannels((c) => toggleChannel(c, ch))} className="h-4 w-4 rounded border-input" />
-                          <span className="text-sm capitalize">{ch}</span>
+                          <span className="text-sm">{ch === 'in_app' ? 'In-app' : ch.charAt(0).toUpperCase() + ch.slice(1)}</span>
                         </label>
                       ))}
                     </div>
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Notify these roles</label>
-                    <div className="flex flex-wrap gap-2">
-                      {PORTFOLIO_ROLES.map((role) => (
-                        <label key={role} className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={editRoles.includes(role)} onChange={() => setEditRoles((r) => toggleRole(r, role))} className="h-4 w-4 rounded border-input" />
-                          <span className="text-sm">{role}</span>
+                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Notify (special audiences)</label>
+                    <div className="space-y-1.5">
+                      {AUDIENCE_TOKENS.map((token) => (
+                        <label key={token.value} className="flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editRoles.includes(token.value)}
+                            onChange={() => setEditRoles((r) => toggleRole(r, token.value))}
+                            className="mt-0.5 h-4 w-4 rounded border-input"
+                          />
+                          <span className="text-xs">
+                            <span className="font-medium">{token.label}</span>
+                            <span className="text-muted-foreground"> — {token.desc}</span>
+                          </span>
                         </label>
                       ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Notify (roles)</label>
+                    <div className="flex flex-wrap gap-2">
+                      {portfolioRoles.length === 0 ? (
+                        <p className="text-xs text-muted-foreground italic">No custom roles configured yet — use a special audience above.</p>
+                      ) : (
+                        portfolioRoles.map((role) => (
+                          <label key={role} className="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" checked={editRoles.includes(role)} onChange={() => setEditRoles((r) => toggleRole(r, role))} className="h-4 w-4 rounded border-input" />
+                            <span className="text-sm">{role}</span>
+                          </label>
+                        ))
+                      )}
                     </div>
                   </div>
                   <button
@@ -1118,6 +1472,13 @@ function tierToVisibility(tier: string): VisibilityKey {
   return 'visible'
 }
 
+interface RoleTemplate {
+  key: string
+  name: string
+  description: string
+  permissions: Record<string, any>
+}
+
 export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
@@ -1125,6 +1486,11 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
   const [dirty, setDirty] = useState(false)
   const [localPerms, setLocalPerms] = useState<Record<string, any>>({})
   const [initialized, setInitialized] = useState(false)
+  // Role-management UI state
+  const [showAddRoleModal, setShowAddRoleModal] = useState(false)
+  const [renamingRoleId, setRenamingRoleId] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState({ name: '', description: '' })
+  const [deleteConfirmRoleId, setDeleteConfirmRoleId] = useState<string | null>(null)
 
   const rolesQuery = useQuery({
     queryKey: ['portfolio-roles', portfolioId],
@@ -1145,6 +1511,48 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
       toast.success('Permissions saved')
     },
     onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to save'),
+  })
+
+  const templatesQuery = useQuery({
+    queryKey: ['portfolio-role-templates', portfolioId],
+    queryFn: () => apiClient.get<ApiResponse<RoleTemplate[]>>(`/portfolios/${portfolioId}/roles/templates`).then((r) => r.data.data),
+  })
+
+  const createMutation = useMutation({
+    mutationFn: (body: { name: string; description?: string; templateKey?: string }) =>
+      apiClient.post<ApiResponse<RoleData>>(`/portfolios/${portfolioId}/roles`, body).then((r) => r.data.data),
+    onSuccess: (newRole) => {
+      queryClient.invalidateQueries({ queryKey: ['portfolio-roles', portfolioId] })
+      setShowAddRoleModal(false)
+      setSelectedRoleId(newRole.id)
+      toast.success('Role created')
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to create role'),
+  })
+
+  const renameMutation = useMutation({
+    mutationFn: ({ roleId, name, description }: { roleId: string; name?: string; description?: string }) =>
+      apiClient.patch<ApiResponse<RoleData>>(`/portfolios/${portfolioId}/roles/${roleId}`, { name, description }).then((r) => r.data.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['portfolio-roles', portfolioId] })
+      setRenamingRoleId(null)
+      toast.success('Role updated')
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to rename role'),
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: (roleId: string) =>
+      apiClient.delete(`/portfolios/${portfolioId}/roles/${roleId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['portfolio-roles', portfolioId] })
+      setDeleteConfirmRoleId(null)
+      // If the deleted role was selected, clear selection so the next render picks a fresh one.
+      setSelectedRoleId(null)
+      setInitialized(false)
+      toast.success('Role deleted')
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to delete role'),
   })
 
   const roles = rolesQuery.data ?? []
@@ -1215,22 +1623,107 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
         </p>
       </div>
 
-      {/* Role selector */}
-      <div className="flex flex-wrap gap-2">
-        {roles.map((role) => (
-          <button
-            key={role.id}
-            onClick={() => selectRole(role.id)}
-            className={cn(
-              'rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
-              selectedRoleId === role.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {role.name}
-            {role.isSystem && <span className="ml-1 opacity-60">·</span>}
-          </button>
-        ))}
+      {/* Role selector — system roles show a lock; custom roles get edit + delete icons.
+          + Add Role button at the end opens the template-picker modal. */}
+      <div className="flex flex-wrap items-center gap-2">
+        {roles.map((role) => {
+          const isSelected = selectedRoleId === role.id
+          return (
+            <div
+              key={role.id}
+              className={cn(
+                'group inline-flex items-center gap-1 rounded-full px-1 py-0.5 transition-colors',
+                isSelected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <button
+                onClick={() => selectRole(role.id)}
+                className="rounded-full px-2.5 py-1 text-xs font-medium"
+              >
+                {role.name}
+              </button>
+              {role.isSystem ? (
+                <Lock className={cn('h-3 w-3 mr-1.5', isSelected ? 'text-primary-foreground/70' : 'text-muted-foreground/60')} />
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setRenamingRoleId(role.id)
+                      setRenameDraft({ name: role.name, description: role.description ?? '' })
+                    }}
+                    className={cn(
+                      'rounded-full p-1 opacity-0 transition-opacity group-hover:opacity-100',
+                      isSelected ? 'hover:bg-primary-foreground/20' : 'hover:bg-foreground/10'
+                    )}
+                    title="Rename role"
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setDeleteConfirmRoleId(role.id)
+                    }}
+                    className={cn(
+                      'mr-0.5 rounded-full p-1 opacity-0 transition-opacity group-hover:opacity-100',
+                      isSelected ? 'hover:bg-destructive/30 text-primary-foreground' : 'hover:bg-destructive/15 hover:text-destructive'
+                    )}
+                    title="Delete role"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </>
+              )}
+            </div>
+          )
+        })}
+        <button
+          type="button"
+          onClick={() => setShowAddRoleModal(true)}
+          className="inline-flex items-center gap-1 rounded-full border border-dashed border-input px-3 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary hover:text-primary"
+        >
+          <Plus className="h-3 w-3" /> Add role
+        </button>
       </div>
+
+      {showAddRoleModal && (
+        <AddRoleModal
+          templates={templatesQuery.data ?? []}
+          isPending={createMutation.isPending}
+          onCancel={() => setShowAddRoleModal(false)}
+          onCreate={(body) => createMutation.mutate(body)}
+        />
+      )}
+
+      {renamingRoleId && (() => {
+        const target = roles.find((r) => r.id === renamingRoleId)
+        if (!target) return null
+        return (
+          <RenameRoleModal
+            initialName={renameDraft.name}
+            initialDescription={renameDraft.description}
+            isPending={renameMutation.isPending}
+            onCancel={() => setRenamingRoleId(null)}
+            onSave={(name, description) => renameMutation.mutate({ roleId: renamingRoleId, name, description })}
+          />
+        )
+      })()}
+
+      {deleteConfirmRoleId && (() => {
+        const target = roles.find((r) => r.id === deleteConfirmRoleId)
+        if (!target) return null
+        return (
+          <DeleteRoleConfirm
+            roleName={target.name}
+            isPending={deleteMutation.isPending}
+            onCancel={() => setDeleteConfirmRoleId(null)}
+            onConfirm={() => deleteMutation.mutate(deleteConfirmRoleId)}
+          />
+        )
+      })()}
 
       {selectedRole && (
         <>
@@ -1380,6 +1873,206 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
           )}
         </>
       )}
+    </div>
+  )
+}
+
+/* ─── Role-management modals ─── */
+
+function AddRoleModal({
+  templates, isPending, onCancel, onCreate,
+}: {
+  templates: RoleTemplate[]
+  isPending: boolean
+  onCancel: () => void
+  onCreate: (body: { name: string; description?: string; templateKey?: string }) => void
+}) {
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [templateKey, setTemplateKey] = useState<string>('')
+  const canSubmit = name.trim().length > 0 && !isPending
+
+  // When a template is picked, pre-fill name + description so the user sees what they're creating.
+  // They can override either before submitting.
+  const onTemplateChange = (key: string) => {
+    setTemplateKey(key)
+    if (key) {
+      const t = templates.find((x) => x.key === key)
+      if (t) {
+        if (!name.trim()) setName(t.name)
+        if (!description.trim()) setDescription(t.description)
+      }
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
+      <div className="relative my-12 w-full max-w-lg animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg">
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">Add Role</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Create a custom role from scratch or start from a template.</p>
+          </div>
+          <button onClick={onCancel} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-5 space-y-4">
+          <div>
+            <label className="mb-1 block text-sm font-medium">Start from</label>
+            <select
+              value={templateKey}
+              onChange={(e) => onTemplateChange(e.target.value)}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Empty (configure permissions yourself)</option>
+              {templates.map((t) => (
+                <option key={t.key} value={t.key}>{t.name}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Templates seed sensible defaults you can edit afterwards. Repayments Officer and Loan Officer
+              maintain separation of duties — pick neither to start blank.
+            </p>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium">Name</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={50}
+              autoFocus
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              placeholder="e.g. Branch Manager"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium">Description <span className="font-normal text-muted-foreground/60">(optional)</span></label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              placeholder="What does this role do?"
+            />
+          </div>
+        </div>
+
+        <div className="mt-6 flex justify-end gap-2 border-t pt-4">
+          <button type="button" onClick={onCancel} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">Cancel</button>
+          <button
+            type="button"
+            disabled={!canSubmit}
+            onClick={() => onCreate({
+              name: name.trim(),
+              description: description.trim() || undefined,
+              templateKey: templateKey || undefined,
+            })}
+            className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          >
+            {isPending ? 'Creating…' : 'Create role'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function RenameRoleModal({
+  initialName, initialDescription, isPending, onCancel, onSave,
+}: {
+  initialName: string
+  initialDescription: string
+  isPending: boolean
+  onCancel: () => void
+  onSave: (name: string, description: string) => void
+}) {
+  const [name, setName] = useState(initialName)
+  const [description, setDescription] = useState(initialDescription)
+  const dirty = name.trim() !== initialName.trim() || description.trim() !== initialDescription.trim()
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
+      <div className="relative my-12 w-full max-w-lg animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg">
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">Edit Role</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Display name + description only. Permissions are edited in the main panel.</p>
+          </div>
+          <button onClick={onCancel} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-5 space-y-4">
+          <div>
+            <label className="mb-1 block text-sm font-medium">Name</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={50}
+              autoFocus
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium">Description <span className="font-normal text-muted-foreground/60">(optional)</span></label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="mt-6 flex justify-end gap-2 border-t pt-4">
+          <button type="button" onClick={onCancel} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">Cancel</button>
+          <button
+            type="button"
+            disabled={!dirty || isPending || !name.trim()}
+            onClick={() => onSave(name.trim(), description.trim())}
+            className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          >
+            {isPending ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function DeleteRoleConfirm({
+  roleName, isPending, onCancel, onConfirm,
+}: {
+  roleName: string
+  isPending: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
+      <div className="relative my-20 w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg">
+        <h2 className="text-lg font-semibold">Delete role?</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          You're about to delete <strong>{roleName}</strong>. If any members are still assigned to this role,
+          the server will block the delete and ask you to reassign them first.
+        </p>
+        <div className="mt-6 flex justify-end gap-2 border-t pt-4">
+          <button type="button" onClick={onCancel} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">Cancel</button>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={onConfirm}
+            className="inline-flex h-9 items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
+          >
+            {isPending ? 'Deleting…' : 'Delete role'}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -1858,27 +2551,35 @@ function DocumentTemplatesTab({ portfolioId }: { portfolioId: string }) {
 /* ─── Notification Channels Tab ─── */
 
 const PLATFORM_CHANNELS = [
-  { key: 'email', label: 'Email', desc: 'Receive alerts and reports via email. Requires a verified email address for each member.' },
-  { key: 'sms', label: 'SMS', desc: 'Text message alerts for time-sensitive notifications like overdue repayments and urgent tasks.' },
-  { key: 'whatsapp', label: 'WhatsApp', desc: 'Receive notifications via WhatsApp. Requires members to have WhatsApp-enabled phone numbers.' },
-  { key: 'in_app', label: 'In-App Push', desc: 'Real-time notifications inside the RepayIntel dashboard. Always available when logged in.' },
+  { key: 'email', label: 'Email', required: true, desc: 'Critical alerts and reports are always sent by email. Requires a verified email address for each member.' },
+  { key: 'in_app', label: 'In-App Push', required: true, desc: 'Real-time notifications inside the RepayIntel dashboard. Always on when members are logged in.' },
+  { key: 'sms', label: 'SMS', required: false, desc: 'Text message alerts for time-sensitive notifications like overdue repayments and urgent tasks.' },
+  { key: 'whatsapp', label: 'WhatsApp', required: false, desc: 'Receive notifications via WhatsApp. Requires members to have WhatsApp-enabled phone numbers.' },
 ] as const
+
+const REQUIRED_CHANNELS: string[] = PLATFORM_CHANNELS.filter((c) => c.required).map((c) => c.key)
 
 function NotificationChannelsTab() {
   const { data: tenant } = useTenantInfo()
   const queryClient = useQueryClient()
   const [saving, setSaving] = useState(false)
 
-  // Parse current channels from tenant
-  const currentChannels = (() => {
-    const ch = tenant?.notificationChannel ?? 'email'
-    if (ch === 'both' || ch === 'sms_email') return ['email', 'sms']
-    return ch.split(',').map((c) => c.trim()).filter(Boolean)
-  })()
+  // Parse the saved channel list and force-include the required ones — this makes the toggle
+  // state match reality even on tenants whose persisted value pre-dated email/in-app being
+  // non-optional. The next save normalises the DB row.
+  const currentChannels = useMemo(() => {
+    const raw = tenant?.notificationChannel ?? ''
+    const legacy = raw === 'both' || raw === 'sms_email' ? ['email', 'sms'] : raw.split(',').map((c) => c.trim()).filter(Boolean)
+    return Array.from(new Set([...REQUIRED_CHANNELS, ...legacy]))
+  }, [tenant?.notificationChannel])
 
   const [enabled, setEnabled] = useState<string[]>(currentChannels)
 
+  // Re-sync when the tenant query lands or the tenant changes.
+  useEffect(() => { setEnabled(currentChannels) }, [currentChannels])
+
   const toggle = (key: string) => {
+    if (REQUIRED_CHANNELS.includes(key)) return // can't disable required channels
     setEnabled((prev) => prev.includes(key) ? prev.filter((c) => c !== key) : [...prev, key])
   }
 
@@ -1887,7 +2588,10 @@ function NotificationChannelsTab() {
   const handleSave = async () => {
     setSaving(true)
     try {
-      await tenantApi.update({ notificationChannel: enabled.join(',') })
+      // Defensive normalisation — required channels are always persisted, regardless of any local
+      // state weirdness.
+      const toPersist = Array.from(new Set([...REQUIRED_CHANNELS, ...enabled])).join(',')
+      await tenantApi.update({ notificationChannel: toPersist })
       queryClient.invalidateQueries({ queryKey: queryKeys.tenant.current })
       toast.success('Notification channels updated')
     } catch (err: any) {
@@ -1900,33 +2604,53 @@ function NotificationChannelsTab() {
   return (
     <div className="space-y-5">
       <div>
-        <h3 className="text-sm font-semibold text-foreground">Notification Channels</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Choose which delivery channels are available for reminders and event alerts in this portfolio. Disabled channels won't be used even if selected in reminder rules.
+        <p className="text-xs text-muted-foreground">
+          Choose which delivery channels are available for reminders and event alerts in this portfolio.
+          Email and In-App Push are always on — required for critical alerts and audit trail.
         </p>
       </div>
 
       <div className="space-y-2">
         {PLATFORM_CHANNELS.map((channel) => {
           const isOn = enabled.includes(channel.key)
+          const required = channel.required
           return (
-            <div key={channel.key} className={cn('rounded-lg border bg-card px-4 py-4 transition-opacity', !isOn && 'opacity-60')}>
+            <div key={channel.key} className={cn('rounded-lg border bg-card px-4 py-4 transition-opacity', !isOn && !required && 'opacity-60')}>
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground">{channel.label}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-medium text-foreground">{channel.label}</p>
+                    {required && (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground">
+                        <Lock className="h-3 w-3" /> Required
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">{channel.desc}</p>
                 </div>
-                <button
-                  onClick={() => toggle(channel.key)}
-                  className={cn(
-                    'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors',
-                    isOn ? 'bg-primary' : 'bg-muted'
-                  )}
-                  role="switch"
-                  aria-checked={isOn}
-                >
-                  <span className={cn('pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform', isOn ? 'translate-x-5' : 'translate-x-0')} />
-                </button>
+                {required ? (
+                  <span
+                    className="relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent bg-primary opacity-70 cursor-not-allowed"
+                    role="switch"
+                    aria-checked={true}
+                    aria-disabled={true}
+                    title="Required — cannot be disabled"
+                  >
+                    <span className="pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full bg-white shadow-sm" />
+                  </span>
+                ) : (
+                  <button
+                    onClick={() => toggle(channel.key)}
+                    className={cn(
+                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors',
+                      isOn ? 'bg-primary' : 'bg-muted'
+                    )}
+                    role="switch"
+                    aria-checked={isOn}
+                  >
+                    <span className={cn('pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform', isOn ? 'translate-x-5' : 'translate-x-0')} />
+                  </button>
+                )}
               </div>
             </div>
           )
@@ -1984,22 +2708,15 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmar
   }
 
   return (
-    <div className="rounded-xl bg-gradient-to-r from-primary/10 to-primary/5 p-[1px]">
-      <div className="rounded-xl bg-card p-5">
-        <div className="flex items-start justify-between">
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2">
-              Budget Allocation
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1">How this portfolio contributes to your overall financial picture</p>
-          </div>
-          {!editing && (
-            <button onClick={handleEdit} className="text-xs text-primary hover:underline flex items-center gap-1">
-              <Pencil className="h-3 w-3" />
-              Edit
-            </button>
-          )}
+    <div>
+      {!editing && (
+        <div className="flex justify-end mb-3">
+          <button onClick={handleEdit} className="text-xs text-primary hover:underline flex items-center gap-1">
+            <Pencil className="h-3 w-3" />
+            Edit
+          </button>
         </div>
+      )}
       {!editing ? (
         <div className="grid grid-cols-3 gap-6 mt-4">
           <div>
@@ -2057,7 +2774,6 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmar
           </div>
         </div>
       )}
-      </div>
     </div>
   )
 }
@@ -2094,19 +2810,44 @@ function timeAgo(dateStr: string): string {
 interface MemberRowProps {
   member: Member
   portfolioId: string
+  /** Live list of role names this portfolio supports — used by the Change Role submenu. */
+  availableRoles: string[]
   onSuspend: () => void
   onRemove: () => void
   onResendInvite: () => void
   onReassignRole: (role: string) => void
 }
 
-function MemberRow({ member, portfolioId, onSuspend, onRemove, onResendInvite, onReassignRole }: MemberRowProps) {
+function MemberRow({ member, portfolioId, availableRoles, onSuspend, onRemove, onResendInvite, onReassignRole }: MemberRowProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [roleMenuOpen, setRoleMenuOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  // Coordinates for the portal-mounted menu, computed from the trigger button when opened.
+  // Using a portal + viewport coordinates is the only reliable way to escape the outer
+  // PortfolioSettings card's overflow-hidden, which otherwise clips this dropdown.
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null)
   const displayName = `${member.firstName} ${member.lastName}`.trim() || member.email
   const isPending = member.status === 'Pending'
   const isSuspended = member.status === 'Suspended'
   const joinLabel = isPending ? `Invited ${timeAgo(member.joinedAt)}` : `Joined ${timeAgo(member.joinedAt)}`
+
+  const openMenu = () => {
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if (rect) {
+      // Conservative menu-height estimate covering the worst case (Change role + Resend invite +
+      // Suspend + divider + Remove ≈ 5 items at ~32px each + padding). When dropping below would
+      // clip the bottom edge, flip the menu above the trigger. Clamps top so it never goes
+      // negative on tiny viewports — falls back to "best effort" rather than perfectly placed.
+      const estimatedHeight = 200
+      const wouldOverflowBelow = rect.bottom + estimatedHeight > window.innerHeight
+      const top = wouldOverflowBelow
+        ? Math.max(8, rect.top - estimatedHeight - 4)
+        : rect.bottom + 4
+      setMenuPos({ top, right: window.innerWidth - rect.right })
+    }
+    setMenuOpen(true)
+  }
+  const closeMenu = () => { setMenuOpen(false); setRoleMenuOpen(false) }
 
   return (
     <div className="flex items-center justify-between px-4 py-3">
@@ -2136,19 +2877,28 @@ function MemberRow({ member, portfolioId, onSuspend, onRemove, onResendInvite, o
         </div>
       </div>
       <div className="flex items-center gap-2 shrink-0">
-        <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{member.role}</span>
+        {/* Owner already shows the prominent "Owner" badge near their name; the role pill here
+            would just say "Admin" redundantly (or worse, a stale role name from before the
+            tenant-Owner-only refactor). Skip it for Owner rows. */}
+        {!member.isOwner && (
+          <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{member.role}</span>
+        )}
         {!member.isOwner && (
           <div className="relative">
             <button
-              onClick={() => setMenuOpen(!menuOpen)}
+              ref={triggerRef}
+              onClick={() => menuOpen ? closeMenu() : openMenu()}
               className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <MoreVertical className="h-4 w-4" />
             </button>
-            {menuOpen && (
+            {menuOpen && menuPos && createPortal(
               <>
-                <div className="fixed inset-0 z-40" onClick={() => { setMenuOpen(false); setRoleMenuOpen(false) }} />
-                <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded-md border border-border bg-popover py-1 shadow-md">
+                <div className="fixed inset-0 z-[60]" onClick={closeMenu} />
+                <div
+                  className="fixed z-[70] w-48 rounded-md border border-border bg-popover py-1 shadow-md"
+                  style={{ top: menuPos.top, right: menuPos.right }}
+                >
                   {/* Reassign role */}
                   <div className="relative">
                     <button
@@ -2163,10 +2913,12 @@ function MemberRow({ member, portfolioId, onSuspend, onRemove, onResendInvite, o
                     </button>
                     {roleMenuOpen && (
                       <div className="absolute right-full top-0 mr-1 w-40 rounded-md border border-border bg-popover py-1 shadow-md">
-                        {PORTFOLIO_ROLES.map((role) => (
+                        {availableRoles.length === 0 ? (
+                          <div className="px-3 py-1.5 text-xs text-muted-foreground">No roles configured</div>
+                        ) : availableRoles.map((role) => (
                           <button
                             key={role}
-                            onClick={() => { setMenuOpen(false); setRoleMenuOpen(false); if (role !== member.role) onReassignRole(role) }}
+                            onClick={() => { closeMenu(); if (role !== member.role) onReassignRole(role) }}
                             className={cn(
                               'flex w-full items-center px-3 py-1.5 text-xs hover:bg-accent',
                               role === member.role ? 'text-primary font-medium' : 'text-muted-foreground hover:text-foreground'
@@ -2183,7 +2935,7 @@ function MemberRow({ member, portfolioId, onSuspend, onRemove, onResendInvite, o
                   {/* Resend invite — only for pending */}
                   {isPending && (
                     <button
-                      onClick={() => { setMenuOpen(false); onResendInvite() }}
+                      onClick={() => { closeMenu(); onResendInvite() }}
                       className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
@@ -2192,7 +2944,7 @@ function MemberRow({ member, portfolioId, onSuspend, onRemove, onResendInvite, o
                   )}
 
                   <button
-                    onClick={() => { setMenuOpen(false); onSuspend() }}
+                    onClick={() => { closeMenu(); onSuspend() }}
                     className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
                     <UserMinus className="h-3.5 w-3.5" />
@@ -2202,14 +2954,15 @@ function MemberRow({ member, portfolioId, onSuspend, onRemove, onResendInvite, o
                   <div className="my-1 border-t border-border" />
 
                   <button
-                    onClick={() => { setMenuOpen(false); onRemove() }}
+                    onClick={() => { closeMenu(); onRemove() }}
                     className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-red-600 hover:bg-accent"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Remove
                   </button>
                 </div>
-              </>
+              </>,
+              document.body
             )}
           </div>
         )}

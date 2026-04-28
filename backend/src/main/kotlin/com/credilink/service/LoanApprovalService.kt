@@ -30,6 +30,7 @@ class LoanApprovalService(
     private val auditService: AuditService,
     private val notificationService: NotificationService,
     private val portfolioMemberRepository: PortfolioMemberRepository,
+    private val eventAlertService: EventAlertService,
 ) {
 
     @Transactional(readOnly = true)
@@ -101,8 +102,21 @@ class LoanApprovalService(
             description = "Submitted loan ${loan.loanCode} for approval",
         )
 
-        // Notify eligible approvers (excluding creator)
+        // Notify eligible approvers (excluding creator) — direct, unconditional
         notifyApprovers(loan, tenantId, portfolio.id!!, portfolio.eligibleApproverRoles, excludeUserId = auth.userId)
+
+        // Configurable broadcast — Owner (or anyone they add to this event) gets a heads-up
+        eventAlertService.fire(
+            eventType = "EVENT_LOAN_SUBMITTED_FOR_APPROVAL",
+            tenantId = tenantId,
+            portfolioId = portfolio.id!!,
+            title = "Loan ${loan.loanCode} submitted for approval",
+            message = "${portfolio.requiredApprovers} approver(s) needed before activation.",
+            referenceType = "Loan",
+            referenceId = loan.id,
+            loanCreatedBy = loan.createdBy,
+            loanAssignedTo = loan.assignedTo,
+        )
 
         return getApprovals(loanId, tenantId)
     }
@@ -193,8 +207,43 @@ class LoanApprovalService(
             description = "${decision.name} loan ${loan.loanCode}${if (!comment.isNullOrBlank()) ": $comment" else ""}",
         )
 
-        // Notify creator of the decision
+        // Notify creator of the decision (direct, unconditional)
         notifyCreator(loan, decision, comment, tenantId, portfolio.requiredApprovers)
+
+        // Configurable broadcast — fires per decision; for APPROVED only the final approval
+        // (quorum reached) fires the event so subscribers don't get pinged on every partial
+        // signature.
+        when (decision) {
+            ApprovalDecision.APPROVED -> {
+                val approvedCount = approvalRepository.countByLoanIdAndDecision(loan.id!!, ApprovalDecision.APPROVED).toInt()
+                if (approvedCount >= portfolio.requiredApprovers) {
+                    eventAlertService.fire(
+                        eventType = "EVENT_LOAN_APPROVED",
+                        tenantId = tenantId,
+                        portfolioId = portfolio.id!!,
+                        title = "Loan ${loan.loanCode} fully approved",
+                        message = "All ${portfolio.requiredApprovers} required approver(s) have signed off — ready to activate.",
+                        referenceType = "Loan",
+                        referenceId = loan.id,
+                        loanCreatedBy = loan.createdBy,
+                        loanAssignedTo = loan.assignedTo,
+                    )
+                }
+            }
+            ApprovalDecision.REJECTED -> {
+                eventAlertService.fire(
+                    eventType = "EVENT_LOAN_REJECTED",
+                    tenantId = tenantId,
+                    portfolioId = portfolio.id!!,
+                    title = "Loan ${loan.loanCode} rejected",
+                    message = comment?.takeIf { it.isNotBlank() } ?: "No reason provided.",
+                    referenceType = "Loan",
+                    referenceId = loan.id,
+                    loanCreatedBy = loan.createdBy,
+                    loanAssignedTo = loan.assignedTo,
+                )
+            }
+        }
 
         return getApprovals(loanId, tenantId)
     }

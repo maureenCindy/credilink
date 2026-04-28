@@ -50,7 +50,8 @@ class StaffPermissionService(
     @Transactional(readOnly = true)
     fun getUserPermissions(userId: UUID, tenantId: UUID, role: String): UserPermissionsResponse {
         // OWNER (or tenant owner whose role resolved to a portfolio role) gets full access.
-        if (role == "OWNER" || isTenantOwner(userId, tenantId)) {
+        // Case-insensitive — auth.role can be "OWNER" (IAM authority) or "Owner" (resolver).
+        if (role.equals("OWNER", ignoreCase = true) || isTenantOwner(userId, tenantId)) {
             return UserPermissionsResponse(
                 role = role,
                 isFullAccess = true,
@@ -115,9 +116,12 @@ class StaffPermissionService(
      */
     @Transactional(readOnly = true)
     fun hasAccess(userId: UUID, tenantId: UUID, role: String, entity: String, action: String): Boolean {
-        if (role == "OWNER") return true
+        // Owner short-circuit — case-insensitive because the role string can come from two
+        // sources with different casing: IAM authorities ("OWNER" after ROLE_ stripping) vs
+        // the portfolio-role resolver which returns "Owner" (display-friendly).
+        if (role.equals("OWNER", ignoreCase = true)) return true
 
-        // Tenant-owner bypass — authoritative regardless of portfolio role.
+        // Tenant-owner bypass — authoritative regardless of portfolio role string.
         try {
             val tenant = tenantRepository.findById(tenantId).orElse(null)
             if (tenant?.ownerUserId == userId) return true
@@ -176,6 +180,15 @@ class StaffPermissionService(
      */
     @Transactional(readOnly = true)
     fun getResponseShaper(userId: UUID, tenantId: UUID, role: String): ResponseShaper {
+        // Owner short-circuit — same logic as hasAccess. Without this, an Owner with no IAM
+        // scoped role (the new model: Owners don't get a portfolio_member row) would resolve
+        // to a "none" shaper and every list endpoint would mask all fields → empty list in UI.
+        if (role.equals("OWNER", ignoreCase = true)) return ResponseShaper.OWNER_BYPASS
+        try {
+            val tenant = tenantRepository.findById(tenantId).orElse(null)
+            if (tenant?.ownerUserId == userId) return ResponseShaper.OWNER_BYPASS
+        } catch (_: Exception) { /* fall through */ }
+
         // Resolve scope from current request's X-Portfolio-Id header
         val scopeId = resolveScopeFromRequest(tenantId)
 

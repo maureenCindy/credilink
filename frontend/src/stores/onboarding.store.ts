@@ -109,8 +109,8 @@ const defaultStaffGroups: StaffGroup[] = [
     featureAccess: {
       lenders:  { enabled: true,  actions: ['View List', 'View Profile'] },
       loans:      { enabled: true,  actions: ['View List', 'View Detail', 'Create', 'Edit', 'Change Status'] },
-      repayments: { enabled: true,  actions: ['View Schedule', 'Record Payment', 'Upload Proof', 'View Documents'] },
-      payments:   { enabled: true,  actions: ['View'] },
+      repayments: { enabled: true,  actions: ['View Schedule', 'Upload Proof', 'View Documents'] },
+      payments:   { enabled: true,  actions: ['View', 'Record Payment'] },
       tasks:      { enabled: true,  actions: ['View Own', 'Create', 'Mark Complete'] },
       reports:    { enabled: false, actions: [] },
       auditlogs:  { enabled: false, actions: [] },

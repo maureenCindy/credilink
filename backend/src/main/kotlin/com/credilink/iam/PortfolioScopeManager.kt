@@ -15,6 +15,7 @@ import jakarta.persistence.EntityManager
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.util.UUID
@@ -42,11 +43,17 @@ class PortfolioScopeManager(
     companion object {
         const val SCOPE_TYPE = "portfolio"
 
-        val ROLE_MAP = mapOf(
-            "Admin" to "portfolio-admin",
-            "Finance" to "portfolio-finance",
-            "Loan Officer" to "portfolio-loan-officer"
-        )
+        // ROLE_MAP used to be hardcoded (Admin/Finance/Loan Officer). The mapping now lives on
+        // portfolio_roles.iam_role_name so the Owner can create custom roles and each gets its
+        // own IAM companion role. Keep these constants only as the *seed-time* names for
+        // backwards compatibility with existing tenants whose iam_role_name was backfilled to
+        // these strings; new custom roles use generateIamRoleName() instead.
+        const val LEGACY_ADMIN_IAM_NAME = "portfolio-admin"
+        const val LEGACY_FINANCE_IAM_NAME = "portfolio-finance"
+        const val LEGACY_LOAN_OFFICER_IAM_NAME = "portfolio-loan-officer"
+
+        /** Mints a stable, unique IAM role name for a newly-created portfolio role. */
+        fun generateIamRoleName(): String = "portfolio-role-${UUID.randomUUID().toString().take(8)}"
 
         val RESOURCES = mapOf(
             "loans" to "Loans",
@@ -231,10 +238,18 @@ class PortfolioScopeManager(
         null
     }
 
-    @Transactional
-    fun assignScopedRole(tenantId: UUID, portfolioId: UUID, userId: UUID, portfolioRoleName: String) {
-        val iamRoleName = ROLE_MAP[portfolioRoleName]
-            ?: throw IllegalArgumentException("Unknown portfolio role: $portfolioRoleName")
+    /**
+     * Caller passes the IAM role name directly (looked up from portfolio_roles.iam_role_name) —
+     * the legacy hardcoded ROLE_MAP indirection is gone. Custom roles get their iam_role_name at
+     * creation; existing rows were backfilled via V31 migration.
+     *
+     * REQUIRES_NEW: IAM library calls have their own @Transactional layer; if they throw mid-call
+     * the inner tx is marked rollback-only. Without REQUIRES_NEW, that poisoned state propagates
+     * to the caller's tx and triggers UnexpectedRollbackException at commit. Running in a fresh
+     * tx isolates IAM failures from the caller's domain writes.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun assignScopedRole(tenantId: UUID, portfolioId: UUID, userId: UUID, iamRoleName: String) {
         val scope = scopeService.findByExternalId(tenantId, SCOPE_TYPE, portfolioId.toString())
             ?: throw IllegalStateException("No IAM scope for portfolio $portfolioId")
         val roleId = findRoleIdByName(tenantId, iamRoleName)
@@ -248,9 +263,8 @@ class PortfolioScopeManager(
         }
     }
 
-    @Transactional
-    fun removeScopedRole(tenantId: UUID, portfolioId: UUID, userId: UUID, portfolioRoleName: String) {
-        val iamRoleName = ROLE_MAP[portfolioRoleName] ?: return
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun removeScopedRole(tenantId: UUID, portfolioId: UUID, userId: UUID, iamRoleName: String) {
         val scope = scopeService.findByExternalId(tenantId, SCOPE_TYPE, portfolioId.toString()) ?: return
         val roleId = findRoleIdByName(tenantId, iamRoleName) ?: return
         try {
@@ -260,10 +274,34 @@ class PortfolioScopeManager(
         }
     }
 
-    @Transactional
-    fun reassignScopedRole(tenantId: UUID, portfolioId: UUID, userId: UUID, oldRoleName: String, newRoleName: String) {
-        removeScopedRole(tenantId, portfolioId, userId, oldRoleName)
-        assignScopedRole(tenantId, portfolioId, userId, newRoleName)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun reassignScopedRole(tenantId: UUID, portfolioId: UUID, userId: UUID, oldIamRoleName: String, newIamRoleName: String) {
+        removeScopedRole(tenantId, portfolioId, userId, oldIamRoleName)
+        assignScopedRole(tenantId, portfolioId, userId, newIamRoleName)
+    }
+
+    /** Creates an IAM role (idempotent) at runtime when a new portfolio role is created. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun createIamRoleForPortfolioRole(tenantId: UUID, iamRoleName: String): UUID {
+        return ensureInTx { ensureRole(tenantId, iamRoleName) }
+            ?: throw IllegalStateException("Failed to create IAM role $iamRoleName for tenant $tenantId")
+    }
+
+    /** Removes an IAM role and any role-permission rows pointing at it (best-effort). */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun deleteIamRole(tenantId: UUID, iamRoleName: String) {
+        val roleId = findRoleIdByName(tenantId, iamRoleName) ?: return
+        try {
+            entityManager.createNativeQuery(
+                "DELETE FROM iam_role_permissions WHERE role_id = :rid"
+            ).setParameter("rid", roleId).executeUpdate()
+            entityManager.createNativeQuery(
+                "DELETE FROM iam_roles WHERE id = :rid"
+            ).setParameter("rid", roleId).executeUpdate()
+            log.info("Deleted IAM role '{}' for tenant {}", iamRoleName, tenantId)
+        } catch (e: Exception) {
+            log.warn("Failed to delete IAM role '{}': {}", iamRoleName, e.message)
+        }
     }
 
     /**

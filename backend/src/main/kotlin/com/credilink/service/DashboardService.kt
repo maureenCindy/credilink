@@ -256,7 +256,7 @@ class DashboardService(
         val taskStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS, TaskStatus.PENDING)
 
         // 1. TASK events — scoped by role
-        val tasks = if (role == "OWNER") {
+        val tasks = if (role.equals("OWNER", ignoreCase = true)) {
             taskRepository.findLeafTasksByTenantIdAndDueDateBetweenAndStatusIn(tenantId, taskStatuses, start, end)
         } else {
             val userTasks = taskRepository.findLeafTasksByAssignedToAndTenantIdAndDueDateBetweenAndStatusIn(

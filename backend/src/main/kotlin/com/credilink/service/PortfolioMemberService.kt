@@ -225,19 +225,25 @@ class PortfolioMemberService(
         if (tenant.ownerUserId == member.userId) {
             throw IllegalStateException("Cannot reassign the portfolio owner's role")
         }
-        val oldRoleName = member.portfolioRole?.name
+        val oldIamRoleName = member.portfolioRole?.iamRoleName
+        val isPending = member.status.equals("Pending", ignoreCase = true)
         val newRole = portfolioRoleRepository.findByPortfolioIdAndName(portfolioId, newRoleName)
             ?: throw IllegalArgumentException("Role '$newRoleName' not found in this portfolio")
         member.portfolioRole = newRole
         portfolioMemberRepository.save(member)
 
-        // Sync to IAM
-        try {
-            if (oldRoleName != null) {
-                portfolioScopeManager.reassignScopedRole(tenantId, portfolioId, member.userId!!, oldRoleName, newRoleName)
+        // Sync to IAM — uses the stable iam_role_name (not the user-facing display name) so
+        // renames don't break the IAM grant. Skipped for Pending members: they haven't accepted
+        // the invite yet, so no IAM user record exists. The role assignment will happen when
+        // they accept and the invite-acceptance flow assigns the scoped role.
+        if (!isPending) {
+            try {
+                if (oldIamRoleName != null) {
+                    portfolioScopeManager.reassignScopedRole(tenantId, portfolioId, member.userId!!, oldIamRoleName, newRole.iamRoleName)
+                }
+            } catch (e: Exception) {
+                log.warn("Failed to reassign IAM scoped role: {}", e.message)
             }
-        } catch (e: Exception) {
-            log.warn("Failed to reassign IAM scoped role: {}", e.message)
         }
     }
 
@@ -250,16 +256,22 @@ class PortfolioMemberService(
         if (tenant.ownerUserId == member.userId) {
             throw IllegalStateException("Cannot remove the portfolio owner")
         }
-        val roleName = member.portfolioRole?.name
+        val iamRoleName = member.portfolioRole?.iamRoleName
+        val isPending = member.status.equals("Pending", ignoreCase = true)
         portfolioMemberRepository.delete(member)
 
-        // Sync to IAM
-        try {
-            if (roleName != null) {
-                portfolioScopeManager.removeScopedRole(tenantId, portfolioId, member.userId!!, roleName)
+        // Sync to IAM — stable iam_role_name, not the display name. Skipped for Pending members
+        // (no IAM user record exists yet — the IAM lib would throw "User not found"). REQUIRES_NEW
+        // on removeScopedRole keeps any future IAM failure from poisoning this transaction, but
+        // skipping the call when we know it'll fail is cleaner and avoids the noise in logs.
+        if (!isPending) {
+            try {
+                if (iamRoleName != null) {
+                    portfolioScopeManager.removeScopedRole(tenantId, portfolioId, member.userId!!, iamRoleName)
+                }
+            } catch (e: Exception) {
+                log.warn("Failed to remove IAM scoped role: {}", e.message)
             }
-        } catch (e: Exception) {
-            log.warn("Failed to remove IAM scoped role: {}", e.message)
         }
     }
 

@@ -28,7 +28,9 @@ data class UpdateStageRequest(
  * Platform-defined loan lifecycle stages.
  *
  * Each stage has a fixed position in the lifecycle flow.
- * Required stages (Active, Matured) cannot be disabled.
+ * All three stages (Draft, Active, Closed) are required — turning any off would break loan
+ * creation, activation, or closure. The "required" flag is kept on each stage so the UI can
+ * render a lock affordance, but in practice every stage is locked on.
  * Disabled stages are hidden from dropdowns, filters, and status transitions.
  */
 @Service
@@ -40,7 +42,7 @@ class LifecycleStageService(
     companion object {
         /** Platform-defined stages in lifecycle order */
         val STAGE_DEFINITIONS = listOf(
-            StageDef("DRAFT", "Draft", "Loan is being set up, not yet active.", required = false, defaultEnabled = true, order = 1),
+            StageDef("DRAFT", "Draft", "Loan is being set up, not yet active.", required = true, defaultEnabled = true, order = 1),
             StageDef("ACTIVE", "Active", "Loan is live — repayments are being collected.", required = true, defaultEnabled = true, order = 2),
             StageDef("CLOSED", "Closed", "Loan is finalised and archived. No further actions.", required = true, defaultEnabled = true, order = 3),
         )

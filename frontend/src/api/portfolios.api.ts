@@ -12,6 +12,12 @@ interface CreatePortfolioPayload {
 interface UpdatePortfolioPayload {
   name?: string
   description?: string
+  defaultCurrency?: string
+  timezone?: string
+  fiscalYearStartMonth?: number
+  dateFormat?: string
+  brandColor?: string
+  logoUrl?: string
 }
 
 interface PortfolioRole {
@@ -24,6 +30,16 @@ interface PortfolioRole {
 
 interface LoginDestination {
   path: string
+}
+
+export interface ApproverPoolRole {
+  name: string
+  memberCount: number
+}
+
+export interface ApproverPool {
+  roles: ApproverPoolRole[]
+  ownerEligible: boolean
 }
 
 export const portfoliosApi = {
@@ -68,4 +84,8 @@ export const portfoliosApi = {
   // Loan movement
   moveLoan: (portfolioId: string, loanId: string, toPortfolioId: string, reason?: string) =>
     apiClient.post<ApiResponse<null>>(`/portfolios/${portfolioId}/loans/${loanId}/move`, { toPortfolioId, reason }),
+
+  // Approval workflow
+  getApproverPool: (id: string) =>
+    apiClient.get<ApiResponse<ApproverPool>>(`/portfolios/${id}/approver-pool`),
 }

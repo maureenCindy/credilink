@@ -30,6 +30,15 @@ class PortfolioRole {
     @Column(name = "is_system", nullable = false)
     var isSystem: Boolean = false
 
+    /**
+     * Stable IAM role identifier for the corresponding `iam_roles` row. Used by syncToIam to
+     * grant/revoke permissions on the right IAM role. Generated at portfolio-role creation
+     * (e.g. "portfolio-role-{shortid}") and never changes for the lifetime of the role, even
+     * if the user-facing name is renamed.
+     */
+    @Column(name = "iam_role_name", nullable = false, length = 100, updatable = false)
+    var iamRoleName: String = ""
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "permissions", columnDefinition = "jsonb", nullable = false)
     var permissions: Map<String, Any> = emptyMap()

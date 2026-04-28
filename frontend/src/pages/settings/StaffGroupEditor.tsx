@@ -65,8 +65,8 @@ const ENTITIES: EntityDef[] = [
   },
   {
     key: 'repayments', icon: CreditCard, name: 'Repayments',
-    actions: ['View Schedule', 'Record Payment', 'Upload Proof', 'View Documents', 'Export'],
-    deps: { 'Record Payment': 'View Schedule', 'Upload Proof': 'View Schedule', 'View Documents': 'View Schedule' },
+    actions: ['View Schedule', 'Upload Proof', 'View Documents', 'Export'],
+    deps: { 'Upload Proof': 'View Schedule', 'View Documents': 'View Schedule' },
     tiers: [
       { key: 'none',      label: 'None',      fields: [] },
       { key: 'reference', label: 'Reference', fields: ['Due Date', 'Status'] },
@@ -78,8 +78,8 @@ const ENTITIES: EntityDef[] = [
   },
   {
     key: 'payments', icon: CheckCircle, name: 'Payments',
-    actions: ['View', 'Edit', 'Delete', 'Approve', 'Reject', 'Export'],
-    deps: { Edit: 'View', Delete: 'View', Approve: 'View', Reject: 'View' },
+    actions: ['View', 'Record Payment', 'Edit', 'Delete', 'Approve', 'Reject', 'Export'],
+    deps: { 'Record Payment': 'View', Edit: 'View', Delete: 'View', Approve: 'View', Reject: 'View' },
     tiers: [
       { key: 'none',      label: 'None',      fields: [] },
       { key: 'reference', label: 'Reference', fields: ['Payment Ref'] },

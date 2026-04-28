@@ -168,7 +168,7 @@ export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, ris
 
         {/* ── ACTIVE actions ── */}
         {loanStatus === 'ACTIVE' && onRecordRepayment && (
-          <Can entity="payments" action="Record">
+          <Can entity="payments" action="Record Payment">
             <button
               onClick={onRecordRepayment}
               className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500"

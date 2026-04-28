@@ -64,6 +64,7 @@ class LoanService(
     private val auditLogRepository: com.credilink.repository.AuditLogRepository,
     private val loanApprovalRepository: com.credilink.repository.LoanApprovalRepository,
     private val paymentRepository: com.credilink.repository.PaymentRepository,
+    private val eventAlertService: EventAlertService,
 ) {
     @Transactional(readOnly = true)
     fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS, portfolioId: UUID? = null): Pair<List<LoanResponse>, PaginationInfo> {
@@ -360,6 +361,22 @@ class LoanService(
             "Review loan terms and submit for approval when ready."
         )
 
+        // Event-alert dispatch — runs in REQUIRES_NEW so a notification failure doesn't
+        // unwind the loan create. Configured in Event Alerts; default seed sends to Owner.
+        savedLoan.portfolio?.id?.let { pid ->
+            eventAlertService.fire(
+                eventType = "EVENT_LOAN_CREATED",
+                tenantId = tenantId,
+                portfolioId = pid,
+                title = "Loan ${savedLoan.loanCode} created",
+                message = "A new loan was added to this portfolio for lender ${lender.firstName ?: lender.companyName ?: lender.lenderCode}.",
+                referenceType = "Loan",
+                referenceId = savedLoan.id,
+                loanCreatedBy = createdBy,
+                loanAssignedTo = savedLoan.assignedTo,
+            )
+        }
+
         return savedLoan.toResponse()
     }
 
@@ -606,6 +623,20 @@ class LoanService(
             )
         }
 
+        savedLoan.portfolio?.id?.let { pid ->
+            eventAlertService.fire(
+                eventType = "EVENT_LOAN_STATUS_CHANGED",
+                tenantId = tenantId,
+                portfolioId = pid,
+                title = "Loan ${savedLoan.loanCode} activated",
+                message = "Status changed from $fromStatus to ACTIVE.",
+                referenceType = "Loan",
+                referenceId = savedLoan.id,
+                loanCreatedBy = savedLoan.createdBy,
+                loanAssignedTo = savedLoan.assignedTo,
+            )
+        }
+
         return savedLoan.toResponse()
     }
 
@@ -737,6 +768,20 @@ class LoanService(
             entityId = saved.id,
             description = "Closed loan ${saved.loanCode}: ${reason.name.lowercase().replace('_', ' ')}${note?.let { " — $it" } ?: ""}"
         )
+
+        saved.portfolio?.id?.let { pid ->
+            eventAlertService.fire(
+                eventType = "EVENT_LOAN_STATUS_CHANGED",
+                tenantId = tenantId,
+                portfolioId = pid,
+                title = "Loan ${saved.loanCode} closed",
+                message = "Status changed from $fromStatus to CLOSED — ${reason.name.lowercase().replace('_', ' ')}.",
+                referenceType = "Loan",
+                referenceId = saved.id,
+                loanCreatedBy = saved.createdBy,
+                loanAssignedTo = saved.assignedTo,
+            )
+        }
 
         val officerName = saved.assignedTo?.let {
             userRepository.findById(it).orElse(null)?.let { u -> "${u.firstName ?: ""} ${u.lastName ?: ""}".trim() }

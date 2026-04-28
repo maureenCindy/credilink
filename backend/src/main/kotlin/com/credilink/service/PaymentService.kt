@@ -42,6 +42,7 @@ class PaymentService(
     private val taskStatusHistoryService: TaskStatusHistoryService,
     private val paymentEnrichmentService: PaymentEnrichmentService,
     private val paymentAllocationRepository: PaymentAllocationRepository,
+    private val eventAlertService: EventAlertService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -142,6 +143,20 @@ class PaymentService(
             description = "Recorded payment of ${saved.amount} ${saved.currency} for loan ${loan.loanCode}"
         )
 
+        loan.portfolio?.id?.let { pid ->
+            eventAlertService.fire(
+                eventType = "EVENT_REPAYMENT_RECEIVED",
+                tenantId = tenantId,
+                portfolioId = pid,
+                title = "Payment received: ${loan.loanCode}",
+                message = "${saved.amount} ${saved.currency} recorded against loan ${loan.loanCode} (pending verification).",
+                referenceType = "Loan",
+                referenceId = loan.id,
+                loanCreatedBy = loan.createdBy,
+                loanAssignedTo = loan.assignedTo,
+            )
+        }
+
         return paymentEnrichmentService.enrichPaymentResponse(saved)
     }
 
@@ -229,6 +244,20 @@ class PaymentService(
 
         log.info("Repayment recorded: paymentId={}, amount={} {}, allocations={}, loan={}, by={}",
             savedPayment.id, savedPayment.amount, savedPayment.currency, request.allocations.size, loan.loanCode, recordedBy)
+
+        loan.portfolio?.id?.let { pid ->
+            eventAlertService.fire(
+                eventType = "EVENT_REPAYMENT_RECEIVED",
+                tenantId = tenantId,
+                portfolioId = pid,
+                title = "Repayment recorded: ${loan.loanCode}",
+                message = "${savedPayment.amount} ${savedPayment.currency} across ${request.allocations.size} installment${if (request.allocations.size == 1) "" else "s"}.",
+                referenceType = "Loan",
+                referenceId = loan.id,
+                loanCreatedBy = loan.createdBy,
+                loanAssignedTo = loan.assignedTo,
+            )
+        }
 
         return paymentEnrichmentService.enrichPaymentResponse(savedPayment)
     }

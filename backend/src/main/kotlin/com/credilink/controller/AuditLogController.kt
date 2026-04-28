@@ -35,7 +35,8 @@ data class AuditLogResponse(
 @RequestMapping("/api/v1/audit-logs")
 class AuditLogController(
     private val auditLogRepository: AuditLogRepository,
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val staffPermissionService: com.credilink.service.StaffPermissionService,
 ) {
 
     @GetMapping
@@ -51,7 +52,10 @@ class AuditLogController(
     ): ResponseEntity<ApiResponse<List<AuditLogResponse>>> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
-        val isAdmin = auth.role.equals("Admin", ignoreCase = true) || auth.role.equals("Owner", ignoreCase = true)
+        // Trusted-user check via permission, not role-name string. Tenant Owners pass via bypass.
+        // The annotation already requires auditlogs:read; this hasAccess call answers a finer
+        // question: is this user trusted enough to see *other people's* audit entries.
+        val isAdmin = staffPermissionService.hasAccess(auth.userId, auth.tenantId, auth.role, "members", "Invite")
         val scopedUserId = if (isAdmin) userId else auth.userId
 
         val page = queryLogs(tenantId, isAdmin, scopedUserId, entityType, action, dateFrom, dateTo, pageable)
@@ -99,7 +103,10 @@ class AuditLogController(
     ): ResponseEntity<String> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
-        val isAdmin = auth.role.equals("Admin", ignoreCase = true) || auth.role.equals("Owner", ignoreCase = true)
+        // Trusted-user check via permission, not role-name string. Tenant Owners pass via bypass.
+        // The annotation already requires auditlogs:read; this hasAccess call answers a finer
+        // question: is this user trusted enough to see *other people's* audit entries.
+        val isAdmin = staffPermissionService.hasAccess(auth.userId, auth.tenantId, auth.role, "members", "Invite")
         val scopedUserId = if (isAdmin) userId else auth.userId
 
         // Pull a large page (matches CSV export expectations — full set, not just current page)

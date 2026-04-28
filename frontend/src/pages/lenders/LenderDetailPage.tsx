@@ -847,10 +847,16 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
 
   const methodLabel = (val: string) => PAYMENT_METHODS.find((m) => m.value === val)?.label ?? val
 
+  // Section-level visibility gates (configured under Portfolio Settings → Roles → Lenders).
+  // The repayment task DTO bypasses these — see backend getPaymentInstructions for path-A rationale.
+  const { state: methodsVis } = useFieldVisibility('lenders', 'paymentMethods')
+  const accountDetailsVisible = methodsVis !== 'hidden'
+
   return (
     <div className="space-y-4">
       <PaymentInstructionMeta lenderId={lender.id} />
 
+      {accountDetailsVisible && (
       <div className="rounded-lg border bg-card p-4">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -1060,6 +1066,7 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
         </div>
       )}
       </div>
+      )}
     </div>
   )
 }
@@ -1073,6 +1080,14 @@ function PaymentInstructionMeta({ lenderId }: { lenderId: string }) {
   const [editing, setEditing] = useState(false)
   const [reference, setReference] = useState('')
   const [notes, setNotes] = useState('')
+
+  // Section-level visibility — both fields hidden = card hidden. Otherwise the visible row
+  // renders, the hidden one collapses inside the card. Configured under Roles → Lenders.
+  const { state: refVis } = useFieldVisibility('lenders', 'paymentInstructionReference')
+  const { state: notesVis } = useFieldVisibility('lenders', 'paymentInstructionNotes')
+  const refVisible = refVis !== 'hidden'
+  const notesVisible = notesVis !== 'hidden'
+  const cardVisible = refVisible || notesVisible
 
   const instruction = data?.data
   const hasReference = !!instruction?.reference
@@ -1097,6 +1112,7 @@ function PaymentInstructionMeta({ lenderId }: { lenderId: string }) {
     )
   }
 
+  if (!cardVisible) return null
   if (isLoading) return <div className="h-24 animate-pulse rounded-lg bg-muted" />
 
   return (
@@ -1123,30 +1139,34 @@ function PaymentInstructionMeta({ lenderId }: { lenderId: string }) {
 
       {editing ? (
         <div className="mt-3 space-y-3">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium">Reference</label>
-            <input
-              type="text"
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-              maxLength={120}
-              placeholder="e.g. Use the loan code as the payment reference"
-              className={inputClassName}
-            />
-            <p className="text-[10px] text-muted-foreground">{reference.length}/120</p>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium">Notes</label>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              maxLength={2000}
-              rows={3}
-              placeholder="Anything else the payer should know — e.g. preferred currency, cutoff times."
-              className={cn(inputClassName, 'min-h-[72px] py-2')}
-            />
-            <p className="text-[10px] text-muted-foreground">{notes.length}/2000</p>
-          </div>
+          {refVisible && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Reference</label>
+              <input
+                type="text"
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                maxLength={120}
+                placeholder="e.g. Use the loan code as the payment reference"
+                className={inputClassName}
+              />
+              <p className="text-[10px] text-muted-foreground">{reference.length}/120</p>
+            </div>
+          )}
+          {notesVisible && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Notes</label>
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                maxLength={2000}
+                rows={3}
+                placeholder="Anything else the payer should know — e.g. preferred currency, cutoff times."
+                className={cn(inputClassName, 'min-h-[72px] py-2')}
+              />
+              <p className="text-[10px] text-muted-foreground">{notes.length}/2000</p>
+            </div>
+          )}
           <div className="flex justify-end gap-2 border-t pt-3">
             <button
               type="button"
@@ -1167,15 +1187,17 @@ function PaymentInstructionMeta({ lenderId }: { lenderId: string }) {
         </div>
       ) : (
         <div className="mt-3 space-y-2 text-xs">
-          {hasReference ? (
-            <div>
-              <span className="font-medium text-muted-foreground">Reference: </span>
-              <span className="text-foreground">{instruction!.reference}</span>
-            </div>
-          ) : (
-            <div className="text-muted-foreground italic">No reference set.</div>
+          {refVisible && (
+            hasReference ? (
+              <div>
+                <span className="font-medium text-muted-foreground">Reference: </span>
+                <span className="text-foreground">{instruction!.reference}</span>
+              </div>
+            ) : (
+              <div className="text-muted-foreground italic">No reference set.</div>
+            )
           )}
-          {hasNotes && (
+          {notesVisible && hasNotes && (
             <div>
               <span className="font-medium text-muted-foreground">Notes: </span>
               <span className="whitespace-pre-wrap text-foreground">{instruction!.notes}</span>
@@ -1195,7 +1217,7 @@ function PaymentMethodDetails({ pm }: { pm: { method: string; bankName?: string;
   const isMobile = pm.method === 'MOBILE_MONEY'
   const rows: { label: string; value: string; mono?: boolean }[] = []
 
-  if (pm.accountName) rows.push({ label: 'Pay to', value: pm.accountName })
+  if (pm.accountName) rows.push({ label: 'Account name', value: pm.accountName })
   if (isBank) {
     if (pm.bankName || pm.branchCode) {
       rows.push({

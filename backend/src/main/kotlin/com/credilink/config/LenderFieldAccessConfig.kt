@@ -18,9 +18,11 @@ class LenderFieldAccessConfig {
     private val fieldDefinitions: List<FieldDefinition> = listOf(
         // PERSONAL_INFO
         FieldDefinition("lenderCode", "Lender Code", DataSection.PERSONAL_INFO),
+        FieldDefinition("companyName", "Company Name", DataSection.PERSONAL_INFO),
         FieldDefinition("surname", "Surname", DataSection.PERSONAL_INFO, required = true),
         FieldDefinition("firstName", "First Name", DataSection.PERSONAL_INFO, required = true),
-        FieldDefinition("idNumber", "ID Number", DataSection.PERSONAL_INFO),
+        FieldDefinition("lenderType", "Type", DataSection.PERSONAL_INFO),
+        FieldDefinition("idNumber", "ID / Registration No.", DataSection.PERSONAL_INFO),
         // CONTACT
         FieldDefinition("email", "Email", DataSection.CONTACT),
         FieldDefinition("phone", "Phone", DataSection.CONTACT),
@@ -70,8 +72,10 @@ class LenderFieldAccessConfig {
     fun getFieldValue(lender: Lender, fieldName: String): String? {
         return when (fieldName) {
             "lenderCode" -> lender.lenderCode
+            "companyName" -> lender.companyName
             "surname" -> lender.surname
             "firstName" -> lender.firstName
+            "lenderType" -> lender.lenderType
             "idNumber" -> lender.idNumber
             "email" -> lender.email
             "phone" -> lender.phone

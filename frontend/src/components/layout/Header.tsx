@@ -5,16 +5,14 @@ import { MobileNav } from './MobileNav'
 import { Breadcrumbs } from './Breadcrumbs'
 import { NotificationDropdown } from '@/components/notifications/NotificationDropdown'
 
-const PORTFOLIO_ROLE_LABELS: Record<string, string> = {
-  ADMIN: 'Admin',
-  FINANCE: 'Finance',
-  LOAN_OFFICER: 'Loan Officer',
-}
-
 export function Header() {
   const user = useAuthStore((s) => s.user)
   const viewingAs = useViewingAsRole()
-  const roleLabel = PORTFOLIO_ROLE_LABELS[viewingAs ?? 'ADMIN'] ?? 'Admin'
+  // Owner has no portfolio_role row by design (god-mode via tenant-Owner bypass). When they
+  // simulate another role via the RoleSwitcher, viewingAs holds that role's display name; when
+  // they aren't simulating, show "Owner". For non-owner accounts we fall back to user.role.
+  const roleLabel = viewingAs
+    ?? (user?.role === 'OWNER' ? 'Owner' : user?.role ?? '')
 
   return (
     <header className="flex h-16 items-center justify-between border-b border-border bg-card px-6">

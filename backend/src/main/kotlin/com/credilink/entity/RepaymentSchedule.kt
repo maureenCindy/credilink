@@ -31,4 +31,13 @@ class RepaymentSchedule : BaseEntity() {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     var status: RepaymentStatus = RepaymentStatus.PENDING
+
+    /**
+     * How many overdue reminders have fired for this row. Used by RuleBasedScheduler with
+     * portfolio.maxRemindersPerLoan as the ceiling — once the count hits the cap, AFTER_DUE
+     * triggers stop firing for this row. Implicit reset: when status leaves OVERDUE, the
+     * dispatcher's status filter excludes the row anyway.
+     */
+    @Column(name = "overdue_reminders_sent", nullable = false)
+    var overdueRemindersSent: Int = 0
 }

@@ -31,9 +31,12 @@ class IamScopeBackfill(
             // Load portfolio + member data in one transaction with eager joins
             val portfolioData = txTemplate.execute {
                 @Suppress("SqlResolve")
+                // Pull iam_role_name directly — that's now the stable identifier the scope
+                // manager uses to assign scoped roles. The display name (pr.name) is irrelevant
+                // for IAM grants and only kept for logging.
                 val results = entityManager.createNativeQuery(
                     """
-                    SELECT p.id, p.tenant_id, p.name, pm.user_id, pr.name as role_name
+                    SELECT p.id, p.tenant_id, p.name, pm.user_id, pr.iam_role_name
                     FROM portfolios p
                     JOIN portfolio_members pm ON pm.portfolio_id = p.id
                     JOIN portfolio_roles pr ON pr.id = pm.portfolio_role_id
@@ -47,7 +50,7 @@ class IamScopeBackfill(
                         tenantId = r[1] as UUID,
                         portfolioName = r[2] as? String ?: "Portfolio",
                         userId = r[3] as UUID,
-                        roleName = r[4] as? String ?: "Loan Officer"
+                        roleName = r[4] as? String ?: PortfolioScopeManager.LEGACY_LOAN_OFFICER_IAM_NAME
                     )
                 }
             } ?: return

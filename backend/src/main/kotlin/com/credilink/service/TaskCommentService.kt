@@ -77,7 +77,7 @@ class TaskCommentService(
         val comment = taskCommentRepository.findByIdAndTenantId(commentId, tenantId)
             ?: throw ResourceNotFoundException("Comment not found")
 
-        if (comment.authorId != userId && userRole != "OWNER") {
+        if (comment.authorId != userId && !userRole.equals("OWNER", ignoreCase = true)) {
             throw BadRequestException("Only the author or an owner can delete this comment")
         }
 

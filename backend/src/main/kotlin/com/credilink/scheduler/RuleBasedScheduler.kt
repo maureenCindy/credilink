@@ -35,7 +35,9 @@ class RuleBasedScheduler(
     private val portfolioRepository: PortfolioRepository,
     private val portfolioMemberRepository: PortfolioMemberRepository,
     private val notificationService: NotificationService,
-    private val emailService: EmailService
+    private val emailService: EmailService,
+    private val audienceResolver: AudienceResolver,
+    private val eventAlertService: com.credilink.service.EventAlertService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -45,7 +47,7 @@ class RuleBasedScheduler(
      */
     @Scheduled(cron = "0 30 7 * * *")
     @SchedulerLock(name = "processReminderRules", lockAtMostFor = "15m", lockAtLeastFor = "1m")
-    @Transactional(readOnly = true)
+    @Transactional
     fun processReminderRules() {
         val today = LocalDate.now()
         val portfolios = portfolioRepository.findAll()
@@ -60,6 +62,12 @@ class RuleBasedScheduler(
             for (rule in rules) {
                 try {
                     when {
+                        rule.triggerType == "REPAYMENT_DIGEST_WEEKLY" -> {
+                            // Digest fires weekly on Monday — single roll-up per recipient.
+                            if (today.dayOfWeek == java.time.DayOfWeek.MONDAY) {
+                                sent += processWeeklyDigest(rule.channels, rule.audienceRoles, tenantId, portfolioId, today)
+                            }
+                        }
                         rule.triggerType.startsWith("REPAYMENT_") -> {
                             sent += processRepaymentRule(rule.triggerType, rule.daysOffset, rule.channels, rule.audienceRoles, tenantId, portfolioId, today)
                         }
@@ -134,26 +142,53 @@ class RuleBasedScheduler(
             else -> return 0
         }
 
-        val repayments = if (triggerType == "REPAYMENT_BEFORE_MATURITY") {
-            // Check loan maturity dates
+        if (triggerType == "REPAYMENT_BEFORE_MATURITY") {
             val loans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, listOf(LoanStatus.ACTIVE))
                 .filter { it.maturityDate == targetDate && it.portfolio?.id == portfolioId }
-            return notifyMembersForLoans(loans.map { Pair(it.loanCode ?: "?", it.id!!) }, "Loan maturity approaching", channels, audienceRoles, tenantId, portfolioId)
+            var sent = 0
+            for (loan in loans) {
+                val ctx = AudienceResolver.Context(loanCreatedBy = loan.createdBy, loanAssignedTo = loan.assignedTo)
+                val recipients = audienceResolver.resolve(audienceRoles, tenantId, portfolioId, ctx)
+                sent += sendToRecipients(recipients, "Loan maturity approaching: ${loan.loanCode}", channels, tenantId, "LOAN", loan.id)
+            }
+            return sent
+        }
+
+        val status = if (triggerType == "REPAYMENT_AFTER_DUE") RepaymentStatus.OVERDUE else RepaymentStatus.PENDING
+        val repayments = repaymentScheduleRepository.findByDueDateAndStatus(targetDate, status)
+            .filter { it.loan?.tenantId == tenantId }
+
+        // For overdue triggers, honour the per-portfolio cap on consecutive overdue alerts so
+        // a row with many AFTER_DUE rules at staggered offsets goes silent after N reminders
+        // instead of pinging the user every time a new offset hits.
+        val cap = if (triggerType == "REPAYMENT_AFTER_DUE") {
+            portfolioRepository.findById(portfolioId).orElse(null)?.maxRemindersPerLoan ?: Int.MAX_VALUE
         } else {
-            val status = if (triggerType == "REPAYMENT_AFTER_DUE") RepaymentStatus.OVERDUE else RepaymentStatus.PENDING
-            repaymentScheduleRepository.findByDueDateAndStatus(targetDate, status)
-                .filter { it.loan?.tenantId == tenantId }
+            Int.MAX_VALUE
         }
 
         var sent = 0
         for (rep in repayments) {
             val loan = rep.loan ?: continue
             if (loan.portfolio?.id != portfolioId) continue
+            if (triggerType == "REPAYMENT_AFTER_DUE" && rep.overdueRemindersSent >= cap) {
+                log.debug("Skipping overdue reminder for repayment {} — cap {} reached", rep.id, cap)
+                continue
+            }
             val label = when (triggerType) {
                 "REPAYMENT_AFTER_DUE" -> "Overdue: ${loan.loanCode} — ${formatCurrency(rep.expectedAmount?.toDouble() ?: 0.0, loan.currency ?: "USD")}"
                 else -> "Due ${rep.dueDate}: ${loan.loanCode} — ${formatCurrency(rep.expectedAmount?.toDouble() ?: 0.0, loan.currency ?: "USD")}"
             }
-            sent += notifyMembers(label, channels, audienceRoles, tenantId, portfolioId, "LOAN", loan.id)
+            val ctx = AudienceResolver.Context(loanCreatedBy = loan.createdBy, loanAssignedTo = loan.assignedTo)
+            val recipients = audienceResolver.resolve(audienceRoles, tenantId, portfolioId, ctx)
+            val delivered = sendToRecipients(recipients, label, channels, tenantId, "LOAN", loan.id)
+            sent += delivered
+            // Increment counter only when we actually delivered something — a no-recipient
+            // resolve (e.g. all tokens empty for this row) shouldn't burn through the cap.
+            if (triggerType == "REPAYMENT_AFTER_DUE" && delivered > 0) {
+                rep.overdueRemindersSent += 1
+                repaymentScheduleRepository.save(rep)
+            }
         }
         return sent
     }
@@ -171,8 +206,12 @@ class RuleBasedScheduler(
             else -> return 0
         }
 
+        // Skip repayment-category tasks — those get their own cleaner reminders via the
+        // REPAYMENT_* trigger family. Without this filter, every repayment auto-task triggers
+        // both a repayment reminder AND a task reminder for the same logical event → noise.
         val tasks = taskRepository.findByTenantIdAndDueDate(tenantId, targetDate)
             .filter { it.status != TaskStatus.COMPLETED && it.status != TaskStatus.CANCELLED }
+            .filter { it.category != TaskCategory.REPAYMENT }
 
         var sent = 0
         for (task in tasks) {
@@ -180,9 +219,45 @@ class RuleBasedScheduler(
                 "TASK_AFTER_DEADLINE" -> "Overdue task: ${task.title}"
                 else -> "Task due ${task.dueDate}: ${task.title}"
             }
-            sent += notifyMembers(label, channels, audienceRoles, tenantId, portfolioId, "TASK", task.id)
+            val ctx = AudienceResolver.Context(taskAssignedTo = task.assignedTo)
+            val recipients = audienceResolver.resolve(audienceRoles, tenantId, portfolioId, ctx)
+            sent += sendToRecipients(recipients, label, channels, tenantId, "TASK", task.id)
         }
         return sent
+    }
+
+    // ── Weekly digest ──
+
+    /**
+     * Sends one roll-up message per recipient listing all repayments due in the next 7 days
+     * (today + 1..6). Cuts down on the per-repayment notification storm for portfolios with many
+     * concurrent loans. Audience here is the digest rule's audience — typically the tenant Owner
+     * or a "Finance" role that wants the planning view.
+     */
+    private fun processWeeklyDigest(
+        channels: List<String>, audienceRoles: List<String>,
+        tenantId: UUID, portfolioId: UUID, today: LocalDate
+    ): Int {
+        val weekEnd = today.plusDays(6)
+        val repayments = repaymentScheduleRepository.findByDueDateAndStatus(today, RepaymentStatus.PENDING) +
+            (1..6).flatMap { offset ->
+                repaymentScheduleRepository.findByDueDateAndStatus(today.plusDays(offset.toLong()), RepaymentStatus.PENDING)
+            }
+        val portfolioRepayments = repayments
+            .filter { it.loan?.tenantId == tenantId && it.loan?.portfolio?.id == portfolioId }
+            .sortedBy { it.dueDate }
+
+        if (portfolioRepayments.isEmpty()) return 0
+
+        val totalAmount = portfolioRepayments.sumOf { it.expectedAmount?.toDouble() ?: 0.0 }
+        val currency = portfolioRepayments.firstOrNull()?.loan?.currency ?: "USD"
+        val message = "${portfolioRepayments.size} repayment${if (portfolioRepayments.size == 1) "" else "s"} due " +
+            "this week (${today} – ${weekEnd}) — total ${formatCurrency(totalAmount, currency)}"
+
+        // Digest audience can include tokens; resolve without a per-loan context (tokens that
+        // require loan context like @loan_creator simply contribute nothing here).
+        val recipients = audienceResolver.resolve(audienceRoles, tenantId, portfolioId, AudienceResolver.Context())
+        return sendToRecipients(recipients, message, channels, tenantId, "PORTFOLIO", portfolioId)
     }
 
     // ── Task automation ──
@@ -272,28 +347,23 @@ class RuleBasedScheduler(
 
     // ── Helpers ──
 
-    private fun notifyMembers(
-        message: String, channels: List<String>, audienceRoles: List<String>,
-        tenantId: UUID, portfolioId: UUID, refType: String?, refId: UUID?
+    /**
+     * Fan-out helper: takes a pre-resolved set of user IDs and posts an in-app notification to
+     * each. The audience tokens (@portfolio_owner, @loan_creator, @loan_assignee, role names)
+     * are expanded by AudienceResolver before this is called — this layer only delivers.
+     *
+     * Email/SMS/WhatsApp are noted in the rule's channels list but only in-app delivery is
+     * implemented today. The other channels are accepted for future wiring; no-op for now.
+     */
+    private fun sendToRecipients(
+        recipients: Set<UUID>, message: String, channels: List<String>,
+        tenantId: UUID, refType: String?, refId: UUID?
     ): Int {
-        val members = portfolioMemberRepository.findByPortfolioId(portfolioId)
-            .filter { audienceRoles.contains(it.portfolioRole?.name) }
-
+        if (recipients.isEmpty()) return 0
         var sent = 0
-        for (member in members) {
-            val userId = member.userId ?: continue
-            for (channel in channels) {
-                try {
-                    when (channel.lowercase()) {
-                        "email" -> {
-                            // Email handled separately — would need user email lookup
-                        }
-                        "sms" -> {
-                            // SMS handled by NotificationService
-                        }
-                        else -> {}
-                    }
-                    // Always send in-app
+        for (userId in recipients) {
+            try {
+                if ("in_app" in channels.map { it.lowercase() } || "email" in channels.map { it.lowercase() } || channels.isEmpty()) {
                     notificationService.sendInApp(
                         tenantId = tenantId,
                         userId = userId,
@@ -304,21 +374,12 @@ class RuleBasedScheduler(
                         referenceId = refId
                     )
                     sent++
-                } catch (e: Exception) {
-                    log.debug("Failed to notify member {}: {}", userId, e.message)
                 }
+                // Email/SMS/WhatsApp wiring lives in EmailService/NotificationService — kept out
+                // of this hot path until those channels are productionised.
+            } catch (e: Exception) {
+                log.debug("Failed to notify user {}: {}", userId, e.message)
             }
-        }
-        return sent
-    }
-
-    private fun notifyMembersForLoans(
-        loans: List<Pair<String, UUID>>, title: String, channels: List<String>,
-        audienceRoles: List<String>, tenantId: UUID, portfolioId: UUID
-    ): Int {
-        var sent = 0
-        for ((loanCode, loanId) in loans) {
-            sent += notifyMembers("$title: $loanCode", channels, audienceRoles, tenantId, portfolioId, "LOAN", loanId)
         }
         return sent
     }

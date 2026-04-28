@@ -167,6 +167,16 @@ class LenderPaymentMethodService(
         }
     }
 
+    /**
+     * Returns the full payment-instruction envelope for use inside a repayment task.
+     *
+     * Contact fields (lenderName, lenderEmail, lenderPhone) are returned in full regardless of
+     * the caller's `lenders` field-permission tier. This is intentional ("path A"): the lender
+     * detail page is privacy-scoped via lender field tiers, but task execution wins over privacy
+     * when something has actually gone wrong — a staff member running a repayment needs the
+     * contact-fallback to escalate a bounced wire. Permission to *see this DTO at all* is gated
+     * upstream by `repayments` / `payments` permissions; this method assumes that check passed.
+     */
     @Transactional(readOnly = true)
     fun getPaymentInstructions(lenderId: UUID, tenantId: UUID): PaymentInstructionsResponse? {
         val lender = lenderRepository.findByIdAndTenantId(lenderId, tenantId) ?: return null

@@ -36,4 +36,42 @@ class PortfolioRoleController(
         val role = roleService.updateRolePermissions(portfolioId, roleId, auth.tenantId, request)
         return ResponseEntity.ok(ApiResponse(data = role, message = "Permissions updated", status = 200))
     }
+
+    @GetMapping("/templates")
+    fun getTemplates(): ResponseEntity<ApiResponse<List<TemplateResponse>>> {
+        val templates = roleService.getStarterTemplates()
+        return ResponseEntity.ok(ApiResponse(data = templates, message = "Success", status = 200))
+    }
+
+    @PostMapping
+    fun createRole(
+        @PathVariable portfolioId: UUID,
+        @RequestBody request: CreateRoleRequest,
+    ): ResponseEntity<ApiResponse<RoleResponse>> {
+        val auth = AuthContext.current()
+        val role = roleService.createRole(portfolioId, auth.tenantId, request)
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
+            .body(ApiResponse(data = role, message = "Role created", status = 201))
+    }
+
+    @PatchMapping("/{roleId}")
+    fun renameRole(
+        @PathVariable portfolioId: UUID,
+        @PathVariable roleId: UUID,
+        @RequestBody request: RenameRoleRequest,
+    ): ResponseEntity<ApiResponse<RoleResponse>> {
+        val auth = AuthContext.current()
+        val role = roleService.renameRole(portfolioId, roleId, auth.tenantId, request)
+        return ResponseEntity.ok(ApiResponse(data = role, message = "Role updated", status = 200))
+    }
+
+    @DeleteMapping("/{roleId}")
+    fun deleteRole(
+        @PathVariable portfolioId: UUID,
+        @PathVariable roleId: UUID,
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        val auth = AuthContext.current()
+        roleService.deleteRole(portfolioId, roleId, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Role deleted", status = 200))
+    }
 }

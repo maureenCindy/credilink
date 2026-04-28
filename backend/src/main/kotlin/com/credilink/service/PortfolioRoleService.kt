@@ -23,6 +23,27 @@ data class UpdateRolePermissionsRequest(
     val permissions: Map<String, Any>
 )
 
+data class CreateRoleRequest(
+    val name: String,
+    val description: String? = null,
+    /** Optional template key to copy permissions from (REPAYMENTS_OFFICER / LOAN_OFFICER). */
+    val templateKey: String? = null,
+    /** Direct permissions JSON. Used when templateKey is null. */
+    val permissions: Map<String, Any>? = null,
+)
+
+data class RenameRoleRequest(
+    val name: String? = null,
+    val description: String? = null,
+)
+
+data class TemplateResponse(
+    val key: String,
+    val name: String,
+    val description: String,
+    val permissions: Map<String, Any>,
+)
+
 data class ResourceMetadata(
     val key: String,
     val label: String,
@@ -69,7 +90,11 @@ data class FieldMetadata(
 class PortfolioRoleService(
     private val roleRepository: PortfolioRoleRepository,
     private val portfolioRepository: PortfolioRepository,
-    private val entityManager: EntityManager
+    private val portfolioMemberRepository: com.credilink.repository.PortfolioMemberRepository,
+    private val tenantRepository: com.credilink.repository.TenantRepository,
+    private val reminderRuleRepository: com.credilink.repository.PortfolioReminderRuleRepository,
+    private val portfolioScopeManager: com.credilink.iam.PortfolioScopeManager,
+    private val entityManager: EntityManager,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -117,20 +142,31 @@ class PortfolioRoleService(
                     ActionMetadata("Upload Documents", "Upload Documents", "Upload documents to a lender's profile"),
                     ActionMetadata("Delete Documents", "Delete Documents", "Remove documents from a lender's profile"),
                 ),
+                // Tiers chosen so a privacy-default role (reference) can identify a lender by code
+                // or company name without seeing any contact PII. Payment-execution data lives on
+                // LenderPaymentInstruction + LenderPaymentMethod (separately gated by payments /
+                // repayments permissions), so a low-lender-tier user can still run repayment tasks.
                 fields = listOf(
-                    FieldMetadata("firstName", "First Name", "Lender's first name (individual)", "basic", isSensitive = false),
-                    FieldMetadata("surname", "Surname", "Lender's last name (individual)", "basic", isSensitive = false),
-                    FieldMetadata("companyName", "Company Name", "Registered company name (corporate)", "basic", isSensitive = false),
-                    FieldMetadata("email", "Email", "Contact email address", "basic", isSensitive = true),
+                    FieldMetadata("companyName", "Company Name", "Registered company name (corporate)", "reference", isSensitive = false),
+                    FieldMetadata("status", "Status", "Active / Suspended / Disabled", "reference", isSensitive = false),
+                    FieldMetadata("firstName", "First Name", "Lender's first name (individual / contact)", "basic", isSensitive = false),
+                    FieldMetadata("surname", "Surname", "Lender's last name (individual / contact)", "basic", isSensitive = false),
+                    FieldMetadata("lenderType", "Type", "Individual or Corporate", "basic", isSensitive = false),
+                    FieldMetadata("email", "Email", "Contact email address", "standard", isSensitive = true),
                     FieldMetadata("phone", "Phone", "Contact phone number", "standard", isSensitive = true),
                     FieldMetadata("idNumber", "ID / Registration No.", "National ID, passport, or company registration number", "full", isSensitive = true),
-                    FieldMetadata("bankAccount", "Bank Account", "Banking details", "full", isSensitive = true),
-                    FieldMetadata("address", "Address", "Physical or registered address", "standard", isSensitive = true),
+                    FieldMetadata("address", "Address", "Physical or registered address", "full", isSensitive = true),
+                    FieldMetadata("createdAt", "Joined Date", "When the lender record was created", "full", isSensitive = false),
                     FieldMetadata("nokName", "Next of Kin — Name", "Emergency contact full name", "full", isSensitive = true),
                     FieldMetadata("nokPhone", "Next of Kin — Phone", "Emergency contact phone number", "full", isSensitive = true),
                     FieldMetadata("nokEmail", "Next of Kin — Email", "Emergency contact email", "full", isSensitive = true),
                     FieldMetadata("nokRelationship", "Next of Kin — Relationship", "Relationship to lender", "full", isSensitive = false),
                     FieldMetadata("nokAddress", "Next of Kin — Address", "Emergency contact address", "full", isSensitive = true),
+                    // Payment-instruction fields — gated here for the lender detail page only.
+                    // Repayment task execution bypasses these (see getPaymentInstructions doc).
+                    FieldMetadata("paymentInstructionReference", "Payment Reference", "Cross-account guidance shown to whoever is making the repayment (e.g. \"Use loan code as reference\")", "basic", isSensitive = false),
+                    FieldMetadata("paymentInstructionNotes", "Payment Notes", "Free-form notes about how to pay this lender — may include contact hints, cutoff times, etc.", "standard", isSensitive = false),
+                    FieldMetadata("paymentMethods", "Account Details", "Bank accounts, mobile-money numbers, and other payment-method records on this lender", "full", isSensitive = true),
                 )
             ),
             ResourceMetadata(
@@ -184,13 +220,16 @@ class PortfolioRoleService(
             ResourceMetadata(
                 key = "payments",
                 label = "Payments",
+                // Verify/Dispute were renamed to Approve/Reject for cross-entity consistency
+                // (loans use Approve/Reject too). The action map still recognises Verify/Dispute
+                // for backwards-compat with any unmigrated role JSON.
                 actions = listOf(
                     ActionMetadata("View", "View", "See payment records"),
                     ActionMetadata("Record Payment", "Record Payment", "Record a repayment made by the borrower"),
                     ActionMetadata("Edit", "Edit", "Edit a payment record (amount, date, notes, method)"),
                     ActionMetadata("Delete", "Delete", "Delete a payment record"),
-                    ActionMetadata("Verify", "Verify", "Verify that a recorded payment was received"),
-                    ActionMetadata("Dispute", "Dispute", "Dispute a payment record — returns task to open"),
+                    ActionMetadata("Approve", "Approve", "Approve that a recorded payment was received"),
+                    ActionMetadata("Reject", "Reject", "Reject a payment record — returns task to open"),
                     ActionMetadata("Export", "Export", "Export payment data"),
                 ),
                 fields = emptyList()
@@ -287,8 +326,9 @@ class PortfolioRoleService(
         role.permissions = request.permissions
         val saved = roleRepository.save(role)
 
-        // 2. Sync to IAM role permissions
-        syncToIam(tenantId, role.name ?: "", request.permissions)
+        // 2. Sync to IAM role permissions — uses the role's stable iam_role_name (set at
+        // creation, never changes on rename) so renames don't break the IAM grant.
+        syncToIam(tenantId, role.iamRoleName, request.permissions)
 
         return saved.toResponse()
     }
@@ -297,8 +337,8 @@ class PortfolioRoleService(
      * Syncs JSONB permissions to IAM's role_permissions table.
      * Rebuilds the IAM role's permission set from scratch based on the JSONB.
      */
-    private fun syncToIam(tenantId: UUID, portfolioRoleName: String, permissions: Map<String, Any>) {
-        val iamRoleName = PortfolioScopeManager.ROLE_MAP[portfolioRoleName] ?: return
+    private fun syncToIam(tenantId: UUID, iamRoleName: String, permissions: Map<String, Any>) {
+        if (iamRoleName.isBlank()) return
 
         // Find the IAM role
         @Suppress("UNCHECKED_CAST")
@@ -369,6 +409,189 @@ class PortfolioRoleService(
         }
 
         log.info("Synced JSONB permissions to IAM for role '{}' (tenant={})", iamRoleName, tenantId)
+    }
+
+    // ── Custom-role CRUD ──
+
+    @Transactional(readOnly = true)
+    fun getStarterTemplates(): List<TemplateResponse> = StarterRoleTemplates.ALL.map {
+        TemplateResponse(it.key, it.name, it.description, it.permissions)
+    }
+
+    @Transactional
+    fun createRole(portfolioId: UUID, tenantId: UUID, request: CreateRoleRequest): RoleResponse {
+        portfolioRepository.findByIdAndTenantId(portfolioId, tenantId)
+            ?: throw ResourceNotFoundException("Portfolio not found")
+
+        val name = request.name.trim()
+        require(name.isNotBlank()) { "Role name is required" }
+        require(name.length <= 50) { "Role name must be at most 50 characters" }
+        if (roleRepository.findByPortfolioIdAndName(portfolioId, name) != null) {
+            throw IllegalArgumentException("A role named '$name' already exists in this portfolio")
+        }
+
+        // Resolve permissions: template wins over explicit when both provided.
+        val permissions: Map<String, Any> = request.templateKey
+            ?.let { StarterRoleTemplates.findByKey(it)?.permissions
+                ?: throw IllegalArgumentException("Unknown template: $it") }
+            ?: request.permissions
+            ?: emptyMap()
+
+        val iamRoleName = PortfolioScopeManager.generateIamRoleName()
+        val role = PortfolioRole().apply {
+            this.portfolio = portfolioRepository.findByIdAndTenantId(portfolioId, tenantId)
+            this.name = name
+            this.description = request.description?.takeIf { it.isNotBlank() }?.trim()
+            this.isSystem = false
+            this.iamRoleName = iamRoleName
+            this.permissions = permissions
+        }
+        val saved = roleRepository.save(role)
+
+        // Create the IAM companion role + sync permissions. Best-effort: a failed IAM sync is
+        // logged; the role record itself is committed so the Owner can retry by editing.
+        try {
+            portfolioScopeManager.createIamRoleForPortfolioRole(tenantId, iamRoleName)
+            syncToIam(tenantId, iamRoleName, permissions)
+        } catch (e: Exception) {
+            log.warn("Failed to sync new role '{}' to IAM: {}", name, e.message)
+        }
+
+        return saved.toResponse()
+    }
+
+    @Transactional
+    fun renameRole(portfolioId: UUID, roleId: UUID, tenantId: UUID, request: RenameRoleRequest): RoleResponse {
+        portfolioRepository.findByIdAndTenantId(portfolioId, tenantId)
+            ?: throw ResourceNotFoundException("Portfolio not found")
+        val role = roleRepository.findById(roleId).orElseThrow {
+            ResourceNotFoundException("Role not found")
+        }
+
+        var renamedFrom: String? = null
+        request.name?.trim()?.let { newName ->
+            require(newName.isNotBlank()) { "Role name cannot be empty" }
+            require(newName.length <= 50) { "Role name must be at most 50 characters" }
+            if (newName != role.name) {
+                val collision = roleRepository.findByPortfolioIdAndName(portfolioId, newName)
+                if (collision != null && collision.id != roleId) {
+                    throw IllegalArgumentException("A role named '$newName' already exists")
+                }
+                renamedFrom = role.name
+                role.name = newName
+            }
+        }
+        request.description?.let {
+            role.description = it.takeIf { s -> s.isNotBlank() }?.trim()
+        }
+
+        val saved = roleRepository.save(role)
+
+        // Cascade the rename into stringly-typed references — eligibleApproverRoles on the
+        // portfolio and audience_roles on every reminder rule. Without this, persisted configs
+        // hold the old name forever and silently resolve to no users at fire time.
+        renamedFrom?.let { oldName ->
+            val newName = role.name ?: return@let
+            cascadeRoleRename(portfolioId, oldName, newName)
+        }
+
+        // No IAM sync needed: iamRoleName is the stable identifier and didn't change.
+        return saved.toResponse()
+    }
+
+    @Transactional
+    fun deleteRole(portfolioId: UUID, roleId: UUID, tenantId: UUID) {
+        portfolioRepository.findByIdAndTenantId(portfolioId, tenantId)
+            ?: throw ResourceNotFoundException("Portfolio not found")
+        val role = roleRepository.findById(roleId).orElseThrow {
+            ResourceNotFoundException("Role not found")
+        }
+        if (role.isSystem) {
+            throw IllegalStateException("System roles cannot be deleted")
+        }
+
+        // Separate real assignees from tenant-Owner stub rows. Pre-refactor flows auto-assigned
+        // the Owner to "Admin"; those memberships are noise — the Owner has god-mode via the
+        // tenant-bypass and never needs a portfolio_role row. Counting them as blockers means
+        // the Owner can never delete the legacy Admin role on portfolios they themselves own,
+        // so we filter them out and clean up the rows in the same transaction.
+        val tenant = tenantRepository.findById(tenantId).orElse(null)
+        val ownerUserId = tenant?.ownerUserId
+        val assignees = portfolioMemberRepository.findByPortfolioRoleId(roleId)
+        val (ownerStubs, realAssignees) = assignees.partition { it.userId == ownerUserId }
+
+        if (realAssignees.isNotEmpty()) {
+            throw IllegalStateException(
+                "Role is assigned to ${realAssignees.size} member(s); reassign them before deleting"
+            )
+        }
+
+        // Clean up Owner stub memberships before the role delete so the FK doesn't violate.
+        if (ownerStubs.isNotEmpty()) {
+            portfolioMemberRepository.deleteAll(ownerStubs)
+            log.info("Cleaned up {} legacy Owner-stub portfolio_member row(s) for role '{}'", ownerStubs.size, role.name)
+        }
+
+        val iamRoleName = role.iamRoleName
+        val deletedName = role.name
+        roleRepository.delete(role)
+
+        // Cascade the deletion into stringly-typed references so we don't leave dangling names
+        // in the portfolio's approval config or any reminder rule's audience list. Tokens
+        // (@portfolio_owner etc.) start with '@' and aren't real role names — they pass through.
+        deletedName?.let { cascadeRoleDeletion(portfolioId, it) }
+
+        try {
+            portfolioScopeManager.deleteIamRole(tenantId, iamRoleName)
+        } catch (e: Exception) {
+            log.warn("Failed to delete IAM companion role '{}': {}", iamRoleName, e.message)
+        }
+    }
+
+    /**
+     * Removes every reference to a deleted role name from string-keyed config — currently:
+     * - portfolio.eligibleApproverRoles
+     * - portfolio_reminder_rules.audience_roles
+     *
+     * Audience tokens (@portfolio_owner, @loan_creator, …) are never role names so they're
+     * untouched by name comparison.
+     */
+    private fun cascadeRoleDeletion(portfolioId: UUID, deletedName: String) {
+        val portfolio = portfolioRepository.findById(portfolioId).orElse(null) ?: return
+        if (portfolio.eligibleApproverRoles.any { it == deletedName }) {
+            portfolio.eligibleApproverRoles = portfolio.eligibleApproverRoles.filter { it != deletedName }
+            portfolioRepository.save(portfolio)
+        }
+
+        val rules = reminderRuleRepository.findByPortfolioIdOrderByDaysOffsetAsc(portfolioId)
+        for (rule in rules) {
+            if (rule.audienceRoles.any { it == deletedName }) {
+                rule.audienceRoles = rule.audienceRoles.filter { it != deletedName }
+                reminderRuleRepository.save(rule)
+            }
+        }
+    }
+
+    /**
+     * Replaces a renamed role's old name with its new name in the same string-keyed config
+     * locations as cascadeRoleDeletion. Idempotent — only writes when the old name is present.
+     */
+    private fun cascadeRoleRename(portfolioId: UUID, oldName: String, newName: String) {
+        if (oldName == newName) return
+
+        val portfolio = portfolioRepository.findById(portfolioId).orElse(null) ?: return
+        if (portfolio.eligibleApproverRoles.any { it == oldName }) {
+            portfolio.eligibleApproverRoles = portfolio.eligibleApproverRoles.map { if (it == oldName) newName else it }
+            portfolioRepository.save(portfolio)
+        }
+
+        val rules = reminderRuleRepository.findByPortfolioIdOrderByDaysOffsetAsc(portfolioId)
+        for (rule in rules) {
+            if (rule.audienceRoles.any { it == oldName }) {
+                rule.audienceRoles = rule.audienceRoles.map { if (it == oldName) newName else it }
+                reminderRuleRepository.save(rule)
+            }
+        }
     }
 
     private fun PortfolioRole.toResponse() = RoleResponse(

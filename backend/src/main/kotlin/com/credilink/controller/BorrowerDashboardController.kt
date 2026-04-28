@@ -188,7 +188,8 @@ class BorrowerDashboardController(
     private val paymentRepository: PaymentRepository,
     private val taskRepository: TaskRepository,
     private val auditLogRepository: AuditLogRepository,
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val staffPermissionService: com.credilink.service.StaffPermissionService,
 ) {
 
     companion object {
@@ -282,7 +283,10 @@ class BorrowerDashboardController(
 
         // ── 5. Tasks — scoped by role ──
         // Admin/Owner sees all portfolio tasks; other roles see tasks assigned to them or their role.
-        val isAdmin = auth.role.equals("Admin", ignoreCase = true) || auth.role.equals("Owner", ignoreCase = true)
+        // "isAdmin" used to mean "literally has the role 'Admin'". With custom roles that's
+        // meaningless — replaced with a permission check: if you can view audit logs, you're
+        // trusted enough to see org-wide activity. Tenant Owners pass via hasAccess bypass.
+        val isAdmin = staffPermissionService.hasAccess(auth.userId, auth.tenantId, auth.role, "auditlogs", "View")
         val userId = auth.userId
         val userRole = auth.role
 
