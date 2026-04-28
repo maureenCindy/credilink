@@ -1,7 +1,7 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
 import type { Lender, NextOfKin, LenderLoanSummary } from '@/types/lender.types'
-import type { InvestorPaymentMethod } from '@/types/task.types'
+import type { InvestorPaymentMethod, PaymentInstructions } from '@/types/task.types'
 
 interface GetLendersParams {
   page?: number
@@ -20,8 +20,8 @@ export interface CreateLenderRequest {
   email?: string
   phone?: string
   address?: string
-  preferredCurrency?: string
-  notificationChannel?: string
+  paymentInstructionReference?: string
+  paymentInstructionNotes?: string
   nextOfKin?: UpdateNextOfKinRequest
   paymentMethods?: any[]
 }
@@ -34,8 +34,6 @@ export interface UpdateLenderRequest {
   phone?: string
   address?: string
   idNumber?: string
-  preferredCurrency?: string
-  notificationChannel?: string
 }
 
 export interface UpdateNextOfKinRequest {
@@ -92,6 +90,18 @@ export const lendersApi = {
 
   deletePaymentMethod: (lenderId: string, id: string) =>
     apiClient.delete<ApiResponse<void>>(`/lenders/${lenderId}/payment-methods/${id}`),
+
+  // Payment instruction (parent: reference, notes)
+  getPaymentInstruction: (lenderId: string) =>
+    apiClient.get<ApiResponse<PaymentInstructions>>(`/lenders/${lenderId}/payment-instruction`),
+
+  upsertPaymentInstruction: (lenderId: string, data: UpsertPaymentInstructionRequest) =>
+    apiClient.put<ApiResponse<PaymentInstructions>>(`/lenders/${lenderId}/payment-instruction`, data),
+}
+
+export interface UpsertPaymentInstructionRequest {
+  reference?: string | null
+  notes?: string | null
 }
 
 export interface CreatePaymentMethodRequest {

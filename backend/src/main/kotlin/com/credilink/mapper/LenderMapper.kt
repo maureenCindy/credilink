@@ -20,8 +20,6 @@ fun Lender.toResponse(masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): Len
         email = masker.mask(e, "basic", email, m),
         phone = masker.mask(e, "standard", phone, m),
         address = masker.mask(e, "standard", address, m),
-        preferredCurrency = masker.mask(e, "standard", preferredCurrency, m),
-        notificationChannel = masker.mask(e, "standard", notificationChannel, m),
         status = status.name,
         createdAt = createdAt.toString()
     )

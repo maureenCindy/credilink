@@ -45,12 +45,6 @@ class Lender : TenantAwareBaseEntity() {
     @Column(name = "status", nullable = false, length = 20)
     var status: LenderStatus = LenderStatus.ACTIVE
 
-    @Column(name = "preferred_currency", length = 3)
-    var preferredCurrency: String? = "USD"
-
-    @Column(name = "notification_channel", length = 50)
-    var notificationChannel: String? = "email"
-
     @Column(name = "is_sample", nullable = false)
     var isSample: Boolean = false
 

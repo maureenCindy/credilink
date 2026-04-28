@@ -392,6 +392,17 @@ export default function TaskDetailPage() {
               }
             />
           )}
+          {task.lenderId && task.lenderName && (
+            <DetailItem
+              icon={<LinkIcon className="h-4 w-4" />}
+              label="Lender"
+              value={
+                <Link to={`/lenders/${task.lenderId}`} className="text-primary hover:underline">
+                  {task.lenderName}
+                </Link>
+              }
+            />
+          )}
           {(task.assignedRoles?.length ?? 0) > 0 && (
             <DetailItem
               icon={<User className="h-4 w-4" />}

@@ -13,6 +13,10 @@ export interface TaskListParams {
   sort?: string
   parentOnly?: boolean
   category?: string
+  /** When true, returns only tasks with no individual assignee (the claimable work pool). */
+  unassigned?: boolean
+  /** When true, returns only active tasks past their due date. */
+  overdue?: boolean
 }
 
 export interface TaskPaymentMethodPayload {

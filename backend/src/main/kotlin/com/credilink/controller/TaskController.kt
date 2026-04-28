@@ -67,21 +67,31 @@ class TaskController(
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false, defaultValue = "false") parentOnly: Boolean,
         @RequestParam(required = false) category: TaskCategory?,
+        @RequestParam(required = false, defaultValue = "false") unassigned: Boolean,
+        @RequestParam(required = false, defaultValue = "false") overdue: Boolean,
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
         val auth = AuthContext.current()
         val masker = shaperFor(auth)
 
-        // If user has "View All", show everything. Otherwise scope to own tasks + unassigned tasks.
+        // Explicit unassigned-only mode (the "Unassigned" pill on the task list page) wins:
+        // ignore auto-scoping and show every task with assignedTo IS NULL. Otherwise:
+        //   - canViewAll: show everything
+        //   - else: scope to the caller's own tasks + role-tagged unclaimed tasks
         val canViewAll = staffPermissionService.hasAccess(auth.userId, auth.tenantId, auth.role, "tasks", "View All")
-        val scopedAssignedTo = if (canViewAll) assignedTo else (assignedTo ?: auth.userId)
-        val includeUnassigned = !canViewAll && assignedTo == null
+        val scopedAssignedTo = when {
+            unassigned -> null
+            canViewAll -> assignedTo
+            else -> assignedTo ?: auth.userId
+        }
+        val effectiveIncludeUnassigned = unassigned || (!canViewAll && assignedTo == null)
 
         val (tasks, pagination) = taskService.getTasks(
             auth.tenantId, search, status, priority, scopedAssignedTo, loanId, pageable,
             parentOnly = parentOnly, category = category, masker = masker,
-            assignedRole = null, portfolioId = portfolioId, includeUnassigned = includeUnassigned
+            assignedRole = null, portfolioId = portfolioId, includeUnassigned = effectiveIncludeUnassigned,
+            overdue = overdue
         )
         return ResponseEntity.ok(
             ApiResponse(data = tasks, message = "Success", status = 200, pagination = pagination)
@@ -95,9 +105,12 @@ class TaskController(
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<TaskResponse>>> {
         val auth = AuthContext.current()
+        // activeOnly=true so this matches the My Tasks pill count (myOpen + myInProgress).
+        // Completed tasks live under the Completed pill, not in the personal active queue.
         val (tasks, pagination) = taskService.getTasks(
             auth.tenantId, null, null, null, auth.userId, null, pageable,
-            masker = shaperFor(auth), assignedRole = userRole(auth), portfolioId = portfolioId
+            masker = shaperFor(auth), assignedRole = userRole(auth), portfolioId = portfolioId,
+            activeOnly = true,
         )
         return ResponseEntity.ok(
             ApiResponse(data = tasks, message = "Success", status = 200, pagination = pagination)

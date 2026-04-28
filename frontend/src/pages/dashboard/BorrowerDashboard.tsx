@@ -4,10 +4,11 @@ import {
   Clock, AlertTriangle, Landmark, Users,
   TrendingUp, CheckSquare, FileText, Eye, Calendar as CalendarIcon,
   ShieldCheck, ArrowRight, CheckCircle2, CircleDot, Timer,
-  Plus
+  Plus, BarChart3, Coins,
 } from 'lucide-react'
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameMonth, isToday, formatDistanceToNow } from 'date-fns'
 import { useDashboard } from '@/hooks/useDashboard'
+import { useTaskSummary, useMyTasks } from '@/hooks/useTasks'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { usePortfolios, usePortfolioStore, usePortfolioCurrency } from '@/stores/portfolio.store'
@@ -17,7 +18,6 @@ import { lazy, Suspense } from 'react'
 const GettingStartedPage = lazy(() => import('@/pages/onboarding/GettingStartedPage'))
 import type {
   ActivityEntry, DashboardCalEvent,
-  AttentionTask, UpcomingTask as UpcomingTaskType
 } from '@/types/dashboard.types'
 
 // ── Helpers ──
@@ -73,8 +73,16 @@ function Kpi({ label, value, sub, icon, color, onClick }: { label: string; value
   )
 }
 
-function Section({ title, icon, count, link, linkLabel, empty, children }: {
-  title: string; icon?: React.ReactNode; count?: number; link?: () => void; linkLabel?: string; empty?: string; children?: React.ReactNode
+function Section({ title, icon, count, link, linkLabel, empty, action, children }: {
+  title: string
+  icon?: React.ReactNode
+  count?: number
+  link?: () => void
+  linkLabel?: string
+  empty?: string
+  /** Optional inline control rendered between the title and the link (e.g. a Mine/All toggle). */
+  action?: React.ReactNode
+  children?: React.ReactNode
 }) {
   return (
     <div className="rounded-lg border border-border bg-card">
@@ -86,11 +94,14 @@ function Section({ title, icon, count, link, linkLabel, empty, children }: {
             <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/10 px-1.5 text-[10px] font-bold text-primary">{count}</span>
           )}
         </div>
-        {link && (
-          <button onClick={link} className="flex items-center gap-1 text-xs text-primary hover:underline">
-            {linkLabel || 'View all'}<ArrowRight className="h-3 w-3" />
-          </button>
-        )}
+        <div className="flex items-center gap-3">
+          {action}
+          {link && (
+            <button onClick={link} className="flex items-center gap-1 text-xs text-primary hover:underline">
+              {linkLabel || 'View all'}<ArrowRight className="h-3 w-3" />
+            </button>
+          )}
+        </div>
       </div>
       {children || <div className="px-5 py-8 text-center text-sm text-muted-foreground">{empty || 'Nothing here.'}</div>}
     </div>
@@ -104,6 +115,51 @@ function QuickAction({ icon, label, onClick }: { icon: React.ReactNode; label: s
       {label}
       <ArrowRight className="ml-auto h-3.5 w-3.5 text-muted-foreground" />
     </button>
+  )
+}
+
+/**
+ * Quick Actions sidebar. Actions are grouped by intent (Create / Tools / Insight) and
+ * permission-gated per item. Empty groups collapse silently — if no group has any visible
+ * items, the panel itself returns null so we don't render an empty card.
+ */
+function QuickActionsPanel({ nav }: { nav: ReturnType<typeof useNavigate> }) {
+  const { can } = usePermissions()
+
+  // Each entry: [render-condition, item]. Filtered per-group below.
+  const create = [
+    { show: can('loans', 'Create'), icon: <Plus className="h-4 w-4" />, label: 'New Loan', onClick: () => nav('/loans/new') },
+    { show: can('lenders', 'Create'), icon: <Users className="h-4 w-4" />, label: 'Add Lender', onClick: () => nav('/lenders/new') },
+    { show: can('tasks', 'Create'), icon: <CheckSquare className="h-4 w-4" />, label: 'New Task', onClick: () => nav('/tasks?new=1') },
+  ].filter((x) => x.show)
+
+  // Loan calculator is read-only modeling — no permission gate, useful for everyone.
+  const tools = [
+    { show: true, icon: <TrendingUp className="h-4 w-4" />, label: 'Loan Calculator', onClick: () => nav('/loan-preview') },
+  ].filter((x) => x.show)
+
+  // Exchange Rates has no dedicated permission entity — ungated for now. See note in commit msg.
+  const insight = [
+    { show: true, icon: <Coins className="h-4 w-4" />, label: 'Exchange Rates', onClick: () => nav('/exchange-rates') },
+    { show: can('reports', 'View'), icon: <FileText className="h-4 w-4" />, label: 'Reports', onClick: () => nav('/reports') },
+    { show: can('analytics', 'View'), icon: <BarChart3 className="h-4 w-4" />, label: 'Analytics', onClick: () => nav('/analytics') },
+  ].filter((x) => x.show)
+
+  const groups = [create, tools, insight].filter((g) => g.length > 0)
+  if (groups.length === 0) return null
+
+  return (
+    <Section title="Quick Actions" icon={<ArrowRight className="h-4 w-4" />}>
+      <div className="divide-y divide-border">
+        {groups.map((group, gi) => (
+          <div key={gi} className="divide-y divide-border">
+            {group.map((item) => (
+              <QuickAction key={item.label} icon={item.icon} label={item.label} onClick={item.onClick} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </Section>
   )
 }
 
@@ -206,75 +262,99 @@ function MiniCalendar({ events, nav }: { events: DashboardCalEvent[]; nav: Retur
 
 // ── Tasks Card (overdue first, then upcoming — max 2 each, lender-card style) ──
 
-function TasksCard({ overdue, inProgress, upcoming, nav }: { overdue: AttentionTask[]; inProgress: UpcomingTaskType[]; upcoming: UpcomingTaskType[]; nav: ReturnType<typeof useNavigate> }) {
-  const total = overdue.length + inProgress.length + upcoming.length
-  if (total === 0) {
-    return (
-      <Section title="Tasks" icon={<CheckSquare className="h-4 w-4" />} link={() => nav('/tasks')} linkLabel="View all" empty="No tasks right now." />
-    )
+function TasksCard({ nav }: { nav: ReturnType<typeof useNavigate> }) {
+  const { data: summaryData } = useTaskSummary()
+  // Fetch a generous slice so the client-side priority sort has enough to pick the top 3 from.
+  // The /tasks/my endpoint already filters to active tasks assigned to the user or claimable
+  // by their role, which is exactly what we want to show on the dashboard.
+  const { data: myTasksData } = useMyTasks({ page: 0, size: 20 })
+  const summary = summaryData?.data
+  const myTasks = myTasksData?.data ?? []
+
+  // Priority ordering: overdue first (status active AND past due), then in-progress, then open.
+  // Within each band, due-soonest first; final tiebreak is task priority (URGENT > HIGH > MEDIUM > LOW).
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const priorityRank: Record<string, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 }
+  const statusBand = (t: any): number => {
+    const isActive = t.status === 'OPEN' || t.status === 'IN_PROGRESS'
+    if (isActive && t.dueDate && new Date(t.dueDate) < today) return 0 // overdue
+    if (t.status === 'IN_PROGRESS') return 1
+    if (t.status === 'OPEN') return 2
+    return 3
   }
+  const top3 = [...myTasks]
+    .sort((a, b) => {
+      const sb = statusBand(a) - statusBand(b)
+      if (sb !== 0) return sb
+      const da = a.dueDate ? new Date(a.dueDate).getTime() : Infinity
+      const db = b.dueDate ? new Date(b.dueDate).getTime() : Infinity
+      if (da !== db) return da - db
+      return (priorityRank[a.priority] ?? 9) - (priorityRank[b.priority] ?? 9)
+    })
+    .slice(0, 3)
+
+  const myActive = (summary?.myOpen ?? 0) + (summary?.myInProgress ?? 0)
+  const myOverdue = summary?.myOverdue ?? 0
+  const myOpen = summary?.myOpen ?? 0
+  const myCompleted = summary?.myCompletedThisMonth ?? 0
 
   return (
-    <Section title="Tasks" icon={<CheckSquare className="h-4 w-4" />} link={() => nav('/tasks')} linkLabel="View all" count={total}>
-      <div className="divide-y divide-border">
-        {/* Overdue — max 2 */}
-        {overdue.slice(0, 2).map((t) => (
-          <div key={t.taskId} className="flex items-center justify-between px-5 py-3 cursor-pointer hover:bg-muted/30" onClick={() => nav(`/tasks/${t.taskId}`)}>
-            <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-red-100 dark:bg-red-950"><AlertTriangle className="h-4 w-4 text-red-600" /></div>
-              <div>
-                <p className="text-sm font-medium">{t.title}</p>
-                <p className="text-xs text-red-500">{t.daysOverdue} days overdue{t.category ? ` · ${t.category}` : ''}</p>
-              </div>
-            </div>
-            {t.priority && <Badge status={t.priority} />}
-          </div>
-        ))}
-        {overdue.length > 2 && (
-          <div className="px-5 py-2">
-            <button onClick={() => nav('/tasks')} className="text-xs text-red-600 hover:underline dark:text-red-400">+{overdue.length - 2} more overdue</button>
-          </div>
-        )}
-
-        {/* In Progress — max 2 */}
-        {inProgress.slice(0, 2).map((t) => (
-          <div key={t.id} className="flex items-center justify-between px-5 py-3 cursor-pointer hover:bg-muted/30" onClick={() => nav(`/tasks/${t.id}`)}>
-            <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-950"><CheckSquare className="h-4 w-4 text-blue-600" /></div>
-              <div>
-                <p className="text-sm font-medium">{t.title}</p>
-                <p className="text-xs text-blue-500">In progress{t.category ? ` · ${t.category}` : ''}</p>
-              </div>
-            </div>
-            <Badge status={t.status} />
-          </div>
-        ))}
-        {inProgress.length > 2 && (
-          <div className="px-5 py-2">
-            <button onClick={() => nav('/tasks')} className="text-xs text-primary hover:underline">+{inProgress.length - 2} more in progress</button>
-          </div>
-        )}
-
-        {/* Upcoming — max 2 */}
-        {upcoming.slice(0, 2).map((t) => (
-          <div key={t.id} className="flex items-center justify-between px-5 py-3 cursor-pointer hover:bg-muted/30" onClick={() => nav(`/tasks/${t.id}`)}>
-            <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-purple-100 dark:bg-purple-950"><CheckSquare className="h-4 w-4 text-purple-600" /></div>
-              <div>
-                <p className="text-sm font-medium">{t.title}</p>
-                <p className="text-xs text-muted-foreground">{t.category ? `${t.category} · ` : ''}{t.dueDate ? `Due ${fmtShort(t.dueDate)}` : 'No due date'}</p>
-              </div>
-            </div>
-            <Badge status={t.status} />
-          </div>
-        ))}
-        {upcoming.length > 2 && (
-          <div className="px-5 py-2">
-            <button onClick={() => nav('/tasks')} className="text-xs text-primary hover:underline">+{upcoming.length - 2} more upcoming</button>
-          </div>
-        )}
+    <Section title="Tasks" icon={<CheckSquare className="h-4 w-4" />} link={() => nav('/tasks')} linkLabel="View all">
+      {/* Metric strip — personal: my queue + slices of it. Cards aren't mutually exclusive. */}
+      <div className="grid grid-cols-2 gap-2 px-5 pb-3 pt-1 sm:grid-cols-4">
+        <Metric label="My tasks" value={myActive} tone="default" onClick={() => nav('/tasks')} />
+        <Metric label="Overdue" value={myOverdue} tone={myOverdue > 0 ? 'danger' : 'default'} onClick={() => nav('/tasks')} />
+        <Metric label="Open" value={myOpen} tone="default" onClick={() => nav('/tasks')} />
+        <Metric label="Done this month" value={myCompleted} tone="success" />
       </div>
+
+      {/* Top 3 prioritised tasks */}
+      {top3.length === 0 ? (
+        <div className="border-t px-5 py-6 text-center text-sm text-muted-foreground">No tasks on your plate.</div>
+      ) : (
+        <div className="divide-y divide-border border-t">
+          {top3.map((t) => {
+            const isOverdue = (t.status === 'OPEN' || t.status === 'IN_PROGRESS') && t.dueDate && new Date(t.dueDate) < today
+            const tone = isOverdue
+              ? { dotBg: 'bg-red-100 dark:bg-red-950', icon: <AlertTriangle className="h-4 w-4 text-red-600" />, sub: t.dueDate ? `Overdue · ${fmtShort(t.dueDate)}` : 'Overdue', subColor: 'text-red-500' }
+              : t.status === 'IN_PROGRESS'
+                ? { dotBg: 'bg-blue-100 dark:bg-blue-950', icon: <CheckSquare className="h-4 w-4 text-blue-600" />, sub: t.dueDate ? `In progress · Due ${fmtShort(t.dueDate)}` : 'In progress', subColor: 'text-blue-500' }
+                : { dotBg: 'bg-purple-100 dark:bg-purple-950', icon: <CheckSquare className="h-4 w-4 text-purple-600" />, sub: t.dueDate ? `Open · Due ${fmtShort(t.dueDate)}` : 'Open', subColor: 'text-muted-foreground' }
+            return (
+              <div key={t.id} className="flex items-center justify-between px-5 py-3 cursor-pointer hover:bg-muted/30" onClick={() => nav(`/tasks/${t.id}`)}>
+                <div className="flex items-center gap-3">
+                  <div className={`flex h-8 w-8 items-center justify-center rounded-full ${tone.dotBg}`}>{tone.icon}</div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">{t.title}</p>
+                    <p className={`text-xs ${tone.subColor}`}>{tone.sub}{t.category ? ` · ${t.category}` : ''}</p>
+                  </div>
+                </div>
+                {t.priority && <Badge status={t.priority} />}
+              </div>
+            )
+          })}
+        </div>
+      )}
     </Section>
+  )
+}
+
+function Metric({ label, value, tone, onClick }: { label: string; value: number; tone: 'default' | 'danger' | 'success'; onClick?: () => void }) {
+  const valueCls = tone === 'danger' && value > 0
+    ? 'text-red-600 dark:text-red-400'
+    : tone === 'success'
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : 'text-foreground'
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!onClick}
+      className="flex flex-col items-start rounded-md border bg-background px-3 py-2 text-left transition-colors hover:bg-muted/50 disabled:cursor-default disabled:hover:bg-background"
+    >
+      <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className={`mt-0.5 text-xl font-semibold ${valueCls}`}>{value}</span>
+    </button>
   )
 }
 
@@ -282,9 +362,14 @@ function TasksCard({ overdue, inProgress, upcoming, nav }: { overdue: AttentionT
 
 // ── Recent Activity ──
 
-function RecentActivitySection({ entries, nav }: { entries: ActivityEntry[]; nav: ReturnType<typeof useNavigate> }) {
+function RecentActivitySection({ entries, scope, onScopeChange, canViewAll, nav }: {
+  entries: ActivityEntry[]
+  scope: 'mine' | 'all'
+  onScopeChange: (next: 'mine' | 'all') => void
+  canViewAll: boolean
+  nav: ReturnType<typeof useNavigate>
+}) {
   const { canAccess } = usePermissions()
-  if (entries.length === 0) return null
 
   const actionIcon = (action: string) => {
     switch (action) {
@@ -296,23 +381,59 @@ function RecentActivitySection({ entries, nav }: { entries: ActivityEntry[]; nav
     }
   }
 
+  const toggle = canViewAll ? (
+    <div className="flex rounded-md border border-border bg-card p-0.5">
+      {(['mine', 'all'] as const).map((s) => (
+        <button
+          key={s}
+          type="button"
+          onClick={() => onScopeChange(s)}
+          className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+            scope === s ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          {s === 'mine' ? 'Mine' : 'All'}
+        </button>
+      ))}
+    </div>
+  ) : undefined
+
   return (
-    <Section title="Recent Activity" icon={<Timer className="h-4 w-4" />} link={canAccess('auditlogs') ? () => nav('/audit-logs') : undefined} linkLabel="View all" count={entries.length}>
-      <div className="divide-y divide-border">
-        {entries.slice(0, 4).map((e, i) => (
-          <div key={i} className="flex items-start gap-3 px-5 py-3">
-            <div className="mt-0.5">{actionIcon(e.action)}</div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm text-foreground truncate">{e.description || `${e.action} on ${e.entityType || 'entity'}`}</p>
-              <p className="text-xs text-muted-foreground">
-                {(() => {
-                  try { return formatDistanceToNow(new Date(e.timestamp), { addSuffix: true }) } catch { return e.timestamp }
-                })()}
-              </p>
+    <Section
+      title="Recent Activity"
+      icon={<Timer className="h-4 w-4" />}
+      link={canAccess('auditlogs') ? () => nav('/audit-logs') : undefined}
+      linkLabel="View all"
+      count={entries.length || undefined}
+      action={toggle}
+    >
+      {entries.length === 0 ? (
+        <div className="px-5 py-8 text-center">
+          <Timer className="mx-auto h-8 w-8 text-muted-foreground/40" />
+          <p className="mt-2 text-sm font-medium">{scope === 'mine' ? 'Nothing here yet' : 'No recent activity'}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {scope === 'mine'
+              ? 'When you create loans, complete tasks, or record payments, your actions will appear here.'
+              : "Activity across your team's recent work will appear here."}
+          </p>
+        </div>
+      ) : (
+        <div className="divide-y divide-border">
+          {entries.slice(0, 4).map((e, i) => (
+            <div key={i} className="flex items-start gap-3 px-5 py-3">
+              <div className="mt-0.5">{actionIcon(e.action)}</div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm text-foreground truncate">{e.description || `${e.action} on ${e.entityType || 'entity'}`}</p>
+                <p className="text-xs text-muted-foreground">
+                  {(() => {
+                    try { return formatDistanceToNow(new Date(e.timestamp), { addSuffix: true }) } catch { return e.timestamp }
+                  })()}
+                </p>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </Section>
   )
 }
@@ -326,7 +447,8 @@ export default function BorrowerDashboardPage() {
   const portfolioLoading = usePortfolioStore((s) => s.isLoading)
   const portfolioHasFetched = usePortfolioStore((s) => s.hasFetched)
   const onboardingComplete = usePortfolioStore((s) => s.onboardingComplete)
-  const { data: d, isLoading, isError } = useDashboard()
+  const [activityScope, setActivityScope] = useState<'mine' | 'all'>('mine')
+  const { data: d, isLoading, isError } = useDashboard({ activityScope })
   const currency = usePortfolioCurrency()
 
   // Auto-detect: if portfolio exists but flag was cleared (e.g. localStorage reset), fix it
@@ -351,7 +473,7 @@ export default function BorrowerDashboardPage() {
     </div>
   )
 
-  const { userName, metrics: m, needsAttention, upcoming, recentActivity, calendarEvents } = d
+  const { userName, metrics: m, recentActivity, canViewAllActivity, calendarEvents } = d
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 
@@ -419,28 +541,25 @@ export default function BorrowerDashboardPage() {
         </div>
       )}
 
-      {/* Overview Tab */}
+      {/* Overview Tab — main content (left) + sticky Quick Actions sidebar (right).
+          Sidebar collapses to a stacked card below lg. Calendar tab gets full-width above
+          and skips this layout entirely. */}
       {tab === 'overview' && (
-        <div className="space-y-6">
-          {/* Row 1: Tasks (left) | Quick Actions (right) */}
-          <div className="grid gap-6 lg:grid-cols-2">
-            <TasksCard overdue={needsAttention.overdueTasks} inProgress={upcoming.inProgressTasks} upcoming={upcoming.tasks} nav={nav} />
-
-            <Section title="Quick Actions" icon={<ArrowRight className="h-4 w-4" />}>
-              <div className="divide-y divide-border">
-                <Can entity="loans" action="View">
-                  <QuickAction icon={<Plus className="h-4 w-4" />} label="New Loan" onClick={() => nav('/loans/new')} />
-                </Can>
-                <Can entity="lenders" action="View">
-                  <QuickAction icon={<Users className="h-4 w-4" />} label="Add Lender" onClick={() => nav('/lenders/new')} />
-                </Can>
-                <QuickAction icon={<TrendingUp className="h-4 w-4" />} label="Loan Calculator" onClick={() => nav('/loan-preview')} />
-              </div>
-            </Section>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+          <div className="space-y-6 min-w-0">
+            <TasksCard nav={nav} />
+            <RecentActivitySection
+              entries={recentActivity}
+              scope={activityScope}
+              onScopeChange={setActivityScope}
+              canViewAll={canViewAllActivity}
+              nav={nav}
+            />
           </div>
 
-          {/* Row 2: Recent Activity (full width) */}
-          <RecentActivitySection entries={recentActivity} nav={nav} />
+          <aside className="lg:sticky lg:top-6 lg:self-start">
+            <QuickActionsPanel nav={nav} />
+          </aside>
         </div>
       )}
     </div>

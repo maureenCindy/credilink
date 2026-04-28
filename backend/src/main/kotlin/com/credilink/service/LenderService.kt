@@ -34,6 +34,7 @@ class LenderService(
     private val lenderRepository: LenderRepository,
     private val nextOfKinRepository: NextOfKinRepository,
     private val paymentMethodRepository: LenderPaymentMethodRepository,
+    private val paymentInstructionRepository: com.credilink.repository.LenderPaymentInstructionRepository,
     private val portfolioRepository: com.credilink.repository.PortfolioRepository,
     private val loanRepository: LoanRepository,
     private val paymentRepository: PaymentRepository,
@@ -96,11 +97,23 @@ class LenderService(
             email = request.email
             phone = request.phone
             address = request.address
-            preferredCurrency = request.preferredCurrency
-            notificationChannel = request.notificationChannel
             this.createdBy = createdBy
         }
         val savedLender = lenderRepository.save(lender)
+
+        // Eagerly create the payment-instruction parent only if reference or notes were provided.
+        // Otherwise leave it null and let the lazy-on-first-edit path handle it later.
+        val ref = request.paymentInstructionReference?.takeIf { it.isNotBlank() }?.trim()
+        val notes = request.paymentInstructionNotes?.takeIf { it.isNotBlank() }?.trim()
+        if (ref != null || notes != null) {
+            val instruction = com.credilink.entity.LenderPaymentInstruction().apply {
+                this.tenantId = tenantId
+                this.lenderId = savedLender.id
+                this.reference = ref
+                this.notes = notes
+            }
+            paymentInstructionRepository.save(instruction)
+        }
 
         // Create next of kin (optional)
         if (request.nextOfKin != null) {
@@ -159,8 +172,6 @@ class LenderService(
         request.phone?.let { lender.phone = it }
         request.address?.let { lender.address = it }
         request.idNumber?.let { lender.idNumber = it }
-        request.preferredCurrency?.let { lender.preferredCurrency = it }
-        request.notificationChannel?.let { lender.notificationChannel = it }
 
         val saved = lenderRepository.save(lender)
 
@@ -291,23 +302,40 @@ class LenderService(
     @Transactional(readOnly = true)
     fun getLenderLoans(lenderId: UUID, tenantId: UUID, pageable: Pageable): Pair<List<LenderLoanSummaryResponse>, PaginationInfo> {
         val page = loanRepository.findByLenderIdAndTenantId(lenderId, tenantId, pageable)
+        val loanIds = page.content.mapNotNull { it.id }
+
+        // Batch-fetch all schedules for the page in a single query — replaces a per-loan
+        // countByLoanIdAndStatus call and gives us the next-payment lookup for free.
+        val schedulesByLoan: Map<UUID, List<com.credilink.entity.RepaymentSchedule>> =
+            if (loanIds.isNotEmpty()) {
+                repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(loanIds)
+                    .groupBy { it.loan?.id!! }
+            } else emptyMap()
 
         val summaries = page.content.map { loan ->
             val loanId = loan.id!!
             val totalPeriods = loan.repaymentPeriods ?: 0
+            val schedules = schedulesByLoan[loanId].orEmpty()
 
-            // Count completed periods (PAID status in repayment schedule)
-            val periodsCompleted = repaymentScheduleRepository.countByLoanIdAndStatus(loanId, RepaymentStatus.PAID).toInt()
+            val periodsCompleted = schedules.count { it.status == RepaymentStatus.PAID }
 
-            // Sum approved/confirmed payments for this loan
+            // Sum recorded/verified payments. RECORDED is the v1 default (no verification flow);
+            // VERIFIED is legacy and is treated equivalently for paid totals (per PaymentStatus.kt).
+            // Filtering on VERIFIED only would miss the entire v1 dataset.
             val payments = paymentRepository.findByLoanId(loanId)
             val totalRepaid = payments
-                .filter { it.status == PaymentStatus.VERIFIED }
+                .filter { it.status == PaymentStatus.RECORDED || it.status == PaymentStatus.VERIFIED }
                 .sumOf { it.amount ?: java.math.BigDecimal.ZERO }
 
             // Outstanding = maturityAmount - totalRepaid (or principal + totalInterest - totalRepaid)
             val maturityAmount = loan.maturityAmount ?: loan.principalAmount ?: java.math.BigDecimal.ZERO
             val outstanding = (maturityAmount - totalRepaid).coerceAtLeast(java.math.BigDecimal.ZERO)
+
+            // Next obligation: earliest non-PAID schedule entry by due date. Overdue (PENDING with
+            // dueDate < today) sorts naturally to the front because it has the smallest dueDate.
+            val nextPayment = schedules
+                .filter { it.status != RepaymentStatus.PAID }
+                .minByOrNull { it.dueDate ?: java.time.LocalDate.MAX }
 
             LenderLoanSummaryResponse(
                 id = loanId.toString(),
@@ -323,6 +351,8 @@ class LenderService(
                 periodsRemaining = (totalPeriods - periodsCompleted).coerceAtLeast(0),
                 totalRepaid = totalRepaid.toPlainString(),
                 outstandingBalance = outstanding.toPlainString(),
+                nextPaymentAmount = nextPayment?.expectedAmount?.toPlainString(),
+                nextPaymentDate = nextPayment?.dueDate?.toString(),
                 createdAt = loan.createdAt.toString()
             )
         }

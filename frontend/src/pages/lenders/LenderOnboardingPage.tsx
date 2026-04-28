@@ -8,6 +8,7 @@ import { useCreateLender } from '@/hooks/useLenders'
 import { LenderForm } from '@/components/lenders/LenderForm'
 import { PaymentMethodsForm } from '@/components/lenders/PaymentMethodsForm'
 import { NextOfKinForm } from '@/components/lenders/NextOfKinForm'
+import { inputClassName } from '@/lib/styles'
 
 function ReviewField({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null
@@ -19,7 +20,7 @@ function ReviewField({ label, value }: { label: string; value?: string | null })
   )
 }
 
-const STEPS = ['Lender Profile', 'Payment Methods', 'Next of Kin', 'Review & Submit'] as const
+const STEPS = ['Lender Profile', 'Payment Instructions', 'Next of Kin', 'Review & Submit'] as const
 type Step = 0 | 1 | 2 | 3
 
 export default function LenderOnboardingPage() {
@@ -39,8 +40,6 @@ export default function LenderOnboardingPage() {
     resolver: zodResolver(createLenderSchema),
     defaultValues: {
       lenderType: 'INDIVIDUAL',
-      preferredCurrency: 'USD',
-      notificationChannel: 'email',
     },
   })
 
@@ -121,7 +120,48 @@ export default function LenderOnboardingPage() {
           <LenderForm register={register} errors={errors} watch={watch} setValue={setValue} />
         )}
 
-        {step === 1 && <PaymentMethodsForm watch={watch} setValue={setValue} />}
+        {step === 1 && (
+          <div className="space-y-6">
+            <div className="space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold">Payment Reference</h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Cross-account guidance shown to whoever is making the repayment. Both fields are optional.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Reference</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  {...register('paymentInstructionReference')}
+                  className={inputClassName}
+                  placeholder="e.g. Use the loan code as the payment reference"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Notes</label>
+                <textarea
+                  rows={3}
+                  maxLength={2000}
+                  {...register('paymentInstructionNotes')}
+                  className={`${inputClassName} min-h-[72px] py-2`}
+                  placeholder="Anything else the payer should know — e.g. preferred currency, cutoff times."
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 border-t pt-6">
+              <div>
+                <h3 className="text-sm font-semibold">Account Details</h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Where to send funds. Up to 3 accounts; one is always the default.
+                </p>
+              </div>
+              <PaymentMethodsForm watch={watch} setValue={setValue} />
+            </div>
+          </div>
+        )}
 
         {step === 2 && <NextOfKinForm register={register} errors={errors} />}
 
@@ -149,24 +189,29 @@ export default function LenderOnboardingPage() {
                 <ReviewField label="Phone" value={values.phone} />
                 <ReviewField label={isCorporate ? 'Registration No.' : 'ID Number'} value={values.idNumber} />
                 <ReviewField label="Address" value={values.address} />
-                <ReviewField label="Currency" value={values.preferredCurrency} />
-                <ReviewField label="Notifications" value={values.notificationChannel} />
               </dl>
             </div>
 
-            {/* Payment methods review */}
-            {values.paymentMethods && values.paymentMethods.length > 0 && (
+            {/* Payment instructions review */}
+            {((values.paymentMethods && values.paymentMethods.length > 0) ||
+              values.paymentInstructionReference || values.paymentInstructionNotes) && (
               <div className="border-t pt-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                    Payment Methods ({values.paymentMethods.length})
+                    Payment Instructions
                   </h3>
                   <button type="button" onClick={() => setStep(1)} className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors">
                     <Pencil className="h-3 w-3" /> Edit
                   </button>
                 </div>
+                {(values.paymentInstructionReference || values.paymentInstructionNotes) && (
+                  <dl className="mb-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                    <ReviewField label="Reference" value={values.paymentInstructionReference} />
+                    <ReviewField label="Notes" value={values.paymentInstructionNotes} />
+                  </dl>
+                )}
                 <div className="space-y-2">
-                  {values.paymentMethods.map((pm, i) => (
+                  {values.paymentMethods?.map((pm, i) => (
                     <div key={i} className="rounded-lg border px-3 py-2 text-sm">
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{pm.label || pm.method}</span>

@@ -41,6 +41,7 @@ class TaskService(
     private val taskRepository: TaskRepository,
     private val userRepository: UserRepository,
     private val loanRepository: LoanRepository,
+    private val lenderRepository: com.credilink.repository.LenderRepository,
     private val notificationService: NotificationService,
     private val auditService: AuditService,
     private val taskCommentRepository: TaskCommentRepository,
@@ -66,7 +67,11 @@ class TaskService(
         masker: ResponseShaper = ResponseShaper.OWNER_BYPASS,
         assignedRole: String? = null,
         portfolioId: UUID? = null,
-        includeUnassigned: Boolean = false
+        includeUnassigned: Boolean = false,
+        /** When true, restrict to active tasks with dueDate < today — drives the "Overdue" pill. */
+        overdue: Boolean = false,
+        /** When true, restrict to OPEN + IN_PROGRESS — drives /tasks/my so the list matches the pill count. */
+        activeOnly: Boolean = false,
     ): Pair<List<TaskResponse>, PaginationInfo> {
         val spec = TaskSearchSpecification(
             tenantId = tenantId,
@@ -80,6 +85,8 @@ class TaskService(
             assignedRole = assignedRole,
             portfolioId = portfolioId,
             includeUnassigned = includeUnassigned,
+            overdue = overdue,
+            activeOnly = activeOnly,
         ).toSpec()
         val page = taskRepository.findAll(spec, pageable)
         val responses = enrichTaskResponses(page.content, masker)
@@ -118,6 +125,7 @@ class TaskService(
             assignedRoles = requestedRoles.toMutableList()
             loanId = request.loanId?.let { UUID.fromString(it) }
             paymentId = request.paymentId?.takeIf { it.isNotBlank() }?.let { UUID.fromString(it) }
+            lenderId = request.lenderId?.takeIf { it.isNotBlank() }?.let { UUID.fromString(it) }
             // If no deadline is supplied, default to 7 days out so every task has a
             // commitment we can measure on-time completion against.
             dueDate = request.dueDate?.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }
@@ -188,6 +196,7 @@ class TaskService(
         }
         request.loanId?.let { task.loanId = if (it.isBlank()) null else UUID.fromString(it) }
         request.paymentId?.let { task.paymentId = if (it.isBlank()) null else UUID.fromString(it) }
+        request.lenderId?.let { task.lenderId = if (it.isBlank()) null else UUID.fromString(it) }
         request.dueDate?.let { task.dueDate = LocalDate.parse(it) }
         request.priority?.let { task.priority = TaskPriority.valueOf(it) }
         request.category?.let { task.category = if (it.isBlank()) null else TaskCategory.valueOf(it) }
@@ -377,6 +386,12 @@ class TaskService(
         // Use leaf-task counts to exclude parent/container tasks from dashboard metrics
         val today = LocalDate.now()
         val openStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS)
+        // totalAll must match the task list page's "All" pill, which shows top-level tasks
+        // (parentTaskId IS NULL). Leaf-counting it would over-count sub-tasks while skipping
+        // their containers — list and pill would disagree.
+        val totalAll = taskRepository.countTopLevelTasksByTenantId(tenantId)
+        val activeStatusesForUnassigned = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS, TaskStatus.PENDING)
+        val totalUnassigned = taskRepository.countLeafTasksByTenantIdAndAssignedToIsNullAndStatusIn(tenantId, activeStatusesForUnassigned)
         val totalPending = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.PENDING)
         val totalOpen = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.OPEN)
         val totalInProgress = taskRepository.countLeafTasksByTenantIdAndStatus(tenantId, TaskStatus.IN_PROGRESS)
@@ -388,12 +403,20 @@ class TaskService(
         var myInProgress = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
         var myOverdue = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatusInAndDueDateBefore(userId, tenantId, openStatuses, today)
 
-        // Include role-assigned tasks in "my" counts
+        // Role-tagged tasks count toward "my" totals only while still unclaimed (assignedTo IS NULL).
+        // Once someone claims a role-tagged task, it leaves every other role member's queue —
+        // GET /tasks/my filters the same way, so the pill count must match.
         if (!userRole.isNullOrBlank()) {
-            myOpen += taskRepository.countLeafTasksByAssignedRoleAndTenantIdAndStatus(userRole, tenantId, TaskStatus.OPEN)
-            myInProgress += taskRepository.countLeafTasksByAssignedRoleAndTenantIdAndStatus(userRole, tenantId, TaskStatus.IN_PROGRESS)
-            myOverdue += taskRepository.countLeafTasksByAssignedRoleAndTenantIdAndStatusInAndDueDateBefore(userRole, tenantId, openStatuses, today)
+            myOpen += taskRepository.countLeafTasksByAssignedRoleUnclaimedAndTenantIdAndStatus(userRole, tenantId, TaskStatus.OPEN)
+            myInProgress += taskRepository.countLeafTasksByAssignedRoleUnclaimedAndTenantIdAndStatus(userRole, tenantId, TaskStatus.IN_PROGRESS)
+            myOverdue += taskRepository.countLeafTasksByAssignedRoleUnclaimedAndTenantIdAndStatusInAndDueDateBefore(userRole, tenantId, openStatuses, today)
         }
+
+        // Calendar month so the metric resets on the 1st — clearer than a rolling 30-day window.
+        val monthStart = today.withDayOfMonth(1)
+            .atStartOfDay(java.time.ZoneOffset.UTC)
+            .toInstant()
+        val myCompletedThisMonth = taskRepository.countLeafTasksCompletedByAssignedToSince(userId, tenantId, monthStart)
 
         return TaskSummaryResponse(
             totalPending = totalPending,
@@ -401,9 +424,12 @@ class TaskService(
             totalInProgress = totalInProgress,
             totalCompleted = totalCompleted,
             totalOverdue = totalOverdue,
+            totalAll = totalAll,
+            totalUnassigned = totalUnassigned,
             myOpen = myOpen,
             myInProgress = myInProgress,
-            myOverdue = myOverdue
+            myOverdue = myOverdue,
+            myCompletedThisMonth = myCompletedThisMonth,
         )
     }
 
@@ -481,6 +507,11 @@ class TaskService(
     }
 
     fun createTaskReminder(task: Task, tenantId: UUID) {
+        // Reminders are recipient-bound (task_reminders.user_id is NOT NULL). With no assignee
+        // there's no recipient — skip silently. A user-set reminder via POST /tasks/{id}/reminders
+        // will still succeed because that path uses the caller's userId.
+        val assignee = task.assignedTo ?: return
+
         val tenant = tenantRepository.findById(tenantId).orElse(null) ?: return
         val daysBefore = tenant.taskReminderDaysBefore.toLong()
         val tz = ZoneId.of(tenant.timezone)
@@ -493,7 +524,7 @@ class TaskService(
         val reminder = TaskReminder().apply {
             this.tenantId = tenantId
             this.taskId = task.id
-            this.userId = task.assignedTo
+            this.userId = assignee
             this.scheduledAt = scheduledAt
             this.channel = NotificationChannel.IN_APP
         }
@@ -517,6 +548,12 @@ class TaskService(
         val loanIds = tasks.mapNotNull { it.loanId }.distinct()
         val loanMap = if (loanIds.isNotEmpty()) {
             loanRepository.findAllById(loanIds).associateBy { it.id!! }
+        } else emptyMap()
+
+        // Batch-fetch directly-linked lenders (independent of any loan link).
+        val lenderIds = tasks.mapNotNull { it.lenderId }.distinct()
+        val lenderNameMap: Map<UUID, String> = if (lenderIds.isNotEmpty()) {
+            lenderRepository.findAllById(lenderIds).associate { it.id!! to lenderDisplayName(it) }
         } else emptyMap()
 
         // Batch-fetch sub-task counts
@@ -563,6 +600,7 @@ class TaskService(
             task.toResponse(
                 assignedToName = task.assignedTo?.let { userMap[it] },
                 loanCode = task.loanId?.let { loanMap[it]?.loanCode },
+                lenderName = task.lenderId?.let { lenderNameMap[it] },
                 completedByName = task.completedBy?.let { userMap[it] },
                 subTaskCount = subTaskCountMap[task.id] ?: 0L,
                 completedSubTaskCount = completedSubTaskCountMap[task.id] ?: 0L,
@@ -574,9 +612,14 @@ class TaskService(
         }
     }
 
+    private fun lenderDisplayName(l: com.credilink.entity.Lender): String =
+        l.companyName?.takeIf { it.isNotBlank() }
+            ?: listOfNotNull(l.firstName, l.surname).joinToString(" ").trim().ifBlank { l.lenderCode ?: "" }
+
     private fun enrichTaskResponse(task: Task, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): TaskResponse {
         val assignedToUser = task.assignedTo?.let { userRepository.findById(it).orElse(null) }
         val loan = task.loanId?.let { loanRepository.findById(it).orElse(null) }
+        val directLender = task.lenderId?.let { lenderRepository.findById(it).orElse(null) }
         val completedByUser = task.completedBy?.let { userRepository.findById(it).orElse(null) }
         val taskTenantId = task.tenantId ?: throw IllegalStateException("Task tenantId must not be null")
         val subTaskCount = taskRepository.countByParentTaskIdAndTenantId(task.id!!, taskTenantId)
@@ -606,6 +649,7 @@ class TaskService(
         return task.toResponse(
             assignedToName = assignedToUser?.let { "${it.firstName} ${it.lastName}" },
             loanCode = loan?.loanCode,
+            lenderName = directLender?.let { lenderDisplayName(it) },
             completedByName = completedByUser?.let { "${it.firstName} ${it.lastName}" },
             subTaskCount = subTaskCount,
             completedSubTaskCount = completedSubTaskCount,

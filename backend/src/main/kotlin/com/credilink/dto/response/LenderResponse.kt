@@ -11,8 +11,6 @@ data class LenderResponse(
     val email: String?,
     val phone: String?,
     val address: String?,
-    val preferredCurrency: String?,
-    val notificationChannel: String?,
     val status: String,
     val createdAt: String
 )

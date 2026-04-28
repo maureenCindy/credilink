@@ -14,5 +14,8 @@ data class LenderLoanSummaryResponse(
     val periodsRemaining: Int,
     val totalRepaid: String,
     val outstandingBalance: String,
+    /** Earliest non-PAID schedule entry by due date — drives the borrower's next obligation. Null when fully paid. */
+    val nextPaymentAmount: String?,
+    val nextPaymentDate: String?,
     val createdAt: String
 )

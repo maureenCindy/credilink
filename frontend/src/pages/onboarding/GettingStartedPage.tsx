@@ -128,8 +128,6 @@ export default function GettingStartedPage() {
     resolver: zodResolver(createLenderSchema),
     defaultValues: {
       lenderType: 'INDIVIDUAL',
-      preferredCurrency: pCurrency || 'USD',
-      notificationChannel: 'email',
     },
   })
 

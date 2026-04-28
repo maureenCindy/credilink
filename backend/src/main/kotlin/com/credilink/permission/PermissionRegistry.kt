@@ -52,8 +52,6 @@ object PermissionRegistry {
                 FieldDef("email", "Email", "basic"),
                 FieldDef("phone", "Phone", "standard"),
                 FieldDef("address", "Address", "standard"),
-                FieldDef("preferredCurrency", "Currency", "standard", maskable = false),
-                FieldDef("notificationChannel", "Channel", "standard", maskable = false),
                 FieldDef("idNumber", "ID Number", "full")
             )
         ),

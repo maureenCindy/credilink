@@ -8,6 +8,7 @@ import com.credilink.permission.ResponseShaper
 fun Task.toResponse(
     assignedToName: String? = null,
     loanCode: String? = null,
+    lenderName: String? = null,
     completedByName: String? = null,
     subTaskCount: Long = 0,
     completedSubTaskCount: Long = 0,
@@ -28,6 +29,8 @@ fun Task.toResponse(
         loanId = loanId?.toString(),
         loanCode = loanCode,
         paymentId = paymentId?.toString(),
+        lenderId = lenderId?.toString(),
+        lenderName = lenderName,
         dueDate = dueDate?.toString(),
         priority = if (masker.canSee("tasks", "full")) priority.name else ResponseShaper.MASKED,
         status = status.name,

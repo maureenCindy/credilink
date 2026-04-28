@@ -1,7 +1,6 @@
 import type { UseFormRegister, FieldErrors, UseFormWatch, UseFormSetValue } from 'react-hook-form'
 import type { CreateLenderFormData } from '@/schemas/lender.schema'
 import { inputClassName } from '@/lib/styles'
-import { CURRENCY_OPTIONS as LENDER_CURRENCIES } from '@/lib/currency'
 
 interface LenderFormProps {
   register: UseFormRegister<CreateLenderFormData>
@@ -136,28 +135,6 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
           className={inputClassName}
           placeholder="Street address"
         />
-      </div>
-
-      {/* Settings */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
-          <label htmlFor="preferredCurrency" className="text-sm font-medium">Preferred Currency</label>
-          <select {...register('preferredCurrency')} className={inputClassName}>
-            {LENDER_CURRENCIES.map((c) => (
-              <option key={c.value} value={c.value}>{c.label}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-2">
-          <label htmlFor="notificationChannel" className="text-sm font-medium">Notification Channel</label>
-          <select {...register('notificationChannel')} className={inputClassName}>
-            <option value="email">Email</option>
-            <option value="sms">SMS</option>
-            <option value="both">Email + SMS</option>
-            <option value="in_app">In-App Only</option>
-          </select>
-        </div>
       </div>
     </div>
   )

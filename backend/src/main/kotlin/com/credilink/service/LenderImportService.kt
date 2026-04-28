@@ -215,8 +215,6 @@ class LenderImportService(
             this.email = fieldValues["email"]
             this.phone = fieldValues["phone"]
             this.address = fieldValues["address"]
-            this.preferredCurrency = fieldValues["preferredCurrency"] ?: "USD"
-            this.notificationChannel = fieldValues["notificationChannel"] ?: "email"
             this.createdBy = createdBy
         }
     }

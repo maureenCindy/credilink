@@ -3,11 +3,12 @@ import { queryKeys } from '@/lib/query-keys'
 import { dashboardApi } from '@/api/dashboard.api'
 
 /** Primary hook — unified dashboard with all metrics */
-export function useDashboard() {
+export function useDashboard(params?: { activityScope?: 'mine' | 'all' }) {
+  const scope = params?.activityScope ?? 'mine'
   return useQuery({
-    queryKey: queryKeys.dashboard.unified,
+    queryKey: [...queryKeys.dashboard.unified, scope],
     queryFn: async () => {
-      const { data } = await dashboardApi.getUnifiedDashboard()
+      const { data } = await dashboardApi.getUnifiedDashboard({ activityScope: scope })
       return data.data
     },
     staleTime: 2 * 60_000,

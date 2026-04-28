@@ -6,6 +6,8 @@ export interface UnifiedDashboard {
   needsAttention: NeedsAttention
   upcoming: UpcomingSection
   recentActivity: ActivityEntry[]
+  /** Whether the caller may toggle Recent Activity to org-wide. Only admins/owners can. */
+  canViewAllActivity: boolean
   lenders: LenderSummary[]
   calendarEvents: DashboardCalEvent[]
 }

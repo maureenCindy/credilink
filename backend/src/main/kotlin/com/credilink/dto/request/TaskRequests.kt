@@ -19,6 +19,8 @@ data class CreateTaskRequest(
 
     val paymentId: String? = null,
 
+    val lenderId: String? = null,
+
     @field:Size(max = 30, message = "Due date must be at most 30 characters")
     val dueDate: String? = null,
 
@@ -46,6 +48,8 @@ data class UpdateTaskRequest(
     val loanId: String? = null,
 
     val paymentId: String? = null,
+
+    val lenderId: String? = null,
 
     @field:Size(max = 30, message = "Due date must be at most 30 characters")
     val dueDate: String? = null,

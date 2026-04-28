@@ -71,11 +71,13 @@ function DetailRow({ label, value, mono }: { label: string; value: React.ReactNo
 }
 
 function PaymentSlip({
-  method, contact, amount,
+  method, contact, amount, reference, notes,
 }: {
   method: InvestorPaymentMethod
   contact: { name: string; phone?: string; email?: string }
   amount?: { expected: number; paid: number; currency: string }
+  reference?: string
+  notes?: string
 }) {
   const Icon = METHOD_ICON[method.method] ?? METHOD_ICON.OTHER
   const methodLabel = METHOD_LABELS[method.method] ?? method.method
@@ -85,6 +87,7 @@ function PaymentSlip({
   return (
     <div className="divide-y">
       {amount && <AmountInlineRow amount={amount} />}
+      {reference && <ReferenceRow value={reference} />}
       {method.accountName && <DetailRow label="Pay to" value={method.accountName} />}
       {isBank && (method.bankName || method.branchCode) && (
         <DetailRow
@@ -115,7 +118,44 @@ function PaymentSlip({
         }
       />
       <DetailRow label="Contact" value={<ContactLine name={contact.name} phone={contact.phone} email={contact.email} />} />
+      {notes && (
+        <DetailRow
+          label="Notes"
+          value={<span className="whitespace-pre-wrap text-[12.5px] leading-relaxed">{notes}</span>}
+        />
+      )}
     </div>
+  )
+}
+
+function ReferenceRow({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // clipboard unavailable — silently no-op
+    }
+  }
+  return (
+    <DetailRow
+      label="Reference"
+      mono
+      value={
+        <span className="inline-flex items-center gap-2">
+          <span>{value}</span>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="rounded px-1.5 py-0.5 font-sans text-[10.5px] font-medium text-primary hover:bg-primary/10"
+          >
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        </span>
+      }
+    />
   )
 }
 
@@ -128,11 +168,20 @@ export function PaymentInstructions({ data, amount }: PaymentInstructionsProps) 
   if (!primary) {
     return (
       <div className="space-y-3">
-        {amount && <AmountRow amount={amount} />}
-        <DetailRow
-          label="Contact"
-          value={<ContactLine name={data.lenderName} phone={data.lenderPhone} email={data.lenderEmail} />}
-        />
+        <div className="divide-y">
+          {amount && <AmountInlineRow amount={amount} />}
+          {data.reference && <ReferenceRow value={data.reference} />}
+          <DetailRow
+            label="Contact"
+            value={<ContactLine name={data.lenderName} phone={data.lenderPhone} email={data.lenderEmail} />}
+          />
+          {data.notes && (
+            <DetailRow
+              label="Notes"
+              value={<span className="whitespace-pre-wrap text-[12.5px] leading-relaxed">{data.notes}</span>}
+            />
+          )}
+        </div>
         <Notice text="No payment method on file. Reach out to confirm where to send payment." />
       </div>
     )
@@ -143,6 +192,8 @@ export function PaymentInstructions({ data, amount }: PaymentInstructionsProps) 
       <PaymentSlip
         method={primary}
         amount={amount}
+        reference={data.reference}
+        notes={data.notes}
         contact={{ name: data.lenderName, phone: data.lenderPhone, email: data.lenderEmail }}
       />
       <Notice text="Always confirm with the contact above that these payment details are still current before sending funds." />
@@ -199,14 +250,6 @@ function amountValue(amount: { expected: number; paid: number; currency: string 
 
 function AmountInlineRow({ amount }: { amount: { expected: number; paid: number; currency: string } }) {
   return <DetailRow label="Amount" value={amountValue(amount)} />
-}
-
-function AmountRow({ amount }: { amount: { expected: number; paid: number; currency: string } }) {
-  return (
-    <div className="rounded-md border bg-card p-2.5">
-      <DetailRow label="Amount" value={amountValue(amount)} />
-    </div>
-  )
 }
 
 function Notice({ text }: { text: string }) {

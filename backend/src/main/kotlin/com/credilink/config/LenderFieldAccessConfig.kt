@@ -25,9 +25,6 @@ class LenderFieldAccessConfig {
         FieldDefinition("email", "Email", DataSection.CONTACT),
         FieldDefinition("phone", "Phone", DataSection.CONTACT),
         FieldDefinition("address", "Address", DataSection.CONTACT),
-        // PREFERENCES
-        FieldDefinition("preferredCurrency", "Preferred Currency", DataSection.PREFERENCES),
-        FieldDefinition("notificationChannel", "Notification Channel", DataSection.PREFERENCES),
         // STATUS
         FieldDefinition("status", "Status", DataSection.STATUS),
         FieldDefinition("createdAt", "Created At", DataSection.STATUS),
@@ -35,7 +32,7 @@ class LenderFieldAccessConfig {
 
     private val roleAccess: Map<Role, Set<DataSection>> = mapOf(
         Role.OWNER to DataSection.entries.toSet(),
-        Role.STAFF to setOf(DataSection.PERSONAL_INFO, DataSection.CONTACT, DataSection.PREFERENCES, DataSection.STATUS),
+        Role.STAFF to setOf(DataSection.PERSONAL_INFO, DataSection.CONTACT, DataSection.STATUS),
         Role.LENDER to setOf(DataSection.PERSONAL_INFO),
     )
 
@@ -43,7 +40,6 @@ class LenderFieldAccessConfig {
         DataSection.PERSONAL_INFO to "Personal Info",
         DataSection.CONTACT to "Contact Info",
         DataSection.BANKING to "Banking & Payment",
-        DataSection.PREFERENCES to "Preferences",
         DataSection.STATUS to "Status",
     )
 
@@ -80,8 +76,6 @@ class LenderFieldAccessConfig {
             "email" -> lender.email
             "phone" -> lender.phone
             "address" -> lender.address
-            "preferredCurrency" -> lender.preferredCurrency
-            "notificationChannel" -> lender.notificationChannel
             "status" -> lender.status.name
             "createdAt" -> lender.createdAt?.toString()
             else -> null

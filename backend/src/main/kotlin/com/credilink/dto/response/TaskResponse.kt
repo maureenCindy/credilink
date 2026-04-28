@@ -9,6 +9,8 @@ data class TaskResponse(
     val loanId: String?,
     val loanCode: String?,
     val paymentId: String? = null,
+    val lenderId: String? = null,
+    val lenderName: String? = null,
     val dueDate: String?,
     val priority: String,
     val status: String,
@@ -48,7 +50,13 @@ data class TaskSummaryResponse(
     val totalInProgress: Long,
     val totalCompleted: Long,
     val totalOverdue: Long,
+    /** Total leaf-task count regardless of status — drives the "All" pill so it matches the unfiltered list. */
+    val totalAll: Long = 0,
+    /** Active leaf tasks with no individual assignee — the claimable work pool. */
+    val totalUnassigned: Long = 0,
     val myOpen: Long,
     val myInProgress: Long,
-    val myOverdue: Long = 0
+    val myOverdue: Long = 0,
+    /** Tasks the caller has personally completed since the start of the current calendar month. */
+    val myCompletedThisMonth: Long = 0,
 )

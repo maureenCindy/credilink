@@ -29,8 +29,8 @@ export const createLenderSchema = z.object({
   email: z.union([z.string().email('Invalid email'), z.literal('')]).optional(),
   phone: z.string().optional(),
   address: z.string().optional(),
-  preferredCurrency: z.string(),
-  notificationChannel: z.string(),
+  paymentInstructionReference: z.string().max(120).optional(),
+  paymentInstructionNotes: z.string().max(2000).optional(),
   nextOfKin: nextOfKinSchema.optional(),
   paymentMethods: z.array(paymentMethodSchema).optional(),
 })

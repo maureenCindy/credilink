@@ -1,5 +1,3 @@
-export type NotificationChannel = 'EMAIL' | 'SMS' | 'WHATSAPP'
-
 export type LenderType = 'INDIVIDUAL' | 'CORPORATE'
 
 export interface Lender {
@@ -13,8 +11,6 @@ export interface Lender {
   email?: string
   phone?: string
   address?: string
-  preferredCurrency?: string
-  notificationChannel?: string
   status: 'ACTIVE' | 'SUSPENDED' | 'DISABLED'
   createdAt: string
 }
@@ -56,5 +52,7 @@ export interface LenderLoanSummary {
   periodsRemaining: number
   totalRepaid: string
   outstandingBalance: string
+  nextPaymentAmount?: string
+  nextPaymentDate?: string
   createdAt: string
 }

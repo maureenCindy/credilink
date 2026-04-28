@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -31,6 +32,8 @@ data class UnifiedDashboardResponse(
     val needsAttention: NeedsAttention,
     val upcoming: UpcomingSection,
     val recentActivity: List<ActivityEntry>,
+    /** Whether the caller may toggle Recent Activity to org-wide. Only admins/owners can. */
+    val canViewAllActivity: Boolean,
     val lenders: List<LenderSummary>,
     val calendarEvents: List<CalendarEvent>
 )
@@ -193,7 +196,13 @@ class BorrowerDashboardController(
     @GetMapping("/borrower")
     @Transactional(readOnly = true)
     fun getDashboard(
-        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?,
+        /**
+         * "mine" (default) → only the caller's own audit entries.
+         * "all" → org-wide; silently downgraded to "mine" when the caller isn't admin/owner so
+         * non-privileged callers can't surface team activity by guessing the param.
+         */
+        @RequestParam(required = false, defaultValue = "mine") activityScope: String,
     ): ResponseEntity<ApiResponse<UnifiedDashboardResponse>> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
@@ -435,9 +444,11 @@ class BorrowerDashboardController(
             }
         }
 
-        // ── 10. Recent activity — admin sees all, others see own actions ──
+        // ── 10. Recent activity — defaults to caller's own actions; admins/owners may opt into
+        // org-wide via ?activityScope=all. Anyone else asking for "all" is silently scoped down.
+        val showAll = activityScope.equals("all", ignoreCase = true) && isAdmin
         val activityLog = try {
-            val activityPage = if (isAdmin) {
+            val activityPage = if (showAll) {
                 auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, PageRequest.of(0, 15))
             } else {
                 auditLogRepository.findByTenantIdAndUserIdOrderByCreatedAtDesc(tenantId, userId, PageRequest.of(0, 15))
@@ -485,6 +496,7 @@ class BorrowerDashboardController(
                     maturingLoans = maturingLoans
                 ),
                 recentActivity = activityLog,
+                canViewAllActivity = isAdmin,
                 lenders = lenderSummaries,
                 calendarEvents = calendarEvents.sortedBy { it.date }
             ),

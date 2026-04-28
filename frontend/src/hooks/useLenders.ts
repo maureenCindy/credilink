@@ -6,6 +6,7 @@ import {
   type UpdateLenderRequest,
   type UpdateNextOfKinRequest,
   type CreatePaymentMethodRequest,
+  type UpsertPaymentInstructionRequest,
 } from '@/api/lenders.api'
 import { queryKeys } from '@/lib/query-keys'
 import { getErrorMessage } from '@/lib/api-error'
@@ -102,10 +103,10 @@ export function useUpdateNextOfKin(lenderId: string) {
   })
 }
 
-export function useLenderLoans(lenderId: string, page = 0) {
+export function useLenderLoans(lenderId: string, page = 0, size = 10) {
   return useQuery({
-    queryKey: [...queryKeys.lenders.detail(lenderId), 'loans', page],
-    queryFn: () => lendersApi.getLenderLoans(lenderId, { page, size: 10 }).then((res) => res.data),
+    queryKey: [...queryKeys.lenders.detail(lenderId), 'loans', page, size],
+    queryFn: () => lendersApi.getLenderLoans(lenderId, { page, size }).then((res) => res.data),
     enabled: !!lenderId,
   })
 }
@@ -215,6 +216,32 @@ export function useDeletePaymentMethod(lenderId: string) {
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, 'Failed to delete payment method'))
+    },
+  })
+}
+
+// ── Payment Instruction (reference, notes) ──────────────────────────
+
+export function usePaymentInstruction(lenderId: string) {
+  return useQuery({
+    queryKey: queryKeys.lenders.paymentInstruction(lenderId),
+    queryFn: () => lendersApi.getPaymentInstruction(lenderId).then((res) => res.data),
+    enabled: !!lenderId,
+  })
+}
+
+export function useUpsertPaymentInstruction(lenderId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (data: UpsertPaymentInstructionRequest) =>
+      lendersApi.upsertPaymentInstruction(lenderId, data).then((res) => res.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.lenders.paymentInstruction(lenderId) })
+      toast.success('Payment instruction updated')
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update payment instruction'))
     },
   })
 }

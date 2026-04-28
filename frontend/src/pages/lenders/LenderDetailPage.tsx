@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { useFieldVisibility, FieldGuard } from '@mpofusindie/iam-react'
@@ -8,9 +8,9 @@ import { z } from 'zod'
 import {
   Pencil, X, Plus, Trash2, ChevronLeft, Download, FileText, Landmark,
   Mail, Phone, MapPin, Building2, Smartphone, Banknote, Wallet,
-  CreditCard, Bell, Shield, User, UserCircle, BadgeCheck, Hash, ChevronRight,
+  CreditCard, Shield, User, UserCircle, BadgeCheck, Hash, ChevronRight,
 } from 'lucide-react'
-import { useLender, useNextOfKin, useUpdateLender, usePaymentMethods, useCreatePaymentMethod, useDeletePaymentMethod, useLenderLoans } from '@/hooks/useLenders'
+import { useLender, useNextOfKin, useUpdateLender, usePaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod, useDeletePaymentMethod, useLenderLoans, usePaymentInstruction, useUpsertPaymentInstruction } from '@/hooks/useLenders'
 import { useKycDocuments, useUploadKycDocument, useDeleteKycDocument } from '@/hooks/useDocuments'
 import { EditNextOfKinModal } from '@/components/lenders/EditNextOfKinModal'
 import { PAYMENT_METHODS, MOBILE_PROVIDERS } from '@/lib/constants'
@@ -22,14 +22,14 @@ import { formatDate } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type { Lender, NextOfKin } from '@/types/lender.types'
 
-const TABS = ['Overview', 'Loans', 'Documents', 'Payment Methods', 'Next of Kin'] as const
+const TABS = ['Overview', 'Loans', 'Documents', 'Payment Instructions', 'Next of Kin'] as const
 type Tab = (typeof TABS)[number]
 
 const TAB_ICONS: Record<Tab, typeof UserCircle> = {
   'Overview': UserCircle,
   'Loans': Landmark,
   'Documents': BadgeCheck,
-  'Payment Methods': CreditCard,
+  'Payment Instructions': CreditCard,
   'Next of Kin': Shield,
 }
 
@@ -367,15 +367,9 @@ const contactSchema = z.object({
   address: z.string().optional(),
 })
 
-const settingsSchema = z.object({
-  preferredCurrency: z.string().min(1),
-  notificationChannel: z.string().min(1),
-})
-
 function OverviewTab({ lender }: { lender: Lender }) {
   const [editingIdentity, setEditingIdentity] = useState(false)
   const [editingContact, setEditingContact] = useState(false)
-  const [editingSettings, setEditingSettings] = useState(false)
   const updateLender = useUpdateLender(lender.id)
 
   const isCorporate = lender.lenderType === 'CORPORATE'
@@ -395,24 +389,12 @@ function OverviewTab({ lender }: { lender: Lender }) {
     values: { email: lender.email ?? '', phone: lender.phone ?? '', address: lender.address ?? '' },
   })
 
-  const settingsForm = useForm({
-    resolver: zodResolver(settingsSchema),
-    values: {
-      preferredCurrency: lender.preferredCurrency ?? 'USD',
-      notificationChannel: lender.notificationChannel ?? 'email',
-    },
-  })
-
   const onIdentitySubmit = (data: z.infer<typeof identitySchema>) => {
     updateLender.mutate(data as any, { onSuccess: () => setEditingIdentity(false) })
   }
 
   const onContactSubmit = (data: z.infer<typeof contactSchema>) => {
     updateLender.mutate(data as any, { onSuccess: () => setEditingContact(false) })
-  }
-
-  const onSettingsSubmit = (data: z.infer<typeof settingsSchema>) => {
-    updateLender.mutate(data as any, { onSuccess: () => setEditingSettings(false) })
   }
 
   return (
@@ -517,52 +499,11 @@ function OverviewTab({ lender }: { lender: Lender }) {
         )}
       </div>
 
-      {/* Settings */}
-      <div className="rounded-lg border p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-muted-foreground" />
-            <h3 className="text-sm font-semibold">Settings</h3>
-          </div>
-          {editingSettings ? <CancelButton onClick={() => setEditingSettings(false)} /> : <Can entity="lenders" action="Edit"><EditButton onClick={() => setEditingSettings(true)} /></Can>}
-        </div>
-
-        {editingSettings ? (
-          <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Preferred Currency</label>
-                <select {...settingsForm.register('preferredCurrency')} className={inputClassName}>
-                  {CURRENCIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                </select>
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Notification Channel</label>
-                <select {...settingsForm.register('notificationChannel')} className={inputClassName}>
-                  <option value="email">Email</option>
-                  <option value="sms">SMS</option>
-                  <option value="both">Email + SMS</option>
-                  <option value="in_app">In-App Only</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 border-t pt-4">
-              <button type="button" onClick={() => setEditingSettings(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
-              <SaveButton onClick={settingsForm.handleSubmit(onSettingsSubmit)} loading={updateLender.isPending} />
-            </div>
-          </form>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Preferred Currency" value={lender.preferredCurrency ?? 'USD'} icon={Hash} />
-            <Field label="Notification Channel" value={lender.notificationChannel ?? 'email'} icon={Bell} />
-          </div>
-        )}
-      </div>
     </div>
   )
 }
 
-/* ─── Tab: Payment Methods ─── */
+/* ─── Tab: Payment Instructions ─── */
 
 const addMethodSchema = z.object({
   method: z.string().min(1),
@@ -587,7 +528,7 @@ const KYC_DOC_TYPES = [
 
 /* ─── Tab: Loans ─── */
 
-function LoansTab({ lenderId, currency }: { lenderId: string; currency: string }) {
+function LoansTab({ lenderId }: { lenderId: string }) {
   const [page, setPage] = useState(0)
   const navigate = useNavigate()
   const { data, isLoading } = useLenderLoans(lenderId, page)
@@ -595,7 +536,8 @@ function LoansTab({ lenderId, currency }: { lenderId: string; currency: string }
   const loans = data?.data ?? []
   const pagination = data?.pagination
 
-  const fmt = (val: string) => formatCurrency(val, currency)
+  // Each loan carries its own currency — format per-row, not from a single lender-level prop.
+  const fmt = (val: string, ccy: string) => formatCurrency(val, ccy)
 
   if (isLoading) {
     return (
@@ -644,6 +586,12 @@ function LoansTab({ lenderId, currency }: { lenderId: string; currency: string }
               <div className="mt-1 flex items-center gap-4 text-xs text-muted-foreground">
                 <span>{loan.interestRate}% · {loan.totalPeriods}mo</span>
                 <span>Matures {new Date(loan.maturityDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                {loan.nextPaymentDate && (
+                  <span>
+                    Next due {new Date(loan.nextPaymentDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    {loan.nextPaymentAmount && ` · ${fmt(loan.nextPaymentAmount, loan.currency)}`}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -651,15 +599,15 @@ function LoansTab({ lenderId, currency }: { lenderId: string; currency: string }
             <div className="hidden gap-6 text-right sm:flex">
               <div>
                 <p className="text-[10px] text-muted-foreground">Principal</p>
-                <p className="text-sm font-semibold">{fmt(loan.principalAmount)}</p>
+                <p className="text-sm font-semibold">{fmt(loan.principalAmount, loan.currency)}</p>
               </div>
               <div>
                 <p className="text-[10px] text-muted-foreground">Repaid</p>
-                <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">{fmt(loan.totalRepaid)}</p>
+                <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">{fmt(loan.totalRepaid, loan.currency)}</p>
               </div>
               <div>
                 <p className="text-[10px] text-muted-foreground">Balance</p>
-                <p className="text-sm font-medium">{fmt(loan.outstandingBalance)}</p>
+                <p className="text-sm font-medium">{fmt(loan.outstandingBalance, loan.currency)}</p>
               </div>
               <div>
                 <p className="text-[10px] text-muted-foreground">Periods Left</p>
@@ -676,10 +624,10 @@ function LoansTab({ lenderId, currency }: { lenderId: string; currency: string }
       <div className="sm:hidden space-y-2">
         {loans.map((loan) => (
           <div key={`mobile-${loan.id}`} className="grid grid-cols-2 gap-2 rounded-lg border p-3 text-xs">
-            <div><span className="text-muted-foreground">Repaid</span><p className="font-medium text-emerald-600">{fmt(loan.totalRepaid)}</p></div>
-            <div><span className="text-muted-foreground">Balance</span><p className="font-medium">{fmt(loan.outstandingBalance)}</p></div>
+            <div><span className="text-muted-foreground">Repaid</span><p className="font-medium text-emerald-600">{fmt(loan.totalRepaid, loan.currency)}</p></div>
+            <div><span className="text-muted-foreground">Balance</span><p className="font-medium">{fmt(loan.outstandingBalance, loan.currency)}</p></div>
             <div><span className="text-muted-foreground">Periods Left</span><p className="font-medium">{loan.periodsRemaining}/{loan.totalPeriods}</p></div>
-            <div><span className="text-muted-foreground">Monthly</span><p className="font-medium">{loan.monthlyRepayment ? fmt(loan.monthlyRepayment) : '-'}</p></div>
+            <div><span className="text-muted-foreground">Monthly</span><p className="font-medium">{loan.monthlyRepayment ? fmt(loan.monthlyRepayment, loan.currency) : '-'}</p></div>
           </div>
         ))}
       </div>
@@ -845,14 +793,20 @@ async function downloadKycDocumentHelper(lenderId: string, documentId: string, f
   dl(lenderId, documentId, fileName)
 }
 
-/* ─── Tab: Payment Methods ─── */
+/* ─── Tab: Payment Instructions ─── */
+
+const MAX_METHODS_PER_LENDER = 3
 
 function PaymentMethodsTab({ lender }: { lender: Lender }) {
   const [adding, setAdding] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const { data: methodsData, isLoading } = usePaymentMethods(lender.id)
   const createMethod = useCreatePaymentMethod(lender.id)
+  const updateMethod = useUpdatePaymentMethod(lender.id)
   const deleteMethod = useDeletePaymentMethod(lender.id)
   const methods = methodsData?.data ?? []
+  const atLimit = methods.length >= MAX_METHODS_PER_LENDER
+  const formOpen = adding || editingId !== null
 
   const { register, handleSubmit, watch, reset, formState: { errors } } = useForm({
     resolver: zodResolver(addMethodSchema),
@@ -861,26 +815,55 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
 
   const selectedMethod = watch('method')
 
-  const onSubmit = (data: z.infer<typeof addMethodSchema>) => {
-    createMethod.mutate(data, {
-      onSuccess: () => { setAdding(false); reset() },
+  const closeForm = () => {
+    setAdding(false)
+    setEditingId(null)
+    reset({ method: 'BANK_TRANSFER', label: '', accountName: '', accountNumber: '', bankName: '', branchCode: '', mobileProvider: '', currency: 'KES', isDefault: false })
+  }
+
+  const startEdit = (pm: typeof methods[number]) => {
+    setAdding(false)
+    setEditingId(pm.id)
+    reset({
+      method: pm.method,
+      label: pm.label ?? '',
+      accountName: pm.accountName ?? '',
+      accountNumber: pm.accountNumber ?? '',
+      bankName: pm.bankName ?? '',
+      branchCode: pm.branchCode ?? '',
+      mobileProvider: pm.mobileProvider ?? '',
+      currency: pm.currency ?? 'KES',
+      isDefault: !!pm.isDefault,
     })
+  }
+
+  const onSubmit = (data: z.infer<typeof addMethodSchema>) => {
+    if (editingId) {
+      updateMethod.mutate({ id: editingId, data }, { onSuccess: closeForm })
+    } else {
+      createMethod.mutate(data, { onSuccess: closeForm })
+    }
   }
 
   const methodLabel = (val: string) => PAYMENT_METHODS.find((m) => m.value === val)?.label ?? val
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-base font-semibold">Payment Methods</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">Manage how this lender receives payments</p>
+    <div className="space-y-4">
+      <PaymentInstructionMeta lenderId={lender.id} />
+
+      <div className="rounded-lg border bg-card p-4">
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="text-sm font-semibold">Account Details</h4>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Where to send funds. Up to {MAX_METHODS_PER_LENDER} accounts; one is always the default.
+          </p>
         </div>
-        {adding ? (
+        {formOpen ? (
           <button
             type="button"
-            onClick={() => setAdding(false)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted"
+            onClick={closeForm}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted"
           >
             <X className="h-3 w-3" /> Cancel
           </button>
@@ -888,19 +871,21 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
           <Can entity="lenders" action="Edit">
             <button
               type="button"
-              onClick={() => setAdding(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              onClick={() => { setAdding(true); setEditingId(null) }}
+              disabled={atLimit}
+              title={atLimit ? `Limit reached (${MAX_METHODS_PER_LENDER} max). Delete one to add another.` : undefined}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Plus className="h-3 w-3" /> Add Method
+              <Plus className="h-3 w-3" /> Add Account
             </button>
           </Can>
         )}
       </div>
 
-      {/* Add form */}
-      {adding && (
-        <form onSubmit={(e) => e.preventDefault()} className="rounded-lg border border-primary/20 bg-primary/5 p-4 space-y-3">
-          <p className="text-xs font-medium text-primary mb-2">New Payment Method</p>
+      {/* Add / Edit form */}
+      {formOpen && (
+        <form onSubmit={(e) => e.preventDefault()} className="space-y-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
+          <p className="mb-2 text-xs font-medium text-primary">{editingId ? 'Edit Account' : 'New Account'}</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <label className="text-xs font-medium">Type</label>
@@ -975,10 +960,10 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
           </div>
 
           <div className="flex justify-end gap-3 border-t border-primary/10 pt-3">
-            <button type="button" onClick={() => { setAdding(false); reset() }} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">
+            <button type="button" onClick={closeForm} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">
               Cancel
             </button>
-            <SaveButton onClick={handleSubmit(onSubmit)} loading={createMethod.isPending} />
+            <SaveButton onClick={handleSubmit(onSubmit)} loading={createMethod.isPending || updateMethod.isPending} />
           </div>
         </form>
       )}
@@ -993,9 +978,9 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
             <CreditCard className="h-5 w-5 text-muted-foreground/60" />
           </div>
-          <p className="mt-3 text-sm font-medium">No payment methods</p>
-          <p className="mt-1 text-xs text-muted-foreground">Add a payment method to get started</p>
-          {!adding && (
+          <p className="mt-3 text-sm font-medium">No payment instructions yet</p>
+          <p className="mt-1 text-xs text-muted-foreground">Add an account so borrowers know where to send repayments.</p>
+          {!formOpen && (
             <Can entity="lenders" action="Edit">
               <button
                 onClick={() => setAdding(true)}
@@ -1019,14 +1004,14 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
                   pm.isDefault ? 'border-primary/30 bg-primary/5' : 'hover:bg-muted/30'
                 )}
               >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
                       <Icon className="h-4.5 w-4.5 text-muted-foreground" />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold truncate">{pm.label}</span>
+                        <span className="truncate text-sm font-semibold">{pm.label}</span>
                         {pm.isDefault && (
                           <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                             Default
@@ -1038,31 +1023,35 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
                         {pm.currency && (
                           <>
                             <span className="text-border">·</span>
-                            <span>{pm.currency}</span>
+                            <span className="font-mono">{pm.currency}</span>
                           </>
                         )}
                       </div>
-                      {(pm.bankName || pm.mobileProvider || pm.accountNumber) && (
-                        <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
-                          {pm.bankName && <p>{pm.bankName}{pm.branchCode ? ` (${pm.branchCode})` : ''}</p>}
-                          {pm.mobileProvider && <p>{pm.mobileProvider}</p>}
-                          {pm.accountNumber && (
-                            <p className="font-mono">····{pm.accountNumber.slice(-4)}</p>
-                          )}
-                          {pm.accountName && <p>{pm.accountName}</p>}
-                        </div>
-                      )}
+
+                      {/* Method-aware details: only the fields relevant to the chosen method.
+                          Account number is shown in full — the borrower needs it to make the
+                          external payment, masking would defeat the point of this card. */}
+                      <PaymentMethodDetails pm={pm} />
                     </div>
                   </div>
                   <Can entity="lenders" action="Edit">
-                    <button
-                      onClick={() => deleteMethod.mutate(pm.id)}
-                      disabled={deleteMethod.isPending}
-                      className="rounded-md p-1.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-red-600 hover:bg-red-50 transition-all"
-                      title="Delete"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1 opacity-0 transition-all group-hover:opacity-100">
+                      <button
+                        onClick={() => startEdit(pm)}
+                        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        title="Edit"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => deleteMethod.mutate(pm.id)}
+                        disabled={deleteMethod.isPending}
+                        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                        title="Delete"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </Can>
                 </div>
               </div>
@@ -1070,6 +1059,167 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
           })}
         </div>
       )}
+      </div>
+    </div>
+  )
+}
+
+/** Cross-account fields (reference, notes) for the lender's payment instruction.
+ *  These apply regardless of which account a borrower uses to pay, so they live above
+ *  the per-account list. Read-only by default with an inline edit toggle. */
+function PaymentInstructionMeta({ lenderId }: { lenderId: string }) {
+  const { data, isLoading } = usePaymentInstruction(lenderId)
+  const upsert = useUpsertPaymentInstruction(lenderId)
+  const [editing, setEditing] = useState(false)
+  const [reference, setReference] = useState('')
+  const [notes, setNotes] = useState('')
+
+  const instruction = data?.data
+  const hasReference = !!instruction?.reference
+  const hasNotes = !!instruction?.notes
+
+  const startEdit = () => {
+    setReference(instruction?.reference ?? '')
+    setNotes(instruction?.notes ?? '')
+    setEditing(true)
+  }
+
+  const cancelEdit = () => {
+    setEditing(false)
+    setReference('')
+    setNotes('')
+  }
+
+  const save = () => {
+    upsert.mutate(
+      { reference: reference.trim(), notes: notes.trim() },
+      { onSuccess: () => setEditing(false) },
+    )
+  }
+
+  if (isLoading) return <div className="h-24 animate-pulse rounded-lg bg-muted" />
+
+  return (
+    <div className="rounded-lg border bg-card p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="text-sm font-semibold">Payment Reference</h4>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Cross-account guidance shown to whoever is making the repayment.
+          </p>
+        </div>
+        {!editing && (
+          <Can entity="lenders" action="Edit">
+            <button
+              type="button"
+              onClick={startEdit}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-input px-2.5 py-1 text-xs font-medium transition-colors hover:bg-muted"
+            >
+              <Pencil className="h-3 w-3" /> {hasReference || hasNotes ? 'Edit' : 'Add'}
+            </button>
+          </Can>
+        )}
+      </div>
+
+      {editing ? (
+        <div className="mt-3 space-y-3">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">Reference</label>
+            <input
+              type="text"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              maxLength={120}
+              placeholder="e.g. Use the loan code as the payment reference"
+              className={inputClassName}
+            />
+            <p className="text-[10px] text-muted-foreground">{reference.length}/120</p>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">Notes</label>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              maxLength={2000}
+              rows={3}
+              placeholder="Anything else the payer should know — e.g. preferred currency, cutoff times."
+              className={cn(inputClassName, 'min-h-[72px] py-2')}
+            />
+            <p className="text-[10px] text-muted-foreground">{notes.length}/2000</p>
+          </div>
+          <div className="flex justify-end gap-2 border-t pt-3">
+            <button
+              type="button"
+              onClick={cancelEdit}
+              className="inline-flex h-8 items-center rounded-md border border-input px-3 text-xs font-medium hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={save}
+              disabled={upsert.isPending}
+              className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {upsert.isPending ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 space-y-2 text-xs">
+          {hasReference ? (
+            <div>
+              <span className="font-medium text-muted-foreground">Reference: </span>
+              <span className="text-foreground">{instruction!.reference}</span>
+            </div>
+          ) : (
+            <div className="text-muted-foreground italic">No reference set.</div>
+          )}
+          {hasNotes && (
+            <div>
+              <span className="font-medium text-muted-foreground">Notes: </span>
+              <span className="whitespace-pre-wrap text-foreground">{instruction!.notes}</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Method-aware row beneath the payment method card. Only renders fields that apply
+ *  to the chosen method, and shows the account number in full so the borrower can copy
+ *  it directly into their banking app. */
+function PaymentMethodDetails({ pm }: { pm: { method: string; bankName?: string; branchCode?: string; mobileProvider?: string; accountNumber?: string; accountName?: string } }) {
+  const isBank = pm.method === 'BANK_TRANSFER'
+  const isMobile = pm.method === 'MOBILE_MONEY'
+  const rows: { label: string; value: string; mono?: boolean }[] = []
+
+  if (pm.accountName) rows.push({ label: 'Pay to', value: pm.accountName })
+  if (isBank) {
+    if (pm.bankName || pm.branchCode) {
+      rows.push({
+        label: 'Bank',
+        value: `${pm.bankName ?? ''}${pm.branchCode ? ` · Branch ${pm.branchCode}` : ''}`.trim(),
+      })
+    }
+    if (pm.accountNumber) rows.push({ label: 'Account', value: pm.accountNumber, mono: true })
+  } else if (isMobile) {
+    if (pm.mobileProvider) rows.push({ label: 'Provider', value: pm.mobileProvider })
+    if (pm.accountNumber) rows.push({ label: 'Phone', value: pm.accountNumber, mono: true })
+  }
+  // CASH / OTHER: only show the account name (already added above) — no bank/account fields.
+
+  if (rows.length === 0) return null
+
+  return (
+    <div className="mt-2 space-y-0.5 text-xs">
+      {rows.map((r) => (
+        <div key={r.label} className="flex items-baseline gap-2">
+          <span className="w-16 shrink-0 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{r.label}</span>
+          <span className={cn('text-foreground', r.mono && 'font-mono')}>{r.value}</span>
+        </div>
+      ))}
     </div>
   )
 }
@@ -1158,7 +1308,9 @@ export default function LenderDetailPage() {
   const { data: lenderData, isLoading: lenderLoading } = useLender(id!)
   const { data: nokData, isLoading: nokLoading } = useNextOfKin(id!)
   const { data: methodsData } = usePaymentMethods(id!)
-  const { data: loansData } = useLenderLoans(id!, 0)
+  // Fetch a wide window so Quick Stats aggregates (outstanding, next due) are correct without
+  // a dedicated summary endpoint. Loan counts per lender are bounded; 100 covers all realistic cases.
+  const { data: loansData } = useLenderLoans(id!, 0, 100)
   const { data: docsData } = useKycDocuments(id!)
   const [activeTab, setActiveTab] = useState<Tab>('Overview')
 
@@ -1167,6 +1319,30 @@ export default function LenderDetailPage() {
   const methodsCount = methodsData?.data?.length ?? 0
   const loansCount = loansData?.pagination?.totalElements ?? 0
   const docsCount = docsData?.data?.length ?? 0
+
+  const summary = useMemo(() => {
+    const loans = loansData?.data ?? []
+    const active = loans.filter((l) => l.status === 'ACTIVE')
+    // Currency is per-loan; if all active loans share one we can sum & display in that currency.
+    // Mixed-currency case (rare) shows "Mixed" rather than fake-summing across currencies.
+    const currencies = new Set(active.map((l) => l.currency))
+    const sharedCurrency = currencies.size === 1 ? [...currencies][0] : null
+    const outstanding = sharedCurrency
+      ? active.reduce((s, l) => s + (parseFloat(l.outstandingBalance) || 0), 0)
+      : null
+    const next = active
+      .filter((l) => l.nextPaymentDate)
+      .sort((a, b) => (a.nextPaymentDate! < b.nextPaymentDate! ? -1 : 1))[0]
+    return {
+      outstanding,
+      sharedCurrency,
+      mixed: currencies.size > 1,
+      activeCount: active.length,
+      nextAmount: next?.nextPaymentAmount ? parseFloat(next.nextPaymentAmount) : null,
+      nextDate: next?.nextPaymentDate ?? null,
+      nextCurrency: next?.currency ?? null,
+    }
+  }, [loansData])
 
   if (lenderLoading) {
     return (
@@ -1215,22 +1391,38 @@ export default function LenderDetailPage() {
         <LenderProfileHeader lender={lender} />
 
         {/* Quick Stats Bar */}
-        <div className="grid grid-cols-2 divide-x border-t sm:grid-cols-4">
+        <div className="grid grid-cols-2 divide-x border-t sm:grid-cols-3">
           <div className="px-6 py-3">
             <p className="text-xs text-muted-foreground">Type</p>
             <p className="mt-1 text-sm font-medium">{lender.lenderType === 'CORPORATE' ? 'Corporate' : 'Individual'}</p>
           </div>
           <div className="px-6 py-3">
-            <p className="text-xs text-muted-foreground">Currency</p>
-            <p className="mt-1 text-sm font-medium">{lender.preferredCurrency ?? 'USD'}</p>
+            <p className="text-xs text-muted-foreground">Outstanding</p>
+            <p className="mt-1 text-sm font-semibold">
+              {summary.activeCount === 0
+                ? '-'
+                : summary.mixed
+                ? 'Mixed currencies'
+                : formatCurrency(String(summary.outstanding ?? 0), summary.sharedCurrency ?? 'USD')}
+            </p>
+            <p className="text-[10px] text-muted-foreground">
+              {summary.activeCount > 0
+                ? `across ${summary.activeCount} active loan${summary.activeCount === 1 ? '' : 's'}`
+                : 'No active loans'}
+            </p>
           </div>
           <div className="px-6 py-3">
-            <p className="text-xs text-muted-foreground">Payment Methods</p>
-            <p className="mt-1 text-lg font-semibold">{methodsCount}</p>
-          </div>
-          <div className="px-6 py-3">
-            <p className="text-xs text-muted-foreground">Joined</p>
-            <p className="mt-1 text-sm font-medium">{formatDate(lender.createdAt)}</p>
+            <p className="text-xs text-muted-foreground">Next due</p>
+            {summary.nextDate && summary.nextAmount != null ? (
+              <>
+                <p className="mt-1 text-sm font-semibold">
+                  {formatCurrency(String(summary.nextAmount), summary.nextCurrency ?? 'USD')}
+                </p>
+                <p className="text-[10px] text-muted-foreground">{formatDate(summary.nextDate)}</p>
+              </>
+            ) : (
+              <p className="mt-1 text-sm font-medium text-muted-foreground">None</p>
+            )}
           </div>
         </div>
       </div>
@@ -1239,7 +1431,7 @@ export default function LenderDetailPage() {
       <div className="flex gap-1 overflow-x-auto border-b">
         {TABS.map((tab) => {
           const Icon = TAB_ICONS[tab]
-          const count = tab === 'Loans' ? loansCount : tab === 'Documents' ? docsCount : tab === 'Payment Methods' ? methodsCount : null
+          const count = tab === 'Loans' ? loansCount : tab === 'Documents' ? docsCount : tab === 'Payment Instructions' ? methodsCount : null
           return (
             <button
               key={tab}
@@ -1271,9 +1463,9 @@ export default function LenderDetailPage() {
       {/* Tab content */}
       <div className="rounded-lg border bg-card p-6 shadow-sm">
         {activeTab === 'Overview' && <OverviewTab lender={lender} />}
-        {activeTab === 'Loans' && <LoansTab lenderId={lender.id} currency={lender.preferredCurrency ?? 'USD'} />}
+        {activeTab === 'Loans' && <LoansTab lenderId={lender.id} />}
         {activeTab === 'Documents' && <DocumentsTab lenderId={lender.id} />}
-        {activeTab === 'Payment Methods' && <PaymentMethodsTab lender={lender} />}
+        {activeTab === 'Payment Instructions' && <PaymentMethodsTab lender={lender} />}
         {activeTab === 'Next of Kin' && (
           <NextOfKinTab lenderId={lender.id} nextOfKin={nextOfKin} loading={nokLoading} />
         )}

@@ -20,5 +20,9 @@ data class PaymentInstructionsResponse(
     val lenderName: String,
     val lenderEmail: String?,
     val lenderPhone: String?,
-    val paymentMethods: List<LenderPaymentMethodResponse>
+    val paymentMethods: List<LenderPaymentMethodResponse>,
+    /** Cross-account reference text (e.g. "Use loan code as reference"). Optional. */
+    val reference: String? = null,
+    /** Free-form notes about how to pay this lender. Optional. */
+    val notes: String? = null,
 )

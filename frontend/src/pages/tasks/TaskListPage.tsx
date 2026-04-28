@@ -1,4 +1,4 @@
-import { useState, useDeferredValue } from 'react'
+import { useState, useEffect, useDeferredValue } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useTasks, useMyTasks, useTaskSummary, useUpdateTaskStatus } from '@/hooks/useTasks'
@@ -7,24 +7,44 @@ import { CreateTaskModal } from '@/components/tasks/CreateTaskModal'
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/date'
 import {
-  Plus, CheckCircle2, Search, ListChecks, Circle, Clock, AlertTriangle, Zap,
+  Plus, CheckCircle2, Search, ListChecks, AlertTriangle, Zap, UserX, Inbox,
 } from 'lucide-react'
-import type { Task, TaskStatus, TaskPriority } from '@/types/task.types'
 
-const STATUS_OPTIONS = [
-  { label: 'All', value: '', icon: ListChecks },
-  { label: 'My Tasks', value: 'MY' },
-  { label: 'Open', value: 'OPEN', icon: Circle },
-  { label: 'In Progress', value: 'IN_PROGRESS', icon: Clock },
+// Pill order is intentional: Overdue first (only state that demands action today),
+// then My Tasks (the user's own queue), then Unassigned (claimable pool — gated by Claim
+// permission), then Completed, then All as the catch-all browse view at the end.
+type FilterValue = '' | 'MY' | 'UNASSIGNED' | 'OVERDUE' | 'COMPLETED'
+
+interface PillDef {
+  label: string
+  value: FilterValue
+  icon: typeof ListChecks
+  /** When set, this pill only shows when the user has the named action on tasks. */
+  requiresAction?: string
+}
+
+const PILLS: PillDef[] = [
   { label: 'Overdue', value: 'OVERDUE', icon: AlertTriangle },
+  { label: 'My Tasks', value: 'MY', icon: Inbox },
+  { label: 'Unassigned', value: 'UNASSIGNED', icon: UserX, requiresAction: 'Claim' },
   { label: 'Completed', value: 'COMPLETED', icon: CheckCircle2 },
+  { label: 'All', value: '', icon: ListChecks },
 ]
 
 const SORT_OPTIONS = [
+  { value: '', label: 'Default order' },
   { value: 'dueDate,asc', label: 'Due soonest' },
   { value: 'dueDate,desc', label: 'Due latest' },
   { value: 'createdAt,desc', label: 'Newest' },
   { value: 'priority,desc', label: 'Highest priority' },
+]
+
+const CATEGORY_OPTIONS = [
+  { value: '', label: 'All categories' },
+  { value: 'REPAYMENT', label: 'Repayment' },
+  { value: 'DOCUMENT', label: 'Document' },
+  { value: 'CUSTOM', label: 'General' },
+  { value: 'WORKFLOW', label: 'Workflow' },
 ]
 
 const PRIORITY_DOT: Record<string, string> = {
@@ -70,32 +90,50 @@ export default function TaskListPage() {
   const navigate = useNavigate()
   const [page, setPage] = useState(0)
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState('')
-  const [sort, setSort] = useState('dueDate,asc')
+  const [filter, setFilter] = useState<FilterValue | null>(null)
+  const [sort, setSort] = useState('')
+  const [category, setCategory] = useState('')
   const [showCreateForm, setShowCreateForm] = useState(false)
   const deferredSearch = useDeferredValue(search)
 
   const { can } = usePermissions()
   const canCreate = can('tasks', 'Create')
 
-  const isMyTasks = filter === 'MY'
-  const isOverdue = filter === 'OVERDUE'
-  const statusFilter = !filter || isMyTasks || isOverdue ? undefined : filter
+  const { data: summaryData } = useTaskSummary()
+  const summary = summaryData?.data
+
+  // Smart default: land on My Tasks when the user has any in their own queue,
+  // otherwise fall back to All. Computed once when summary first arrives so we don't
+  // bounce filters as the data updates from server actions.
+  useEffect(() => {
+    if (filter !== null || !summary) return
+    const hasOwnWork = (summary.myOpen ?? 0) + (summary.myInProgress ?? 0) + (summary.myOverdue ?? 0) > 0
+    setFilter(hasOwnWork ? 'MY' : '')
+  }, [summary, filter])
+
+  // Treat null as "All" for query purposes until the smart-default effect runs.
+  const activeFilter: FilterValue = filter ?? ''
+  const isMyTasks = activeFilter === 'MY'
+  const isUnassigned = activeFilter === 'UNASSIGNED'
+  const isOverdue = activeFilter === 'OVERDUE'
+  const isCompleted = activeFilter === 'COMPLETED'
+  const statusFilter = isCompleted ? 'COMPLETED' : undefined
 
   const allQuery = useTasks({
     page, size: 20,
     search: deferredSearch || undefined,
     status: statusFilter,
+    unassigned: isUnassigned || undefined,
+    overdue: isOverdue || undefined,
+    category: category || undefined,
     parentOnly: true,
-    sort,
+    sort: sort || undefined,
   })
   const myQuery = useMyTasks({ page, size: 20 })
-  const { data: summaryData } = useTaskSummary()
 
   const query = isMyTasks ? myQuery : allQuery
   const tasks = query.data?.data ?? []
   const pagination = query.data?.pagination
-  const summary = summaryData?.data
 
   const updateStatus = useUpdateTaskStatus()
 
@@ -106,9 +144,12 @@ export default function TaskListPage() {
     })
   }
 
-  const totalCount = summary
+  // "Active" tasks = the headline metric in the page header (open + in-progress + pending).
+  // Distinct from the "All" pill, which counts every leaf task regardless of status.
+  const activeCount = summary
     ? summary.totalOpen + summary.totalInProgress + summary.totalPending
     : 0
+  const allCount = summary?.totalAll ?? 0
 
   return (
     <div className="space-y-6">
@@ -117,8 +158,13 @@ export default function TaskListPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
           <p className="text-sm text-muted-foreground">
-            {totalCount} active {totalCount === 1 ? 'task' : 'tasks'}
-            {summary?.totalOverdue ? <span className="text-red-600"> · {summary.totalOverdue} overdue</span> : ''}
+            Coordinate repayments, documents, and follow-ups across your team.
+            {summary && (
+              <>
+                <span className="ml-1">{activeCount} active</span>
+                {summary.totalOverdue > 0 && <span className="text-red-600"> · {summary.totalOverdue} overdue</span>}
+              </>
+            )}
           </p>
         </div>
         {canCreate && (
@@ -133,34 +179,40 @@ export default function TaskListPage() {
 
       {/* Filter pills */}
       <div className="flex flex-wrap gap-2">
-        {STATUS_OPTIONS.map((opt) => {
-          const count = opt.value === '' ? totalCount
-            : opt.value === 'MY' ? (summary?.myOpen ?? 0) + (summary?.myInProgress ?? 0)
-            : opt.value === 'OPEN' ? summary?.totalOpen
-            : opt.value === 'IN_PROGRESS' ? summary?.totalInProgress
-            : opt.value === 'OVERDUE' ? summary?.totalOverdue
-            : opt.value === 'COMPLETED' ? summary?.totalCompleted
-            : 0
-          return (
-            <button
-              key={opt.value}
-              onClick={() => { setFilter(opt.value); setPage(0) }}
-              className={cn(
-                'rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
-                filter === opt.value ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {opt.label} ({count ?? 0})
-            </button>
-          )
-        })}
+        {PILLS
+          .filter((p) => !p.requiresAction || can('tasks', p.requiresAction))
+          .map((opt) => {
+            const Icon = opt.icon
+            const count = opt.value === '' ? allCount
+              : opt.value === 'MY' ? (summary?.myOpen ?? 0) + (summary?.myInProgress ?? 0)
+              : opt.value === 'UNASSIGNED' ? summary?.totalUnassigned
+              : opt.value === 'OVERDUE' ? summary?.totalOverdue
+              : opt.value === 'COMPLETED' ? summary?.totalCompleted
+              : 0
+            const selected = activeFilter === opt.value
+            return (
+              <button
+                key={opt.value || 'all'}
+                onClick={() => { setFilter(opt.value); setPage(0) }}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
+                  selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Icon className="h-3 w-3" />
+                {opt.label} ({count ?? 0})
+              </button>
+            )
+          })}
       </div>
 
-      {/* Search + Sort */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      {/* Search + Filter by Category + Sort */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="relative flex-1 sm:max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <label htmlFor="task-search" className="mb-1 block text-xs font-medium text-muted-foreground">Search</label>
+          <Search className="absolute left-3 top-1/2 mt-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
+            id="task-search"
             type="text"
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(0) }}
@@ -168,13 +220,28 @@ export default function TaskListPage() {
             className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
-        <select
-          value={sort}
-          onChange={(e) => { setSort(e.target.value); setPage(0) }}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-        >
-          {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
+        <div className="sm:w-44">
+          <label htmlFor="task-category" className="mb-1 block text-xs font-medium text-muted-foreground">Filter by</label>
+          <select
+            id="task-category"
+            value={category}
+            onChange={(e) => { setCategory(e.target.value); setPage(0) }}
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          >
+            {CATEGORY_OPTIONS.map((o) => <option key={o.value || 'all'} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
+        <div className="sm:w-52">
+          <label htmlFor="task-sort" className="mb-1 block text-xs font-medium text-muted-foreground">Sort by</label>
+          <select
+            id="task-sort"
+            value={sort}
+            onChange={(e) => { setSort(e.target.value); setPage(0) }}
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          >
+            {SORT_OPTIONS.map((o) => <option key={o.value || 'default'} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
       </div>
 
       {/* Task list */}

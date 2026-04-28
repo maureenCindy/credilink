@@ -11,6 +11,8 @@ export interface Task {
   loanId?: string
   loanCode?: string
   paymentId?: string
+  lenderId?: string
+  lenderName?: string
   dueDate?: string
   priority: TaskPriority
   status: TaskStatus
@@ -63,6 +65,8 @@ export interface PaymentInstructions {
   lenderEmail?: string
   lenderPhone?: string
   paymentMethods: InvestorPaymentMethod[]
+  reference?: string
+  notes?: string
 }
 
 export interface CreateTaskRequest {
@@ -72,6 +76,7 @@ export interface CreateTaskRequest {
   assignedRoles?: string[]
   loanId?: string
   paymentId?: string
+  lenderId?: string
   dueDate?: string
   priority: string
   parentTaskId?: string
@@ -85,6 +90,7 @@ export interface UpdateTaskRequest {
   assignedRoles?: string[]
   loanId?: string
   paymentId?: string
+  lenderId?: string
   dueDate?: string
   priority: string
   category?: string
@@ -101,9 +107,15 @@ export interface TaskSummary {
   totalInProgress: number
   totalCompleted: number
   totalOverdue: number
+  /** All leaf tasks regardless of status — drives the "All" pill so it agrees with the unfiltered list. */
+  totalAll: number
+  /** Active leaf tasks with no individual assignee — the claimable work pool. */
+  totalUnassigned: number
   myOpen: number
   myInProgress: number
   myOverdue: number
+  /** Tasks the caller has personally completed since the start of the current calendar month. */
+  myCompletedThisMonth: number
 }
 
 export interface TaskComment {
