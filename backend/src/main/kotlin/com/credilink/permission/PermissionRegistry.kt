@@ -121,6 +121,8 @@ object PermissionRegistry {
             label = "Payments",
             actions = listOf(
                 ActionDef("View", "View payments"),
+                ActionDef("Edit", "Edit payment record (amount, date, notes, method)", requires = listOf("View")),
+                ActionDef("Delete", "Delete a payment record", requires = listOf("View")),
                 ActionDef("Approve", "Approve payment", requires = listOf("View")),
                 ActionDef("Reject", "Reject payment", requires = listOf("View")),
                 ActionDef("Export", "Export payment data")
@@ -182,9 +184,9 @@ object PermissionRegistry {
         // ─── Analytics ──────────────────────────────────────────────
         "analytics" to EntityDef(
             key = "analytics",
-            label = "Analytics",
+            label = "Insights",
             actions = listOf(
-                ActionDef("View", "View portfolio analytics")
+                ActionDef("View", "View portfolio insights")
             ),
             tiers = listOf("none", "full"),
             fields = listOf(

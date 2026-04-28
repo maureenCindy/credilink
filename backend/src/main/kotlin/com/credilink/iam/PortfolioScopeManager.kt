@@ -124,7 +124,7 @@ class PortfolioScopeManager(
                 "lenders:read", "lenders:create", "lenders:update", "lenders:delete", "lenders:export",
                 // Repayments & Payments
                 "repayments:read", "repayments:create", "repayments:export",
-                "payments:read", "payments:create", "payments:approve", "payments:reject", "payments:export",
+                "payments:read", "payments:create", "payments:update", "payments:delete", "payments:approve", "payments:reject", "payments:export",
                 // Tasks
                 "tasks:read", "tasks:create", "tasks:update", "tasks:delete",
                 // Reports & Analytics

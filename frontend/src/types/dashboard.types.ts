@@ -14,10 +14,21 @@ export interface UnifiedDashboard {
 
 export interface DashboardMetrics {
   totalOutstanding: number
+  /** Sum of expected amount for active schedule rows due in the next 7 days. */
+  dueThisWeek: number
+  /**
+   * Outstanding scheduled amount for this calendar month — drops as rows settle, giving the
+   * dashboard tile a "remaining balance" feel. Partial payments still counted in full until
+   * the row flips to PAID.
+   */
   dueThisMonth: number
+  /** Original scheduled amount for this calendar month (includes already-PAID rows). */
+  dueThisMonthOriginal: number
   overdueAmount: number
   overdueCount: number
   repaidThisMonth: number
+  /** Active loans whose maturityDate falls between today and the end of the current month. */
+  loansMaturingThisMonth: number
   activeLoans: number
   draftLoans: number
   totalLoans: number

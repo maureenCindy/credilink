@@ -48,7 +48,7 @@ class PortfolioRoleSeeder(
             "lenders" to mapOf("enabled" to true, "actions" to listOf("View List", "View Profile", "Create", "Edit", "Export", "View Documents", "Upload Documents")),
             "loans" to mapOf("enabled" to true, "actions" to listOf("View List", "View Detail", "Create", "Edit", "Change Status", "Export", "View Documents", "Upload Documents", "Delete Documents")),
             "repayments" to mapOf("enabled" to true, "actions" to listOf("View Schedule", "Record Payment", "Upload Proof", "View Documents", "Export")),
-            "payments" to mapOf("enabled" to true, "actions" to listOf("View", "Approve", "Reject", "Export")),
+            "payments" to mapOf("enabled" to true, "actions" to listOf("View", "Edit", "Delete", "Approve", "Reject", "Export")),
             "tasks" to mapOf("enabled" to true, "actions" to listOf("View Own", "View All", "Create", "Mark Complete")),
             "reports" to mapOf("enabled" to true, "actions" to listOf("View", "Export CSV", "Export PDF")),
             "analytics" to mapOf("enabled" to true, "actions" to listOf("View")),

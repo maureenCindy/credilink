@@ -114,8 +114,6 @@ export interface TaskSummary {
   myOpen: number
   myInProgress: number
   myOverdue: number
-  /** Tasks the caller has personally completed since the start of the current calendar month. */
-  myCompletedThisMonth: number
 }
 
 export interface TaskComment {

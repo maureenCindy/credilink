@@ -813,7 +813,7 @@ export default function AnalyticsPage() {
       {/* Header + Period selector */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Insights</h1>
           <p className="text-sm text-muted-foreground">Your obligation insights at a glance.</p>
         </div>
         <div className="flex rounded-lg border border-border bg-card p-0.5">

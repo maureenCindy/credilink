@@ -412,12 +412,6 @@ class TaskService(
             myOverdue += taskRepository.countLeafTasksByAssignedRoleUnclaimedAndTenantIdAndStatusInAndDueDateBefore(userRole, tenantId, openStatuses, today)
         }
 
-        // Calendar month so the metric resets on the 1st — clearer than a rolling 30-day window.
-        val monthStart = today.withDayOfMonth(1)
-            .atStartOfDay(java.time.ZoneOffset.UTC)
-            .toInstant()
-        val myCompletedThisMonth = taskRepository.countLeafTasksCompletedByAssignedToSince(userId, tenantId, monthStart)
-
         return TaskSummaryResponse(
             totalPending = totalPending,
             totalOpen = totalOpen,
@@ -429,7 +423,6 @@ class TaskService(
             myOpen = myOpen,
             myInProgress = myInProgress,
             myOverdue = myOverdue,
-            myCompletedThisMonth = myCompletedThisMonth,
         )
     }
 

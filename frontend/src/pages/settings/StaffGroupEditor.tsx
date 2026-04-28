@@ -78,8 +78,8 @@ const ENTITIES: EntityDef[] = [
   },
   {
     key: 'payments', icon: CheckCircle, name: 'Payments',
-    actions: ['View', 'Approve', 'Reject', 'Export'],
-    deps: { Approve: 'View', Reject: 'View' },
+    actions: ['View', 'Edit', 'Delete', 'Approve', 'Reject', 'Export'],
+    deps: { Edit: 'View', Delete: 'View', Approve: 'View', Reject: 'View' },
     tiers: [
       { key: 'none',      label: 'None',      fields: [] },
       { key: 'reference', label: 'Reference', fields: ['Payment Ref'] },
@@ -101,7 +101,7 @@ const ENTITIES: EntityDef[] = [
     allFields: ['Title', 'Due Date', 'Status', 'Description', 'Priority', 'Assigned By'],
   },
   {
-    key: 'analytics', icon: TrendingUp, name: 'Analytics',
+    key: 'analytics', icon: TrendingUp, name: 'Insights',
     actions: ['View'],
     deps: {},
     tiers: [

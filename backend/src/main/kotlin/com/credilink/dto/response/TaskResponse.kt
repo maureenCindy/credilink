@@ -57,6 +57,4 @@ data class TaskSummaryResponse(
     val myOpen: Long,
     val myInProgress: Long,
     val myOverdue: Long = 0,
-    /** Tasks the caller has personally completed since the start of the current calendar month. */
-    val myCompletedThisMonth: Long = 0,
 )

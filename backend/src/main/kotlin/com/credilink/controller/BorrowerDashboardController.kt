@@ -40,10 +40,22 @@ data class UnifiedDashboardResponse(
 
 data class DashboardMetrics(
     val totalOutstanding: BigDecimal,
+    /** Sum of expected amount for active schedule rows due in the next 7 days (today..today+6). */
+    val dueThisWeek: BigDecimal,
+    /**
+     * Outstanding scheduled amount for this calendar month — sums expected amount for rows
+     * not yet PAID. Decreases over the month as rows settle, giving the dashboard tile a
+     * "remaining balance" feel. Note: partial payments are still counted in full until the
+     * row's status flips to PAID; see dueThisMonthOriginal for the original plan.
+     */
     val dueThisMonth: BigDecimal,
+    /** Original scheduled amount for this calendar month (includes already-PAID rows). The dashboard surfaces this beneath dueThisMonth so the user can see both the remaining and the original cash-flow plan. */
+    val dueThisMonthOriginal: BigDecimal,
     val overdueAmount: BigDecimal,
     val overdueCount: Int,
     val repaidThisMonth: BigDecimal,
+    /** Active loans whose maturityDate falls between today and the end of the current month. */
+    val loansMaturingThisMonth: Int,
     val activeLoans: Int,
     val draftLoans: Int,
     val totalLoans: Int,
@@ -238,9 +250,28 @@ class BorrowerDashboardController(
         ).content
 
         // ── 4. Compute metrics ──
-        val dueThisMonth = allSchedules
-            .filter { it.status != RepaymentStatus.PAID && it.dueDate != null && !it.dueDate!!.isAfter(monthEnd) && !it.dueDate!!.isBefore(monthStart) }
+        // Two month-scoped sums: original (every scheduled row, even paid) and remaining (paid rows
+        // excluded). The dashboard surfaces remaining as the headline with original as a sub-line,
+        // so the user sees the decreasing balance and the cash-flow plan in one tile.
+        val thisMonthSchedules = allSchedules.filter {
+            it.dueDate != null && !it.dueDate!!.isAfter(monthEnd) && !it.dueDate!!.isBefore(monthStart)
+        }
+        val dueThisMonthOriginal = thisMonthSchedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
+        val dueThisMonth = thisMonthSchedules
+            .filter { it.status != RepaymentStatus.PAID }
             .sumOf { it.expectedAmount ?: BigDecimal.ZERO }
+
+        // Rolling 7-day window from today (today..today+6 inclusive). Locale-agnostic and reads
+        // naturally as "what's coming up this week" rather than "before Sunday".
+        val weekEnd = today.plusDays(6)
+        val dueThisWeek = allSchedules
+            .filter { it.status != RepaymentStatus.PAID && it.dueDate != null && !it.dueDate!!.isBefore(today) && !it.dueDate!!.isAfter(weekEnd) }
+            .sumOf { it.expectedAmount ?: BigDecimal.ZERO }
+
+        // Forward-looking only — loans that already matured are overdue, not "maturing this month".
+        val loansMaturingThisMonth = activeLoans.count {
+            it.maturityDate != null && !it.maturityDate!!.isBefore(today) && !it.maturityDate!!.isAfter(monthEnd)
+        }
 
         val overdueSchedules = allSchedules.filter { it.status == RepaymentStatus.OVERDUE }
         val overdueAmount = overdueSchedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
@@ -470,10 +501,13 @@ class BorrowerDashboardController(
                 userName = userName,
                 metrics = DashboardMetrics(
                     totalOutstanding = activeLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO },
+                    dueThisWeek = dueThisWeek,
                     dueThisMonth = dueThisMonth,
+                    dueThisMonthOriginal = dueThisMonthOriginal,
                     overdueAmount = overdueAmount,
                     overdueCount = overdueSchedules.size,
                     repaidThisMonth = repaidThisMonth,
+                    loansMaturingThisMonth = loansMaturingThisMonth,
                     activeLoans = activeLoans.count { it.status == LoanStatus.ACTIVE },
                     draftLoans = actionableLoans.count { it.status == LoanStatus.DRAFT },
                     totalLoans = activeLoans.size + actionableLoans.size,

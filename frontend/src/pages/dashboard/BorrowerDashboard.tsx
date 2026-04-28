@@ -10,7 +10,7 @@ import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameMont
 import { useDashboard } from '@/hooks/useDashboard'
 import { useTaskSummary, useMyTasks } from '@/hooks/useTasks'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
-import { Can, usePermissions } from '@/providers/PermissionProvider'
+import { usePermissions } from '@/providers/PermissionProvider'
 import { usePortfolios, usePortfolioStore, usePortfolioCurrency } from '@/stores/portfolio.store'
 import { formatCurrency } from '@/lib/format'
 import { lazy, Suspense } from 'react'
@@ -47,6 +47,78 @@ function Badge({ status }: { status: string }) {
     LOW: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
   }
   return <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${m[status] || m.PENDING}`}>{status.replace(/_/g, ' ')}</span>
+}
+
+/**
+ * Dashboard money-flow KPI strip. Permission-gated per tile so a heavily-restricted user
+ * gracefully shrinks to whatever they can see; if all tiles are hidden, returns null.
+ */
+function KpiStrip({
+  metrics: m,
+  canViewRepayments,
+  canViewLoans,
+  currency,
+  nav,
+}: {
+  metrics: import('@/types/dashboard.types').DashboardMetrics
+  canViewRepayments: boolean
+  canViewLoans: boolean
+  currency: string
+  nav: ReturnType<typeof useNavigate>
+}) {
+  const tiles: React.ReactNode[] = []
+
+  if (canViewRepayments) {
+    tiles.push(
+      <Kpi
+        key="overdue"
+        label="Overdue"
+        value={fmt(m.overdueAmount, currency)}
+        sub={m.overdueCount > 0 ? `${m.overdueCount} payment${m.overdueCount === 1 ? '' : 's'}` : 'none'}
+        icon={<AlertTriangle className="h-4 w-4" />}
+        color={m.overdueCount > 0 ? 'red' : 'green'}
+        onClick={() => nav('/payments')}
+      />,
+      <Kpi
+        key="due-week"
+        label="Due This Week"
+        value={fmt(m.dueThisWeek, currency)}
+        sub="next 7 days"
+        icon={<Clock className="h-4 w-4" />}
+        color="amber"
+      />,
+      <Kpi
+        key="due-month"
+        label="Remaining This Month"
+        value={fmt(m.dueThisMonth, currency)}
+        sub={m.dueThisMonthOriginal > 0 ? `of ${fmt(m.dueThisMonthOriginal, currency)} scheduled` : undefined}
+        icon={<Clock className="h-4 w-4" />}
+        color="amber"
+      />,
+    )
+  }
+
+  if (canViewLoans) {
+    tiles.push(
+      <Kpi
+        key="maturing"
+        label="Maturing This Month"
+        value={String(m.loansMaturingThisMonth)}
+        sub={m.loansMaturingThisMonth === 1 ? 'loan' : 'loans'}
+        icon={<Landmark className="h-4 w-4" />}
+        color="purple"
+        onClick={() => nav('/loans')}
+      />,
+    )
+  }
+
+  if (tiles.length === 0) return null
+
+  return (
+    <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+      {tiles}
+    </div>
+  )
 }
 
 function Kpi({ label, value, sub, icon, color, onClick }: { label: string; value: string; sub?: string; icon: React.ReactNode; color: string; onClick?: () => void }) {
@@ -142,7 +214,7 @@ function QuickActionsPanel({ nav }: { nav: ReturnType<typeof useNavigate> }) {
   const insight = [
     { show: true, icon: <Coins className="h-4 w-4" />, label: 'Exchange Rates', onClick: () => nav('/exchange-rates') },
     { show: can('reports', 'View'), icon: <FileText className="h-4 w-4" />, label: 'Reports', onClick: () => nav('/reports') },
-    { show: can('analytics', 'View'), icon: <BarChart3 className="h-4 w-4" />, label: 'Analytics', onClick: () => nav('/analytics') },
+    { show: can('analytics', 'View'), icon: <BarChart3 className="h-4 w-4" />, label: 'Insights', onClick: () => nav('/analytics') },
   ].filter((x) => x.show)
 
   const groups = [create, tools, insight].filter((g) => g.length > 0)
@@ -296,16 +368,15 @@ function TasksCard({ nav }: { nav: ReturnType<typeof useNavigate> }) {
   const myActive = (summary?.myOpen ?? 0) + (summary?.myInProgress ?? 0)
   const myOverdue = summary?.myOverdue ?? 0
   const myOpen = summary?.myOpen ?? 0
-  const myCompleted = summary?.myCompletedThisMonth ?? 0
 
   return (
     <Section title="Tasks" icon={<CheckSquare className="h-4 w-4" />} link={() => nav('/tasks')} linkLabel="View all">
-      {/* Metric strip — personal: my queue + slices of it. Cards aren't mutually exclusive. */}
-      <div className="grid grid-cols-2 gap-2 px-5 pb-3 pt-1 sm:grid-cols-4">
+      {/* Metric strip — personal: my queue + two slices of it (urgent + not-yet-started).
+          Cards aren't mutually exclusive; throughput counters live on Insights, not here. */}
+      <div className="grid grid-cols-3 gap-2 px-5 pb-3 pt-1">
         <Metric label="My tasks" value={myActive} tone="default" onClick={() => nav('/tasks')} />
         <Metric label="Overdue" value={myOverdue} tone={myOverdue > 0 ? 'danger' : 'default'} onClick={() => nav('/tasks')} />
         <Metric label="Open" value={myOpen} tone="default" onClick={() => nav('/tasks')} />
-        <Metric label="Done this month" value={myCompleted} tone="success" />
       </div>
 
       {/* Top 3 prioritised tasks */}
@@ -450,6 +521,10 @@ export default function BorrowerDashboardPage() {
   const [activityScope, setActivityScope] = useState<'mine' | 'all'>('mine')
   const { data: d, isLoading, isError } = useDashboard({ activityScope })
   const currency = usePortfolioCurrency()
+  const { can: canDo } = usePermissions()
+  // Money-flow tiles depend on repayments visibility; the maturing tile is loan-list scoped.
+  const canViewRepayments = canDo('repayments', 'View Schedule') || canDo('payments', 'View')
+  const canViewLoans = canDo('loans', 'View List')
 
   // Auto-detect: if portfolio exists but flag was cleared (e.g. localStorage reset), fix it
   if (portfolios.length > 0 && !onboardingComplete) {
@@ -495,44 +570,11 @@ export default function BorrowerDashboardPage() {
         </div>
       </div>
 
-      {/* KPI Metrics — all metrics, role-gated */}
-      <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
-        <Kpi label="Due This Month" value={fmt(m.dueThisMonth, currency)} icon={<Clock className="h-4 w-4" />} color="amber" />
-        <Kpi
-          label="Overdue"
-          value={fmt(m.overdueAmount, currency)}
-          sub={m.overdueCount > 0 ? `${m.overdueCount} payment(s)` : 'none'}
-          icon={<AlertTriangle className="h-4 w-4" />}
-          color={m.overdueCount > 0 ? 'red' : 'green'}
-        />
-        <div className="rounded-lg border border-border bg-card p-4 cursor-pointer hover:border-primary/30 transition-colors" onClick={() => nav('/loans')}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">Loans</span>
-            <div className="rounded-md p-1.5 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"><Landmark className="h-4 w-4" /></div>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-foreground">{m.totalLoans}</p>
-          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
-            {m.draftLoans > 0 && <span className="flex items-center gap-1 text-xs"><span className="h-1.5 w-1.5 rounded-full bg-slate-400" /><span className="font-medium">{m.draftLoans}</span> draft</span>}
-            {m.activeLoans > 0 && <span className="flex items-center gap-1 text-xs"><span className="h-1.5 w-1.5 rounded-full bg-green-500" /><span className="font-medium">{m.activeLoans}</span> active</span>}
-            {m.totalLoans === 0 && <span className="text-xs text-muted-foreground">No loans</span>}
-          </div>
-        </div>
-        {/* Tasks breakdown card */}
-        <div className="rounded-lg border border-border bg-card p-4 cursor-pointer hover:border-primary/30 transition-colors" onClick={() => nav('/tasks')}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">Tasks</span>
-            <div className="rounded-md p-1.5 bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-400"><CheckSquare className="h-4 w-4" /></div>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-foreground">{m.tasks.total}</p>
-          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
-            {m.tasks.overdue > 0 && <span className="flex items-center gap-1 text-xs"><span className="h-1.5 w-1.5 rounded-full bg-red-500" /><span className="font-medium text-red-600 dark:text-red-400">{m.tasks.overdue}</span> overdue</span>}
-            {m.tasks.open > 0 && <span className="flex items-center gap-1 text-xs"><span className="h-1.5 w-1.5 rounded-full bg-blue-500" /><span className="font-medium">{m.tasks.open}</span> open</span>}
-            {m.tasks.inProgress > 0 && <span className="flex items-center gap-1 text-xs"><span className="h-1.5 w-1.5 rounded-full bg-purple-500" /><span className="font-medium">{m.tasks.inProgress}</span> in progress</span>}
-            {m.tasks.upcoming > 0 && <span className="flex items-center gap-1 text-xs"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" /><span className="font-medium">{m.tasks.upcoming}</span> upcoming</span>}
-            {m.tasks.total === 0 && <span className="text-xs text-muted-foreground">No tasks</span>}
-          </div>
-        </div>
-      </div>
+      {/* KPI Metrics — financial pulse, permission-gated.
+          Tasks live in the rich TasksCard below; loan counts are one click to /loans.
+          So the strip stays focused on money-moves: what's due, what's overdue, what's been
+          collected, what's about to mature. */}
+      <KpiStrip metrics={m} canViewRepayments={canViewRepayments} canViewLoans={canViewLoans} currency={currency} nav={nav} />
 
       {/* Calendar Tab */}
       {tab === 'calendar' && (

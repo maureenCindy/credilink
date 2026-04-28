@@ -95,13 +95,6 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     @Query("SELECT COUNT(t) FROM Task t WHERE t.tenantId = :tenantId AND t.assignedTo IS NULL AND t.status IN :statuses AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
     fun countLeafTasksByTenantIdAndAssignedToIsNullAndStatusIn(tenantId: UUID, statuses: List<TaskStatus>): Long
 
-    /**
-     * Tasks the user completed since [since] — drives the "Completed (this month)" metric on the
-     * dashboard. Scoped to assignedTo (the user's own queue) so it's a personal throughput signal,
-     * not org-wide noise.
-     */
-    @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status = com.credilink.enums.TaskStatus.COMPLETED AND t.completedAt >= :since AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
-    fun countLeafTasksCompletedByAssignedToSince(assignedTo: UUID, tenantId: UUID, since: java.time.Instant): Long
 
     // Batch count queries for N+1 fix
     @Query("SELECT t.parentTaskId, COUNT(t) FROM Task t WHERE t.parentTaskId IN :parentIds AND t.tenantId = :tenantId GROUP BY t.parentTaskId")

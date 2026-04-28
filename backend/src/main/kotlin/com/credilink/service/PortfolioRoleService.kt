@@ -82,7 +82,7 @@ class PortfolioRoleService(
             // Common
             "View List" to "read", "View Profile" to "read", "View Detail" to "read", "View" to "read",
             "View Own" to "read", "View All" to "read",
-            "Create" to "create", "Edit" to "update",
+            "Create" to "create", "Edit" to "update", "Delete" to "delete",
             "Export" to "export", "Export CSV" to "export", "Export PDF" to "export",
             "View Documents" to "read", "Upload Documents" to "create", "Delete Documents" to "delete",
             // Loan lifecycle
@@ -92,10 +92,13 @@ class PortfolioRoleService(
             "Mark Defaulted" to "mark_defaulted",
             "Write Off" to "write_off",
             "Close" to "close",
-            // Repayments
+            // Repayments + Payments
             "View Schedule" to "read", "Record Payment" to "create", "Upload Proof" to "create",
-            // Tasks
+            "Verify" to "approve", "Dispute" to "reject",
+            // Tasks — Start/Claim/Complete/Cancel/Reassign all enforce as tasks:update at the controller.
             "Mark Complete" to "update",
+            "Start" to "update", "Claim" to "update", "Complete" to "update",
+            "Cancel" to "update", "Reassign" to "update",
             // Members
             "Invite" to "invite", "Remove" to "delete", "Change Role" to "change_role",
         )
@@ -184,6 +187,8 @@ class PortfolioRoleService(
                 actions = listOf(
                     ActionMetadata("View", "View", "See payment records"),
                     ActionMetadata("Record Payment", "Record Payment", "Record a repayment made by the borrower"),
+                    ActionMetadata("Edit", "Edit", "Edit a payment record (amount, date, notes, method)"),
+                    ActionMetadata("Delete", "Delete", "Delete a payment record"),
                     ActionMetadata("Verify", "Verify", "Verify that a recorded payment was received"),
                     ActionMetadata("Dispute", "Dispute", "Dispute a payment record — returns task to open"),
                     ActionMetadata("Export", "Export", "Export payment data"),
@@ -219,9 +224,9 @@ class PortfolioRoleService(
             ),
             ResourceMetadata(
                 key = "analytics",
-                label = "Analytics",
+                label = "Insights",
                 actions = listOf(
-                    ActionMetadata("View", "View", "Access analytics dashboard"),
+                    ActionMetadata("View", "View", "Access insights dashboard"),
                 ),
                 fields = emptyList()
             ),
