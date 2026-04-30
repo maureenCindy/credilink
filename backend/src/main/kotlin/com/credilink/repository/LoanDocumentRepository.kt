@@ -7,5 +7,7 @@ import java.util.UUID
 
 interface LoanDocumentRepository : JpaRepository<LoanDocument, UUID> {
     fun findByLoanId(loanId: UUID): List<LoanDocument>
+    fun findByLoanIdAndDocumentType(loanId: UUID, documentType: LoanDocumentType): List<LoanDocument>
     fun existsByLoanIdAndDocumentType(loanId: UUID, documentType: LoanDocumentType): Boolean
+    fun existsByLoanIdAndDocumentTypeIn(loanId: UUID, documentTypes: Collection<LoanDocumentType>): Boolean
 }

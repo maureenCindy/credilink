@@ -6,6 +6,7 @@ import com.credilink.entity.KycDocument
 import com.credilink.entity.LoanDocument
 import com.credilink.enums.KycDocumentType
 import com.credilink.enums.LoanDocumentType
+import com.credilink.enums.LoanStatus
 import com.credilink.exception.BadRequestException
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
@@ -13,6 +14,7 @@ import com.credilink.repository.LenderRepository
 import com.credilink.repository.KycDocumentRepository
 import com.credilink.repository.LoanDocumentRepository
 import com.credilink.repository.LoanRepository
+import com.credilink.repository.PortfolioDocumentTemplateRepository
 import org.springframework.core.io.Resource
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -26,7 +28,8 @@ class DocumentService(
     private val kycDocumentRepository: KycDocumentRepository,
     private val loanDocumentRepository: LoanDocumentRepository,
     private val lenderRepository: LenderRepository,
-    private val loanRepository: LoanRepository
+    private val loanRepository: LoanRepository,
+    private val portfolioDocumentTemplateRepository: PortfolioDocumentTemplateRepository
 ) {
 
     @Transactional
@@ -129,7 +132,13 @@ class DocumentService(
             this.tenantId = tenantId
         }
 
-        return loanDocumentRepository.save(document).toResponse()
+        val saved = loanDocumentRepository.save(document)
+        if (type == LoanDocumentType.SIGNED_AGREEMENT || type == LoanDocumentType.AGREEMENT) {
+            loan.documentState = "SIGNED"
+            loanRepository.save(loan)
+        }
+
+        return saved.toResponse()
     }
 
     @Transactional(readOnly = true)
@@ -167,5 +176,24 @@ class DocumentService(
 
         fileStorageService.delete(document.filePath ?: throw IllegalStateException("Document filePath must not be null"))
         loanDocumentRepository.delete(document)
+        val loan = document.loan
+        if (
+            loan?.status == LoanStatus.DRAFT &&
+            (document.documentType == LoanDocumentType.SIGNED_AGREEMENT || document.documentType == LoanDocumentType.AGREEMENT) &&
+            isLoanAgreementRequired(loan)
+        ) {
+            val hasAnotherSigned = loanDocumentRepository.existsByLoanIdAndDocumentTypeIn(
+                loan.id!!,
+                listOf(LoanDocumentType.SIGNED_AGREEMENT, LoanDocumentType.AGREEMENT)
+            )
+            loan.documentState = if (hasAnotherSigned) "SIGNED" else "PENDING"
+            loanRepository.save(loan)
+        }
+    }
+
+    private fun isLoanAgreementRequired(loan: com.credilink.entity.Loan): Boolean {
+        val portfolioId = loan.portfolio?.id ?: return false
+        val template = portfolioDocumentTemplateRepository.findByPortfolioIdAndDocumentType(portfolioId, "LOAN_AGREEMENT")
+        return template?.handlingMode != null && template.handlingMode != "DISABLED"
     }
 }

@@ -8,14 +8,19 @@ import com.credilink.entity.LoanApproval
 import com.credilink.enums.ApprovalDecision
 import com.credilink.enums.AuditAction
 import com.credilink.enums.LoanStatus
+import com.credilink.enums.NotificationEventType
 import com.credilink.enums.NotificationType
+import com.credilink.enums.LoanDocumentType
 import com.credilink.exception.BadRequestException
 import com.credilink.exception.ForbiddenException
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.iam.AuthContext
 import com.credilink.repository.LoanApprovalRepository
+import com.credilink.repository.LoanDocumentRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.PortfolioMemberRepository
+import com.credilink.repository.PortfolioDocumentTemplateRepository
+import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -30,7 +35,11 @@ class LoanApprovalService(
     private val auditService: AuditService,
     private val notificationService: NotificationService,
     private val portfolioMemberRepository: PortfolioMemberRepository,
-    private val eventAlertService: EventAlertService,
+    private val notificationEventPublisher: NotificationEventPublisher,
+    private val portfolioDocumentTemplateRepository: PortfolioDocumentTemplateRepository,
+    private val loanDocumentRepository: LoanDocumentRepository,
+    private val tenantRepository: TenantRepository,
+    private val agreementGenerationService: AgreementGenerationService,
 ) {
 
     @Transactional(readOnly = true)
@@ -106,18 +115,15 @@ class LoanApprovalService(
         notifyApprovers(loan, tenantId, portfolio.id!!, portfolio.eligibleApproverRoles, excludeUserId = auth.userId)
 
         // Configurable broadcast — Owner (or anyone they add to this event) gets a heads-up
-        eventAlertService.fire(
-            eventType = "EVENT_LOAN_SUBMITTED_FOR_APPROVAL",
+        notificationEventPublisher.publish(
             tenantId = tenantId,
-            portfolioId = portfolio.id!!,
+            portfolioId = portfolio.id,
+            eventType = NotificationEventType.LOAN_APPROVAL_REQUESTED,
             title = "Loan ${loan.loanCode} submitted for approval",
             message = "${portfolio.requiredApprovers} approver(s) needed before activation.",
             referenceType = "Loan",
             referenceId = loan.id,
-            loanCreatedBy = loan.createdBy,
-            loanAssignedTo = loan.assignedTo,
         )
-
         return getApprovals(loanId, tenantId)
     }
 
@@ -217,35 +223,47 @@ class LoanApprovalService(
             ApprovalDecision.APPROVED -> {
                 val approvedCount = approvalRepository.countByLoanIdAndDecision(loan.id!!, ApprovalDecision.APPROVED).toInt()
                 if (approvedCount >= portfolio.requiredApprovers) {
-                    eventAlertService.fire(
-                        eventType = "EVENT_LOAN_APPROVED",
+                    preparePlatformAgreement(loan, tenantId)
+                    notificationEventPublisher.publish(
                         tenantId = tenantId,
-                        portfolioId = portfolio.id!!,
+                        portfolioId = portfolio.id,
+                        eventType = NotificationEventType.LOAN_APPROVED,
                         title = "Loan ${loan.loanCode} fully approved",
                         message = "All ${portfolio.requiredApprovers} required approver(s) have signed off — ready to activate.",
                         referenceType = "Loan",
                         referenceId = loan.id,
-                        loanCreatedBy = loan.createdBy,
-                        loanAssignedTo = loan.assignedTo,
                     )
                 }
             }
             ApprovalDecision.REJECTED -> {
-                eventAlertService.fire(
-                    eventType = "EVENT_LOAN_REJECTED",
+                notificationEventPublisher.publish(
                     tenantId = tenantId,
-                    portfolioId = portfolio.id!!,
+                    portfolioId = portfolio.id,
+                    eventType = NotificationEventType.LOAN_REJECTED,
                     title = "Loan ${loan.loanCode} rejected",
                     message = comment?.takeIf { it.isNotBlank() } ?: "No reason provided.",
                     referenceType = "Loan",
                     referenceId = loan.id,
-                    loanCreatedBy = loan.createdBy,
-                    loanAssignedTo = loan.assignedTo,
                 )
             }
         }
 
         return getApprovals(loanId, tenantId)
+    }
+
+    private fun preparePlatformAgreement(loan: Loan, tenantId: UUID) {
+        val portfolioId = loan.portfolio?.id ?: return
+        val template = portfolioDocumentTemplateRepository.findByPortfolioIdAndDocumentType(portfolioId, "LOAN_AGREEMENT")
+            ?: return
+        if (template.handlingMode != "PLATFORM" || template.templateFilePath.isNullOrBlank()) return
+        val loanId = loan.id ?: return
+        val tenant = tenantRepository.findById(tenantId).orElse(null) ?: return
+        val hasGenerated = loanDocumentRepository.existsByLoanIdAndDocumentType(loanId, LoanDocumentType.GENERATED_AGREEMENT)
+        if (hasGenerated) {
+            agreementGenerationService.regenerateForLoan(loan, tenant, template)
+        } else {
+            agreementGenerationService.generateForLoan(loan, tenant, template)
+        }
     }
 
     private fun notifyApprovers(

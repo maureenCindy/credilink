@@ -1,5 +1,5 @@
 export type KycDocumentType = 'NATIONAL_ID' | 'PASSPORT' | 'PROOF_OF_ADDRESS' | 'OTHER'
-export type LoanDocumentType = 'AGREEMENT' | 'DISBURSEMENT_PROOF' | 'CORRESPONDENCE' | 'AMENDMENT'
+export type LoanDocumentType = 'AGREEMENT' | 'GENERATED_AGREEMENT' | 'SIGNED_AGREEMENT' | 'DISBURSEMENT_PROOF' | 'CORRESPONDENCE' | 'AMENDMENT'
 
 export interface KycDocumentResponse {
   id: string

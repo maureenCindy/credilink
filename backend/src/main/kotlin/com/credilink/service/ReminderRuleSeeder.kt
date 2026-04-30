@@ -7,7 +7,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
 /**
- * Seeds sensible default reminder rules and event alerts for a new portfolio.
+ * Seeds sensible default reminder rules for a new portfolio.
  *
  * Audience uses ONLY special tokens — never role names. At portfolio-creation time the only
  * existing role is the implicit Owner; all other roles are created by the Owner later. Seeding
@@ -52,14 +52,8 @@ class ReminderRuleSeeder(
         rules += rule(portfolio, "TASK_BEFORE_DEADLINE", 3, listOf("email", "in_app"), listOf(TASK_ASSIGNEE, OWNER))
         rules += rule(portfolio, "TASK_ON_DEADLINE", 0, listOf("email", "in_app"), listOf(TASK_ASSIGNEE, OWNER))
 
-        // Event alerts — go to Owner only at seed time; broaden later as roles are created
-        rules += rule(portfolio, "EVENT_LOAN_CREATED", 0, listOf("email", "in_app"), listOf(OWNER))
-        rules += rule(portfolio, "EVENT_REPAYMENT_RECEIVED", 0, listOf("email", "in_app"), listOf(OWNER))
-        rules += rule(portfolio, "EVENT_LOAN_STATUS_CHANGED", 0, listOf("email", "in_app"), listOf(OWNER))
-        rules += rule(portfolio, "EVENT_LOAN_MATURING", 0, listOf("email", "in_app"), listOf(OWNER))
-
         ruleRepository.saveAll(rules)
-        log.info("Seeded {} default reminder/alert rules for portfolio {}", rules.size, portfolio.id)
+        log.info("Seeded {} default reminder rules for portfolio {}", rules.size, portfolio.id)
     }
 
     private fun rule(

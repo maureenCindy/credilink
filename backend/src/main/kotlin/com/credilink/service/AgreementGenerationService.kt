@@ -2,7 +2,7 @@ package com.credilink.service
 
 import com.credilink.entity.Loan
 import com.credilink.entity.LoanDocument
-import com.credilink.entity.Portfolio
+import com.credilink.entity.PortfolioDocumentTemplate
 import com.credilink.entity.Tenant
 import com.credilink.enums.LoanDocumentType
 import com.credilink.repository.LoanDocumentRepository
@@ -10,6 +10,8 @@ import org.apache.poi.xwpf.usermodel.XWPFDocument
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.nio.file.Paths
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -24,38 +26,75 @@ class AgreementGenerationService(
     }
 
     /**
-     * Generate a pre-filled agreement document from the tenant's template for a given loan.
+     * Generate a pre-filled agreement document from the portfolio's template for a given loan.
      * Replaces all {{TAG}} placeholders with actual loan/lender/org values.
-     * Saves the generated document as a loan document of type AGREEMENT.
+     * Saves the generated document separately from signed agreements so it cannot unlock activation.
      */
     @Transactional
-    fun generateForLoan(loan: Loan, tenant: Tenant) {
-        val portfolio = loan.portfolio ?: return
-        val templatePath = portfolio.agreementTemplatePath ?: return
+    fun generateForLoan(loan: Loan, tenant: Tenant, template: PortfolioDocumentTemplate): Boolean {
+        val templatePath = template.templateFilePath ?: return false
         val templateFileName = templatePath.substringAfterLast('/').ifBlank { "template.docx" }
 
         // Only DOCX templates support placeholder filling
         if (!templateFileName.endsWith(".docx", ignoreCase = true)) {
             // For PDF templates, we can't fill placeholders — just skip generation.
             // User will need to upload the signed document manually.
-            return
+            return false
         }
 
-        val templateBytes = fileStorageService.loadBytes(templatePath)
-        val lender = loan.lender ?: return
+        val templateBytes = loadTemplateBytes(templatePath)
+        val lender = loan.lender ?: return false
+        val portfolio = loan.portfolio
         val today = LocalDate.now()
+        val lenderName = lender.companyName?.takeIf { it.isNotBlank() }
+            ?: "${lender.firstName ?: ""} ${lender.surname ?: ""}".trim()
+        val interestModel = loan.interestModelSnapshot?.get("interestMethod")?.toString()
+            ?: loan.interestModel?.name
+            ?: ""
 
         val replacements = buildMap {
-            // Lender tags
-            put("INVESTOR_FULL_NAME", "${lender.firstName ?: ""} ${lender.surname ?: ""}".trim())
+            // Official lowercase placeholders.
+            put("lender_name", lenderName)
+            put("lender_code", lender.lenderCode ?: "")
+            put("lender_email", lender.email ?: "")
+            put("lender_phone", lender.phone ?: "")
+            put("lender_id_number", lender.idNumber ?: "")
+            put("lender_address", lender.address ?: "")
+            put("lender_type", lender.lenderType)
+            put("lender_company_name", lender.companyName ?: "")
+            put("loan_code", loan.loanCode ?: "")
+            put("loan_product_name", loan.loanProduct?.name ?: "")
+            put("loan_amount", loan.principalAmount?.toPlainString() ?: "")
+            put("loan_proceeds", loan.proceeds?.toPlainString() ?: "")
+            put("currency", loan.currency ?: "")
+            put("interest_rate", loan.interestRate?.toPlainString() ?: "")
+            put("effective_rate", loan.effectiveRate?.toPlainString() ?: "")
+            put("rate_frequency", loan.rateFrequency ?: "")
+            put("interest_model", interestModel)
+            put("loan_term", loan.tenorMonths?.toPlainString() ?: "")
+            put("tenor_days", loan.tenorDays?.toString() ?: "")
+            put("start_date", loan.disbursementDate?.format(DATE_FMT) ?: "")
+            put("maturity_date", loan.maturityDate?.format(DATE_FMT) ?: "")
+            put("repayment_frequency", loan.paymentFrequency ?: "")
+            put("repayment_periods", loan.repaymentPeriods?.toString() ?: "")
+            put("repayment_amount", loan.monthlyRepayment?.toPlainString() ?: "")
+            put("monthly_repayment", loan.monthlyRepayment?.toPlainString() ?: "")
+            put("total_interest", loan.totalInterest?.toPlainString() ?: "")
+            put("maturity_amount", loan.maturityAmount?.toPlainString() ?: "")
+            put("portfolio_name", portfolio?.name ?: "")
+            put("portfolio_currency", portfolio?.defaultCurrency ?: "")
+            put("organisation_name", tenant.name ?: "")
+            put("organisation_phone", tenant.phone ?: "")
+            put("organisation_country", tenant.country ?: "")
+            put("today_date", today.format(DATE_FMT))
+
+            // Backward-compatible aliases for existing uploaded templates.
+            put("INVESTOR_FULL_NAME", lenderName)
             put("INVESTOR_CODE", lender.lenderCode ?: "")
             put("INVESTOR_ID_NUMBER", lender.idNumber ?: "")
             put("INVESTOR_EMAIL", lender.email ?: "")
             put("INVESTOR_PHONE", lender.phone ?: "")
             put("INVESTOR_ADDRESS", lender.address ?: "")
-            put("INVESTOR_NATIONALITY", "")
-
-            // Loan tags
             put("LOAN_CODE", loan.loanCode ?: "")
             put("LOAN_CURRENCY", loan.currency ?: "")
             put("LOAN_PRINCIPAL_AMOUNT", loan.principalAmount?.toPlainString() ?: "")
@@ -70,15 +109,8 @@ class AgreementGenerationService(
             put("LOAN_MATURITY_AMOUNT", loan.maturityAmount?.toPlainString() ?: "")
             put("LOAN_MONTHLY_REPAYMENT", loan.monthlyRepayment?.toPlainString() ?: "")
             put("LOAN_REPAYMENT_PERIODS", loan.repaymentPeriods?.toString() ?: "")
-            put("LOAN_INTEREST_MODEL", loan.interestModel?.name ?: "")
-            put("LOAN_ASSET_CLASS", "")
-
-            // Org tags
+            put("LOAN_INTEREST_MODEL", interestModel)
             put("ORG_NAME", tenant.name ?: "")
-            put("ORG_ADDRESS", "")
-            put("ORG_REG_NUMBER", "")
-
-            // Date tags
             put("AGREEMENT_DATE", today.format(DATE_FMT))
             put("AGREEMENT_YEAR", today.year.toString())
         }
@@ -93,7 +125,7 @@ class AgreementGenerationService(
             }
         }
 
-        val tenantId = loan.tenantId ?: return
+        val tenantId = loan.tenantId ?: return false
         val generatedFileName = "Agreement_${loan.loanCode}.docx"
         val filePath = fileStorageService.storeBytes(
             bytes, tenantId, "loan/${loan.id}", generatedFileName
@@ -101,7 +133,7 @@ class AgreementGenerationService(
 
         val document = LoanDocument().apply {
             this.loan = loan
-            this.documentType = LoanDocumentType.AGREEMENT
+            this.documentType = LoanDocumentType.GENERATED_AGREEMENT
             this.fileName = generatedFileName
             this.filePath = filePath
             this.uploadedBy = loan.createdBy
@@ -109,6 +141,31 @@ class AgreementGenerationService(
             this.tenantId = tenantId
         }
         loanDocumentRepository.save(document)
+        return true
+    }
+
+    @Transactional
+    fun regenerateForLoan(loan: Loan, tenant: Tenant, template: PortfolioDocumentTemplate): Boolean {
+        val loanId = loan.id ?: return false
+        val existingDrafts = loanDocumentRepository.findByLoanIdAndDocumentType(loanId, LoanDocumentType.GENERATED_AGREEMENT)
+        existingDrafts.forEach { document ->
+            document.filePath?.let { deleteGeneratedFile(it) }
+        }
+        if (existingDrafts.isNotEmpty()) loanDocumentRepository.deleteAll(existingDrafts)
+        return generateForLoan(loan, tenant, template)
+    }
+
+    fun deleteGeneratedFile(filePath: String) {
+        fileStorageService.delete(filePath)
+    }
+
+    private fun loadTemplateBytes(templatePath: String): ByteArray {
+        val localPath = Paths.get(templatePath)
+        return if (Files.exists(localPath)) {
+            Files.readAllBytes(localPath)
+        } else {
+            fileStorageService.loadBytes(templatePath)
+        }
     }
 
     private fun fillPlaceholders(doc: XWPFDocument, replacements: Map<String, String>) {

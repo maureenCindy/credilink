@@ -86,6 +86,7 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
     fun countByPortfolioId(portfolioId: UUID): Long
     fun countByPortfolioIdAndStatusNot(portfolioId: UUID, status: com.credilink.enums.LoanStatus): Long
     fun countByPortfolioIdAndStatusIn(portfolioId: UUID, statuses: List<com.credilink.enums.LoanStatus>): Long
+    fun findByPortfolioIdAndStatus(portfolioId: UUID, status: com.credilink.enums.LoanStatus): List<Loan>
     fun existsByLoanProductId(loanProductId: UUID): Boolean
 
     /** Sum principal of ACTIVE loans for a lender within a portfolio. */

@@ -97,6 +97,9 @@ export const loansApi = {
   confirmAgreement: (id: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/confirm-agreement`),
 
+  prepareAgreement: (id: string) =>
+    apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/prepare-agreement`),
+
   updateNotes: (id: string, notes: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/notes`, { notes }),
 

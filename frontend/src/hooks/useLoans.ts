@@ -126,6 +126,23 @@ export function useConfirmAgreement() {
   })
 }
 
+export function usePrepareAgreement() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => loansApi.prepareAgreement(id),
+    onSuccess: (response) => {
+      const loan = response.data.data
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.documents.loan(loan.id) })
+      toast.success('Agreement prepared')
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to prepare agreement'))
+    },
+  })
+}
+
 export function useUpdateNotes() {
   const queryClient = useQueryClient()
 

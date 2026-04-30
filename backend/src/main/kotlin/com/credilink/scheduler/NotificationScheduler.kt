@@ -1,17 +1,21 @@
 package com.credilink.scheduler
 
 import com.credilink.enums.NotificationChannel
+import com.credilink.enums.NotificationEventType
 import com.credilink.enums.NotificationType
 import com.credilink.enums.RepaymentStatus
 import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskStatus
+import com.credilink.repository.NotificationSubscriptionRepository
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.repository.TaskRepository
 import com.credilink.repository.TaskReminderRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.service.EmailService
 import com.credilink.service.NotificationService
+import com.credilink.service.NotificationSubscriptionConditions
 import com.credilink.service.TaskService
+import com.fasterxml.jackson.databind.ObjectMapper
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
@@ -20,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 @Component
@@ -30,8 +35,10 @@ class NotificationScheduler(
     private val taskRepository: TaskRepository,
     private val taskReminderRepository: TaskReminderRepository,
     private val tenantRepository: TenantRepository,
+    private val notificationSubscriptionRepository: NotificationSubscriptionRepository,
     private val taskService: TaskService,
-    private val taskStatusHistoryService: com.credilink.service.TaskStatusHistoryService
+    private val taskStatusHistoryService: com.credilink.service.TaskStatusHistoryService,
+    private val objectMapper: ObjectMapper
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -98,6 +105,10 @@ class NotificationScheduler(
                 val loan = repayment.loan ?: continue
                 val lender = loan.lender ?: continue
                 val tenantId = loan.tenantId ?: continue
+                val offsetDays = ChronoUnit.DAYS.between(today, repayment.dueDate).toInt()
+                if (hasSubscriptionOverride(loan.portfolio?.id, tenantId, NotificationEventType.REPAYMENT_DUE_SOON, offsetDays)) {
+                    continue
+                }
                 val lenderName = "${lender.firstName} ${lender.surname}"
                 val amount = formatCurrency(repayment.expectedAmount?.toDouble() ?: 0.0, loan.currency ?: "KES")
 
@@ -149,6 +160,23 @@ class NotificationScheduler(
                 val loan = repayment.loan ?: continue
                 val lender = loan.lender ?: continue
                 val tenantId = loan.tenantId ?: continue
+                val offsetDays = ChronoUnit.DAYS.between(repayment.dueDate, today).toInt()
+                val subscriptionHandlesOverdue = hasSubscriptionOverride(
+                    loan.portfolio?.id,
+                    tenantId,
+                    NotificationEventType.REPAYMENT_MISSED,
+                    offsetDays
+                ) || hasSubscriptionOverride(
+                    loan.portfolio?.id,
+                    tenantId,
+                    NotificationEventType.LOAN_OVERDUE,
+                    offsetDays
+                )
+                if (subscriptionHandlesOverdue) {
+                    repayment.status = RepaymentStatus.OVERDUE
+                    repaymentScheduleRepository.save(repayment)
+                    continue
+                }
                 val lenderName = "${lender.firstName} ${lender.surname}"
                 val amount = formatCurrency(repayment.expectedAmount?.toDouble() ?: 0.0, loan.currency ?: "KES")
 
@@ -182,6 +210,24 @@ class NotificationScheduler(
                 log.warn("Failed to send overdue alert for schedule {}", repayment.id, e)
             }
         }
+    }
+
+    private fun hasSubscriptionOverride(
+        portfolioId: java.util.UUID?,
+        tenantId: java.util.UUID,
+        eventType: NotificationEventType,
+        offsetDays: Int
+    ): Boolean {
+        if (portfolioId == null) return false
+        return notificationSubscriptionRepository
+            .findByPortfolioIdAndTenantIdAndEventTypeAndIsActiveTrue(portfolioId, tenantId, eventType)
+            .any { subscription ->
+                val configuredOffset = subscription.conditions?.let {
+                    runCatching { objectMapper.readValue(it, NotificationSubscriptionConditions::class.java).offsetDays }
+                        .getOrNull()
+                } ?: eventType.defaultOffsetDays
+                configuredOffset == offsetDays
+            }
     }
 
     /**

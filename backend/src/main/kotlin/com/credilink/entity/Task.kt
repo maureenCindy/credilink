@@ -35,6 +35,9 @@ class Task : TenantAwareBaseEntity() {
     @Column(name = "payment_id")
     var paymentId: UUID? = null
 
+    @Column(name = "repayment_schedule_id")
+    var repaymentScheduleId: UUID? = null
+
     @Column(name = "lender_id")
     var lenderId: UUID? = null
 

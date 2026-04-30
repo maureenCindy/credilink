@@ -1,7 +1,11 @@
 package com.credilink.service
 
 import com.credilink.entity.PortfolioDocumentTemplate
+import com.credilink.enums.LoanDocumentType
+import com.credilink.enums.LoanStatus
 import com.credilink.exception.ResourceNotFoundException
+import com.credilink.repository.LoanDocumentRepository
+import com.credilink.repository.LoanRepository
 import com.credilink.repository.PortfolioDocumentTemplateRepository
 import com.credilink.repository.PortfolioRepository
 import org.slf4j.LoggerFactory
@@ -43,7 +47,9 @@ data class UpdateHandlingModeRequest(
 @Service
 class DocumentTemplateService(
     private val templateRepository: PortfolioDocumentTemplateRepository,
-    private val portfolioRepository: PortfolioRepository
+    private val portfolioRepository: PortfolioRepository,
+    private val loanRepository: LoanRepository,
+    private val loanDocumentRepository: LoanDocumentRepository
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -58,18 +64,37 @@ class DocumentTemplateService(
         /** Merge fields available per document type */
         val MERGE_FIELDS: Map<String, List<MergeFieldInfo>> = mapOf(
             "LOAN_AGREEMENT" to listOf(
-                MergeFieldInfo("{{lender_name}}", "Full name of the lender"),
-                MergeFieldInfo("{{lender_email}}", "Lender's email address"),
+                MergeFieldInfo("{{lender_name}}", "Lender name, using company name for company lenders"),
+                MergeFieldInfo("{{lender_code}}", "Unique lender reference code"),
+                MergeFieldInfo("{{lender_email}}", "Lender email address"),
+                MergeFieldInfo("{{lender_phone}}", "Lender phone number"),
+                MergeFieldInfo("{{lender_id_number}}", "Lender ID or registration number"),
+                MergeFieldInfo("{{lender_address}}", "Lender address"),
+                MergeFieldInfo("{{lender_type}}", "Individual or company lender type"),
+                MergeFieldInfo("{{lender_company_name}}", "Company name, when the lender is a company"),
                 MergeFieldInfo("{{loan_code}}", "Unique loan reference code"),
+                MergeFieldInfo("{{loan_product_name}}", "Loan product used for the loan"),
                 MergeFieldInfo("{{loan_amount}}", "Principal loan amount"),
-                MergeFieldInfo("{{interest_rate}}", "Annual interest rate"),
+                MergeFieldInfo("{{loan_proceeds}}", "Net proceeds advanced to the lender"),
+                MergeFieldInfo("{{currency}}", "Loan currency code"),
+                MergeFieldInfo("{{interest_rate}}", "Nominal interest rate"),
+                MergeFieldInfo("{{effective_rate}}", "Calculated effective interest rate"),
+                MergeFieldInfo("{{rate_frequency}}", "Rate frequency, such as PA or PM"),
+                MergeFieldInfo("{{interest_model}}", "Interest model or product interest method"),
                 MergeFieldInfo("{{loan_term}}", "Loan duration in months"),
-                MergeFieldInfo("{{start_date}}", "Loan start date"),
+                MergeFieldInfo("{{tenor_days}}", "Loan duration in days"),
+                MergeFieldInfo("{{start_date}}", "Loan disbursement/start date"),
                 MergeFieldInfo("{{maturity_date}}", "Loan maturity date"),
                 MergeFieldInfo("{{repayment_frequency}}", "How often repayments are due"),
-                MergeFieldInfo("{{monthly_repayment}}", "Calculated monthly repayment amount"),
-                MergeFieldInfo("{{currency}}", "Loan currency code"),
+                MergeFieldInfo("{{repayment_periods}}", "Number of repayment periods"),
+                MergeFieldInfo("{{repayment_amount}}", "Expected repayment amount per period"),
+                MergeFieldInfo("{{total_interest}}", "Total interest expected over the loan"),
+                MergeFieldInfo("{{maturity_amount}}", "Total amount expected at maturity"),
                 MergeFieldInfo("{{portfolio_name}}", "Name of the portfolio"),
+                MergeFieldInfo("{{portfolio_currency}}", "Default currency of the portfolio"),
+                MergeFieldInfo("{{organisation_name}}", "Organisation or tenant name"),
+                MergeFieldInfo("{{organisation_phone}}", "Organisation phone number"),
+                MergeFieldInfo("{{organisation_country}}", "Organisation country"),
                 MergeFieldInfo("{{today_date}}", "Current date"),
             ),
             "REPAYMENT_RECEIPT" to listOf(
@@ -145,6 +170,7 @@ class DocumentTemplateService(
         template.handlingMode = mode
         template.updatedAt = Instant.now()
         val saved = templateRepository.save(template)
+        syncLoanAgreementState(portfolioId, documentType, mode)
 
         return DocumentTemplateResponse(
             id = saved.id.toString(),
@@ -182,6 +208,7 @@ class DocumentTemplateService(
         template.handlingMode = "PLATFORM"
         template.updatedAt = Instant.now()
         val saved = templateRepository.save(template)
+        syncLoanAgreementState(portfolioId, documentType, "PLATFORM")
 
         log.info("Uploaded template {} for portfolio {} type {}", fileName, portfolioId, documentType)
 
@@ -193,5 +220,22 @@ class DocumentTemplateService(
             templateUploadedAt = saved.templateUploadedAt?.toString(),
             mergeFields = MERGE_FIELDS[documentType] ?: emptyList()
         )
+    }
+
+    private fun syncLoanAgreementState(portfolioId: UUID, documentType: String, mode: String) {
+        if (documentType != "LOAN_AGREEMENT") return
+
+        val draftLoans = loanRepository.findByPortfolioIdAndStatus(portfolioId, LoanStatus.DRAFT)
+        draftLoans.forEach { loan ->
+            loan.documentState = when {
+                mode == "DISABLED" -> "NOT_REQUIRED"
+                loanDocumentRepository.existsByLoanIdAndDocumentTypeIn(
+                    loan.id!!,
+                    listOf(LoanDocumentType.SIGNED_AGREEMENT, LoanDocumentType.AGREEMENT)
+                ) -> "SIGNED"
+                else -> "PENDING"
+            }
+        }
+        if (draftLoans.isNotEmpty()) loanRepository.saveAll(draftLoans)
     }
 }

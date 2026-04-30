@@ -1,24 +1,26 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import {
-  FolderPlus, Palette, GitBranch, Shield, UserPlus,
+  FolderPlus, Palette, GitBranch, Shield,
   Users, Landmark, CheckCircle2, ArrowRight, ArrowLeft,
-  Loader2, SkipForward
+  Loader2, SkipForward, Bell
 } from 'lucide-react'
 import apiClient from '@/api/client'
+import { tenantApi } from '@/api/tenant.api'
 import { usePortfolioStore } from '@/stores/portfolio.store'
 import { useAuthStore } from '@/stores/auth.store'
 import { useCreateLender } from '@/hooks/useLenders'
+import { useTenantInfo } from '@/hooks/useTenant'
 import { cn } from '@/lib/utils'
 import { CURRENCIES } from '@/lib/currency'
 import { TIMEZONES, MONTHS, DATE_FORMATS } from '@/lib/constants'
 import { createLenderSchema, type CreateLenderFormData } from '@/schemas/lender.schema'
 import { LenderForm } from '@/components/lenders/LenderForm'
-import { RolesPermissionsTab } from '@/pages/portfolio-settings/PortfolioSettingsPage'
+import { MembersTab, RolesPermissionsTab } from '@/pages/portfolio-settings/PortfolioSettingsPage'
 import CreateLoanPage from '@/pages/loans/CreateLoanPage'
 
 // ── Constants ──
@@ -43,18 +45,59 @@ const STEPS = [
   { id: 'portfolio', label: 'Portfolio', icon: FolderPlus, required: true },
   { id: 'branding', label: 'Branding', icon: Palette, required: false },
   { id: 'lifecycle', label: 'Lifecycle', icon: GitBranch, required: false },
-  { id: 'roles', label: 'Roles', icon: Shield, required: false },
-  { id: 'invite', label: 'Invite', icon: UserPlus, required: false },
+  { id: 'team', label: 'Team', icon: Shield, required: false },
+  { id: 'notifications', label: 'Notifications', icon: Bell, required: false },
   { id: 'lender', label: 'Lender', icon: Users, required: true },
   { id: 'loan', label: 'Loan', icon: Landmark, required: true },
   { id: 'done', label: 'Done', icon: CheckCircle2, required: false },
 ]
+
+const NOTIFICATION_CHANNELS = [
+  { key: 'email', label: 'Email', required: true },
+  { key: 'in_app', label: 'In-app', required: true },
+  { key: 'sms', label: 'SMS', required: false },
+] as const
+
+const REQUIRED_NOTIFICATION_CHANNELS = NOTIFICATION_CHANNELS.filter((channel) => channel.required).map((channel) => channel.key)
+
+const STARTER_SUBSCRIPTIONS = [
+  { eventType: 'LOAN_CREATED', name: 'Loan created alerts' },
+  { eventType: 'LOAN_ACTIVATED', name: 'Loan activated alerts' },
+  { eventType: 'LOAN_CLOSED', name: 'Loan closed alerts' },
+  { eventType: 'REPAYMENT_DUE_SOON', name: 'Repayment due reminders' },
+  { eventType: 'REPAYMENT_MISSED', name: 'Missed repayment reminders' },
+] as const
+
+type NotificationChannelKey = typeof NOTIFICATION_CHANNELS[number]['key']
+
+interface NotificationEventDefinition {
+  eventType: string
+  label: string
+  category: 'ALERT' | 'REMINDER'
+  offsetMode: 'NONE' | 'BEFORE' | 'AFTER'
+  defaultOffsetDays?: number | null
+}
+
+function parseNotificationChannels(raw?: string | null): NotificationChannelKey[] {
+  const legacy = raw === 'both' || raw === 'sms_email'
+    ? ['email', 'sms']
+    : (raw ?? '').split(',').map((channel) => channel.trim()).filter(Boolean)
+  return Array.from(new Set([...REQUIRED_NOTIFICATION_CHANNELS, ...legacy]))
+    .filter((channel): channel is NotificationChannelKey => NOTIFICATION_CHANNELS.some((option) => option.key === channel))
+}
+
+function toSubscriptionChannel(channel: NotificationChannelKey): 'EMAIL' | 'IN_APP' | 'SMS' {
+  if (channel === 'in_app') return 'IN_APP'
+  if (channel === 'sms') return 'SMS'
+  return 'EMAIL'
+}
 
 // ── Main Component ──
 
 export default function GettingStartedPage() {
   const nav = useNavigate()
   const user = useAuthStore((s) => s.user)
+  const { data: tenant } = useTenantInfo()
   const fetchPortfolios = usePortfolioStore((s) => s.fetch)
   const setActivePortfolio = usePortfolioStore((s) => s.setActive)
 
@@ -88,7 +131,6 @@ export default function GettingStartedPage() {
 
   const [step, setStep] = useState(0)
   const [portfolioId, setPortfolioId] = useState<string | null>(existingPortfolioId)
-  const [lenderId, setLenderId] = useState<string | null>(null)
 
   // Sync step from derived state once data loads (resume flow only)
   // Never auto-advance if no portfolios exist
@@ -118,11 +160,23 @@ export default function GettingStartedPage() {
     Object.fromEntries(LIFECYCLE_STAGES.map((s) => [s.stage, s.defaultOn]))
   )
 
-  // ── Step 5: Invite ──
-  const [inviteEmail, setInviteEmail] = useState('')
-  const [inviteRole, setInviteRole] = useState('Loan Officer')
+  // ── Step 5: Notifications ──
+  const [notificationChannels, setNotificationChannels] = useState<NotificationChannelKey[]>(() => parseNotificationChannels())
+  const [starterSubscriptions, setStarterSubscriptions] = useState<string[]>(STARTER_SUBSCRIPTIONS.map((item) => item.eventType))
 
-  // ── Step 6: Lender (profile only — payment methods & next of kin added later via task) ──
+  const { data: notificationEvents = [] } = useQuery({
+    queryKey: ['onboarding-notification-events'],
+    queryFn: () => apiClient
+      .get<{ data: NotificationEventDefinition[] }>('/notification-events')
+      .then((r) => r.data.data),
+    staleTime: 10 * 60 * 1000,
+  })
+
+  useEffect(() => {
+    setNotificationChannels(parseNotificationChannels(tenant?.notificationChannel))
+  }, [tenant?.notificationChannel])
+
+  // ── Step 7: Lender (profile only — payment methods & next of kin added later via task) ──
   const createLender = useCreateLender()
   const lenderForm = useForm<CreateLenderFormData>({
     resolver: zodResolver(createLenderSchema),
@@ -200,19 +254,42 @@ export default function GettingStartedPage() {
     }
   }
 
-  async function handleInviteMember() {
-    if (!inviteEmail.trim()) { setStep(5); return }
+  async function handleSaveNotifications() {
+    if (!portfolioId || !user?.id) {
+      setStep(5)
+      return
+    }
+
     setIsSubmitting(true)
     try {
-      await apiClient.post(`/portfolios/${portfolioId}/members/invite`, {
-        email: inviteEmail.trim(),
-        role: inviteRole,
-      })
-      toast.success(`Invitation sent to ${inviteEmail}`)
-      setInviteEmail('')
+      const channelsToPersist = Array.from(new Set([...REQUIRED_NOTIFICATION_CHANNELS, ...notificationChannels]))
+      await tenantApi.update({ notificationChannel: channelsToPersist.join(',') })
+
+      const existing = await apiClient
+        .get<{ data: Array<{ eventType: string }> }>(`/portfolios/${portfolioId}/notification-subscriptions`)
+        .then((r) => r.data.data)
+        .catch(() => [])
+      const existingEvents = new Set(existing.map((subscription) => subscription.eventType))
+
+      const subscriptionChannels = channelsToPersist.map(toSubscriptionChannel)
+      for (const template of STARTER_SUBSCRIPTIONS.filter((item) => starterSubscriptions.includes(item.eventType))) {
+        if (existingEvents.has(template.eventType)) continue
+        const definition = notificationEvents.find((event) => event.eventType === template.eventType)
+        await apiClient.post(`/portfolios/${portfolioId}/notification-subscriptions`, {
+          name: template.name,
+          eventType: template.eventType,
+          channels: subscriptionChannels,
+          recipients: [{ subscriberType: 'USER', subscriberId: user.id }],
+          conditions: definition && definition.offsetMode !== 'NONE'
+            ? { offsetDays: definition.defaultOffsetDays ?? 1 }
+            : null,
+        })
+      }
+
+      toast.success('Notification settings saved')
       setStep(5)
-    } catch {
-      toast.error('Failed to send invitation.')
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to save notification settings.')
     } finally {
       setIsSubmitting(false)
     }
@@ -227,8 +304,7 @@ export default function GettingStartedPage() {
     delete (data as any).paymentMethods
     setIsSubmitting(true)
     createLender.mutate(data, {
-      onSuccess: (response) => {
-        setLenderId(response.data.id)
+      onSuccess: () => {
         toast.success('Lender added!')
         setStep(6)
         setIsSubmitting(false)
@@ -455,37 +531,103 @@ export default function GettingStartedPage() {
             </div>
           )}
 
-          {/* Step 4: Roles & Permissions */}
-          {step === 3 && (
-            <div className="space-y-4">
-              <StepHeader title="Roles & Permissions" desc="Review and customize what each role can access. Select a role, then toggle permissions." />
-              {portfolioId && <RolesPermissionsTab portfolioId={portfolioId} />}
-              <StepActions onNext={() => setStep(4)} onBack={() => setStep(2)} onSaveExit={saveAndExit} nextLabel="Continue" />
+	          {/* Step 4: Team Setup */}
+	          {step === 3 && (
+            <div className="space-y-6">
+              <StepHeader title="Roles & Members" desc="Configure portfolio roles, then invite or manage the people who should use them." />
+              {portfolioId && (
+                <>
+                  <RolesPermissionsTab portfolioId={portfolioId} />
+                  <div className="border-t pt-6">
+                    <MembersTab portfolioId={portfolioId} />
+                  </div>
+                </>
+              )}
+              <StepActions onNext={() => setStep(4)} onBack={() => setStep(2)} onSaveExit={saveAndExit} nextLabel="Continue to Notifications" />
             </div>
           )}
 
-          {/* Step 5: Invite Members */}
+          {/* Step 5: Notification Settings */}
           {step === 4 && (
             <div className="space-y-4">
-              <StepHeader title="Invite Team Members" desc="Invite people to help manage your portfolio. You can do this later too." />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Email Address">
-                  <input type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="colleague@example.com" className={INPUT} />
-                </Field>
-                <Field label="Role">
-                  <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className={INPUT}>
-                    <option value="Admin">Admin</option>
-                    <option value="Finance">Finance</option>
-                    <option value="Loan Officer">Loan Officer</option>
-                  </select>
-                </Field>
+              <StepHeader title="Notification settings" desc="Choose which channels are available and create a few starter subscriptions for this portfolio." />
+              <div className="rounded-lg border bg-muted/20 p-4">
+                <p className="text-sm font-medium">Available channels</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  These channels feed the Subscriptions editor later. Email and in-app are always available; SMS can be enabled when your team is ready to use it.
+                </p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                  {NOTIFICATION_CHANNELS.map((channel) => {
+                    const checked = notificationChannels.includes(channel.key)
+                    return (
+                      <label
+                        key={channel.key}
+                        className={cn(
+                          'flex items-center justify-between rounded-md border bg-background px-3 py-2 text-sm',
+                          checked && 'border-primary/40 bg-primary/5'
+                        )}
+                      >
+                        <span>{channel.label}</span>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={channel.required}
+                          onChange={() => {
+                            if (channel.required) return
+                            setNotificationChannels((current) =>
+                              current.includes(channel.key)
+                                ? current.filter((item) => item !== channel.key)
+                                : [...current, channel.key]
+                            )
+                          }}
+                          className="h-4 w-4 rounded border-input"
+                        />
+                      </label>
+                    )
+                  })}
+                </div>
               </div>
+
+              <div className="rounded-lg border bg-muted/20 p-4">
+                <p className="text-sm font-medium">Starter subscriptions</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  These route common alerts and reminders to you as the owner. You can edit recipients, roles, offsets, and channels later in Portfolio Settings.
+                </p>
+                <div className="mt-3 space-y-2">
+                  {STARTER_SUBSCRIPTIONS.map((template) => {
+                    const definition = notificationEvents.find((event) => event.eventType === template.eventType)
+                    return (
+                      <label key={template.eventType} className="flex items-start gap-3 rounded-md border bg-background px-3 py-2">
+                        <input
+                          type="checkbox"
+                          checked={starterSubscriptions.includes(template.eventType)}
+                          onChange={() => setStarterSubscriptions((current) =>
+                            current.includes(template.eventType)
+                              ? current.filter((item) => item !== template.eventType)
+                              : [...current, template.eventType]
+                          )}
+                          className="mt-0.5 h-4 w-4 rounded border-input"
+                        />
+                        <span>
+                          <span className="block text-sm font-medium">{definition?.label ?? template.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {definition?.category === 'REMINDER'
+                              ? `Reminder${definition.defaultOffsetDays != null ? `, default ${definition.defaultOffsetDays} day${definition.defaultOffsetDays === 1 ? '' : 's'}` : ''}`
+                              : 'Immediate alert'}
+                          </span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+
               <StepActions
-                onNext={handleInviteMember}
+                onNext={handleSaveNotifications}
                 onBack={() => setStep(3)}
                 onSkip={() => setStep(5)}
                 onSaveExit={saveAndExit}
-                nextLabel={inviteEmail.trim() ? 'Send Invite & Continue' : 'Continue'}
+                nextLabel="Save Notifications & Continue"
                 isSubmitting={isSubmitting}
               />
             </div>

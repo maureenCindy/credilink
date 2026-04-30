@@ -19,6 +19,7 @@ import com.credilink.enums.LoanDocumentType
 import com.credilink.repository.LenderRepository
 import com.credilink.repository.LoanDocumentRepository
 import com.credilink.repository.LoanRepository
+import com.credilink.repository.PortfolioDocumentTemplateRepository
 import com.credilink.repository.TaskRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
@@ -64,7 +65,8 @@ class LoanService(
     private val auditLogRepository: com.credilink.repository.AuditLogRepository,
     private val loanApprovalRepository: com.credilink.repository.LoanApprovalRepository,
     private val paymentRepository: com.credilink.repository.PaymentRepository,
-    private val eventAlertService: EventAlertService,
+    private val notificationEventPublisher: NotificationEventPublisher,
+    private val portfolioDocumentTemplateRepository: PortfolioDocumentTemplateRepository,
 ) {
     @Transactional(readOnly = true)
     fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS, portfolioId: UUID? = null): Pair<List<LoanResponse>, PaginationInfo> {
@@ -336,6 +338,7 @@ class LoanService(
             notes = request.notes
             assignedTo = request.assignedOfficerId?.let { UUID.fromString(it) }
             this.createdBy = createdBy
+            documentState = if (isLoanAgreementRequired(portfolio?.id)) "PENDING" else "NOT_REQUIRED"
 
             // Product engine fields
             if (product != null) loanProduct = product
@@ -364,16 +367,14 @@ class LoanService(
         // Event-alert dispatch — runs in REQUIRES_NEW so a notification failure doesn't
         // unwind the loan create. Configured in Event Alerts; default seed sends to Owner.
         savedLoan.portfolio?.id?.let { pid ->
-            eventAlertService.fire(
-                eventType = "EVENT_LOAN_CREATED",
+            notificationEventPublisher.publish(
                 tenantId = tenantId,
                 portfolioId = pid,
+                eventType = NotificationEventType.LOAN_CREATED,
                 title = "Loan ${savedLoan.loanCode} created",
                 message = "A new loan was added to this portfolio for lender ${lender.firstName ?: lender.companyName ?: lender.lenderCode}.",
                 referenceType = "Loan",
                 referenceId = savedLoan.id,
-                loanCreatedBy = createdBy,
-                loanAssignedTo = savedLoan.assignedTo,
             )
         }
 
@@ -386,6 +387,10 @@ class LoanService(
             ?: throw ResourceNotFoundException("Loan not found")
         if (loan.status != LoanStatus.DRAFT) {
             throw BadRequestException("Only DRAFT loans can be edited")
+        }
+        val touchesAgreementTerms = touchesAgreementTerms(request)
+        if (touchesAgreementTerms && hasSignedAgreement(loan.id!!)) {
+            throw BadRequestException("Loan terms cannot be changed after a signed agreement has been uploaded. Remove the signed agreement first.")
         }
 
         // Resolve product if changing
@@ -461,7 +466,11 @@ class LoanService(
             }
         }
 
+        if (touchesAgreementTerms && isLoanAgreementRequired(loan.portfolio?.id)) {
+            loan.documentState = "PENDING"
+        }
         val saved = loanRepository.save(loan)
+        if (touchesAgreementTerms) deleteGeneratedAgreements(saved)
         val auth = try { AuthContext.current() } catch (_: IllegalStateException) { null }
         if (auth != null) {
             auditService.log(
@@ -470,6 +479,34 @@ class LoanService(
                 description = "Updated draft loan ${saved.loanCode}"
             )
         }
+        return saved.toResponse()
+    }
+
+    @Transactional
+    fun prepareAgreement(id: UUID, tenantId: UUID): LoanResponse {
+        val loan = loanRepository.findByIdAndTenantId(id, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
+        if (loan.status != LoanStatus.DRAFT) {
+            throw BadRequestException("Only DRAFT loans can have agreements prepared")
+        }
+
+        val template = loan.portfolio?.id?.let {
+            portfolioDocumentTemplateRepository.findByPortfolioIdAndDocumentType(it, "LOAN_AGREEMENT")
+        } ?: throw BadRequestException("Loan agreement templates are disabled for this portfolio")
+
+        if (template.handlingMode == "DISABLED") {
+            throw BadRequestException("Loan agreement templates are disabled for this portfolio")
+        }
+        if (template.handlingMode == "EXTERNAL") {
+            throw BadRequestException("This portfolio uses external agreements. Upload the signed agreement instead.")
+        }
+        if (template.templateFilePath.isNullOrBlank()) {
+            throw BadRequestException("A loan agreement template must be uploaded before preparing an agreement")
+        }
+
+        loanApprovalService.assertActivatable(loan.id!!, tenantId)
+        maybeGeneratePlatformAgreement(loan, tenantId, replaceExisting = true)
+        val saved = loanRepository.save(loan)
         return saved.toResponse()
     }
 
@@ -529,11 +566,17 @@ class LoanService(
         // Complete current workflow tasks
         if (auth != null) completeWorkflowTasks(loan.id!!, tenantId, auth.userId)
 
-        val agreementMode = loan.portfolio?.agreementMode ?: "NONE"
+        val agreementTemplate = loan.portfolio?.id?.let {
+            portfolioDocumentTemplateRepository.findByPortfolioIdAndDocumentType(it, "LOAN_AGREEMENT")
+        }
+        val agreementMode = agreementTemplate?.handlingMode ?: "DISABLED"
 
         // Check agreement requirement — block activation if agreement needed but not signed
-        if (agreementMode != "NONE") {
-            val hasAgreement = loanDocumentRepository.existsByLoanIdAndDocumentType(loan.id!!, LoanDocumentType.AGREEMENT)
+        if (agreementMode != "DISABLED") {
+            if (agreementMode == "PLATFORM" && agreementTemplate?.templateFilePath.isNullOrBlank()) {
+                throw BadRequestException("A loan agreement template must be uploaded before activating this loan")
+            }
+            val hasAgreement = loan.documentState == "SIGNED" && hasSignedAgreement(loan.id!!)
             if (!hasAgreement) {
                 throw BadRequestException("A signed agreement must be uploaded before activating this loan")
             }
@@ -554,7 +597,7 @@ class LoanService(
             throw BadRequestException("Only DRAFT loans can have agreements confirmed")
         }
 
-        val hasAgreement = loanDocumentRepository.existsByLoanIdAndDocumentType(loan.id!!, LoanDocumentType.AGREEMENT)
+        val hasAgreement = hasSignedAgreement(loan.id!!)
         if (!hasAgreement) {
             throw BadRequestException("A signed agreement document must be uploaded first")
         }
@@ -562,6 +605,60 @@ class LoanService(
         loan.documentState = "SIGNED"
         val saved = loanRepository.save(loan)
         return saved.toResponse()
+    }
+
+    private fun isLoanAgreementRequired(portfolioId: UUID?): Boolean {
+        if (portfolioId == null) return false
+        val template = portfolioDocumentTemplateRepository.findByPortfolioIdAndDocumentType(portfolioId, "LOAN_AGREEMENT")
+        return template?.handlingMode != null && template.handlingMode != "DISABLED"
+    }
+
+    private fun hasSignedAgreement(loanId: UUID): Boolean {
+        return loanDocumentRepository.existsByLoanIdAndDocumentTypeIn(
+            loanId,
+            listOf(LoanDocumentType.SIGNED_AGREEMENT, LoanDocumentType.AGREEMENT)
+        )
+    }
+
+    private fun touchesAgreementTerms(request: com.credilink.dto.request.UpdateDraftLoanRequest): Boolean {
+        return listOf(
+            request.loanProductId,
+            request.currency,
+            request.proceeds,
+            request.principalAmount,
+            request.interestRate,
+            request.interestMethod,
+            request.compoundingFrequency,
+            request.rateFrequency,
+            request.paymentFrequency,
+            request.principalPaymentType,
+            request.tenorMonths,
+            request.repaymentPeriods,
+            request.disbursementDate,
+        ).any { it != null }
+    }
+
+    private fun deleteGeneratedAgreements(loan: Loan) {
+        val loanId = loan.id ?: return
+        val generated = loanDocumentRepository.findByLoanIdAndDocumentType(loanId, LoanDocumentType.GENERATED_AGREEMENT)
+        generated.forEach { document ->
+            document.filePath?.let { agreementGenerationService.deleteGeneratedFile(it) }
+        }
+        if (generated.isNotEmpty()) loanDocumentRepository.deleteAll(generated)
+    }
+
+    private fun maybeGeneratePlatformAgreement(loan: Loan, tenantId: UUID, replaceExisting: Boolean = false) {
+        val portfolioId = loan.portfolio?.id ?: return
+        val template = portfolioDocumentTemplateRepository.findByPortfolioIdAndDocumentType(portfolioId, "LOAN_AGREEMENT")
+            ?: return
+        if (template.handlingMode != "PLATFORM" || template.templateFilePath.isNullOrBlank()) return
+        val tenant = tenantRepository.findById(tenantId).orElse(null) ?: return
+        if (replaceExisting) {
+            agreementGenerationService.regenerateForLoan(loan, tenant, template)
+        } else {
+            if (loanDocumentRepository.existsByLoanIdAndDocumentType(loan.id!!, LoanDocumentType.GENERATED_AGREEMENT)) return
+            agreementGenerationService.generateForLoan(loan, tenant, template)
+        }
     }
 
     private fun performActivation(loan: Loan, tenantId: UUID, auth: AuthContext?): LoanResponse {
@@ -624,16 +721,14 @@ class LoanService(
         }
 
         savedLoan.portfolio?.id?.let { pid ->
-            eventAlertService.fire(
-                eventType = "EVENT_LOAN_STATUS_CHANGED",
+            notificationEventPublisher.publish(
                 tenantId = tenantId,
                 portfolioId = pid,
+                eventType = NotificationEventType.LOAN_ACTIVATED,
                 title = "Loan ${savedLoan.loanCode} activated",
                 message = "Status changed from $fromStatus to ACTIVE.",
                 referenceType = "Loan",
                 referenceId = savedLoan.id,
-                loanCreatedBy = savedLoan.createdBy,
-                loanAssignedTo = savedLoan.assignedTo,
             )
         }
 
@@ -770,16 +865,14 @@ class LoanService(
         )
 
         saved.portfolio?.id?.let { pid ->
-            eventAlertService.fire(
-                eventType = "EVENT_LOAN_STATUS_CHANGED",
+            notificationEventPublisher.publish(
                 tenantId = tenantId,
                 portfolioId = pid,
+                eventType = NotificationEventType.LOAN_CLOSED,
                 title = "Loan ${saved.loanCode} closed",
                 message = "Status changed from $fromStatus to CLOSED — ${reason.name.lowercase().replace('_', ' ')}.",
                 referenceType = "Loan",
                 referenceId = saved.id,
-                loanCreatedBy = saved.createdBy,
-                loanAssignedTo = saved.assignedTo,
             )
         }
 
@@ -812,6 +905,16 @@ class LoanService(
             entityType = "Loan",
             entityId = saved.id,
             description = "Re-opened loan ${saved.loanCode}${note?.let { " — $it" } ?: ""}"
+        )
+
+        notificationEventPublisher.publish(
+            tenantId = tenantId,
+            portfolioId = saved.portfolio?.id,
+            eventType = NotificationEventType.LOAN_REOPENED,
+            title = "Loan ${saved.loanCode} reopened",
+            message = "Status changed from CLOSED to ACTIVE.",
+            referenceType = "Loan",
+            referenceId = saved.id,
         )
 
         val officerName = saved.assignedTo?.let {

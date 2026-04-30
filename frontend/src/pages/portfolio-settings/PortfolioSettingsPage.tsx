@@ -10,6 +10,7 @@ import {
   Globe, Package, Coins, ArrowLeft,
 } from 'lucide-react'
 import { useActivePortfolio, usePortfolioStore } from '@/stores/portfolio.store'
+import { useAuthStore } from '@/stores/auth.store'
 import { BrandingTab } from '@/pages/settings/tabs/BrandingTab'
 import { LoanProductsTab } from './tabs/LoanProductsTab'
 import { ApprovalsTab } from './tabs/ApprovalsTab'
@@ -18,16 +19,19 @@ import { CURRENCIES } from '@/lib/currency'
 import { MONTHS, TIMEZONES, DATE_FORMATS } from '@/lib/constants'
 import { tenantApi } from '@/api/tenant.api'
 import { portfoliosApi } from '@/api/portfolios.api'
+import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
+import { getErrorMessage } from '@/lib/api-error'
 import apiClient from '@/api/client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
+import type { User } from '@/types/auth.types'
 
 type SectionKey =
   | 'localization' | 'budget'
   | 'identity' | 'roles' | 'members'
   | 'loan-products' | 'lifecycle' | 'approvals' | 'task-rules'
-  | 'notification-prefs' | 'reminders' | 'event-alerts'
+  | 'notification-prefs' | 'notification-subscriptions' | 'reminders' | 'event-alerts'
   | 'documents' | 'data-export'
 
 interface SectionItem {
@@ -64,15 +68,13 @@ const SECTION_GROUPS: SectionGroup[] = [
       { key: 'loan-products', label: 'Loan Products', description: 'Reusable loan templates with default terms', icon: <Package className="h-4 w-4" /> },
       { key: 'lifecycle', label: 'Loan Lifecycle', description: 'Stages and verdict thresholds', icon: <GitBranch className="h-4 w-4" /> },
       { key: 'approvals', label: 'Loan Approvals', description: 'Maker/checker rules and approver roles', icon: <ShieldCheck className="h-4 w-4" /> },
-      { key: 'task-rules', label: 'Loan Task Rules', description: 'Auto-generate tasks from loan events', icon: <ListChecks className="h-4 w-4" /> },
     ],
   },
   {
     label: 'Notifications',
     items: [
       { key: 'notification-prefs', label: 'Preferences', description: 'Default notification channels', icon: <Radio className="h-4 w-4" /> },
-      { key: 'reminders', label: 'Reminders', description: 'Repayment and task reminders', icon: <Bell className="h-4 w-4" /> },
-      { key: 'event-alerts', label: 'Event Alerts', description: 'Lifecycle event notifications', icon: <Zap className="h-4 w-4" /> },
+      { key: 'notification-subscriptions', label: 'Subscriptions', description: 'Route alerts and reminders to users and roles', icon: <Bell className="h-4 w-4" /> },
     ],
   },
   {
@@ -84,7 +86,16 @@ const SECTION_GROUPS: SectionGroup[] = [
   },
 ]
 
-const ALL_SECTIONS: SectionItem[] = SECTION_GROUPS.flatMap((g) => g.items)
+const HIDDEN_LEGACY_SECTIONS: SectionItem[] = [
+  { key: 'task-rules', label: 'Loan Task Rules', description: 'Legacy task automation rules', icon: <ListChecks className="h-4 w-4" /> },
+  { key: 'reminders', label: 'Reminders', description: 'Legacy scheduled reminder rules', icon: <Bell className="h-4 w-4" /> },
+  { key: 'event-alerts', label: 'Event Alerts', description: 'Legacy lifecycle event alert rules', icon: <Zap className="h-4 w-4" /> },
+]
+
+const ALL_SECTIONS: SectionItem[] = [
+  ...SECTION_GROUPS.flatMap((g) => g.items),
+  ...HIDDEN_LEGACY_SECTIONS,
+]
 const DEFAULT_SECTION: SectionKey = 'localization'
 
 interface Member {
@@ -100,6 +111,12 @@ interface Member {
   joinedAt: string
 }
 
+interface PortfolioRoleOption {
+  id: string
+  name: string
+  isSystem: boolean
+}
+
 /**
  * Fetches the role names defined for a portfolio. Replaces the old hardcoded
  * `['Admin', 'Finance', 'Loan Officer']` list — those are no longer system roles after the
@@ -107,16 +124,20 @@ interface Member {
  *
  * Cached for 5 min. Multiple consumers on the same page share the cache via the same query key.
  */
-function usePortfolioRoleNames(portfolioId: string): string[] {
+function usePortfolioRoles(portfolioId: string): PortfolioRoleOption[] {
   const { data } = useQuery({
     queryKey: ['portfolio-role-names', portfolioId],
     queryFn: () => apiClient
-      .get<ApiResponse<{ id: string; name: string; isSystem: boolean }[]>>(`/portfolios/${portfolioId}/roles`)
-      .then((r) => r.data.data.map((role) => role.name)),
+      .get<ApiResponse<PortfolioRoleOption[]>>(`/portfolios/${portfolioId}/roles`)
+      .then((r) => r.data.data),
     staleTime: 5 * 60 * 1000,
     enabled: !!portfolioId,
   })
   return data ?? []
+}
+
+function usePortfolioRoleNames(portfolioId: string): string[] {
+  return usePortfolioRoles(portfolioId).map((role) => role.name)
 }
 
 export default function PortfolioSettingsPage() {
@@ -243,6 +264,7 @@ function SectionContent({ section, portfolio }: { section: SectionKey; portfolio
     case 'lifecycle': return <LoanLifecycleTab portfolioId={portfolio.id} />
     case 'approvals': return <ApprovalsTab portfolioId={portfolio.id} />
     case 'task-rules': return <TaskRulesTab portfolioId={portfolio.id} />
+    case 'notification-subscriptions': return <NotificationSubscriptionsTab portfolioId={portfolio.id} />
     case 'reminders': return <RemindersTab portfolioId={portfolio.id} />
     case 'event-alerts': return <EventAlertsTab portfolioId={portfolio.id} />
     case 'documents': return <DocumentTemplatesTab portfolioId={portfolio.id} />
@@ -403,7 +425,7 @@ function BudgetAllocationSection() {
 
 /* ─── Members Tab ─── */
 
-function MembersTab({ portfolioId }: { portfolioId: string }) {
+export function MembersTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState('')
@@ -522,7 +544,6 @@ function MembersTab({ portfolioId }: { portfolioId: string }) {
             <MemberRow
               key={member.id}
               member={member}
-              portfolioId={portfolioId}
               availableRoles={portfolioRoles}
               onSuspend={() => suspendMutation.mutate(member.id)}
               onRemove={() => removeMutation.mutate(member.id)}
@@ -636,6 +657,686 @@ function triggerLabel(type: string, days: number): string {
 // Triggers that don't take a "days offset" — the daysOffset input is hidden for these.
 const isOnTrigger = (t: string) =>
   t === 'REPAYMENT_ON_DUE' || t === 'TASK_ON_DEADLINE' || t === 'ON_DUE' || t === 'REPAYMENT_DIGEST_WEEKLY'
+
+/* ─── Notification Subscriptions Tab ─── */
+
+type SubscriptionChannel = 'IN_APP' | 'EMAIL' | 'SMS'
+type SubscriberType = 'USER' | 'ROLE'
+type NotificationEventCategory = 'ALERT' | 'REMINDER'
+type NotificationOffsetMode = 'NONE' | 'BEFORE' | 'AFTER'
+
+interface NotificationEventDefinition {
+  eventType: string
+  label: string
+  category: NotificationEventCategory
+  offsetMode: NotificationOffsetMode
+  defaultOffsetDays?: number | null
+}
+
+interface SubscriptionConditions {
+  offsetDays?: number | null
+}
+
+interface SubscriptionRecipient {
+  id: string
+  subscriberType: SubscriberType
+  subscriberId: string
+  label?: string | null
+}
+
+interface NotificationSubscription {
+  id: string
+  portfolioId: string
+  name: string
+  eventType: string
+  channels: SubscriptionChannel[]
+  recipients: SubscriptionRecipient[]
+  conditions?: SubscriptionConditions | null
+  isActive: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
+interface SubscriptionFormState {
+  name: string
+  eventType: string
+  channels: SubscriptionChannel[]
+  userIds: string[]
+  roleIds: string[]
+  offsetDays: number | null
+  isActive: boolean
+}
+
+const SUBSCRIPTION_CHANNELS: { value: SubscriptionChannel; label: string }[] = [
+  { value: 'IN_APP', label: 'In-app' },
+  { value: 'EMAIL', label: 'Email' },
+  { value: 'SMS', label: 'SMS' },
+]
+
+function configuredSubscriptionChannels(raw?: string | null): SubscriptionChannel[] {
+  const legacy = raw === 'both' || raw === 'sms_email'
+    ? ['email', 'sms']
+    : (raw ?? '').split(',').map((channel) => channel.trim()).filter(Boolean)
+  const normalized = new Set([...REQUIRED_CHANNELS, ...legacy])
+  const channels: SubscriptionChannel[] = []
+  if (normalized.has('in_app')) channels.push('IN_APP')
+  if (normalized.has('email')) channels.push('EMAIL')
+  if (normalized.has('sms')) channels.push('SMS')
+  return channels
+}
+
+const emptySubscriptionForm = (): SubscriptionFormState => ({
+  name: '',
+  eventType: 'TASK_ASSIGNED',
+  channels: ['IN_APP'],
+  userIds: [],
+  roleIds: [],
+  offsetDays: null,
+  isActive: true,
+})
+
+const subscriptionEventLabel = (value: string, events: NotificationEventDefinition[]) =>
+  events.find((event) => event.eventType === value)?.label ?? value
+
+function NotificationSubscriptionsTab({ portfolioId }: { portfolioId: string }) {
+  const queryClient = useQueryClient()
+  const user = useAuthStore((s) => s.user)
+  const { data: tenant } = useTenantInfo()
+  const roles = usePortfolioRoles(portfolioId)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState<SubscriptionFormState>(() => emptySubscriptionForm())
+
+  const eventDefinitionsQuery = useQuery({
+    queryKey: ['notification-events'],
+    queryFn: () => apiClient
+      .get<ApiResponse<NotificationEventDefinition[]>>('/notification-events')
+      .then((r) => r.data.data),
+    staleTime: 10 * 60 * 1000,
+  })
+
+  const subscriptionsQuery = useQuery({
+    queryKey: ['notification-subscriptions', portfolioId],
+    queryFn: () => apiClient
+      .get<ApiResponse<NotificationSubscription[]>>(`/portfolios/${portfolioId}/notification-subscriptions`)
+      .then((r) => r.data.data),
+    enabled: !!portfolioId,
+  })
+
+  const usersQuery = useQuery({
+    queryKey: ['users', 'notification-subscriptions'],
+    queryFn: () => usersApi.getAll({ page: 0, size: 200 }).then((r) => r.data.data),
+    staleTime: 5 * 60 * 1000,
+  })
+
+  const membersQuery = useQuery({
+    queryKey: ['portfolio-members', portfolioId, 'notification-subscriptions'],
+    queryFn: () => apiClient
+      .get<PaginatedResponse<Member>>(`/portfolios/${portfolioId}/members`, { params: { page: 0, size: 200 } })
+      .then((r) => r.data.data),
+    enabled: !!portfolioId,
+    staleTime: 5 * 60 * 1000,
+  })
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['notification-subscriptions', portfolioId] })
+
+  const createMutation = useMutation({
+    mutationFn: (payload: ReturnType<typeof buildSubscriptionPayload>) =>
+      apiClient.post(`/portfolios/${portfolioId}/notification-subscriptions`, payload),
+    onSuccess: () => {
+      invalidate()
+      setEditingId(null)
+      setForm(emptySubscriptionForm())
+      toast.success('Notification subscription created')
+    },
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to create subscription')),
+  })
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: ReturnType<typeof buildSubscriptionPayload> & { isActive?: boolean } }) =>
+      apiClient.patch(`/portfolios/${portfolioId}/notification-subscriptions/${id}`, payload),
+    onSuccess: () => {
+      invalidate()
+      setEditingId(null)
+      setForm(emptySubscriptionForm())
+      toast.success('Notification subscription updated')
+    },
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to update subscription')),
+  })
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
+      apiClient.patch(`/portfolios/${portfolioId}/notification-subscriptions/${id}`, { isActive }),
+    onSuccess: () => invalidate(),
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to update subscription')),
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiClient.delete(`/portfolios/${portfolioId}/notification-subscriptions/${id}`),
+    onSuccess: () => { invalidate(); toast.success('Notification subscription deleted') },
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to delete subscription')),
+  })
+
+  const subscriptions = subscriptionsQuery.data ?? []
+  const eventDefinitions = eventDefinitionsQuery.data ?? []
+  const availableChannels = useMemo(() => configuredSubscriptionChannels(tenant?.notificationChannel), [tenant?.notificationChannel])
+  const users = (usersQuery.data ?? []).filter((u) => u.isActive)
+  const userRoleById = useMemo(() => {
+    const entries = (membersQuery.data ?? []).map((member) => [member.userId, member.isOwner ? 'Owner' : member.role] as const)
+    return new Map(entries)
+  }, [membersQuery.data])
+  const isOwner = user?.role === 'OWNER'
+
+  useEffect(() => {
+    setForm((current) => {
+      const channels = current.channels.filter((channel) => availableChannels.includes(channel))
+      if (channels.length === current.channels.length) return current
+      return { ...current, channels: channels.length > 0 ? channels : [availableChannels[0] ?? 'IN_APP'] }
+    })
+  }, [availableChannels])
+
+  const startCreate = () => {
+    const defaultEvent = eventDefinitions.find((event) => event.eventType === 'TASK_ASSIGNED') ?? eventDefinitions[0]
+    setEditingId('new')
+    const next = formForEvent(defaultEvent?.eventType ?? 'TASK_ASSIGNED', eventDefinitions)
+    setForm({ ...next, channels: [availableChannels[0] ?? 'IN_APP'] })
+  }
+
+  const startEdit = (subscription: NotificationSubscription) => {
+    setEditingId(subscription.id)
+    setForm({
+      name: subscription.name,
+      eventType: subscription.eventType,
+      channels: subscription.channels.filter((channel) => availableChannels.includes(channel)),
+      userIds: subscription.recipients.filter((r) => r.subscriberType === 'USER').map((r) => r.subscriberId),
+      roleIds: subscription.recipients.filter((r) => r.subscriberType === 'ROLE').map((r) => r.subscriberId),
+      offsetDays: subscription.conditions?.offsetDays ?? eventDefinitions.find((event) => event.eventType === subscription.eventType)?.defaultOffsetDays ?? null,
+      isActive: subscription.isActive,
+    })
+  }
+
+  const cancelEdit = () => {
+    setEditingId(null)
+    setForm(emptySubscriptionForm())
+  }
+
+  const saveForm = () => {
+    const payload = buildSubscriptionPayload(form)
+    if (editingId === 'new') {
+      createMutation.mutate(payload)
+    } else if (editingId) {
+      updateMutation.mutate({ id: editingId, payload: { ...payload, isActive: form.isActive } })
+    }
+  }
+
+  const selectedEvent = eventDefinitions.find((event) => event.eventType === form.eventType)
+  const needsOffset = selectedEvent?.offsetMode !== undefined && selectedEvent.offsetMode !== 'NONE'
+  const canSave =
+    form.name.trim().length > 0 &&
+    form.channels.length > 0 &&
+    (form.userIds.length + form.roleIds.length) > 0 &&
+    (!needsOffset || form.offsetDays != null)
+  const isSaving = createMutation.isPending || updateMutation.isPending
+
+  if (!isOwner) {
+    return (
+      <div className="rounded-lg border border-dashed py-8 text-center">
+        <Lock className="mx-auto h-6 w-6 text-muted-foreground/50" />
+        <p className="mt-2 text-sm font-medium">Owner access required</p>
+        <p className="mt-1 text-xs text-muted-foreground">Only the workspace Owner can manage notification subscriptions.</p>
+      </div>
+    )
+  }
+
+  if (eventDefinitionsQuery.isLoading || subscriptionsQuery.isLoading || usersQuery.isLoading || membersQuery.isLoading) {
+    return <p className="text-sm text-muted-foreground">Loading notification subscriptions...</p>
+  }
+
+  if (eventDefinitionsQuery.isError || subscriptionsQuery.isError || usersQuery.isError || membersQuery.isError) {
+    return <p className="text-sm text-red-600">Failed to load notification subscription settings.</p>
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">Notification Subscriptions</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Choose which users or portfolio roles receive event notifications, and the channels used for each event.
+          </p>
+        </div>
+        {editingId !== 'new' && (
+          <button
+            onClick={startCreate}
+            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="h-4 w-4" />
+            Add subscription
+          </button>
+        )}
+      </div>
+
+      {editingId === 'new' && (
+        <SubscriptionEditor
+          form={form}
+          setForm={setForm}
+          users={users}
+          userRoleById={userRoleById}
+          roles={roles}
+          eventDefinitions={eventDefinitions}
+          onCancel={cancelEdit}
+          onSave={saveForm}
+          canSave={canSave}
+          isSaving={isSaving}
+          availableChannels={availableChannels}
+        />
+      )}
+
+      <div className="space-y-2">
+        {subscriptions.map((subscription) => {
+          const isEditing = editingId === subscription.id
+          return (
+            <div key={subscription.id} className={cn('rounded-lg border bg-card px-4 py-3 transition-opacity', !subscription.isActive && 'opacity-60')}>
+              {isEditing ? (
+                <SubscriptionEditor
+                  form={form}
+                  setForm={setForm}
+                  users={users}
+                  userRoleById={userRoleById}
+                  roles={roles}
+                  eventDefinitions={eventDefinitions}
+                  onCancel={cancelEdit}
+                  onSave={saveForm}
+	                  canSave={canSave}
+	                  isSaving={isSaving}
+	                  availableChannels={availableChannels}
+	                />
+              ) : (
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-medium text-foreground">{subscription.name}</p>
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        {subscriptionEventLabel(subscription.eventType, eventDefinitions)}
+                      </span>
+                      {subscription.conditions?.offsetDays != null && (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                          {offsetSummary(subscription, eventDefinitions)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {subscription.channels.map((channel) => (
+                        <span key={channel} className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+                          {channel.replace('_', '-')}
+                        </span>
+                      ))}
+                      <span className="text-[10px] text-muted-foreground mx-0.5">&rarr;</span>
+                      {subscription.recipients.map((recipient) => (
+                        <span key={recipient.id} className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                          {recipient.label || recipient.subscriberId}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      onClick={() => startEdit(subscription)}
+                      className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                      title="Edit subscription"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => toggleMutation.mutate({ id: subscription.id, isActive: !subscription.isActive })}
+                      className={cn('rounded p-1 transition-colors', subscription.isActive ? 'text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20' : 'text-muted-foreground hover:bg-accent')}
+                      title={subscription.isActive ? 'Disable' : 'Enable'}
+                    >
+                      <Power className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => deleteMutation.mutate(subscription.id)}
+                      className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-red-600"
+                      title="Delete subscription"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
+
+        {subscriptions.length === 0 && editingId !== 'new' && (
+          <div className="rounded-lg border border-dashed border-border py-8 text-center">
+            <Bell className="mx-auto h-6 w-6 text-muted-foreground/40" />
+            <p className="mt-2 text-sm text-muted-foreground">No notification subscriptions yet.</p>
+            <button onClick={startCreate} className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+              <Plus className="h-4 w-4" /> Add subscription
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function buildSubscriptionPayload(form: SubscriptionFormState) {
+  return {
+    name: form.name.trim(),
+    eventType: form.eventType,
+    channels: form.channels,
+    recipients: [
+      ...form.userIds.map((id) => ({ subscriberType: 'USER' as const, subscriberId: id })),
+      ...form.roleIds.map((id) => ({ subscriberType: 'ROLE' as const, subscriberId: id })),
+    ],
+    conditions: form.offsetDays == null ? null : { offsetDays: form.offsetDays },
+  }
+}
+
+function formForEvent(eventType: string, definitions: NotificationEventDefinition[]): SubscriptionFormState {
+  const definition = definitions.find((event) => event.eventType === eventType)
+  return {
+    ...emptySubscriptionForm(),
+    eventType,
+    offsetDays: definition?.offsetMode === 'NONE' ? null : definition?.defaultOffsetDays ?? 1,
+  }
+}
+
+function offsetSummary(subscription: NotificationSubscription, definitions: NotificationEventDefinition[]): string {
+  const definition = definitions.find((event) => event.eventType === subscription.eventType)
+  const days = subscription.conditions?.offsetDays ?? definition?.defaultOffsetDays ?? 0
+  const unit = days === 1 ? 'day' : 'days'
+  if (definition?.offsetMode === 'AFTER') return `${days} ${unit} after`
+  return `${days} ${unit} before`
+}
+
+function SubscriptionEditor({
+  form,
+  setForm,
+  users,
+  userRoleById,
+  roles,
+  eventDefinitions,
+  onCancel,
+  onSave,
+  canSave,
+  isSaving,
+  availableChannels,
+}: {
+  form: SubscriptionFormState
+  setForm: React.Dispatch<React.SetStateAction<SubscriptionFormState>>
+  users: User[]
+  userRoleById: Map<string, string>
+  roles: PortfolioRoleOption[]
+  eventDefinitions: NotificationEventDefinition[]
+  onCancel: () => void
+  onSave: () => void
+  canSave: boolean
+  isSaving: boolean
+  availableChannels: SubscriptionChannel[]
+}) {
+  const toggle = <T extends string,>(list: T[], value: T) =>
+    list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
+  const selectedUsers = users.filter((u) => form.userIds.includes(u.id))
+  const selectedEvent = eventDefinitions.find((event) => event.eventType === form.eventType)
+  const alertEvents = eventDefinitions.filter((event) => event.category === 'ALERT')
+  const reminderEvents = eventDefinitions.filter((event) => event.category === 'REMINDER')
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Name</label>
+          <input
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            placeholder="e.g. Task assignment alerts"
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Event type</label>
+          <select
+            value={form.eventType}
+            onChange={(e) => setForm((f) => {
+              const next = formForEvent(e.target.value, eventDefinitions)
+              return { ...f, eventType: next.eventType, offsetDays: next.offsetDays }
+            })}
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+          >
+            {alertEvents.length > 0 && (
+              <optgroup label="Alerts">
+                {alertEvents.map((event) => (
+                  <option key={event.eventType} value={event.eventType}>{event.label}</option>
+                ))}
+              </optgroup>
+            )}
+            {reminderEvents.length > 0 && (
+              <optgroup label="Reminders">
+                {reminderEvents.map((event) => (
+                  <option key={event.eventType} value={event.eventType}>{event.label}</option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {selectedEvent?.category === 'REMINDER' ? 'Scheduled reminder' : 'Immediate alert'}
+          </p>
+        </div>
+      </div>
+
+      {selectedEvent && selectedEvent.offsetMode !== 'NONE' && (
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            {selectedEvent.offsetMode === 'AFTER' ? 'Days after due date' : 'Days before due date'}
+          </label>
+          <input
+            type="number"
+            min={0}
+            max={60}
+            value={form.offsetDays ?? selectedEvent.defaultOffsetDays ?? 1}
+            onChange={(e) => setForm((f) => ({ ...f, offsetDays: parseInt(e.target.value, 10) || 0 }))}
+            className="w-full max-w-xs rounded-md border border-border bg-background px-3 py-2 text-sm"
+          />
+        </div>
+      )}
+
+      <div>
+        <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Channels</label>
+        <div className="mb-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300">
+          Only channels configured in Preferences are available here. These subscriptions will use{' '}
+          {availableChannels.map((channel) => SUBSCRIPTION_CHANNELS.find((item) => item.value === channel)?.label ?? channel).join(', ')}.
+        </div>
+        <div className="flex flex-wrap gap-3">
+          {SUBSCRIPTION_CHANNELS.filter((channel) => availableChannels.includes(channel.value)).map((channel) => (
+            <label key={channel.value} className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.channels.includes(channel.value)}
+                onChange={() => setForm((f) => ({ ...f, channels: toggle(f.channels, channel.value) }))}
+                className="h-4 w-4 rounded border-input"
+              />
+              <span className="text-sm">{channel.label}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Users</label>
+          <UserMultiSelectDropdown
+            users={users}
+            userRoleById={userRoleById}
+            selectedIds={form.userIds}
+            onChange={(userIds) => setForm((f) => ({ ...f, userIds }))}
+          />
+          {selectedUsers.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {selectedUsers.slice(0, 4).map((u) => (
+                <span key={u.id} className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                  {userDisplayName(u)}
+                </span>
+              ))}
+              {selectedUsers.length > 4 && (
+                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                  +{selectedUsers.length - 4} more
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Roles</label>
+          <div className="max-h-52 space-y-1 overflow-y-auto rounded-md border border-border p-2">
+            {roles.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-muted-foreground">No roles configured yet.</p>
+            ) : roles.map((role) => (
+              <label key={role.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-accent">
+                <input
+                  type="checkbox"
+                  checked={form.roleIds.includes(role.id)}
+                  onChange={() => setForm((f) => ({ ...f, roleIds: toggle(f.roleIds, role.id) }))}
+                  className="h-4 w-4 rounded border-input"
+                />
+                <span className="text-sm">{role.name}</span>
+                {role.isSystem && <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">system</span>}
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+
+
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button
+          onClick={onSave}
+          disabled={!canSave || isSaving}
+          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        >
+          {isSaving ? 'Saving...' : 'Save subscription'}
+        </button>
+        <button onClick={onCancel} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function userDisplayName(user: User): string {
+  return `${user.firstName} ${user.lastName}`.trim() || user.email
+}
+
+function UserMultiSelectDropdown({
+  users,
+  userRoleById,
+  selectedIds,
+  onChange,
+}: {
+  users: User[]
+  userRoleById: Map<string, string>
+  selectedIds: string[]
+  onChange: (ids: string[]) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    if (open) document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [open])
+
+  const filteredUsers = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    if (!term) return users
+    return users.filter((user) => {
+      const haystack = `${userDisplayName(user)} ${user.email}`.toLowerCase()
+      return haystack.includes(term)
+    })
+  }, [search, users])
+
+  const toggleUser = (userId: string) => {
+    onChange(selectedSet.has(userId)
+      ? selectedIds.filter((id) => id !== userId)
+      : [...selectedIds, userId]
+    )
+  }
+
+  const summary = selectedIds.length === 0
+    ? 'Select users'
+    : `${selectedIds.length} user${selectedIds.length === 1 ? '' : 's'} selected`
+
+  return (
+    <div className="relative" ref={wrapperRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-left text-sm hover:bg-accent/50"
+      >
+        <span className={selectedIds.length === 0 ? 'text-muted-foreground' : 'text-foreground'}>{summary}</span>
+        <ChevronRight className={cn('h-4 w-4 text-muted-foreground transition-transform', open && 'rotate-90')} />
+      </button>
+
+      {open && (
+        <div className="absolute z-50 mt-1 w-full rounded-md border border-border bg-popover p-2 shadow-md">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search users..."
+            className="mb-2 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+            autoFocus
+          />
+          <div className="max-h-60 space-y-1 overflow-y-auto">
+            {users.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-muted-foreground">No active users found.</p>
+            ) : filteredUsers.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-muted-foreground">No users match your search.</p>
+            ) : filteredUsers.map((user) => (
+              <label key={user.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-accent">
+                <input
+                  type="checkbox"
+                  checked={selectedSet.has(user.id)}
+                  onChange={() => toggleUser(user.id)}
+                  className="h-4 w-4 rounded border-input"
+                />
+                <span className="min-w-0">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-sm">{userDisplayName(user)}</span>
+                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      {userRoleById.get(user.id) ?? user.role}
+                    </span>
+                  </span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{user.email}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {selectedIds.length > 0 && (
+            <div className="mt-2 border-t border-border pt-2">
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                Clear selected users
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function RemindersTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
@@ -1301,9 +2002,9 @@ function EventAlertsTab({ portfolioId }: { portfolioId: string }) {
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-foreground">Event Alerts</h3>
+        <h3 className="text-sm font-semibold text-foreground">Alerts</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          One-time notifications triggered when something happens in your portfolio — a loan is created, a payment comes in, or a status changes.
+          Real-time, trigger-based notifications. Triggered when something happens in your portfolio such as loan created, lender added, approval needed.
         </p>
       </div>
 
@@ -2348,7 +3049,7 @@ interface DocumentTemplate {
 const DOC_TYPE_META: Record<string, { label: string; desc: string }> = {
   LOAN_AGREEMENT: {
     label: 'Loan Agreement',
-    desc: 'Generated when a loan is created. Contains loan terms, repayment schedule, and signatures.',
+    desc: 'Controls whether a signed agreement is required before a loan can be activated.',
   },
   REPAYMENT_RECEIPT: {
     label: 'Repayment Receipt',
@@ -2365,9 +3066,9 @@ const DOC_TYPE_META: Record<string, { label: string; desc: string }> = {
 }
 
 const HANDLING_MODES = [
-  { value: 'PLATFORM', label: 'Platform', desc: 'Upload a template — platform generates documents automatically' },
-  { value: 'EXTERNAL', label: 'External', desc: 'Documents handled outside the platform, uploaded manually' },
-  { value: 'DISABLED', label: 'Disabled', desc: 'Not used in this portfolio' },
+  { value: 'PLATFORM', label: 'Platform', desc: 'Upload a template. The platform prepares a draft; signed upload is still required before activation.' },
+  { value: 'EXTERNAL', label: 'External', desc: 'Prepare agreements outside the platform. Signed upload is required before activation.' },
+  { value: 'DISABLED', label: 'Disabled', desc: 'No agreement is required for activation.' },
 ] as const
 
 function DocumentTemplatesTab({ portfolioId }: { portfolioId: string }) {
@@ -2809,7 +3510,6 @@ function timeAgo(dateStr: string): string {
 
 interface MemberRowProps {
   member: Member
-  portfolioId: string
   /** Live list of role names this portfolio supports — used by the Change Role submenu. */
   availableRoles: string[]
   onSuspend: () => void
@@ -2818,7 +3518,7 @@ interface MemberRowProps {
   onReassignRole: (role: string) => void
 }
 
-function MemberRow({ member, portfolioId, availableRoles, onSuspend, onRemove, onResendInvite, onReassignRole }: MemberRowProps) {
+function MemberRow({ member, availableRoles, onSuspend, onRemove, onResendInvite, onReassignRole }: MemberRowProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [roleMenuOpen, setRoleMenuOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)

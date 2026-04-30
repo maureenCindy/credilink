@@ -5,6 +5,8 @@ import com.credilink.enums.*
 import com.credilink.repository.*
 import com.credilink.service.NotificationService
 import com.credilink.service.EmailService
+import com.credilink.service.NotificationSubscriptionConditions
+import com.fasterxml.jackson.databind.ObjectMapper
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
@@ -34,10 +36,11 @@ class RuleBasedScheduler(
     private val taskRepository: TaskRepository,
     private val portfolioRepository: PortfolioRepository,
     private val portfolioMemberRepository: PortfolioMemberRepository,
+    private val notificationSubscriptionRepository: NotificationSubscriptionRepository,
     private val notificationService: NotificationService,
     private val emailService: EmailService,
     private val audienceResolver: AudienceResolver,
-    private val eventAlertService: com.credilink.service.EventAlertService,
+    private val objectMapper: ObjectMapper,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -69,12 +72,14 @@ class RuleBasedScheduler(
                             }
                         }
                         rule.triggerType.startsWith("REPAYMENT_") -> {
+                            if (hasSubscriptionOverride(portfolioId, tenantId, rule.triggerType, rule.daysOffset)) continue
                             sent += processRepaymentRule(rule.triggerType, rule.daysOffset, rule.channels, rule.audienceRoles, tenantId, portfolioId, today)
                         }
                         rule.triggerType.startsWith("TASK_") -> {
+                            if (hasSubscriptionOverride(portfolioId, tenantId, rule.triggerType, rule.daysOffset)) continue
                             sent += processTaskRule(rule.triggerType, rule.daysOffset, rule.channels, rule.audienceRoles, tenantId, portfolioId, today)
                         }
-                        // EVENT_* triggers are handled by EventAlertService (not time-based)
+                        // EVENT_* triggers are now handled by notification subscriptions.
                     }
                 } catch (e: Exception) {
                     log.warn("Failed to process reminder rule {} for portfolio {}: {}", rule.id, portfolioId, e.message)
@@ -83,6 +88,27 @@ class RuleBasedScheduler(
         }
 
         if (sent > 0) log.info("Reminder rules processed: {} notifications sent", sent)
+    }
+
+    private fun hasSubscriptionOverride(portfolioId: UUID, tenantId: UUID, triggerType: String, daysOffset: Int): Boolean {
+        val eventType = when (triggerType) {
+            "REPAYMENT_BEFORE_DUE", "REPAYMENT_ON_DUE" -> NotificationEventType.REPAYMENT_DUE_SOON
+            "REPAYMENT_AFTER_DUE" -> NotificationEventType.REPAYMENT_MISSED
+            "REPAYMENT_BEFORE_MATURITY" -> NotificationEventType.LOAN_MATURING_SOON
+            "TASK_BEFORE_DEADLINE", "TASK_ON_DEADLINE" -> NotificationEventType.TASK_DUE_SOON
+            "TASK_AFTER_DEADLINE" -> NotificationEventType.TASK_OVERDUE
+            else -> return false
+        }
+
+        return notificationSubscriptionRepository
+            .findByPortfolioIdAndTenantIdAndEventTypeAndIsActiveTrue(portfolioId, tenantId, eventType)
+            .any { subscription ->
+                val configuredOffset = subscription.conditions?.let {
+                    runCatching { objectMapper.readValue(it, NotificationSubscriptionConditions::class.java).offsetDays }
+                        .getOrNull()
+                } ?: eventType.defaultOffsetDays
+                configuredOffset == daysOffset
+            }
     }
 
     /**
@@ -273,8 +299,10 @@ class RuleBasedScheduler(
         for (rep in repayments) {
             val loan = rep.loan ?: continue
             // Avoid duplicate tasks
-            val existing = taskRepository.findByLoanIdAndAutomationRuleName(loan.id!!, rule.taskTitle)
-            if (existing.isNotEmpty()) continue
+            val scheduleId = rep.id ?: continue
+            val ruleId = rule.id ?: continue
+            val existing = taskRepository.findByRepaymentScheduleIdAndAutomationRuleId(scheduleId, ruleId)
+            if (existing != null) continue
 
             val assignee = findMemberByRole(portfolioId, rule.assigneeRole)
             taskRepository.save(Task().apply {
@@ -286,8 +314,9 @@ class RuleBasedScheduler(
                 this.status = TaskStatus.OPEN
                 this.assignedTo = assignee
                 this.loanId = loan.id
+                this.repaymentScheduleId = scheduleId
                 this.dueDate = rep.dueDate
-                this.automationRuleId = rule.id
+                this.automationRuleId = ruleId
                 this.automationRuleName = rule.taskTitle
             })
             created++

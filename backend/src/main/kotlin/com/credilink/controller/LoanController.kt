@@ -108,6 +108,16 @@ class LoanController(
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Agreement confirmed", status = 200))
     }
 
+    @PatchMapping("/{id}/prepare-agreement")
+    @RequiresPermission(resource = "loans", action = "update")
+    fun prepareAgreement(
+        @PathVariable id: UUID
+    ): ResponseEntity<ApiResponse<LoanResponse>> {
+        val auth = AuthContext.current()
+        val loan = loanService.prepareAgreement(id, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = loan, message = "Agreement prepared", status = 200))
+    }
+
     @PatchMapping("/{id}/close")
     @RequiresPermission(resource = "loans", action = "close")
     fun closeLoan(
