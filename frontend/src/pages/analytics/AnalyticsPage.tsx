@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   DollarSign, Clock, AlertTriangle, TrendingUp, ArrowRight,
   CheckCircle2, BarChart3, Flame, Snowflake,
-  Calendar, Zap, Info, Wallet, Target, CheckSquare, Users,
+  Calendar, Zap, Info, Wallet, CheckSquare, Users,
 } from 'lucide-react'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { cn } from '@/lib/utils'
@@ -22,13 +22,21 @@ interface AnalyticsData {
 
 interface OverviewTab {
   atAGlance: {
-    totalObligations: number; thisPeriodDue: number; paidThisPeriod: number
-    overdue: number; overdueCount: number; nextPeriodDue: number
-    onTrackRate: number; periodLabel: string; nextPeriodLabel: string
+    totalObligations: number; activeExposure: number; thisPeriodDue: number; paidThisPeriod: number
+    collectionGap: number; overdue: number; overdueCount: number; nextPeriodDue: number
+    maturingInRange: number; maturingInRangeCount: number
+    onTrackRate: number; periodLabel: string; nextPeriodLabel: string; rangeStart: string; rangeEnd: string
   }
   periodTrend: { label: string; due: number; paid: number }[]
   obligationsByLender: { lenderName: string; lenderCode: string; outstanding: number; currency: string; activeLoans: number; percentage: number }[]
   maturityTimeline: { loanCode: string; lenderName: string; maturityDate: string; maturityAmount: number | null; currency: string; daysRemaining: number }[]
+  overdueAgeing: {
+    under7Days: { count: number; amount: number }
+    days7to30: { count: number; amount: number }
+    over30Days: { count: number; amount: number }
+  }
+  priorityActions: { severity: string; title: string; message: string; amount?: number; currency?: string; loanCode?: string; lenderName?: string; dueDate?: string }[]
+  nextPayment?: { loanCode: string; lenderName: string; dueDate: string; amount: number; currency: string; daysUntilDue: number } | null
 }
 
 interface CostExposureTab {
@@ -63,11 +71,20 @@ interface TaskAnalytics {
 
 const fmt = (n: number, currency: string) => formatCurrency(n, currency, 0)
 
-const PERIODS = [
-  { value: 'MONTHLY', label: 'Monthly' },
-  { value: 'QUARTERLY', label: 'Quarterly' },
-  { value: 'HALF_YEAR', label: 'Half Year' },
-  { value: 'ANNUAL', label: 'Annual' },
+const TIMEFRAMES = [
+  { value: 'THIS_MONTH', label: 'This Month' },
+  { value: 'NEXT_30_DAYS', label: 'Next 30 Days' },
+  { value: 'THIS_QUARTER', label: 'This Quarter' },
+  { value: 'YEAR_TO_DATE', label: 'Year to Date' },
+  { value: 'LAST_12_MONTHS', label: 'Last 12 Months' },
+  { value: 'CUSTOM', label: 'Custom Range' },
+] as const
+
+const GROUP_BY = [
+  { value: 'WEEK', label: 'Week' },
+  { value: 'MONTH', label: 'Month' },
+  { value: 'QUARTER', label: 'Quarter' },
+  { value: 'YEAR', label: 'Year' },
 ]
 
 const TABS = [
@@ -78,6 +95,47 @@ const TABS = [
 ] as const
 
 type TabKey = typeof TABS[number]['key']
+
+function isoDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function addDays(date: Date, days: number): Date {
+  const next = new Date(date)
+  next.setDate(next.getDate() + days)
+  return next
+}
+
+function selectedRange(timeframe: string, customFrom: string, customTo: string) {
+  const today = new Date()
+  const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1)
+  const endOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0)
+  const quarterStartMonth = Math.floor(today.getMonth() / 3) * 3
+  const startOfQuarter = new Date(today.getFullYear(), quarterStartMonth, 1)
+  const endOfQuarter = new Date(today.getFullYear(), quarterStartMonth + 3, 0)
+
+  switch (timeframe) {
+    case 'NEXT_30_DAYS':
+      return { from: isoDate(today), to: isoDate(addDays(today, 30)) }
+    case 'THIS_QUARTER':
+      return { from: isoDate(startOfQuarter), to: isoDate(endOfQuarter) }
+    case 'YEAR_TO_DATE':
+      return { from: isoDate(new Date(today.getFullYear(), 0, 1)), to: isoDate(today) }
+    case 'LAST_12_MONTHS':
+      return { from: isoDate(addDays(new Date(today.getFullYear(), today.getMonth() - 12, today.getDate()), 1)), to: isoDate(today) }
+    case 'CUSTOM':
+      return customTo < customFrom ? { from: customTo, to: customFrom } : { from: customFrom, to: customTo }
+    case 'THIS_MONTH':
+    default:
+      return { from: isoDate(startOfMonth), to: isoDate(endOfMonth) }
+  }
+}
+
+function formatDateShort(value: string): string {
+  return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
 
 // ── Shared Components ──
 
@@ -161,30 +219,80 @@ function Section({ title, sub, info, children }: { title: string; sub?: string; 
 // Tab 1: Overview
 // ══════════════════════════════════════════
 
-function OverviewView({ data, currency, affordability, benchmarkRate }: { data: OverviewTab; currency: string; affordability?: any; benchmarkRate?: string }) {
+function OverviewView({ data, currency, affordability }: { data: OverviewTab; currency: string; affordability?: any }) {
   const m = data.atAGlance
-  const bench = benchmarkRate ? parseFloat(benchmarkRate) : null
   return (
     <div className="space-y-6">
       {/* At a Glance */}
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
-        <Card label="Total Obligations" amount={m.totalObligations} currency={currency} icon={<DollarSign className="h-4 w-4" />} color="blue" info="The total amount you owe across all your active loans, including principal and interest." />
-        <Card label={`Due ${m.periodLabel}`} amount={m.thisPeriodDue} currency={currency} sub="this period" icon={<Clock className="h-4 w-4" />} color="amber" info="The total amount of repayments scheduled for this period. This is what you need to pay." />
-        <Card label={`Paid ${m.periodLabel}`} amount={m.paidThisPeriod} currency={currency} sub="this period" icon={<CheckCircle2 className="h-4 w-4" />} color="green" info="How much you've actually paid and had verified by lenders this period." />
-        <Card label="Overdue" amount={m.overdue} currency={currency} sub={m.overdueCount > 0 ? `${m.overdueCount} payment(s)` : 'none'} icon={<AlertTriangle className="h-4 w-4" />} color={m.overdueCount > 0 ? 'red' : 'green'} info="Payments that were due in the past but haven't been made yet. Pay these first to avoid penalties." />
-        <Card label={`Due ${m.nextPeriodLabel}`} amount={m.nextPeriodDue} currency={currency} sub="next period" icon={<ArrowRight className="h-4 w-4" />} color="purple" info="What you'll need to pay next period. Use this to plan ahead and set aside funds." />
-        <Card label="On-Track Rate" value={`${m.onTrackRate}%`} sub="past payments on time" icon={<TrendingUp className="h-4 w-4" />} color={m.onTrackRate >= 80 ? 'green' : m.onTrackRate >= 50 ? 'amber' : 'red'} info="The percentage of all your past scheduled payments that were paid on time. Higher is better — aim for 90%+." />
+        <Card label="Outstanding" amount={m.activeExposure} currency={currency} icon={<DollarSign className="h-4 w-4" />} color="blue" info="Estimated remaining repayment exposure across active loans. Paid and waived schedules are excluded when repayment schedules exist." />
+        <Card label="Due in Range" amount={m.thisPeriodDue} currency={currency} sub={m.periodLabel} icon={<Clock className="h-4 w-4" />} color="amber" info="Repayments scheduled inside the selected timeframe." />
+        <Card label="Paid in Range" amount={m.paidThisPeriod} currency={currency} sub="verified payments" icon={<CheckCircle2 className="h-4 w-4" />} color="green" info="Verified repayments recorded inside the selected timeframe." />
+        <Card label="Still to Pay" amount={m.collectionGap} currency={currency} sub="due minus paid" icon={<Wallet className="h-4 w-4" />} color={m.collectionGap > 0 ? 'amber' : 'green'} info="The gap between what is due in the selected range and verified payments recorded in that range." />
+        <Card label="Overdue Now" amount={m.overdue} currency={currency} sub={m.overdueCount > 0 ? `${m.overdueCount} payment(s)` : 'none'} icon={<AlertTriangle className="h-4 w-4" />} color={m.overdueCount > 0 ? 'red' : 'green'} info="Repayments that are already past due and not fully paid or waived. Clear these first." />
+        <Card label="Next Payment" amount={data.nextPayment?.amount ?? 0} currency={data.nextPayment?.currency ?? currency} sub={data.nextPayment ? `${data.nextPayment.loanCode} · ${data.nextPayment.daysUntilDue}d` : 'none scheduled'} icon={<ArrowRight className="h-4 w-4" />} color="purple" info="The next unpaid repayment due from today." />
       </div>
+
+      {data.priorityActions.length > 0 && (
+        <Section
+          title="Priority Actions"
+          sub="What to handle first to avoid or clear overdue repayments"
+          info="Overdue repayments are prioritised first, then upcoming repayments and maturity pressure inside the selected range."
+        >
+          <div className="divide-y divide-border">
+            {data.priorityActions.map((action, index) => (
+              <div key={`${action.title}-${action.loanCode}-${index}`} className="flex items-start justify-between gap-4 px-5 py-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className={cn(
+                      'rounded px-1.5 py-0.5 text-[10px] font-semibold',
+                      action.severity === 'URGENT' || action.severity === 'HIGH' ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
+                        : action.severity === 'MEDIUM' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                        : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                    )}>
+                      {action.severity}
+                    </span>
+                    <p className="truncate text-sm font-semibold">{action.title}</p>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {action.loanCode} · {action.lenderName} · {action.message}
+                    {action.dueDate ? ` · ${new Date(action.dueDate).toLocaleDateString()}` : ''}
+                  </p>
+                </div>
+                {action.amount != null && (
+                  <div className="shrink-0 text-right text-sm font-semibold tabular-nums">
+                    <MoneyValue amount={action.amount} currency={action.currency ?? currency} decimals={0} />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
 
       {/* Period Trend */}
       {data.periodTrend.length > 0 && (
         <Section
           title="Period Trend"
-          sub="Due vs Paid over recent periods"
+          sub="Due vs paid inside the selected timeframe"
           info="Side-by-side bars per period. The blue bar is what was scheduled; the green bar is what you actually paid. When green tracks blue, you're keeping up; large gaps mean falling behind."
         >
           <div className="p-5">
             <TrendBars entries={data.periodTrend} currency={currency} />
+          </div>
+        </Section>
+      )}
+
+      {m.overdueCount > 0 && (
+        <Section
+          title="Overdue Ageing"
+          sub="How long missed repayments have been outstanding"
+          info="Older overdue repayments carry more operational risk. Prioritise the 30+ day bucket first, then 7-30 days."
+        >
+          <div className="grid gap-3 p-5 sm:grid-cols-3">
+            <AgeingBucket label="1-6 days" bucket={data.overdueAgeing.under7Days} currency={currency} tone="amber" />
+            <AgeingBucket label="7-30 days" bucket={data.overdueAgeing.days7to30} currency={currency} tone="orange" />
+            <AgeingBucket label="30+ days" bucket={data.overdueAgeing.over30Days} currency={currency} tone="red" />
           </div>
         </Section>
       )}
@@ -241,12 +349,12 @@ function OverviewView({ data, currency, affordability, benchmarkRate }: { data: 
         )}
       </div>
 
-      {/* Affordability & Benchmark */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Repayment Capacity */}
+      <div>
         <Section
-          title="Affordability"
-          sub="Based on your financial profile"
-          info="Your headroom to borrow more, derived from disposable income minus existing repayment commitments. Falling headroom means tightening capacity."
+          title="Repayment Capacity"
+          sub="Based on your financial profile and this portfolio's budget allocation"
+          info="Your repayment headroom after applying this portfolio's income and expense allocation ratios from Portfolio Settings → Budget Allocation."
         >
           {affordability?.isProfileConfigured ? (() => {
             const allocIncome = parseFloat(affordability.allocatedIncome ?? '0')
@@ -259,9 +367,9 @@ function OverviewView({ data, currency, affordability, benchmarkRate }: { data: 
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-3 gap-4 text-center">
                   <div>
-                    <p className="text-xs text-muted-foreground">Disposable Income</p>
-                    <p className="mt-1 text-lg font-semibold">{fmt(parseFloat(affordability.disposableIncome ?? '0'), currency)}</p>
-                    <p className="text-[10px] text-muted-foreground">per month</p>
+                    <p className="text-xs text-muted-foreground">Allocated Income</p>
+                    <p className="mt-1 text-lg font-semibold">{fmt(allocIncome, currency)}</p>
+                    <p className="text-[10px] text-muted-foreground">{((parseFloat(affordability.incomeAllocationRatio ?? '1')) * 100).toFixed(0)}% budget share</p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Current Repayments</p>
@@ -295,48 +403,27 @@ function OverviewView({ data, currency, affordability, benchmarkRate }: { data: 
               <Wallet className="h-5 w-5 text-muted-foreground mt-0.5" />
               <div>
                 <p className="text-sm font-medium">Financial profile not configured</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">Set your income and expenses in <a href="/settings" className="text-primary hover:underline">Settings → Financial Profile</a> to see affordability metrics.</p>
-              </div>
-            </div>
-          )}
-        </Section>
-
-        <Section
-          title="Benchmark Rate"
-          sub="Is your borrowing expensive?"
-          info="Your blended effective rate compared to the portfolio's reference rate. Above benchmark = paying more than typical; below = below-market deals worth keeping."
-        >
-          {bench != null ? (
-            <div className="p-5">
-              <div className="flex items-center gap-3">
-                <Target className="h-5 w-5 text-muted-foreground" />
-                <div>
-                  <p className="text-sm font-medium">Market benchmark: <span className="font-semibold">{bench}% PA</span></p>
-                  <p className="text-xs text-muted-foreground">Loans with EIR above this rate are considered expensive.</p>
-                </div>
-              </div>
-              {data.obligationsByLender.length > 0 && (
-                <div className="mt-3 space-y-1.5">
-                  {data.obligationsByLender.map((l) => (
-                    <div key={l.lenderCode} className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">{l.lenderName}</span>
-                      <span className="font-medium">{l.activeLoans} loan(s) · {fmt(l.outstanding, currency)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-start gap-3 p-5">
-              <Target className="h-5 w-5 text-muted-foreground mt-0.5" />
-              <div>
-                <p className="text-sm font-medium">No benchmark rate configured</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">Set a benchmark rate in <a href="/portfolio-settings" className="text-primary hover:underline">Portfolio Settings → Budget Allocation</a> to compare your loan costs against market rates.</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Set your income and expenses in <a href="/settings" className="text-primary hover:underline">Settings → Financial Profile</a>, then use Portfolio Settings → Budget Allocation to decide how much of that capacity belongs to this portfolio.</p>
               </div>
             </div>
           )}
         </Section>
       </div>
+    </div>
+  )
+}
+
+function AgeingBucket({ label, bucket, currency, tone }: { label: string; bucket: { count: number; amount: number }; currency: string; tone: 'amber' | 'orange' | 'red' }) {
+  const toneClass = tone === 'red'
+    ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300'
+    : tone === 'orange'
+      ? 'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950/30 dark:text-orange-300'
+      : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300'
+  return (
+    <div className={cn('rounded-lg border px-4 py-3', toneClass)}>
+      <p className="text-xs font-medium">{label}</p>
+      <p className="mt-1 text-xl font-bold tabular-nums"><MoneyValue amount={bucket.amount} currency={currency} decimals={0} /></p>
+      <p className="text-xs opacity-80">{bucket.count} repayment(s)</p>
     </div>
   )
 }
@@ -368,8 +455,9 @@ function TrendBars({ entries, currency }: { entries: { label: string; due: numbe
 // Tab 2: Cost & Exposure
 // ══════════════════════════════════════════
 
-function CostExposureView({ data, currency }: { data: CostExposureTab; currency: string }) {
+function CostExposureView({ data, currency, benchmarkRate }: { data: CostExposureTab; currency: string; benchmarkRate?: string }) {
   const s = data.summary
+  const bench = benchmarkRate ? parseFloat(benchmarkRate) : null
   return (
     <div className="space-y-6">
       {/* Summary cards */}
@@ -393,6 +481,37 @@ function CostExposureView({ data, currency }: { data: CostExposureTab; currency:
           info="The loan with the lowest interest rate. This is your best deal — no rush to pay this off early."
         />
       </div>
+
+      <Section
+        title="Benchmark Rate"
+        sub="Compare your borrowing cost against the portfolio benchmark"
+        info="The benchmark rate comes from Portfolio Settings → Budget Allocation and helps identify expensive loans."
+      >
+        <div className="p-5">
+          {bench != null ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium">Benchmark: <span className="font-semibold">{bench}% PA</span></p>
+                <p className="text-xs text-muted-foreground">Average effective rate is {s.avgEffectiveRate}%.</p>
+              </div>
+              <span className={cn(
+                'rounded px-2 py-1 text-xs font-semibold',
+                s.avgEffectiveRate <= bench ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+              )}>
+                {s.avgEffectiveRate <= bench ? 'Below benchmark' : 'Above benchmark'}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-start gap-3">
+              <Info className="mt-0.5 h-5 w-5 text-muted-foreground" />
+              <div>
+                <p className="text-sm font-medium">No benchmark configured</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Set one in Portfolio Settings → Budget Allocation to compare loan pricing.</p>
+              </div>
+            </div>
+          )}
+        </div>
+      </Section>
 
       {/* Loan Cost Breakdown */}
       {data.loanCosts.length > 0 && (
@@ -771,10 +890,14 @@ function TasksView({ data }: { data?: TaskAnalytics }) {
 // ══════════════════════════════════════════
 
 export default function AnalyticsPage() {
-  const [period, setPeriod] = useState('MONTHLY')
+  const [timeframe, setTimeframe] = useState('NEXT_30_DAYS')
+  const [groupBy, setGroupBy] = useState('WEEK')
+  const [customFrom, setCustomFrom] = useState(() => isoDate(new Date()))
+  const [customTo, setCustomTo] = useState(() => isoDate(addDays(new Date(), 30)))
   const [activeTab, setActiveTab] = useState<TabKey>('overview')
   const currency = usePortfolioCurrency()
   const portfolio = useActivePortfolio()
+  const range = selectedRange(timeframe, customFrom, customTo)
 
   const { data: affordability } = useQuery({
     queryKey: ['affordability', portfolio?.id],
@@ -783,18 +906,20 @@ export default function AnalyticsPage() {
   })
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['analytics', period],
+    queryKey: ['analytics', timeframe, groupBy, range.from, range.to],
     queryFn: async () => {
-      const { data } = await apiClient.get<{ data: AnalyticsData }>('/analytics', { params: { period } })
+      const { data } = await apiClient.get<{ data: AnalyticsData }>('/analytics', {
+        params: { period: timeframe, groupBy, from: range.from, to: range.to },
+      })
       return data.data
     },
     staleTime: 2 * 60_000,
   })
 
   const { data: taskAnalytics } = useQuery({
-    queryKey: ['analytics', 'tasks', period],
+    queryKey: ['analytics', 'tasks', groupBy],
     queryFn: async () => {
-      const { data } = await apiClient.get<{ data: TaskAnalytics }>('/analytics/tasks', { params: { period } })
+      const { data } = await apiClient.get<{ data: TaskAnalytics }>('/analytics/tasks', { params: { period: groupBy === 'QUARTER' ? 'QUARTERLY' : groupBy === 'YEAR' ? 'ANNUAL' : 'MONTHLY' } })
       return data.data
     },
     enabled: activeTab === 'tasks',
@@ -810,25 +935,52 @@ export default function AnalyticsPage() {
 
   return (
     <div className="p-6">
-      {/* Header + Period selector */}
+      {/* Header + timeframe selector */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Insights</h1>
-          <p className="text-sm text-muted-foreground">Your obligation insights at a glance.</p>
+          <p className="text-sm text-muted-foreground">Repayment insights to help you stay ahead of due dates.</p>
         </div>
-        <div className="flex rounded-lg border border-border bg-card p-0.5">
-          {PERIODS.map((p) => (
-            <button
-              key={p.value}
-              onClick={() => setPeriod(p.value)}
-              className={cn(
-                'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                period === p.value ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
+        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-card p-2">
+          <label className="grid gap-1">
+            <span className="text-[10px] font-medium uppercase text-muted-foreground">Timeframe</span>
+            <select
+              value={timeframe}
+              onChange={(e) => setTimeframe(e.target.value)}
+              className="h-8 rounded-md border border-input bg-background px-2 text-xs"
             >
-              {p.label}
-            </button>
-          ))}
+              {TIMEFRAMES.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          {timeframe === 'CUSTOM' && (
+            <>
+              <label className="grid gap-1">
+                <span className="text-[10px] font-medium uppercase text-muted-foreground">From</span>
+                <input value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} type="date" className="h-8 rounded-md border border-input bg-background px-2 text-xs" />
+              </label>
+              <label className="grid gap-1">
+                <span className="text-[10px] font-medium uppercase text-muted-foreground">To</span>
+                <input value={customTo} onChange={(e) => setCustomTo(e.target.value)} type="date" className="h-8 rounded-md border border-input bg-background px-2 text-xs" />
+              </label>
+            </>
+          )}
+          <label className="grid gap-1">
+            <span className="text-[10px] font-medium uppercase text-muted-foreground">Group by</span>
+            <select
+              value={groupBy}
+              onChange={(e) => setGroupBy(e.target.value)}
+              className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+            >
+              {GROUP_BY.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          <div className="px-1 pb-1 text-[11px] text-muted-foreground">
+            Showing {formatDateShort(range.from)} - {formatDateShort(range.to)}
+          </div>
         </div>
       </div>
 
@@ -855,8 +1007,8 @@ export default function AnalyticsPage() {
       </div>
 
       <div className="min-w-0">
-        {activeTab === 'overview' && <OverviewView data={data.overview} currency={currency} affordability={affordability} benchmarkRate={portfolio?.benchmarkRate} />}
-        {activeTab === 'cost' && <CostExposureView data={data.costExposure} currency={currency} />}
+        {activeTab === 'overview' && <OverviewView data={data.overview} currency={currency} affordability={affordability} />}
+        {activeTab === 'cost' && <CostExposureView data={data.costExposure} currency={currency} benchmarkRate={portfolio?.benchmarkRate} />}
         {activeTab === 'performance' && <PerformanceView data={data.performance} />}
         {activeTab === 'tasks' && <TasksView data={taskAnalytics} />}
       </div>
