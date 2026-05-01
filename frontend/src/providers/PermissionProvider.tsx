@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { usersApi } from '@/api/users.api'
 import { queryKeys } from '@/lib/query-keys'
 import { useAuthStore } from '@/stores/auth.store'
-import { useActivePortfolio, usePortfolioStore } from '@/stores/portfolio.store'
+import { useActivePortfolio } from '@/stores/portfolio.store'
 import { usePermissions as useIAMPermissions } from '@mpofusindie/iam-react'
 import apiClient from '@/api/client'
 import type {
@@ -73,7 +73,6 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   const userId = useAuthStore((s) => s.user?.id)
   const tenantOwnerUserId = useAuthStore((s) => s.tenant?.ownerUserId)
   const portfolio = useActivePortfolio()
-  const viewingAsRole = usePortfolioStore((s) => s.viewingAsRole)
 
   // Read IAM simulation state — this is set by the RoleSwitcher via useIAMSimulation()
   const iam = useIAMPermissions()
@@ -128,7 +127,10 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
         can: (entity, action) => iam.canDo(entity, action),
         canAccess: (entity) => iam.canAccess(entity),
         fieldTier: (entity) => iam.canAccess(entity) ? 'full' : 'none',
-        canSeeField: (entity, minTier) => iam.canAccess(entity),
+        // Simulated paths can't honour per-field tier yet — IAM lib only exposes binary
+        // visibility. Treat any reachable entity as full-tier for now; revisit when the
+        // simulation API grows tiered field access.
+        canSeeField: (entity, _minTier) => iam.canAccess(entity),
         visibleFields: (entity) => metadata?.entities[entity]?.fields ?? [],
         isFieldVisible: (entity, fieldKey) => iam.isFieldVisible(entity, fieldKey),
         getFieldVisibility: (entity, fieldKey) => {

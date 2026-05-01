@@ -23,7 +23,11 @@ data class NotificationEvent(
     val message: String,
     val referenceType: String? = null,
     val referenceId: UUID? = null,
-    val offsetDays: Int? = null
+    val offsetDays: Int? = null,
+    /** For LOAN_CREATOR / LOAN_ASSIGNEE / TASK_ASSIGNEE / PORTFOLIO_OWNER recipient resolution. */
+    val loanCreatedBy: UUID? = null,
+    val loanAssignedTo: UUID? = null,
+    val taskAssignedTo: UUID? = null,
 )
 
 @Service
@@ -31,6 +35,7 @@ class NotificationDispatchService(
     private val subscriptionRepository: NotificationSubscriptionRepository,
     private val portfolioMemberRepository: PortfolioMemberRepository,
     private val userRepository: UserRepository,
+    private val tenantRepository: com.credilink.repository.TenantRepository,
     private val notificationService: NotificationService,
     private val objectMapper: ObjectMapper
 ) {
@@ -52,7 +57,7 @@ class NotificationDispatchService(
         var deliveries = 0
         for (subscription in subscriptions) {
             if (!subscription.matchesOffset(event)) continue
-            val recipientIds = resolveRecipients(subscription.recipients.toList(), event.portfolioId)
+            val recipientIds = resolveRecipients(subscription.recipients.toList(), event)
             if (recipientIds.isEmpty()) continue
 
             val users = userRepository.findAllById(recipientIds)
@@ -97,8 +102,10 @@ class NotificationDispatchService(
 
     private fun resolveRecipients(
         recipients: List<com.credilink.entity.NotificationSubscriptionRecipient>,
-        portfolioId: UUID
+        event: NotificationEvent
     ): Set<UUID> {
+        val portfolioId = event.portfolioId
+
         val directUsers = recipients
             .filter { it.subscriberType == NotificationSubscriberType.USER }
             .mapNotNull { it.subscriberId }
@@ -117,7 +124,26 @@ class NotificationDispatchService(
                 .mapNotNull { it.userId }
         }
 
-        return (directUsers + roleUsers).toSet()
+        // Dynamic recipients — resolve from event context. Each type contributes 0 or 1 user.
+        // Missing context (e.g. LOAN_CREATOR on an event with no loanCreatedBy) silently
+        // contributes nothing; the subscription stays valid but is a no-op for that event.
+        val needsOwner = recipients.any { it.subscriberType == NotificationSubscriberType.PORTFOLIO_OWNER }
+        val ownerUserId = if (needsOwner) {
+            tenantRepository.findById(event.tenantId).orElse(null)?.ownerUserId
+        } else null
+
+        val dynamicUsers = mutableListOf<UUID>()
+        for (recipient in recipients) {
+            when (recipient.subscriberType) {
+                NotificationSubscriberType.PORTFOLIO_OWNER -> ownerUserId?.let { dynamicUsers.add(it) }
+                NotificationSubscriberType.LOAN_CREATOR -> event.loanCreatedBy?.let { dynamicUsers.add(it) }
+                NotificationSubscriberType.LOAN_ASSIGNEE -> event.loanAssignedTo?.let { dynamicUsers.add(it) }
+                NotificationSubscriberType.TASK_ASSIGNEE -> event.taskAssignedTo?.let { dynamicUsers.add(it) }
+                NotificationSubscriberType.USER, NotificationSubscriberType.ROLE -> { /* handled above */ }
+            }
+        }
+
+        return (directUsers + roleUsers + dynamicUsers).toSet()
     }
 
     private fun NotificationSubscription.matchesOffset(event: NotificationEvent): Boolean {

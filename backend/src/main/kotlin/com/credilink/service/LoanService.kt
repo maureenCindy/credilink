@@ -69,8 +69,34 @@ class LoanService(
     private val portfolioDocumentTemplateRepository: PortfolioDocumentTemplateRepository,
 ) {
     @Transactional(readOnly = true)
-    fun getLoans(tenantId: UUID, search: String?, status: LoanStatus?, pageable: Pageable, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS, portfolioId: UUID? = null): Pair<List<LoanResponse>, PaginationInfo> {
-        val spec = LoanSearchSpecification(tenantId, search, status, portfolioId = portfolioId).toSpec()
+    fun getLoans(
+        tenantId: UUID,
+        search: String?,
+        status: LoanStatus?,
+        pageable: Pageable,
+        masker: ResponseShaper = ResponseShaper.OWNER_BYPASS,
+        portfolioId: UUID? = null,
+        interestMethod: String? = null,
+        paymentFrequency: String? = null,
+        lenderId: UUID? = null,
+        currency: String? = null,
+        minPrincipal: java.math.BigDecimal? = null,
+        maxPrincipal: java.math.BigDecimal? = null,
+        maturingWithinDays: Int? = null,
+    ): Pair<List<LoanResponse>, PaginationInfo> {
+        val spec = LoanSearchSpecification(
+            tenantId = tenantId,
+            search = search,
+            status = status,
+            portfolioId = portfolioId,
+            interestMethod = interestMethod,
+            paymentFrequency = paymentFrequency,
+            lenderId = lenderId,
+            currency = currency,
+            minPrincipal = minPrincipal,
+            maxPrincipal = maxPrincipal,
+            maturingWithinDays = maturingWithinDays,
+        ).toSpec()
         val page = loanRepository.findAll(spec, pageable)
 
         // Resolve officer names in batch
@@ -86,9 +112,16 @@ class LoanService(
     }
 
     @Transactional(readOnly = true)
-    fun getStatusCounts(tenantId: UUID): Map<String, Long> {
+    fun getStatusCounts(tenantId: UUID, portfolioId: UUID? = null): Map<String, Long> {
+        // Portfolio scoping closes the inconsistency where the list filtered by portfolio but
+        // the pill counts didn't, so "All (15)" could sit above a 10-row list.
         return LoanStatus.entries.associate { status ->
-            status.name to loanRepository.countByTenantIdAndStatus(tenantId, status)
+            val count = if (portfolioId != null) {
+                loanRepository.countByTenantIdAndPortfolioIdAndStatus(tenantId, portfolioId, status)
+            } else {
+                loanRepository.countByTenantIdAndStatus(tenantId, status)
+            }
+            status.name to count
         }
     }
 
@@ -375,6 +408,8 @@ class LoanService(
                 message = "A new loan was added to this portfolio for lender ${lender.firstName ?: lender.companyName ?: lender.lenderCode}.",
                 referenceType = "Loan",
                 referenceId = savedLoan.id,
+                loanCreatedBy = savedLoan.createdBy,
+                loanAssignedTo = savedLoan.assignedTo,
             )
         }
 
@@ -543,8 +578,16 @@ class LoanService(
         loan.tenorDays = tenorDays
         loan.tenorMonths = tenorMonths
 
-        // Calculate interest — legacy path only (product-based loans defer to performActivation)
-        if (loan.loanProduct == null) {
+        // Calculate interest. Three creation paths produce three activation paths:
+        //   1. Legacy: `loan.interestModel` (the old enum) populated → use the legacy InterestCalculator
+        //   2. Product-template: `loan.loanProduct` set → defer to performActivation (new engine)
+        //   3. Manual product-engine: `loan.interestModelSnapshot` set, no product → defer to performActivation
+        //
+        // The previous condition `loan.loanProduct == null` lumped manual product-engine loans
+        // (which have a snapshot but no product FK) into the legacy branch and NPE'd on the
+        // legacy `interestModel` field, which is null for those loans. Gate on the legacy field
+        // directly instead.
+        if (loan.interestModel != null) {
             val annualRateDecimal = loan.interestRate!!
                 .divide(BigDecimal("100"), 10, java.math.RoundingMode.HALF_UP)
                 .let { if (loan.rateFrequency.equals("PM", ignoreCase = true)) it.multiply(BigDecimal("12")) else it }
@@ -667,9 +710,12 @@ class LoanService(
         val savedLoan = loanRepository.save(loan)
         if (auth != null) recordStatusChange(savedLoan.id!!, fromStatus, LoanStatus.ACTIVE.name, auth.userId, "Activated")
 
-        // Generate repayment schedule — dual path
-        if (savedLoan.loanProduct != null && savedLoan.repaymentModelSnapshot != null) {
-            // Product-based: use new engine
+        // Generate repayment schedule — three creation paths, two activation paths:
+        //   • Product-template OR manual product-engine → new LoanCalculationEngine (snapshot-driven)
+        //   • Legacy `interestModel` → old per-row generator
+        // The previous gate required `loanProduct != null`, which excluded manual product-engine
+        // loans (snapshot without a product FK) and silently routed them to the legacy generator.
+        if (savedLoan.repaymentModelSnapshot != null && savedLoan.interestModelSnapshot != null) {
             val snapshot = savedLoan.repaymentModelSnapshot!!
             val interestSnapshot = savedLoan.interestModelSnapshot!!
             val annualRate = savedLoan.interestRate!!
@@ -729,6 +775,8 @@ class LoanService(
                 message = "Status changed from $fromStatus to ACTIVE.",
                 referenceType = "Loan",
                 referenceId = savedLoan.id,
+                loanCreatedBy = savedLoan.createdBy,
+                loanAssignedTo = savedLoan.assignedTo,
             )
         }
 
@@ -828,7 +876,14 @@ class LoanService(
     }
 
     @Transactional
-    fun closeLoan(id: UUID, tenantId: UUID, userId: UUID, reason: ClosureReason = ClosureReason.FULLY_REPAID, note: String? = null): LoanResponse {
+    fun closeLoan(
+        id: UUID,
+        tenantId: UUID,
+        userId: UUID,
+        reason: ClosureReason = ClosureReason.FULLY_REPAID,
+        note: String? = null,
+        refinancedByLoanId: UUID? = null,
+    ): LoanResponse {
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
@@ -836,11 +891,37 @@ class LoanService(
             throw BadRequestException("Only ACTIVE loans can be closed")
         }
 
+        // Validate refinance linkage — only meaningful with REFINANCED reason. We accept the
+        // field on other reasons as a no-op rather than rejecting, so a buggy frontend doesn't
+        // 400; but we only persist it for REFINANCED.
+        if (refinancedByLoanId != null && reason == ClosureReason.REFINANCED) {
+            val replacement = loanRepository.findByIdAndTenantId(refinancedByLoanId, tenantId)
+                ?: throw BadRequestException("Replacement loan not found in this tenant")
+            if (replacement.id == loan.id) {
+                throw BadRequestException("A loan cannot be its own replacement")
+            }
+        }
+
         val fromStatus = loan.status.name
         loan.status = LoanStatus.CLOSED
         loan.closureReason = reason
+        if (reason == ClosureReason.REFINANCED) {
+            loan.refinancedByLoanId = refinancedByLoanId
+        }
         val saved = loanRepository.save(loan)
         recordStatusChange(saved.id!!, fromStatus, LoanStatus.CLOSED.name, userId, note ?: "Closed: ${reason.name.lowercase().replace('_', ' ')}")
+
+        // Reconcile remaining schedule rows. Any non-PAID, non-WAIVED row is now meaningless —
+        // mark them WAIVED so reminder dispatch and reporting stop seeing them as obligations.
+        // FULLY_REPAID closures usually have all rows already PAID, but tolerate the edge case
+        // where someone closes manually before the last row processed; for EARLY_SETTLEMENT and
+        // REFINANCED there are typically several future rows to clean up.
+        val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(saved.id!!)
+        val toWaive = schedules.filter { it.status != RepaymentStatus.PAID && it.status != RepaymentStatus.WAIVED }
+        if (toWaive.isNotEmpty()) {
+            toWaive.forEach { it.status = RepaymentStatus.WAIVED }
+            repaymentScheduleRepository.saveAll(toWaive)
+        }
 
         // Auto-complete any open root-level tasks for this loan (one per category: document/repayment/custom).
         val parentTasks = taskRepository.findByLoanIdAndTenantIdAndParentTaskIdIsNull(saved.id!!, tenantId)
@@ -873,6 +954,8 @@ class LoanService(
                 message = "Status changed from $fromStatus to CLOSED — ${reason.name.lowercase().replace('_', ' ')}.",
                 referenceType = "Loan",
                 referenceId = saved.id,
+                loanCreatedBy = saved.createdBy,
+                loanAssignedTo = saved.assignedTo,
             )
         }
 
@@ -895,8 +978,36 @@ class LoanService(
         val previousReason = loan.closureReason
         loan.status = LoanStatus.ACTIVE
         loan.closureReason = null
+        // Refinance link is no longer accurate once we reopen — clear it. If the user really
+        // meant to keep the linkage, they'll re-close with the same replacement loan.
+        loan.refinancedByLoanId = null
         val saved = loanRepository.save(loan)
         recordStatusChange(saved.id!!, "CLOSED", LoanStatus.ACTIVE.name, userId, note ?: "Re-opened (was: ${previousReason?.name?.lowercase()?.replace('_', ' ') ?: "—"})")
+
+        // Restore schedule rows that were WAIVED by the close cascade. We can't perfectly
+        // distinguish "waived by close" from "waived for some other reason" without a provenance
+        // column, so the rule is: rows with no payment recorded against them flip back to a
+        // live state (PENDING/OVERDUE depending on due date); rows with payments stay PAID/PARTIAL.
+        // Edge case acknowledged: a row genuinely waived before close (with no payment) will be
+        // un-waived here. Acceptable trade-off — the alternative is a new column we don't need yet.
+        val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(saved.id!!)
+        val today = LocalDate.now()
+        val toRestore = schedules.filter { it.status == RepaymentStatus.WAIVED }
+        for (entry in toRestore) {
+            val expected = entry.expectedAmount ?: java.math.BigDecimal.ZERO
+            val paid = paymentRepository.findByRepaymentScheduleId(entry.id!!)
+                .filter { it.status == com.credilink.enums.PaymentStatus.RECORDED || it.status == com.credilink.enums.PaymentStatus.VERIFIED }
+                .fold(java.math.BigDecimal.ZERO) { acc, p -> acc.add(p.amount ?: java.math.BigDecimal.ZERO) }
+            entry.status = when {
+                paid >= expected && expected > java.math.BigDecimal.ZERO -> RepaymentStatus.PAID
+                paid > java.math.BigDecimal.ZERO -> RepaymentStatus.PARTIAL
+                entry.dueDate != null && today.isAfter(entry.dueDate) -> RepaymentStatus.OVERDUE
+                else -> RepaymentStatus.PENDING
+            }
+        }
+        if (toRestore.isNotEmpty()) {
+            repaymentScheduleRepository.saveAll(toRestore)
+        }
 
         auditService.log(
             tenantId = tenantId,
@@ -915,6 +1026,8 @@ class LoanService(
             message = "Status changed from CLOSED to ACTIVE.",
             referenceType = "Loan",
             referenceId = saved.id,
+            loanCreatedBy = saved.createdBy,
+            loanAssignedTo = saved.assignedTo,
         )
 
         val officerName = saved.assignedTo?.let {

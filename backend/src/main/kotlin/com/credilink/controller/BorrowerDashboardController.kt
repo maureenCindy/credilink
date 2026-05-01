@@ -32,30 +32,32 @@ data class UnifiedDashboardResponse(
     val needsAttention: NeedsAttention,
     val upcoming: UpcomingSection,
     val recentActivity: List<ActivityEntry>,
-    /** Whether the caller may toggle Recent Activity to org-wide. Only admins/owners can. */
-    val canViewAllActivity: Boolean,
     val lenders: List<LenderSummary>,
-    val calendarEvents: List<CalendarEvent>
+    /** Tasks + loan maturity + repayment due dates within today..today+14, plus any overdue carries. */
+    val upcomingEvents: List<UpcomingEvent>
 )
 
+/**
+ * Money-flow and loan-count fields are nullable so the server can stamp out values the caller
+ * isn't allowed to see. Frontend treats null as "permission denied" and hides the tile entirely;
+ * this keeps the protected numbers off the wire instead of relying on UI gating alone.
+ */
 data class DashboardMetrics(
     val totalOutstanding: BigDecimal,
-    /** Sum of expected amount for active schedule rows due in the next 7 days (today..today+6). */
-    val dueThisWeek: BigDecimal,
+    /** Sum of expected amount for active schedule rows due in the next 7 days (today..today+6). Null when caller lacks repayments visibility. */
+    val dueThisWeek: BigDecimal?,
     /**
      * Outstanding scheduled amount for this calendar month — sums expected amount for rows
-     * not yet PAID. Decreases over the month as rows settle, giving the dashboard tile a
-     * "remaining balance" feel. Note: partial payments are still counted in full until the
-     * row's status flips to PAID; see dueThisMonthOriginal for the original plan.
+     * not yet PAID. Null when caller lacks repayments visibility.
      */
-    val dueThisMonth: BigDecimal,
-    /** Original scheduled amount for this calendar month (includes already-PAID rows). The dashboard surfaces this beneath dueThisMonth so the user can see both the remaining and the original cash-flow plan. */
-    val dueThisMonthOriginal: BigDecimal,
-    val overdueAmount: BigDecimal,
-    val overdueCount: Int,
+    val dueThisMonth: BigDecimal?,
+    /** Original scheduled amount for this calendar month. Null when caller lacks repayments visibility. */
+    val dueThisMonthOriginal: BigDecimal?,
+    val overdueAmount: BigDecimal?,
+    val overdueCount: Int?,
     val repaidThisMonth: BigDecimal,
-    /** Active loans whose maturityDate falls between today and the end of the current month. */
-    val loansMaturingThisMonth: Int,
+    /** Active loans whose maturityDate falls between today and the end of the current month. Null when caller lacks loans:View List. */
+    val loansMaturingThisMonth: Int?,
     val activeLoans: Int,
     val draftLoans: Int,
     val totalLoans: Int,
@@ -164,12 +166,27 @@ data class TaskSummary(
     val category: String?
 )
 
-data class CalendarEvent(
+/**
+ * Unified "what's coming up" entry — drives the dashboard's Upcoming tab. Three kinds:
+ *   TASK            — assigned/role tasks, with overdue/upcoming/in-progress sub-status
+ *   LOAN_MATURITY   — active loans whose maturity falls in the window
+ *   REPAYMENT       — schedule rows due in the window or already overdue
+ *
+ * Each kind ships only when the caller has the corresponding visibility, so a STAFF user with
+ * tasks-only access doesn't see loans or repayments leak through.
+ */
+data class UpcomingEvent(
     val date: LocalDate,
-    val type: String,
+    /** TASK | LOAN_MATURITY | REPAYMENT */
+    val kind: String,
+    /** OVERDUE | UPCOMING | IN_PROGRESS — the visual band, derived server-side. */
+    val status: String,
     val label: String,
-    val taskId: UUID?,
-    val status: String
+    val taskId: UUID? = null,
+    val loanId: UUID? = null,
+    val scheduleId: UUID? = null,
+    val amount: BigDecimal? = null,
+    val currency: String? = null,
 )
 
 data class ActivityEntry(
@@ -190,6 +207,7 @@ class BorrowerDashboardController(
     private val auditLogRepository: AuditLogRepository,
     private val userRepository: UserRepository,
     private val staffPermissionService: com.credilink.service.StaffPermissionService,
+    private val portfolioRepository: com.credilink.repository.PortfolioRepository,
 ) {
 
     companion object {
@@ -210,16 +228,14 @@ class BorrowerDashboardController(
     @Transactional(readOnly = true)
     fun getDashboard(
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?,
-        /**
-         * "mine" (default) → only the caller's own audit entries.
-         * "all" → org-wide; silently downgraded to "mine" when the caller isn't admin/owner so
-         * non-privileged callers can't surface team activity by guessing the param.
-         */
-        @RequestParam(required = false, defaultValue = "mine") activityScope: String,
     ): ResponseEntity<ApiResponse<UnifiedDashboardResponse>> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
-        val today = LocalDate.now()
+        // Anchor "today" in the active portfolio's timezone so "Due today", "Overdue now",
+        // and the 14-day window line up with the user's local calendar day rather than the
+        // server's UTC day. Falls back to UTC for tenant-wide (no portfolio) views.
+        val portfolio = portfolioId?.let { portfolioRepository.findByIdAndTenantId(it, tenantId) }
+        val today = com.credilink.util.AnalyticsHelpers.todayIn(portfolio?.timezone)
         val monthStart = today.withDayOfMonth(1)
         val monthEnd = today.withDayOfMonth(today.lengthOfMonth())
         val twoWeeksOut = today.plusDays(14)
@@ -435,24 +451,28 @@ class BorrowerDashboardController(
                 )
             }
 
-        // ── 9. Calendar events (task-based — every workflow action is a task) ──
-        // ── 9. Calendar events (task-based, same scoping as dashboard tasks) ──
-        val calendarEvents = mutableListOf<CalendarEvent>()
-        val calendarTasks = try {
+        // ── 9. Upcoming events ─────────────────────────────────────────────────────
+        // Window: today..today+14, plus any outstanding overdue items (kept on their own date,
+        // not pinned to today — confused users in the old calendar). Kinds are permission-gated.
+        val windowEnd = today.plusDays(14)
+        val upcomingEvents = mutableListOf<UpcomingEvent>()
+
+        // Tasks — same scoping as dashboard task list. Active leaf tasks only; CANCELLED and
+        // COMPLETED dropped because they're not actionable from a "what's coming up" view.
+        val taskWindowStatuses = listOf("OPEN", "IN_PROGRESS", "PENDING")
+        val timelineTasks = try {
             if (isAdmin) {
-                // Admin/Owner: all portfolio tasks with due dates
-                taskRepository.findByTenantId(tenantId, PageRequest.of(0, 200, Sort.by(Sort.Order.asc("createdAt"))))
+                taskRepository.findByTenantId(tenantId, PageRequest.of(0, 200, Sort.by(Sort.Order.asc("dueDate"))))
                     .content
-                    .filter { it.dueDate != null }
+                    .filter { it.dueDate != null && it.status.name in taskWindowStatuses }
                     .filter { portfolioId == null || it.loanId == null || activeLoanIds.contains(it.loanId) || actionableLoans.any { loan -> loan.id == it.loanId } }
             } else {
-                // Other roles: tasks assigned to user + tasks assigned to their role (unclaimed or claimed by me)
-                val myCalTasks = taskRepository.findByAssignedToAndTenantId(userId, tenantId, PageRequest.of(0, 200, Sort.by(Sort.Order.asc("createdAt"))))
-                    .content.filter { it.dueDate != null }
+                val myCalTasks = taskRepository.findByAssignedToAndTenantId(userId, tenantId, PageRequest.of(0, 200, Sort.by(Sort.Order.asc("dueDate"))))
+                    .content.filter { it.dueDate != null && it.status.name in taskWindowStatuses }
                 val roleCalTasks = if (userRole.isNotBlank()) {
-                    taskRepository.findByAssignedRoleAndTenantId(userRole, tenantId, PageRequest.of(0, 200, Sort.by(Sort.Order.asc("createdAt"))))
+                    taskRepository.findByAssignedRoleAndTenantId(userRole, tenantId, PageRequest.of(0, 200, Sort.by(Sort.Order.asc("dueDate"))))
                         .content
-                        .filter { it.dueDate != null }
+                        .filter { it.dueDate != null && it.status.name in taskWindowStatuses }
                         .filter { it.assignedTo == null || it.assignedTo == userId }
                 } else emptyList()
                 (myCalTasks + roleCalTasks)
@@ -461,34 +481,65 @@ class BorrowerDashboardController(
             }
         } catch (_: Exception) { emptyList() }
 
-        calendarTasks.forEach { t ->
+        timelineTasks.forEach { t ->
             val dueDate = t.dueDate!!
-            val isOverdue = t.status.name in listOf("OPEN", "IN_PROGRESS", "PENDING") && dueDate.isBefore(today)
-            val type = when {
+            val isOverdue = dueDate.isBefore(today)
+            // Cap upcoming tasks at the window edge; overdue always carry through.
+            if (!isOverdue && dueDate.isAfter(windowEnd)) return@forEach
+            val status = when {
                 isOverdue -> "OVERDUE"
-                t.status.name == "COMPLETED" -> "COMPLETED"
                 t.status.name == "IN_PROGRESS" -> "IN_PROGRESS"
-                t.status.name == "CANCELLED" -> "CANCELLED"
-                dueDate.isEqual(today) || dueDate.isAfter(today) -> "UPCOMING"
-                else -> "OPEN"
+                else -> "UPCOMING"
             }
-            calendarEvents.add(CalendarEvent(dueDate, type, t.title ?: "", t.id, t.status.name))
-            // Pin overdue tasks to today
-            if (isOverdue) {
-                calendarEvents.add(CalendarEvent(today, "OVERDUE", t.title ?: "", t.id, t.status.name))
+            upcomingEvents.add(UpcomingEvent(dueDate, "TASK", status, t.title ?: "", taskId = t.id))
+        }
+
+        // Loan maturity — gated on loans:View List. Surfaces both maturities falling in the
+        // window and any active loans whose maturity has already passed (a flag worth seeing).
+        val canSeeLoans = staffPermissionService.hasAccess(auth.userId, tenantId, auth.role, "loans", "View List")
+        if (canSeeLoans) {
+            activeLoans.forEach { loan ->
+                val maturity = loan.maturityDate ?: return@forEach
+                val isOverdue = maturity.isBefore(today)
+                if (!isOverdue && maturity.isAfter(windowEnd)) return@forEach
+                val status = if (isOverdue) "OVERDUE" else "UPCOMING"
+                val label = "Loan ${loan.loanCode ?: ""} matures".trim()
+                upcomingEvents.add(UpcomingEvent(maturity, "LOAN_MATURITY", status, label, loanId = loan.id))
             }
         }
 
-        // ── 10. Recent activity — defaults to caller's own actions; admins/owners may opt into
-        // org-wide via ?activityScope=all. Anyone else asking for "all" is silently scoped down.
-        val showAll = activityScope.equals("all", ignoreCase = true) && isAdmin
-        val activityLog = try {
-            val activityPage = if (showAll) {
-                auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, PageRequest.of(0, 15))
-            } else {
-                auditLogRepository.findByTenantIdAndUserIdOrderByCreatedAtDesc(tenantId, userId, PageRequest.of(0, 15))
+        // Repayment due dates — gated on repayments:View Schedule (or payments:View as a fallback,
+        // mirroring the KpiStrip's gating so a payment-recorder sees what's coming up).
+        val canSeeRepayments = staffPermissionService.hasAccess(auth.userId, tenantId, auth.role, "repayments", "View Schedule") ||
+            staffPermissionService.hasAccess(auth.userId, tenantId, auth.role, "payments", "View")
+        if (canSeeRepayments) {
+            allSchedules.forEach { sched ->
+                val due = sched.dueDate ?: return@forEach
+                if (sched.status == RepaymentStatus.PAID) return@forEach
+                val isOverdue = sched.status == RepaymentStatus.OVERDUE || due.isBefore(today)
+                if (!isOverdue && due.isAfter(windowEnd)) return@forEach
+                val status = if (isOverdue) "OVERDUE" else "UPCOMING"
+                val loan = sched.loan
+                val label = "Loan ${loan?.loanCode ?: ""} payment".trim()
+                upcomingEvents.add(UpcomingEvent(
+                    date = due,
+                    kind = "REPAYMENT",
+                    status = status,
+                    label = label,
+                    loanId = loan?.id,
+                    scheduleId = sched.id,
+                    amount = sched.expectedAmount,
+                    currency = loan?.currency,
+                ))
             }
-            activityPage.content
+        }
+
+        // ── 10. Recent activity — caller's own actions only. Org-wide browsing belongs on the
+        // dedicated audit-log page; the dashboard preview is intentionally personal so it lines
+        // up with the rest of the page (your portfolio, your tasks, your work).
+        val activityLog = try {
+            auditLogRepository.findByTenantIdAndUserIdOrderByCreatedAtDesc(tenantId, userId, PageRequest.of(0, 15))
+                .content
                 .map { ActivityEntry(it.createdAt.toString(), it.action?.name ?: "", it.description ?: "", it.entityType) }
         } catch (_: Exception) { emptyList() }
 
@@ -500,18 +551,25 @@ class BorrowerDashboardController(
             }
         } catch (_: Exception) { auth.email.substringBefore("@").replaceFirstChar { it.uppercase() } }
 
+        // Per-bucket permission gates. Mirror the frontend's KpiStrip logic so what reaches the
+        // wire matches what the user would have been allowed to see anyway — closes the
+        // dev-tools data-leak where hidden tiles still shipped their values to the browser.
+        val canViewRepayments = staffPermissionService.hasAccess(auth.userId, tenantId, auth.role, "repayments", "View Schedule") ||
+            staffPermissionService.hasAccess(auth.userId, tenantId, auth.role, "payments", "View")
+        val canViewLoanList = staffPermissionService.hasAccess(auth.userId, tenantId, auth.role, "loans", "View List")
+
         return ResponseEntity.ok(ApiResponse(
             data = UnifiedDashboardResponse(
                 userName = userName,
                 metrics = DashboardMetrics(
                     totalOutstanding = activeLoans.sumOf { it.principalAmount ?: BigDecimal.ZERO },
-                    dueThisWeek = dueThisWeek,
-                    dueThisMonth = dueThisMonth,
-                    dueThisMonthOriginal = dueThisMonthOriginal,
-                    overdueAmount = overdueAmount,
-                    overdueCount = overdueSchedules.size,
+                    dueThisWeek = dueThisWeek.takeIf { canViewRepayments },
+                    dueThisMonth = dueThisMonth.takeIf { canViewRepayments },
+                    dueThisMonthOriginal = dueThisMonthOriginal.takeIf { canViewRepayments },
+                    overdueAmount = overdueAmount.takeIf { canViewRepayments },
+                    overdueCount = overdueSchedules.size.takeIf { canViewRepayments },
                     repaidThisMonth = repaidThisMonth,
-                    loansMaturingThisMonth = loansMaturingThisMonth,
+                    loansMaturingThisMonth = loansMaturingThisMonth.takeIf { canViewLoanList },
                     activeLoans = activeLoans.count { it.status == LoanStatus.ACTIVE },
                     draftLoans = actionableLoans.count { it.status == LoanStatus.DRAFT },
                     totalLoans = activeLoans.size + actionableLoans.size,
@@ -534,9 +592,8 @@ class BorrowerDashboardController(
                     maturingLoans = maturingLoans
                 ),
                 recentActivity = activityLog,
-                canViewAllActivity = isAdmin,
                 lenders = lenderSummaries,
-                calendarEvents = calendarEvents.sortedBy { it.date }
+                upcomingEvents = upcomingEvents.sortedWith(compareBy({ it.date }, { it.kind }))
             ),
             message = "Success", status = 200
         ))

@@ -92,7 +92,7 @@ class PortfolioRoleService(
     private val portfolioRepository: PortfolioRepository,
     private val portfolioMemberRepository: com.credilink.repository.PortfolioMemberRepository,
     private val tenantRepository: com.credilink.repository.TenantRepository,
-    private val reminderRuleRepository: com.credilink.repository.PortfolioReminderRuleRepository,
+    private val taskAutomationRuleRepository: com.credilink.repository.TaskAutomationRuleRepository,
     private val portfolioScopeManager: com.credilink.iam.PortfolioScopeManager,
     private val entityManager: EntityManager,
 ) {
@@ -534,12 +534,15 @@ class PortfolioRoleService(
 
         val iamRoleName = role.iamRoleName
         val deletedName = role.name
+        val deletedRoleId = role.id ?: roleId
         roleRepository.delete(role)
 
         // Cascade the deletion into stringly-typed references so we don't leave dangling names
-        // in the portfolio's approval config or any reminder rule's audience list. Tokens
-        // (@portfolio_owner etc.) start with '@' and aren't real role names — they pass through.
-        deletedName?.let { cascadeRoleDeletion(portfolioId, it) }
+        // in the portfolio's approval config or any reminder rule's audience list, and into
+        // the polymorphic subscription_recipients table where role IDs are stored without an FK.
+        // Tokens (@portfolio_owner etc.) start with '@' and aren't real role names so they pass
+        // through cleanly.
+        deletedName?.let { cascadeRoleDeletion(portfolioId, it, deletedRoleId) }
 
         try {
             portfolioScopeManager.deleteIamRole(tenantId, iamRoleName)
@@ -549,32 +552,46 @@ class PortfolioRoleService(
     }
 
     /**
-     * Removes every reference to a deleted role name from string-keyed config — currently:
-     * - portfolio.eligibleApproverRoles
-     * - portfolio_reminder_rules.audience_roles
-     *
-     * Audience tokens (@portfolio_owner, @loan_creator, …) are never role names so they're
-     * untouched by name comparison.
+     * Removes every reference to a deleted role from string-keyed config and from polymorphic
+     * recipient tables. Specifically:
+     * - portfolios.eligibleApproverRoles (by name)
+     * - task_automation_rules.assignee_role (by name) — auto-tasks would land unassigned otherwise
+     * - notification_subscription_recipients (by role id) — ROLE-typed rows would silently
+     *   resolve to zero users since subscriber_id is a polymorphic UUID with no FK
      */
-    private fun cascadeRoleDeletion(portfolioId: UUID, deletedName: String) {
+    private fun cascadeRoleDeletion(portfolioId: UUID, deletedName: String, deletedRoleId: UUID) {
         val portfolio = portfolioRepository.findById(portfolioId).orElse(null) ?: return
         if (portfolio.eligibleApproverRoles.any { it == deletedName }) {
             portfolio.eligibleApproverRoles = portfolio.eligibleApproverRoles.filter { it != deletedName }
             portfolioRepository.save(portfolio)
         }
 
-        val rules = reminderRuleRepository.findByPortfolioIdOrderByDaysOffsetAsc(portfolioId)
-        for (rule in rules) {
-            if (rule.audienceRoles.any { it == deletedName }) {
-                rule.audienceRoles = rule.audienceRoles.filter { it != deletedName }
-                reminderRuleRepository.save(rule)
+        // Task automation rules: assignee_role is a single string. Null it out so the next
+        // scheduler tick doesn't try to look up a missing role; the Owner can pick a new role
+        // when they re-edit the rule.
+        val taskRules = taskAutomationRuleRepository.findByPortfolioIdOrderByCreatedAtAsc(portfolioId)
+        for (rule in taskRules) {
+            if (rule.assigneeRole == deletedName) {
+                rule.assigneeRole = null
+                taskAutomationRuleRepository.save(rule)
             }
+        }
+
+        // Subscription recipients: polymorphic, no FK. Native SQL because the repo doesn't
+        // expose a delete-by-(type, id) method and adding one for a single caller is overkill.
+        val deleted = entityManager.createNativeQuery(
+            "DELETE FROM notification_subscription_recipients " +
+            "WHERE subscriber_type = 'ROLE' AND subscriber_id = :rid"
+        ).setParameter("rid", deletedRoleId).executeUpdate()
+        if (deleted > 0) {
+            log.info("Removed {} subscription recipient row(s) for deleted role {}", deleted, deletedRoleId)
         }
     }
 
     /**
-     * Replaces a renamed role's old name with its new name in the same string-keyed config
-     * locations as cascadeRoleDeletion. Idempotent — only writes when the old name is present.
+     * Replaces a renamed role's old name with its new name in string-keyed config. Idempotent —
+     * only writes when the old name is present. Subscription recipients reference roles by ID,
+     * not name, so renames don't need to touch that table.
      */
     private fun cascadeRoleRename(portfolioId: UUID, oldName: String, newName: String) {
         if (oldName == newName) return
@@ -585,11 +602,11 @@ class PortfolioRoleService(
             portfolioRepository.save(portfolio)
         }
 
-        val rules = reminderRuleRepository.findByPortfolioIdOrderByDaysOffsetAsc(portfolioId)
-        for (rule in rules) {
-            if (rule.audienceRoles.any { it == oldName }) {
-                rule.audienceRoles = rule.audienceRoles.map { if (it == oldName) newName else it }
-                reminderRuleRepository.save(rule)
+        val taskRules = taskAutomationRuleRepository.findByPortfolioIdOrderByCreatedAtAsc(portfolioId)
+        for (rule in taskRules) {
+            if (rule.assigneeRole == oldName) {
+                rule.assigneeRole = newName
+                taskAutomationRuleRepository.save(rule)
             }
         }
     }

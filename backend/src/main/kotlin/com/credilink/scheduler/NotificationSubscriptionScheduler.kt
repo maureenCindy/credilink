@@ -36,22 +36,23 @@ class NotificationSubscriptionScheduler(
     @SchedulerLock(name = "processNotificationSubscriptions", lockAtMostFor = "15m", lockAtLeastFor = "1m")
     @Transactional(readOnly = true)
     fun processReminderSubscriptions() {
-        val today = LocalDate.now()
+        // "today" is now resolved per-group (per-portfolio) inside each handler so each portfolio's
+        // reminders fire on its own local calendar day rather than the server's UTC day.
         var sent = 0
 
-        sent += processRepaymentDueSoon(today)
-        sent += processRepaymentMissed(today)
-        sent += processLoanOverdue(today)
-        sent += processLoanMaturingSoon(today)
-        sent += processTaskDueSoon(today)
-        sent += processTaskOverdue(today)
+        sent += processRepaymentDueSoon()
+        sent += processRepaymentMissed()
+        sent += processLoanOverdue()
+        sent += processLoanMaturingSoon()
+        sent += processTaskDueSoon()
+        sent += processTaskOverdue()
 
         if (sent > 0) log.info("Subscription reminders dispatched: {}", sent)
     }
 
-    private fun processRepaymentDueSoon(today: LocalDate): Int {
+    private fun processRepaymentDueSoon(): Int {
         return forEachOffset(NotificationEventType.REPAYMENT_DUE_SOON) { group ->
-            val targetDate = today.plusDays(group.offsetDays.toLong())
+            val targetDate = group.today().plusDays(group.offsetDays.toLong())
             repaymentScheduleRepository.findByDueDateAndStatus(targetDate, RepaymentStatus.PENDING)
                 .filter { it.loan?.tenantId == group.tenantId && it.loan?.portfolio?.id == group.portfolioId }
                 .sumOf { repayment ->
@@ -64,15 +65,17 @@ class NotificationSubscriptionScheduler(
                         message = "Period ${repayment.periodNumber} repayment is due on ${repayment.dueDate}.",
                         referenceType = "Loan",
                         referenceId = loan.id,
-                        offsetDays = group.offsetDays
+                        offsetDays = group.offsetDays,
+                        loanCreatedBy = loan.createdBy,
+                        loanAssignedTo = loan.assignedTo,
                     )
                 }
         }
     }
 
-    private fun processRepaymentMissed(today: LocalDate): Int {
+    private fun processRepaymentMissed(): Int {
         return forEachOffset(NotificationEventType.REPAYMENT_MISSED) { group ->
-            val targetDate = today.minusDays(group.offsetDays.toLong())
+            val targetDate = group.today().minusDays(group.offsetDays.toLong())
             listOf(RepaymentStatus.PENDING, RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
                 .flatMap { status -> repaymentScheduleRepository.findByDueDateAndStatus(targetDate, status) }
                 .filter { it.loan?.tenantId == group.tenantId && it.loan?.portfolio?.id == group.portfolioId }
@@ -86,15 +89,17 @@ class NotificationSubscriptionScheduler(
                         message = "Period ${repayment.periodNumber} repayment was due on ${repayment.dueDate}.",
                         referenceType = "Loan",
                         referenceId = loan.id,
-                        offsetDays = group.offsetDays
+                        offsetDays = group.offsetDays,
+                        loanCreatedBy = loan.createdBy,
+                        loanAssignedTo = loan.assignedTo,
                     )
                 }
         }
     }
 
-    private fun processLoanOverdue(today: LocalDate): Int {
+    private fun processLoanOverdue(): Int {
         return forEachOffset(NotificationEventType.LOAN_OVERDUE) { group ->
-            val targetDate = today.minusDays(group.offsetDays.toLong())
+            val targetDate = group.today().minusDays(group.offsetDays.toLong())
             listOf(RepaymentStatus.PENDING, RepaymentStatus.OVERDUE, RepaymentStatus.PARTIAL)
                 .flatMap { status -> repaymentScheduleRepository.findByDueDateAndStatus(targetDate, status) }
                 .filter { it.loan?.tenantId == group.tenantId && it.loan?.portfolio?.id == group.portfolioId }
@@ -109,15 +114,17 @@ class NotificationSubscriptionScheduler(
                         message = "One or more repayments are overdue for this loan.",
                         referenceType = "Loan",
                         referenceId = loan.id,
-                        offsetDays = group.offsetDays
+                        offsetDays = group.offsetDays,
+                        loanCreatedBy = loan.createdBy,
+                        loanAssignedTo = loan.assignedTo,
                     )
                 }
         }
     }
 
-    private fun processLoanMaturingSoon(today: LocalDate): Int {
+    private fun processLoanMaturingSoon(): Int {
         return forEachOffset(NotificationEventType.LOAN_MATURING_SOON) { group ->
-            val targetDate = today.plusDays(group.offsetDays.toLong())
+            val targetDate = group.today().plusDays(group.offsetDays.toLong())
             loanRepository.findByTenantIdAndStatusInWithLender(group.tenantId, listOf(LoanStatus.ACTIVE))
                 .filter { it.maturityDate == targetDate && it.portfolio?.id == group.portfolioId }
                 .sumOf { loan ->
@@ -129,15 +136,17 @@ class NotificationSubscriptionScheduler(
                         message = "Loan matures on ${loan.maturityDate}.",
                         referenceType = "Loan",
                         referenceId = loan.id,
-                        offsetDays = group.offsetDays
+                        offsetDays = group.offsetDays,
+                        loanCreatedBy = loan.createdBy,
+                        loanAssignedTo = loan.assignedTo,
                     )
                 }
         }
     }
 
-    private fun processTaskDueSoon(today: LocalDate): Int {
+    private fun processTaskDueSoon(): Int {
         return forEachOffset(NotificationEventType.TASK_DUE_SOON) { group ->
-            val targetDate = today.plusDays(group.offsetDays.toLong())
+            val targetDate = group.today().plusDays(group.offsetDays.toLong())
             taskRepository.findByTenantIdAndDueDate(group.tenantId, targetDate)
                 .filter { it.status != TaskStatus.COMPLETED && it.status != TaskStatus.CANCELLED }
                 .filter { it.category != TaskCategory.REPAYMENT }
@@ -150,15 +159,16 @@ class NotificationSubscriptionScheduler(
                         message = "Task is due on ${task.dueDate}.",
                         referenceType = "Task",
                         referenceId = task.id,
-                        offsetDays = group.offsetDays
+                        offsetDays = group.offsetDays,
+                        taskAssignedTo = task.assignedTo,
                     )
                 }
         }
     }
 
-    private fun processTaskOverdue(today: LocalDate): Int {
+    private fun processTaskOverdue(): Int {
         return forEachOffset(NotificationEventType.TASK_OVERDUE) { group ->
-            val targetDate = today.minusDays(group.offsetDays.toLong())
+            val targetDate = group.today().minusDays(group.offsetDays.toLong())
             taskRepository.findByTenantIdAndDueDate(group.tenantId, targetDate)
                 .filter { it.status != TaskStatus.COMPLETED && it.status != TaskStatus.CANCELLED }
                 .filter { it.category != TaskCategory.REPAYMENT }
@@ -171,7 +181,8 @@ class NotificationSubscriptionScheduler(
                         message = "Task was due on ${task.dueDate}.",
                         referenceType = "Task",
                         referenceId = task.id,
-                        offsetDays = group.offsetDays
+                        offsetDays = group.offsetDays,
+                        taskAssignedTo = task.assignedTo,
                     )
                 }
         }
@@ -198,12 +209,21 @@ class NotificationSubscriptionScheduler(
             runCatching { objectMapper.readValue(it, NotificationSubscriptionConditions::class.java).offsetDays }
                 .getOrNull()
         } ?: eventType.defaultOffsetDays ?: return null
-        return ReminderGroup(tenantId = tenantId, portfolioId = portfolioId, offsetDays = offsetDays)
+        // Capture the portfolio's IANA timezone here so the dispatch loop later anchors on the
+        // user's local calendar day, not the server's UTC day. Each group gets its own "today"
+        // via group.today() instead of a single shared one — without this a daily reminder
+        // could fire a day late for users far from UTC.
+        val timezone = portfolio?.timezone
+        return ReminderGroup(tenantId = tenantId, portfolioId = portfolioId, offsetDays = offsetDays, timezone = timezone)
     }
 
     private data class ReminderGroup(
         val tenantId: UUID,
         val portfolioId: UUID,
-        val offsetDays: Int
-    )
+        val offsetDays: Int,
+        val timezone: String?,
+    ) {
+        /** Resolves "today" using the portfolio's timezone (UTC fallback for null/blank). */
+        fun today(): LocalDate = com.credilink.util.AnalyticsHelpers.todayIn(timezone)
+    }
 }

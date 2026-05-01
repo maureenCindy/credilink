@@ -29,7 +29,12 @@ class NotificationSubscriptionRecipient {
     @Column(name = "subscriber_type", nullable = false, length = 20)
     var subscriberType: NotificationSubscriberType = NotificationSubscriberType.USER
 
-    @Column(name = "subscriber_id", nullable = false)
+    /**
+     * UUID for static types (USER, ROLE). NULL for dynamic types (PORTFOLIO_OWNER,
+     * LOAN_CREATOR, LOAN_ASSIGNEE, TASK_ASSIGNEE) where the recipient resolves from
+     * the event context at fire time.
+     */
+    @Column(name = "subscriber_id")
     var subscriberId: UUID? = null
 
     @Column(name = "created_at", nullable = false, updatable = false)

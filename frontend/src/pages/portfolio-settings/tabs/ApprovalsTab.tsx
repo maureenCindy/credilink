@@ -92,7 +92,7 @@ export function ApprovalsTab({ portfolioId }: { portfolioId: string }) {
         enforceMakerChecker: makerChecker,
         eligibleApproverRoles: selectedRoles,
       })
-      await fetchPortfolios()
+      await fetchPortfolios({ force: true })
       toast.success('Approval workflow updated')
     } catch (err: any) {
       toast.error(err?.response?.data?.message ?? 'Failed to save')

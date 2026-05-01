@@ -19,7 +19,7 @@ class PortfolioService(
     private val portfolioMemberRepository: PortfolioMemberRepository,
     private val portfolioRoleRepository: com.credilink.repository.PortfolioRoleRepository,
     private val tenantRepository: com.credilink.repository.TenantRepository,
-    private val reminderRuleSeeder: ReminderRuleSeeder,
+    private val notificationSubscriptionSeeder: NotificationSubscriptionSeeder,
     private val lifecycleStageService: LifecycleStageService,
     private val taskAutomationService: TaskAutomationService,
     private val loanProductSeeder: LoanProductSeeder,
@@ -101,7 +101,7 @@ class PortfolioService(
         // No system portfolio roles. Tenant Owner has god-mode via StaffPermissionService bypass —
         // they don't need a portfolio_member row to access portfolios they create. The Owner can
         // create custom roles ("+ Add role" in Portfolio Settings) before inviting team members.
-        reminderRuleSeeder.seedDefaults(saved)
+        notificationSubscriptionSeeder.seedDefaults(saved)
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
         loanProductSeeder.seedDefaults(saved)
@@ -125,7 +125,7 @@ class PortfolioService(
         val saved = portfolioRepository.save(portfolio)
 
         // No portfolio_member row for the creator — they're the tenant Owner with god-mode via bypass.
-        reminderRuleSeeder.seedDefaults(saved)
+        notificationSubscriptionSeeder.seedDefaults(saved)
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
         loanProductSeeder.seedDefaults(saved)

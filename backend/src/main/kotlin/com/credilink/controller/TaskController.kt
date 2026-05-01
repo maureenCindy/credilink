@@ -51,6 +51,7 @@ class TaskController(
     private val taskRepository: com.credilink.repository.TaskRepository,
     private val loanRepository: com.credilink.repository.LoanRepository,
     private val paymentMethodService: com.credilink.service.LenderPaymentMethodService,
+    private val portfolioRepository: com.credilink.repository.PortfolioRepository,
 ) {
     private fun shaperFor(auth: AuthContext) =
         staffPermissionService.getResponseShaper(auth.userId, auth.tenantId, auth.role)
@@ -123,7 +124,12 @@ class TaskController(
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<TaskSummaryResponse>> {
         val auth = AuthContext.current()
-        val summary = taskService.getTaskSummary(auth.tenantId, auth.userId, userRole(auth))
+        // Resolve "today" against the active portfolio's timezone so overdue/due-today bands
+        // line up with the user's local calendar day rather than the server's UTC day. Falls
+        // back to UTC when no portfolio is in scope (tenant-wide view).
+        val tz = portfolioId?.let { portfolioRepository.findByIdAndTenantId(it, auth.tenantId)?.timezone }
+        val today = com.credilink.util.AnalyticsHelpers.todayIn(tz)
+        val summary = taskService.getTaskSummary(auth.tenantId, auth.userId, userRole(auth), today)
         return ResponseEntity.ok(ApiResponse(data = summary, message = "Success", status = 200))
     }
 

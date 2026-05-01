@@ -22,6 +22,9 @@ interface LoanRepository : JpaRepository<Loan, UUID>, JpaSpecificationExecutor<L
     fun countByTenantIdAndStatusNot(tenantId: UUID, status: LoanStatus): Long
     fun countByTenantIdAndStatus(tenantId: UUID, status: LoanStatus): Long
     fun countByTenantIdAndStatusIn(tenantId: UUID, statuses: List<LoanStatus>): Long
+
+    @Query("SELECT COUNT(l) FROM Loan l WHERE l.tenantId = :tenantId AND l.portfolio.id = :portfolioId AND l.status = :status")
+    fun countByTenantIdAndPortfolioIdAndStatus(@Param("tenantId") tenantId: UUID, @Param("portfolioId") portfolioId: UUID, @Param("status") status: LoanStatus): Long
     fun existsByLoanCodeAndTenantId(loanCode: String, tenantId: UUID): Boolean
     fun findByTenantIdOrderByCreatedAtDesc(tenantId: UUID, pageable: Pageable): Page<Loan>
 

@@ -43,6 +43,7 @@ class PaymentService(
     private val paymentEnrichmentService: PaymentEnrichmentService,
     private val paymentAllocationRepository: PaymentAllocationRepository,
     private val notificationEventPublisher: NotificationEventPublisher,
+    private val loanService: LoanService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -265,6 +266,51 @@ class PaymentService(
         syncLinkedRepaymentTask(entry, oldStatus, entry.status, actingUserId)
         if (entry.status == RepaymentStatus.PAID && oldStatus != RepaymentStatus.PAID) {
             publishRepaymentCompleted(entry)
+            // Check if this was the LAST unpaid row — if so, the loan is fully settled and
+            // should auto-close. Saves the user from having to remember a separate Close action.
+            entry.loan?.id?.let { maybeAutoCloseLoan(it, actingUserId) }
+        }
+    }
+
+    /**
+     * Auto-close a loan when every schedule row is PAID or WAIVED. Reason chosen by maturity:
+     * settling before maturityDate is EARLY_SETTLEMENT (typical for refinance / pay-off-fast),
+     * settling at or after maturity is FULLY_REPAID. Refinance linkage isn't set here — a user
+     * who's actually refinancing should use the explicit Close UI to record the link to the new
+     * loan; the auto-close path is for borrowers paying down without a linked replacement.
+     */
+    private fun maybeAutoCloseLoan(loanId: UUID, actingUserId: UUID?) {
+        val loan = loanRepository.findById(loanId).orElse(null) ?: return
+        if (loan.status != com.credilink.enums.LoanStatus.ACTIVE) return
+
+        val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loanId)
+        if (schedules.isEmpty()) return
+        val allSettled = schedules.all {
+            it.status == RepaymentStatus.PAID || it.status == RepaymentStatus.WAIVED
+        }
+        if (!allSettled) return
+
+        val tenantId = loan.tenantId ?: return
+        val today = LocalDate.now()
+        val reason = if (loan.maturityDate != null && today.isBefore(loan.maturityDate)) {
+            com.credilink.enums.ClosureReason.EARLY_SETTLEMENT
+        } else {
+            com.credilink.enums.ClosureReason.FULLY_REPAID
+        }
+        // actingUserId can be null in some recompute paths; fall back to the loan's creator
+        // so the audit log has a sensible attribution.
+        val closer = actingUserId ?: loan.createdBy ?: return
+
+        try {
+            loanService.closeLoan(
+                id = loanId,
+                tenantId = tenantId,
+                userId = closer,
+                reason = reason,
+                note = "Auto-closed: all repayments settled",
+            )
+        } catch (e: Exception) {
+            log.warn("Auto-close failed for loan {}: {}", loan.loanCode, e.message)
         }
     }
 
@@ -687,6 +733,8 @@ class PaymentService(
             message = "Period ${repayment.periodNumber} repayment of $amount ${loan.currency ?: ""} has been completed.",
             referenceType = "Loan",
             referenceId = loanId,
+            loanCreatedBy = loan.createdBy,
+            loanAssignedTo = loan.assignedTo,
         )
     }
 

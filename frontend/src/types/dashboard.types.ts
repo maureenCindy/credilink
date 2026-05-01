@@ -6,29 +6,26 @@ export interface UnifiedDashboard {
   needsAttention: NeedsAttention
   upcoming: UpcomingSection
   recentActivity: ActivityEntry[]
-  /** Whether the caller may toggle Recent Activity to org-wide. Only admins/owners can. */
-  canViewAllActivity: boolean
   lenders: LenderSummary[]
-  calendarEvents: DashboardCalEvent[]
+  /** Tasks + loan maturity + repayment due dates within today..today+14, plus any overdue. */
+  upcomingEvents: UpcomingEvent[]
 }
 
 export interface DashboardMetrics {
   totalOutstanding: number
-  /** Sum of expected amount for active schedule rows due in the next 7 days. */
-  dueThisWeek: number
+  /** Sum of expected amount for active schedule rows due in the next 7 days. Null when caller lacks repayments visibility. */
+  dueThisWeek: number | null
   /**
-   * Outstanding scheduled amount for this calendar month — drops as rows settle, giving the
-   * dashboard tile a "remaining balance" feel. Partial payments still counted in full until
-   * the row flips to PAID.
+   * Outstanding scheduled amount for this calendar month. Null when caller lacks repayments visibility.
    */
-  dueThisMonth: number
-  /** Original scheduled amount for this calendar month (includes already-PAID rows). */
-  dueThisMonthOriginal: number
-  overdueAmount: number
-  overdueCount: number
+  dueThisMonth: number | null
+  /** Original scheduled amount for this calendar month. Null when caller lacks repayments visibility. */
+  dueThisMonthOriginal: number | null
+  overdueAmount: number | null
+  overdueCount: number | null
   repaidThisMonth: number
-  /** Active loans whose maturityDate falls between today and the end of the current month. */
-  loansMaturingThisMonth: number
+  /** Active loans whose maturityDate falls between today and the end of the current month. Null when caller lacks loans:View List. */
+  loansMaturingThisMonth: number | null
   activeLoans: number
   draftLoans: number
   totalLoans: number
@@ -137,12 +134,21 @@ export interface LenderSummary {
   currency: string
 }
 
-export interface DashboardCalEvent {
+/**
+ * Unified entry on the "Upcoming" timeline. Three kinds — TASK, LOAN_MATURITY, REPAYMENT —
+ * each shipped only when the caller has visibility for that entity. Status (OVERDUE | UPCOMING |
+ * IN_PROGRESS) is the visual band, computed server-side using the portfolio's timezone.
+ */
+export interface UpcomingEvent {
   date: string
-  type: string
+  kind: 'TASK' | 'LOAN_MATURITY' | 'REPAYMENT'
+  status: 'OVERDUE' | 'UPCOMING' | 'IN_PROGRESS'
   label: string
   taskId: string | null
-  status: string
+  loanId: string | null
+  scheduleId: string | null
+  amount: number | null
+  currency: string | null
 }
 
 export interface ActivityEntry {

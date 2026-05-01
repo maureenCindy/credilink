@@ -67,6 +67,9 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
     @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate < :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
     fun countLeafTasksByAssignedToAndTenantIdAndStatusInAndDueDateBefore(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
 
+    @Query("SELECT COUNT(t) FROM Task t WHERE t.assignedTo = :assignedTo AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate = :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
+    fun countLeafTasksByAssignedToAndTenantIdAndStatusInAndDueDate(assignedTo: UUID, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
+
     @Query("SELECT COUNT(t) FROM Task t WHERE :role MEMBER OF t.assignedRoles AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate < :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
     fun countLeafTasksByAssignedRoleAndTenantIdAndStatusInAndDueDateBefore(role: String, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
 
@@ -79,6 +82,9 @@ interface TaskRepository : JpaRepository<Task, UUID>, JpaSpecificationExecutor<T
 
     @Query("SELECT COUNT(t) FROM Task t WHERE :role MEMBER OF t.assignedRoles AND t.assignedTo IS NULL AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate < :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
     fun countLeafTasksByAssignedRoleUnclaimedAndTenantIdAndStatusInAndDueDateBefore(role: String, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
+
+    @Query("SELECT COUNT(t) FROM Task t WHERE :role MEMBER OF t.assignedRoles AND t.assignedTo IS NULL AND t.tenantId = :tenantId AND t.status IN :statuses AND t.dueDate = :date AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")
+    fun countLeafTasksByAssignedRoleUnclaimedAndTenantIdAndStatusInAndDueDate(role: String, tenantId: UUID, statuses: List<TaskStatus>, date: LocalDate): Long
 
     /** Total leaf-task count for the tenant — used by the "All" pill to match the unfiltered list. */
     @Query("SELECT COUNT(t) FROM Task t WHERE t.tenantId = :tenantId AND NOT EXISTS (SELECT 1 FROM Task c WHERE c.parentTaskId = t.id)")

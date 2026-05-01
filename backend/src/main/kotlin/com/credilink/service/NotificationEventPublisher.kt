@@ -13,6 +13,12 @@ class NotificationEventPublisher(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * Context fields (loanCreatedBy, loanAssignedTo, taskAssignedTo) are optional but should
+     * be supplied whenever the calling code knows them — the dispatcher uses them to resolve
+     * dynamic recipients (LOAN_CREATOR, LOAN_ASSIGNEE, TASK_ASSIGNEE). Subscriptions referencing
+     * a missing context silently contribute nothing for that event.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun publish(
         tenantId: UUID,
@@ -22,7 +28,10 @@ class NotificationEventPublisher(
         message: String,
         referenceType: String? = null,
         referenceId: UUID? = null,
-        offsetDays: Int? = null
+        offsetDays: Int? = null,
+        loanCreatedBy: UUID? = null,
+        loanAssignedTo: UUID? = null,
+        taskAssignedTo: UUID? = null,
     ): Int {
         if (portfolioId == null) return 0
         return try {
@@ -35,7 +44,10 @@ class NotificationEventPublisher(
                     message = message,
                     referenceType = referenceType,
                     referenceId = referenceId,
-                    offsetDays = offsetDays
+                    offsetDays = offsetDays,
+                    loanCreatedBy = loanCreatedBy,
+                    loanAssignedTo = loanAssignedTo,
+                    taskAssignedTo = taskAssignedTo,
                 )
             )
         } catch (e: Exception) {

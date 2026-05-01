@@ -114,6 +114,8 @@ export interface TaskSummary {
   myOpen: number
   myInProgress: number
   myOverdue: number
+  /** Active leaf tasks assigned to the user (or unclaimed for their role) due on the local day. */
+  myDueToday: number
 }
 
 export interface TaskComment {

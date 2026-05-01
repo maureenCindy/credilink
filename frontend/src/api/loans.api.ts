@@ -29,13 +29,25 @@ export interface ActivateLoanRequest {
   maturityDate: string
 }
 
-interface LoanListParams {
+export interface LoanListParams {
   page?: number
   size?: number
   search?: string
   status?: string
   sort?: string
   investorId?: string
+  // ── Filter facets — all optional, server treats missing as "no filter". Each narrows the
+  // result set; combined with AND server-side. UI binds to URL params so filters survive
+  // refresh and can be shared.
+  /** "SIMPLE" or "COMPOUND" — server translates to the matching legacy enum values. */
+  interestMethod?: 'SIMPLE' | 'COMPOUND'
+  paymentFrequency?: string
+  lenderId?: string
+  currency?: string
+  minPrincipal?: number
+  maxPrincipal?: number
+  /** Forward-looking window: matches loans with maturityDate within today..today+N. */
+  maturingWithinDays?: number
 }
 
 export interface LoanPreviewApiRequest {
@@ -103,7 +115,7 @@ export const loansApi = {
   updateNotes: (id: string, notes: string) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/notes`, { notes }),
 
-  close: (id: string, payload?: { reason?: string; note?: string }) =>
+  close: (id: string, payload?: { reason?: string; note?: string; refinancedByLoanId?: string }) =>
     apiClient.patch<ApiResponse<Loan>>(`/loans/${id}/close`, payload),
 
   reopen: (id: string, note?: string) =>

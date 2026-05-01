@@ -9,6 +9,7 @@ import com.credilink.enums.PaymentStatus
 import com.credilink.enums.RepaymentStatus
 import com.credilink.iam.AuthContext
 import com.credilink.repository.*
+import org.slf4j.LoggerFactory
 import org.springframework.data.domain.PageRequest
 import org.springframework.http.ResponseEntity
 import org.springframework.transaction.annotation.Transactional
@@ -36,7 +37,20 @@ data class OverviewTab(
     val maturityTimeline: List<MaturityEntry>,
     val overdueAgeing: OverdueAgeing,
     val priorityActions: List<PriorityAction>,
-    val nextPayment: NextPayment?
+    val nextPayment: NextPayment?,
+    /** Forward-looking daily breakdown for the next 14 days — gives the borrower a planning view. */
+    val next14DaysDue: List<DailyDue>,
+    /** Repayment reminder offset days configured for this portfolio (e.g. [7, 3, 1, 0]) — surfaced
+     * as a chip on the Next Payment card so the user knows the system has their back. Empty list
+     * means no repayment reminder subscriptions are active. */
+    val repaymentReminderOffsets: List<Int>,
+)
+
+data class DailyDue(
+    val date: String,
+    val amount: BigDecimal,
+    val count: Int,
+    val currency: String,
 )
 
 data class AtAGlanceMetrics(
@@ -119,7 +133,7 @@ data class NextPayment(
 data class CostExposureTab(
     val summary: CostSummary,
     val loanCosts: List<LoanCostRow>,
-    val lenderExposure: List<LenderExposureRow>
+    val lenderExposure: List<LenderExposureRow>,
 )
 
 data class CostSummary(
@@ -161,12 +175,29 @@ data class LenderExposureRow(
 data class PerformanceTab(
     val onTrackRate: Double,
     val onTimeStreak: Int,
+    /** Highest historical streak — gives the user something to beat instead of an absolute number. */
+    val bestStreak: Int,
     val avgDaysToPay: Double?,
     val totalScheduled: Int,
     val totalPaidOnTime: Int,
     val totalOverdue: Int,
+    /** On-time rate for schedules due in the last 3 months — paired with prior3MonthsOnTimeRate
+     *  to show direction. Null when there isn't enough history to compute either side. */
+    val current3MonthsOnTimeRate: Double?,
+    val prior3MonthsOnTimeRate: Double?,
     val periodScorecard: List<PeriodScore>,
-    val lenderPerformance: List<LenderPerformanceRow>
+    val lenderPerformance: List<LenderPerformanceRow>,
+    /** Per-loan performance — catches the "one bad loan with an otherwise good lender" case. */
+    val loanPerformance: List<LoanPerformanceRow>,
+)
+
+data class LoanPerformanceRow(
+    val loanCode: String,
+    val lenderName: String,
+    val totalScheduled: Int,
+    val paidOnTime: Int,
+    val onTimeRate: Double,
+    val avgDaysToPay: Double?,
 )
 
 data class PeriodScore(
@@ -195,7 +226,18 @@ class AnalyticsController(
     private val lenderRepository: LenderRepository,
     private val taskRepository: com.credilink.repository.TaskRepository,
     private val userRepository: com.credilink.repository.UserRepository,
+    private val notificationSubscriptionRepository: com.credilink.repository.NotificationSubscriptionRepository,
+    private val portfolioRepository: com.credilink.repository.PortfolioRepository,
+    private val objectMapper: com.fasterxml.jackson.databind.ObjectMapper,
 ) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    // Thin aliases so the controller body stays readable while the testable logic lives
+    // in com.credilink.util.AnalyticsHelpers (covered by AnalyticsHelpersTest).
+    private fun todayIn(zoneId: String?): LocalDate = com.credilink.util.AnalyticsHelpers.todayIn(zoneId)
+    private fun resolveDisplayCurrency(portfolioCurrency: String?, loans: List<Loan>): String =
+        com.credilink.util.AnalyticsHelpers.resolveDisplayCurrency(portfolioCurrency, loans)
 
     companion object {
         private val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE)
@@ -212,17 +254,47 @@ class AnalyticsController(
     ): ResponseEntity<ApiResponse<AnalyticsResponse>> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
-        val today = LocalDate.now()
+
+        // Resolve the portfolio context — drives display currency and "today" timezone.
+        val portfolio = portfolioId?.let { portfolioRepository.findByIdAndTenantId(it, tenantId) }
+        val today = todayIn(portfolio?.timezone)
 
         // ── Shared data fetch (single batch for all tabs) ──
         val fetchedLoans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, ACTIVE_STATUSES)
         val activeLoans = if (portfolioId != null) fetchedLoans.filter { it.portfolio?.id == portfolioId } else fetchedLoans
         val activeLoanIds = activeLoans.mapNotNull { it.id }
 
+        val displayCurrency = resolveDisplayCurrency(portfolio?.defaultCurrency, activeLoans)
+        // Loans whose currency doesn't match the display currency are excluded from scalar
+        // totals to avoid mixing apples + oranges; they still appear in per-loan tables where
+        // the currency is rendered alongside the amount, so nothing is hidden in the UI.
+        // The 1-currency-per-portfolio rule means this should never trigger in normal use —
+        // log a warning if it does so the integrity issue is visible in ops dashboards.
+        val sameCurrencyLoans = activeLoans.filter { (it.currency ?: displayCurrency) == displayCurrency }
+        val mismatchCount = activeLoans.size - sameCurrencyLoans.size
+        if (mismatchCount > 0) {
+            log.warn(
+                "Currency mismatch in tenant={} portfolio={}: {} loan(s) have currency != portfolio default ({}). Violates the 1-currency-per-portfolio rule.",
+                tenantId, portfolioId, mismatchCount, displayCurrency,
+            )
+        }
+        val sameCurrencyLoanIds = sameCurrencyLoans.mapNotNull { it.id }.toSet()
+        // Schedules and payments are filtered by loan to keep totals consistent with the loan
+        // filter — otherwise the schedule sums could include foreign-currency values.
+        val sameCurrencySchedules = if (activeLoanIds.isNotEmpty()) {
+            repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(activeLoanIds)
+                .filter { it.loan?.id in sameCurrencyLoanIds }
+        } else emptyList()
+        // Full schedules (including foreign-currency) — used by Tasks-like surfaces that don't
+        // sum money. Currently buildPerformance walks all schedules regardless of currency
+        // because its metrics are counts/percentages, not amounts.
         val allSchedules = if (activeLoanIds.isNotEmpty()) {
             repaymentScheduleRepository.findByLoanIdInOrderByLoanIdAscPeriodNumberAsc(activeLoanIds)
         } else emptyList()
 
+        val sameCurrencyPayments = if (sameCurrencyLoanIds.isNotEmpty()) {
+            paymentRepository.findByLoanIdIn(sameCurrencyLoanIds.toList()).filter { it.status == PaymentStatus.VERIFIED }
+        } else emptyList()
         val allPayments = if (activeLoanIds.isNotEmpty()) {
             paymentRepository.findByLoanIdIn(activeLoanIds).filter { it.status == PaymentStatus.VERIFIED }
         } else emptyList()
@@ -230,8 +302,8 @@ class AnalyticsController(
         // ── Build all three tabs ──
         val (rangeStart, rangeEnd) = requestedRange(today, period, from, to)
         val effectiveGroupBy = normalizeGroupBy(groupBy, period)
-        val overview = buildOverview(today, rangeStart, rangeEnd, effectiveGroupBy, activeLoans, allSchedules, allPayments)
-        val costExposure = buildCostExposure(today, activeLoans, allSchedules)
+        val overview = buildOverview(today, rangeStart, rangeEnd, effectiveGroupBy, sameCurrencyLoans, sameCurrencySchedules, sameCurrencyPayments, tenantId, portfolioId)
+        val costExposure = buildCostExposure(today, sameCurrencyLoans, sameCurrencySchedules)
         val performance = buildPerformance(today, effectiveGroupBy, activeLoans, allSchedules, allPayments)
 
         return ResponseEntity.ok(ApiResponse(
@@ -246,7 +318,8 @@ class AnalyticsController(
 
     private fun buildOverview(
         today: LocalDate, rangeStart: LocalDate, rangeEnd: LocalDate, groupBy: String,
-        loans: List<Loan>, schedules: List<RepaymentSchedule>, payments: List<Payment>
+        loans: List<Loan>, schedules: List<RepaymentSchedule>, payments: List<Payment>,
+        tenantId: UUID, portfolioId: UUID?,
     ): OverviewTab {
         val (nextPeriodStart, nextPeriodEnd) = nextRangeBounds(rangeEnd, rangeStart, rangeEnd)
 
@@ -334,6 +407,34 @@ class AnalyticsController(
 
         val priorityActions = buildPriorityActions(today, overdueSchedules, unpaidSchedules, maturingLoansInRange)
 
+        // Forward-looking daily breakdown: each of the next 14 days, including days with zero due
+        // (so the chart bars maintain a stable x-axis). Currency is taken from the first non-zero
+        // day; mixed currencies fall back to the portfolio default upstream.
+        val horizonStart = today
+        val horizonEnd = today.plusDays(13)
+        val byDay = unpaidSchedules
+            .filter { it.dueDate != null && !it.dueDate!!.isBefore(horizonStart) && !it.dueDate!!.isAfter(horizonEnd) }
+            .groupBy { it.dueDate!! }
+        val next14DaysDue = (0L..13L).map { offset ->
+            val date = horizonStart.plusDays(offset)
+            val rows = byDay[date].orEmpty()
+            val currency = rows.firstOrNull()?.loan?.currency ?: "USD"
+            DailyDue(
+                date = date.toString(),
+                amount = rows.sumOf { it.expectedAmount ?: BigDecimal.ZERO },
+                count = rows.size,
+                currency = currency,
+            )
+        }
+
+        // Reminder offsets: read the user's active subscriptions for repayment-related reminders
+        // and project them as a list of distinct days-before-due. The Next Payment card shows
+        // these as a chip so the user can confirm the system will alert them in time. Empty list
+        // means the user has turned reminders off — the UI surfaces this with a warning state.
+        val repaymentReminderOffsets = if (portfolioId != null) {
+            collectRepaymentReminderOffsets(portfolioId, tenantId)
+        } else emptyList()
+
         return OverviewTab(
             atAGlance = AtAGlanceMetrics(
                 totalObligations = totalObligations,
@@ -357,8 +458,31 @@ class AnalyticsController(
             maturityTimeline = maturityTimeline,
             overdueAgeing = overdueAgeing,
             priorityActions = priorityActions,
-            nextPayment = nextPayment
+            nextPayment = nextPayment,
+            next14DaysDue = next14DaysDue,
+            repaymentReminderOffsets = repaymentReminderOffsets,
         )
+    }
+
+    /**
+     * Pulls offset days from active REPAYMENT_DUE_SOON subscriptions in this portfolio.
+     * Distinct, sorted descending so chip reads naturally as "7d, 3d, 1d, on due".
+     * Other repayment events (REPAYMENT_MISSED, LOAN_OVERDUE) fire after the due date so they
+     * don't help the user "avoid" — only pre-due offsets are surfaced here.
+     */
+    private fun collectRepaymentReminderOffsets(portfolioId: UUID, tenantId: UUID): List<Int> {
+        val subs = notificationSubscriptionRepository
+            .findByPortfolioIdAndTenantIdAndEventTypeAndIsActiveTrue(
+                portfolioId, tenantId, com.credilink.enums.NotificationEventType.REPAYMENT_DUE_SOON
+            )
+        if (subs.isEmpty()) return emptyList()
+        return subs.mapNotNull { sub ->
+            sub.conditions?.let { raw ->
+                runCatching {
+                    objectMapper.readValue(raw, com.credilink.service.NotificationSubscriptionConditions::class.java).offsetDays
+                }.getOrNull()
+            } ?: com.credilink.enums.NotificationEventType.REPAYMENT_DUE_SOON.defaultOffsetDays
+        }.distinct().sortedDescending()
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -366,7 +490,7 @@ class AnalyticsController(
     // ══════════════════════════════════════════════════════════════
 
     private fun buildCostExposure(
-        today: LocalDate, loans: List<Loan>, schedules: List<RepaymentSchedule>
+        today: LocalDate, loans: List<Loan>, schedules: List<RepaymentSchedule>,
     ): CostExposureTab {
         val schedulesByLoan = schedules.groupBy { it.loan?.id }
 
@@ -443,7 +567,7 @@ class AnalyticsController(
                 cheapestRate = cheapest?.interestRate
             ),
             loanCosts = loanCosts,
-            lenderExposure = lenderExposure
+            lenderExposure = lenderExposure,
         )
     }
 
@@ -496,16 +620,109 @@ class AnalyticsController(
             )
         }.sortedByDescending { it.onTimeRate }
 
+        // 3-month trend: compare on-time rate of the last 3 months vs the 3 months before that.
+        // Null sides when there are no past-due schedules in that window — the UI hides the
+        // delta indicator when either side is null rather than showing a misleading "+0%".
+        val current3MonthsStart = today.minusMonths(3)
+        val prior3MonthsStart = today.minusMonths(6)
+        val current3MonthsRate = onTimeRateForRange(schedules, current3MonthsStart, today)
+        val prior3MonthsRate = onTimeRateForRange(schedules, prior3MonthsStart, current3MonthsStart)
+
+        // Best streak: longest historical run of all-paid periods. Walks all periods that have
+        // schedules (skipping empty months) until it finds a non-all-paid period — restarts and
+        // tracks the max. Capped at 36 lookback periods to keep the loop bounded for portfolios
+        // with very long history.
+        val bestStreak = calculateBestStreak(today, period, schedules, lookback = 36)
+
+        // Per-loan performance — same metrics as per-lender, but at loan grain.
+        val loanPerformance = loans.map { loan ->
+            val loanIdNullable = loan.id
+            val loanSchedules = if (loanIdNullable != null) {
+                pastDue.filter { it.loan?.id == loanIdNullable }
+            } else emptyList()
+            val loanPaid = loanSchedules.count { it.status == RepaymentStatus.PAID }
+            val loanRate = if (loanSchedules.isNotEmpty()) {
+                (loanPaid.toDouble() / loanSchedules.size * 100).toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble()
+            } else 0.0
+            val loanPayments = if (loanIdNullable != null) payments.filter { it.loanId == loanIdNullable } else emptyList()
+            val loanAvgDays = calculateAvgDaysToPay(loanSchedules.filter { it.status == RepaymentStatus.PAID }, loanPayments)
+            LoanPerformanceRow(
+                loanCode = loan.loanCode ?: "",
+                lenderName = lenderName(loan.lender),
+                totalScheduled = loanSchedules.size,
+                paidOnTime = loanPaid,
+                onTimeRate = loanRate,
+                avgDaysToPay = loanAvgDays,
+            )
+        }
+            .filter { it.totalScheduled > 0 } // hide loans with no schedule activity yet
+            .sortedBy { it.onTimeRate } // worst first — the actionable order
+
         return PerformanceTab(
             onTrackRate = onTrackRate,
             onTimeStreak = onTimeStreak,
+            bestStreak = bestStreak,
             avgDaysToPay = avgDaysToPay,
             totalScheduled = pastDue.size,
             totalPaidOnTime = paidOnTime,
             totalOverdue = overdueCount,
+            current3MonthsOnTimeRate = current3MonthsRate,
+            prior3MonthsOnTimeRate = prior3MonthsRate,
             periodScorecard = periodScorecard,
-            lenderPerformance = lenderPerformance
+            lenderPerformance = lenderPerformance,
+            loanPerformance = loanPerformance,
         )
+    }
+
+    /**
+     * On-time rate over a [start, end) window. Returns null when no past-due schedules fall
+     * inside the window — distinguishes "no history" from "100% on time" for a window the
+     * user has no data for.
+     */
+    private fun onTimeRateForRange(
+        schedules: List<RepaymentSchedule>, start: LocalDate, end: LocalDate
+    ): Double? {
+        val inRange = schedules.filter {
+            val d = it.dueDate ?: return@filter false
+            !d.isBefore(start) && d.isBefore(end)
+        }
+        if (inRange.isEmpty()) return null
+        val paid = inRange.count { it.status == RepaymentStatus.PAID }
+        return (paid.toDouble() / inRange.size * 100).toBigDecimal().setScale(1, RoundingMode.HALF_UP).toDouble()
+    }
+
+    /**
+     * Walks `lookback` periods and tracks the longest run of all-paid periods. Different from
+     * onTimeStreak (which counts the current run from today backwards): bestStreak finds the
+     * historical best so the UI can show "Current 4 / Best 8" — gives the borrower something
+     * to beat without punishing them for a single recent slipup.
+     */
+    private fun calculateBestStreak(
+        today: LocalDate, period: String, schedules: List<RepaymentSchedule>, lookback: Int
+    ): Int {
+        var best = 0
+        var current = 0
+        for (i in 0 until lookback) {
+            val shifted = when (period.uppercase()) {
+                "QUARTERLY" -> today.minusMonths((i * 3).toLong())
+                "HALF_YEAR" -> today.minusMonths((i * 6).toLong())
+                "ANNUAL" -> today.minusYears(i.toLong())
+                else -> today.minusMonths(i.toLong())
+            }
+            val (pStart, pEnd) = periodBounds(shifted, period)
+            val periodSchedules = schedules.filter { s ->
+                s.dueDate != null && !s.dueDate!!.isBefore(pStart) && !s.dueDate!!.isAfter(pEnd)
+            }
+            if (periodSchedules.isEmpty()) continue
+            val allPaid = periodSchedules.all { it.status == RepaymentStatus.PAID }
+            if (allPaid) {
+                current++
+                if (current > best) best = current
+            } else {
+                current = 0
+            }
+        }
+        return best
     }
 
     private fun calculateOnTimeStreak(today: LocalDate, period: String, schedules: List<RepaymentSchedule>): Int {
@@ -822,7 +1039,8 @@ class AnalyticsController(
     ): ResponseEntity<ApiResponse<com.credilink.dto.response.TaskAnalyticsResponse>> {
         val auth = AuthContext.current()
         val tenantId = auth.tenantId
-        val today = LocalDate.now()
+        val portfolio = portfolioId?.let { portfolioRepository.findByIdAndTenantId(it, tenantId) }
+        val today = todayIn(portfolio?.timezone)
         val (windowStart, periodLabel) = when (period.uppercase()) {
             "WEEKLY"    -> today.minusDays(7)   to "Last 7 days"
             "QUARTERLY" -> today.minusDays(90)  to "Last 90 days"
@@ -834,12 +1052,22 @@ class AnalyticsController(
         val windowEndInstant = today.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant()
 
         // Pull tasks scoped by portfolio (via loan -> portfolio) when set, else tenant-wide.
+        // The 5000-row cap is sized for typical borrowers; larger tenants cross it rarely.
+        // We log a warning when truncation happens so it's visible in ops dashboards rather
+        // than silently producing an undercount.
+        val taskPageSize = 5000
         val tasksPage = if (portfolioId != null) {
-            taskRepository.findTasksForPortfolio(tenantId, portfolioId, PageRequest.of(0, 5000))
+            taskRepository.findTasksForPortfolio(tenantId, portfolioId, PageRequest.of(0, taskPageSize))
         } else {
-            taskRepository.findByTenantId(tenantId, PageRequest.of(0, 5000))
+            taskRepository.findByTenantId(tenantId, PageRequest.of(0, taskPageSize))
         }
         val allTasks = tasksPage.content
+        if (tasksPage.totalElements > taskPageSize) {
+            log.warn(
+                "Task analytics truncated for tenant={} portfolio={}: showing {} of {} total tasks. Consider raising the cap or paginating.",
+                tenantId, portfolioId, allTasks.size, tasksPage.totalElements
+            )
+        }
 
         // ── On-time completion rate (window) ──
         val completedInWindow = allTasks.filter {
@@ -915,16 +1143,70 @@ class AnalyticsController(
             }
         }
 
-        // ── Open by role pool (tasks where assignedTo is null and a role is set) ──
-        val openByRole = openTasks
-            .filter { it.assignedTo == null && it.assignedRoles.isNotEmpty() }
-            .flatMap { it.assignedRoles }
-            .groupingBy { it }
-            .eachCount()
-            .entries
-            .sortedByDescending { it.value }
-            .take(10)
-            .map { (role, count) -> com.credilink.dto.response.RoleStatResponse(role = role, openCount = count.toLong()) }
+        // ── Tasks by category — open + completed counts. Categories are limited to the three
+        //    documented values; anything else is bucketed under custom for safety.
+        fun categoryOf(t: com.credilink.entity.Task): String = when (t.category?.name?.lowercase()) {
+            "repayment" -> "repayment"
+            "document" -> "document"
+            else -> "custom"
+        }
+        val openByCategory = openTasks.groupingBy { categoryOf(it) }.eachCount()
+        val completedByCategory = completedInWindow.groupingBy { categoryOf(it) }.eachCount()
+        val tasksByCategory = com.credilink.dto.response.TasksByCategoryResponse(
+            open = com.credilink.dto.response.CategoryCounts(
+                repayment = (openByCategory["repayment"] ?: 0).toLong(),
+                document = (openByCategory["document"] ?: 0).toLong(),
+                custom = (openByCategory["custom"] ?: 0).toLong(),
+            ),
+            completed = com.credilink.dto.response.CategoryCounts(
+                repayment = (completedByCategory["repayment"] ?: 0).toLong(),
+                document = (completedByCategory["document"] ?: 0).toLong(),
+                custom = (completedByCategory["custom"] ?: 0).toLong(),
+            ),
+        )
+
+        // ── Most overdue tasks — top 5 by days overdue (we keep 20 for modal drill-down headroom).
+        //    The actionable replacement for the old Open-by-role-pool section: shows the borrower
+        //    exactly what to attack first.
+        val overdueLoanIds = overdueOpen.mapNotNull { it.loanId }.distinct()
+        val loanCodeMap = if (overdueLoanIds.isNotEmpty()) {
+            loanRepository.findAllById(overdueLoanIds).associate { it.id!! to (it.loanCode ?: "") }
+        } else emptyMap()
+        // Pull display names for assignees that aren't already in the leaderboard's userMap.
+        val overdueAssigneeIds = overdueOpen.mapNotNull { it.assignedTo }.distinct().filter { it !in userMap }
+        val supplementaryUserMap = if (overdueAssigneeIds.isNotEmpty()) {
+            userRepository.findAllById(overdueAssigneeIds).associate { it.id!! to "${it.firstName ?: ""} ${it.lastName ?: ""}".trim() }
+        } else emptyMap()
+        val mostOverdue = overdueOpen
+            .sortedByDescending { java.time.temporal.ChronoUnit.DAYS.between(it.dueDate, today) }
+            .take(20)
+            .map { task ->
+                com.credilink.dto.response.OverdueTaskResponse(
+                    id = task.id?.toString() ?: "",
+                    title = task.title ?: "",
+                    loanCode = task.loanId?.let { loanCodeMap[it] }?.takeIf { it.isNotBlank() },
+                    daysOverdue = java.time.temporal.ChronoUnit.DAYS.between(task.dueDate, today),
+                    priority = task.priority.name,
+                    category = task.category?.name?.lowercase(),
+                    assigneeName = task.assignedTo?.let { uid -> userMap[uid] ?: supplementaryUserMap[uid] },
+                )
+            }
+
+        // ── Previous-window overdue count — for the trend delta on Currently Overdue.
+        //    Counts open tasks at (today - windowSpan) that were overdue then, using current
+        //    state as a proxy (we don't store historical overdue snapshots). Acceptable
+        //    approximation: tasks created before the prior anchor that have since been closed
+        //    won't appear; tasks created after won't either. Captures the directional signal.
+        val priorAnchor = today.minusDays(daySpan.toLong())
+        val previousOverdueCount = allTasks.count { t ->
+            t.createdAt != null
+                && t.createdAt!!.atZone(java.time.ZoneOffset.UTC).toLocalDate().isBefore(priorAnchor)
+                && t.dueDate != null
+                && t.dueDate!!.isBefore(priorAnchor)
+                // open at the prior anchor: either still open, or completed after the anchor
+                && (t.status.name in listOf("OPEN", "IN_PROGRESS", "PENDING")
+                    || (t.completedAt != null && !t.completedAt!!.isBefore(priorAnchor.atStartOfDay(java.time.ZoneOffset.UTC).toInstant())))
+        }.toLong()
 
         // ── Median turnaround (createdAt → completedAt) for completions in the window ──
         val turnaroundDays = completedInWindow
@@ -956,9 +1238,11 @@ class AnalyticsController(
             onTimeCompletedCount = onTimeCount,
             totalCompletedInPeriod = totalCompleted,
             currentlyOverdue = overdueResp,
+            previousOverdueCount = previousOverdueCount,
             throughput = throughput,
             assigneeLeaderboard = leaderboard,
-            openByRole = openByRole,
+            tasksByCategory = tasksByCategory,
+            mostOverdueTasks = mostOverdue,
             medianTurnaroundDays = medianTurnaround,
             completionMix = com.credilink.dto.response.CompletionMixResponse(auto = autoCount, manual = manualCount),
         )

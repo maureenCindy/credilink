@@ -207,7 +207,7 @@ export default function GettingStartedPage() {
       })
       const id = data.data.id
       setPortfolioId(id)
-      await fetchPortfolios()
+      await fetchPortfolios({ force: true })
       setActivePortfolio(id)
       toast.success('Portfolio created!')
       setStep(1)

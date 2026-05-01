@@ -24,6 +24,7 @@ data class LoanResponse(
     val status: String,
     val riskState: String? = null,
     val closureReason: String? = null,
+    val refinancedByLoanId: String? = null,
     val documentState: String?,
     val assetClass: String?,
     val notes: String?,

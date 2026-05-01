@@ -4,8 +4,8 @@ import type { AdminDashboard, UnifiedDashboard } from '@/types/dashboard.types'
 
 export const dashboardApi = {
   /** Unified dashboard — returns all metrics, frontend gates by role */
-  getUnifiedDashboard: (params?: { activityScope?: 'mine' | 'all' }) =>
-    apiClient.get<ApiResponse<UnifiedDashboard>>('/dashboard/borrower', { params }),
+  getUnifiedDashboard: () =>
+    apiClient.get<ApiResponse<UnifiedDashboard>>('/dashboard/borrower'),
 
   /** Legacy admin dashboard — used by LoanPreviewCalculatorPage */
   getAdminDashboard: () =>

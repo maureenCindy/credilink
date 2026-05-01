@@ -29,6 +29,7 @@ export interface Loan {
   status: LoanStatus
   riskState?: RiskState
   closureReason?: ClosureReason
+  refinancedByLoanId?: string | null
   documentState?: DocumentState
   notes?: string
   assetClass?: string

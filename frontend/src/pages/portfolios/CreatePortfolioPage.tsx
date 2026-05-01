@@ -30,7 +30,7 @@ export default function CreatePortfolioPage() {
     onSuccess: async (response) => {
       const portfolio = response.data.data
       toast.success(`Portfolio "${portfolio.name}" created!`)
-      await fetchPortfolios()
+      await fetchPortfolios({ force: true })
       setActive(portfolio.id)
       navigate(`/portfolios/${portfolio.id}/dashboard`)
     },

@@ -38,19 +38,43 @@ class LoanController(
     fun getLoans(
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) status: LoanStatus?,
+        /** "SIMPLE" or "COMPOUND" — translated to legacy enum values by LoanSearchSpecification. */
+        @RequestParam(required = false) interestMethod: String?,
+        @RequestParam(required = false) paymentFrequency: String?,
+        @RequestParam(required = false) lenderId: UUID?,
+        @RequestParam(required = false) currency: String?,
+        @RequestParam(required = false) minPrincipal: java.math.BigDecimal?,
+        @RequestParam(required = false) maxPrincipal: java.math.BigDecimal?,
+        @RequestParam(required = false) maturingWithinDays: Int?,
         @PageableDefault(size = 20) pageable: Pageable,
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<List<LoanResponse>>> {
         val auth = AuthContext.current()
-        val (loans, pagination) = loanService.getLoans(auth.tenantId, search, status, pageable, shaperFor(auth), portfolioId)
+        val (loans, pagination) = loanService.getLoans(
+            tenantId = auth.tenantId,
+            search = search,
+            status = status,
+            pageable = pageable,
+            masker = shaperFor(auth),
+            portfolioId = portfolioId,
+            interestMethod = interestMethod,
+            paymentFrequency = paymentFrequency,
+            lenderId = lenderId,
+            currency = currency,
+            minPrincipal = minPrincipal,
+            maxPrincipal = maxPrincipal,
+            maturingWithinDays = maturingWithinDays,
+        )
         return ResponseEntity.ok(ApiResponse(data = loans, message = "Success", status = 200, pagination = pagination))
     }
 
     @GetMapping("/status-counts")
     @RequiresPermission(resource = "loans", action = "read")
-    fun getStatusCounts(): ResponseEntity<ApiResponse<Map<String, Long>>> {
+    fun getStatusCounts(
+        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
+    ): ResponseEntity<ApiResponse<Map<String, Long>>> {
         val auth = AuthContext.current()
-        val counts = loanService.getStatusCounts(auth.tenantId)
+        val counts = loanService.getStatusCounts(auth.tenantId, portfolioId)
         return ResponseEntity.ok(ApiResponse(data = counts, message = "Success", status = 200))
     }
 
@@ -127,7 +151,10 @@ class LoanController(
         val auth = AuthContext.current()
         val reason = body?.get("reason")?.let { com.credilink.enums.ClosureReason.valueOf(it) } ?: com.credilink.enums.ClosureReason.FULLY_REPAID
         val note = body?.get("note")
-        val loan = loanService.closeLoan(id, auth.tenantId, auth.userId, reason, note)
+        // Refinance linkage is opt-in and only meaningful when reason=REFINANCED. Anything else
+        // is silently ignored by the service.
+        val refinancedByLoanId = body?.get("refinancedByLoanId")?.takeIf { it.isNotBlank() }?.let { UUID.fromString(it) }
+        val loan = loanService.closeLoan(id, auth.tenantId, auth.userId, reason, note, refinancedByLoanId)
         return ResponseEntity.ok(ApiResponse(data = loan, message = "Loan closed", status = 200))
     }
 

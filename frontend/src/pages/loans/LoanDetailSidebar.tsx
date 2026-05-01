@@ -1,7 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { lendersApi } from '@/api/lenders.api'
 import { usePermissions } from '@/providers/PermissionProvider'
 import { cn } from '@/lib/utils'
 import { formatCurrency } from '@/lib/format'
@@ -203,14 +201,6 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
   const effectiveRate = loan.effectiveRate
     ?? (projected?.effectiveRate ? String(parseFloat(projected.effectiveRate) * 100) : null)
   const interestModelLabel = fmtInterestModel(loan)
-
-  // Fetch lender details
-  const { data: lenderData } = useQuery({
-    queryKey: ['lenders', 'detail', loan.lenderId],
-    queryFn: () => lendersApi.getById(loan.lenderId).then((r) => r.data),
-    enabled: !!loan.lenderId,
-  })
-  const lender = lenderData?.data
 
   return (
     <>

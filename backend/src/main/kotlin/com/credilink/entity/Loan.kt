@@ -78,6 +78,14 @@ class Loan : TenantAwareBaseEntity() {
     @Column(name = "closure_reason", length = 20)
     var closureReason: ClosureReason? = null
 
+    /**
+     * When this loan was closed with reason=REFINANCED, points to the replacement loan.
+     * Set on closeLoan; lets analytics trace refinance chains and prevents the Refinance
+     * Candidates panel from re-suggesting a loan that was already acted on.
+     */
+    @Column(name = "refinanced_by_loan_id")
+    var refinancedByLoanId: UUID? = null
+
     @Column(name = "document_state", length = 30)
     var documentState: String = "NOT_REQUIRED"
 

@@ -19,7 +19,8 @@ import java.util.UUID
 
 data class NotificationSubscriptionRecipientRequest(
     val subscriberType: NotificationSubscriberType,
-    val subscriberId: UUID
+    /** Required for USER/ROLE; must be null for dynamic types (PORTFOLIO_OWNER, LOAN_CREATOR, …). */
+    val subscriberId: UUID? = null
 )
 
 data class NotificationSubscriptionConditions(
@@ -46,6 +47,7 @@ data class UpdateNotificationSubscriptionRequest(
 data class NotificationSubscriptionRecipientResponse(
     val id: String,
     val subscriberType: NotificationSubscriberType,
+    /** Empty string for dynamic types (resolved at fire time, no UUID to expose). */
     val subscriberId: String,
     val label: String?
 )
@@ -164,17 +166,32 @@ class NotificationSubscriptionService(
         return recipients.distinctBy { it.subscriberType to it.subscriberId }.map { recipient ->
             when (recipient.subscriberType) {
                 NotificationSubscriberType.USER -> {
-                    val user = userRepository.findById(recipient.subscriberId).orElse(null)
-                        ?: throw BadRequestException("User recipient not found: ${recipient.subscriberId}")
+                    val userId = recipient.subscriberId
+                        ?: throw BadRequestException("USER recipient requires a subscriber id")
+                    val user = userRepository.findById(userId).orElse(null)
+                        ?: throw BadRequestException("User recipient not found: $userId")
                     if (user.tenantId != tenantId || !user.isActive) {
-                        throw BadRequestException("User recipient is not active in this tenant: ${recipient.subscriberId}")
+                        throw BadRequestException("User recipient is not active in this tenant: $userId")
                     }
                 }
                 NotificationSubscriberType.ROLE -> {
-                    val role = portfolioRoleRepository.findById(recipient.subscriberId).orElse(null)
-                        ?: throw BadRequestException("Role recipient not found: ${recipient.subscriberId}")
+                    val roleId = recipient.subscriberId
+                        ?: throw BadRequestException("ROLE recipient requires a subscriber id")
+                    val role = portfolioRoleRepository.findById(roleId).orElse(null)
+                        ?: throw BadRequestException("Role recipient not found: $roleId")
                     if (role.portfolio?.id != portfolioId) {
-                        throw BadRequestException("Role recipient does not belong to this portfolio: ${recipient.subscriberId}")
+                        throw BadRequestException("Role recipient does not belong to this portfolio: $roleId")
+                    }
+                }
+                // Dynamic types resolve at fire time from event context; no subscriberId is
+                // expected. Reject any caller trying to attach one — silently ignoring would
+                // mask a frontend bug.
+                NotificationSubscriberType.PORTFOLIO_OWNER,
+                NotificationSubscriberType.LOAN_CREATOR,
+                NotificationSubscriberType.LOAN_ASSIGNEE,
+                NotificationSubscriberType.TASK_ASSIGNEE -> {
+                    if (recipient.subscriberId != null) {
+                        throw BadRequestException("${recipient.subscriberType} is dynamic and must not have a subscriber id")
                     }
                 }
             }
@@ -259,15 +276,19 @@ class NotificationSubscriptionService(
             name = name,
             eventType = eventType,
             channels = channels.toSet(),
-            recipients = recipients.sortedWith(compareBy({ it.subscriberType.name }, { it.subscriberId.toString() }))
+            recipients = recipients.sortedWith(compareBy({ it.subscriberType.name }, { it.subscriberId?.toString() ?: "" }))
                 .map {
                     NotificationSubscriptionRecipientResponse(
                         id = it.id.toString(),
                         subscriberType = it.subscriberType,
-                        subscriberId = it.subscriberId.toString(),
+                        subscriberId = it.subscriberId?.toString() ?: "",
                         label = when (it.subscriberType) {
                             NotificationSubscriberType.USER -> userLabels[it.subscriberId]
                             NotificationSubscriberType.ROLE -> roleLabels[it.subscriberId]
+                            NotificationSubscriberType.PORTFOLIO_OWNER -> "Portfolio Owner"
+                            NotificationSubscriberType.LOAN_CREATOR -> "Loan creator"
+                            NotificationSubscriberType.LOAN_ASSIGNEE -> "Loan assignee"
+                            NotificationSubscriberType.TASK_ASSIGNEE -> "Task assignee"
                         }
                     )
                 },

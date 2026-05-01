@@ -35,13 +35,18 @@ interface PortfolioStore {
   setActive: (id: string | null) => void
   setViewingAsRole: (role: string | null) => void
   setOnboardingComplete: (v: boolean) => void
-  fetch: () => Promise<void>
+  /**
+   * Fetches the user's portfolios. By default, skips the network call when we already have
+   * fresh data (hasFetched === true). Pass `force: true` after a mutation that changes the
+   * portfolio list (create/delete) so the store catches up.
+   */
+  fetch: (opts?: { force?: boolean }) => Promise<void>
   clear: () => void
 }
 
 export const usePortfolioStore = create<PortfolioStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       portfolios: [],
       activePortfolioId: null,
       viewingAsRole: null,
@@ -53,17 +58,32 @@ export const usePortfolioStore = create<PortfolioStore>()(
       setViewingAsRole: (role) => set({ viewingAsRole: role }),
       setOnboardingComplete: (v) => set({ onboardingComplete: v }),
 
-      fetch: async () => {
+      fetch: async (opts) => {
+        // Skip when we already have fresh data unless the caller forces a re-fetch.
+        // Without this guard, every mount of PortfolioSwitcher (and other consumers) re-hits
+        // the endpoint, adding latency to every navigation.
+        if (!opts?.force && get().hasFetched && !get().isLoading) return
+        if (get().isLoading) return // dedupe concurrent calls
         set({ isLoading: true })
         try {
           const { data } = await apiClient.get('/portfolios')
-          const portfolios = data.data || []
+          const portfolios: Portfolio[] = data.data || []
+          // Self-heal a stale persisted activePortfolioId — if the previously-selected
+          // portfolio no longer exists (deleted in another session), clear the selection so
+          // the UI doesn't reference a phantom id. When the user has exactly one portfolio,
+          // auto-select it as a convenience.
+          const previousId = get().activePortfolioId
+          const previousStillExists = portfolios.some((p) => p.id === previousId)
+          const nextActiveId = previousStillExists
+            ? previousId
+            : portfolios.length === 1
+              ? portfolios[0].id
+              : null
           set({
             portfolios,
             isLoading: false,
             hasFetched: true,
-            // Auto-select first portfolio if none selected
-            activePortfolioId: portfolios.length === 1 ? portfolios[0].id : null,
+            activePortfolioId: nextActiveId,
           })
         } catch {
           set({ isLoading: false, hasFetched: true })

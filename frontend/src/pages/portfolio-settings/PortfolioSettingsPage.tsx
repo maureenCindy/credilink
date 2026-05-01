@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import {
   Users, Paintbrush, FileText, Shield, Plus, Trash2,
   MoreVertical, UserMinus, RefreshCw, ShieldCheck,
-  Bell, X, Power, Zap, Radio, ChevronRight, ListChecks, GitBranch, Lock, Pencil, Download,
+  Bell, X, Power, Radio, ChevronRight, ListChecks, GitBranch, Lock, Pencil, Download,
   Globe, Package, Coins, ArrowLeft,
 } from 'lucide-react'
 import { useActivePortfolio, usePortfolioStore } from '@/stores/portfolio.store'
@@ -31,7 +31,7 @@ type SectionKey =
   | 'localization' | 'budget'
   | 'identity' | 'roles' | 'members'
   | 'loan-products' | 'lifecycle' | 'approvals' | 'task-rules'
-  | 'notification-prefs' | 'notification-subscriptions' | 'reminders' | 'event-alerts'
+  | 'notification-prefs' | 'notification-subscriptions'
   | 'documents' | 'data-export'
 
 interface SectionItem {
@@ -88,8 +88,6 @@ const SECTION_GROUPS: SectionGroup[] = [
 
 const HIDDEN_LEGACY_SECTIONS: SectionItem[] = [
   { key: 'task-rules', label: 'Loan Task Rules', description: 'Legacy task automation rules', icon: <ListChecks className="h-4 w-4" /> },
-  { key: 'reminders', label: 'Reminders', description: 'Legacy scheduled reminder rules', icon: <Bell className="h-4 w-4" /> },
-  { key: 'event-alerts', label: 'Event Alerts', description: 'Legacy lifecycle event alert rules', icon: <Zap className="h-4 w-4" /> },
 ]
 
 const ALL_SECTIONS: SectionItem[] = [
@@ -265,8 +263,6 @@ function SectionContent({ section, portfolio }: { section: SectionKey; portfolio
     case 'approvals': return <ApprovalsTab portfolioId={portfolio.id} />
     case 'task-rules': return <TaskRulesTab portfolioId={portfolio.id} />
     case 'notification-subscriptions': return <NotificationSubscriptionsTab portfolioId={portfolio.id} />
-    case 'reminders': return <RemindersTab portfolioId={portfolio.id} />
-    case 'event-alerts': return <EventAlertsTab portfolioId={portfolio.id} />
     case 'documents': return <DocumentTemplatesTab portfolioId={portfolio.id} />
     case 'data-export': return <ExportConfigTab portfolioId={portfolio.id} />
     default: return null
@@ -310,7 +306,7 @@ function LocalizationSection() {
         fiscalYearStartMonth,
         dateFormat,
       })
-      await fetchPortfolios()
+      await fetchPortfolios({ force: true })
       toast.success('Localization updated')
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Failed to update localization')
@@ -576,87 +572,6 @@ export function MembersTab({ portfolioId }: { portfolioId: string }) {
 
 /* ─── Reminders Tab ─── */
 
-interface ReminderRule {
-  id: string
-  triggerType: string
-  daysOffset: number
-  channels: string[]
-  audienceRoles: string[]
-  isActive: boolean
-}
-
-interface ReminderDefaults {
-  quietHoursStart: string
-  quietHoursEnd: string
-  maxRemindersPerLoan: number
-}
-
-interface ReminderConfig {
-  rules: ReminderRule[]
-  eventAlerts: ReminderRule[]
-  defaults: ReminderDefaults
-}
-
-const REPAYMENT_TRIGGER_TYPES = [
-  { value: 'REPAYMENT_BEFORE_DUE', label: 'Before due date' },
-  { value: 'REPAYMENT_ON_DUE', label: 'On due date' },
-  { value: 'REPAYMENT_AFTER_DUE', label: 'After due date (overdue)' },
-  { value: 'REPAYMENT_BEFORE_MATURITY', label: 'Before loan maturity' },
-  { value: 'REPAYMENT_DIGEST_WEEKLY', label: 'Weekly digest (Monday roll-up)' },
-] as const
-
-const TASK_TRIGGER_TYPES = [
-  { value: 'TASK_BEFORE_DEADLINE', label: 'Before task deadline' },
-  { value: 'TASK_ON_DEADLINE', label: 'On task deadline' },
-  { value: 'TASK_AFTER_DEADLINE', label: 'After task deadline (overdue)' },
-] as const
-
-// Mirrors the backend channel list. email + in_app are mandatory at the portfolio level
-// (Notification Preferences) but per-rule a user can still skip in-app to keep email-only.
-const CHANNELS = ['email', 'in_app', 'sms', 'whatsapp'] as const
-
-// Audience tokens — special prefixed entries that resolve at fire time. Mixed into the same
-// audienceRoles array as plain role names; the backend AudienceResolver tells them apart by '@'.
-// These solve the "Owner is in no role" problem and let seeded rules stay valid before the
-// Owner creates any custom roles.
-const AUDIENCE_TOKENS: { value: string; label: string; desc: string }[] = [
-  { value: '@portfolio_owner', label: 'Portfolio Owner', desc: 'The tenant Owner — always exists, never silent by default.' },
-  { value: '@loan_creator',    label: 'Loan creator',    desc: 'The user who created the loan this reminder is about.' },
-  { value: '@loan_assignee',   label: 'Loan assignee',   desc: "The loan's assigned officer (if one is set)." },
-  { value: '@task_assignee',   label: 'Task assignee',   desc: "The task's assignee (task reminders only)." },
-]
-const TOKEN_LABEL = Object.fromEntries(AUDIENCE_TOKENS.map((t) => [t.value, t.label]))
-
-const EVENT_ALERT_TYPES = [
-  { value: 'EVENT_LOAN_CREATED', label: 'Loan created', desc: 'A new loan is added to this portfolio' },
-  { value: 'EVENT_LOAN_MATURING', label: 'Loan maturing', desc: 'A loan reaches its maturity date' },
-  { value: 'EVENT_REPAYMENT_RECEIVED', label: 'Repayment received', desc: 'A payment is recorded against a loan' },
-  { value: 'EVENT_LOAN_STATUS_CHANGED', label: 'Loan status changed', desc: 'A loan moves to a new status (e.g. Active → Defaulted)' },
-  { value: 'EVENT_MEMBER_JOINED', label: 'Member joined', desc: 'A new member accepts their invite' },
-  { value: 'EVENT_OVERDUE_THRESHOLD', label: 'Overdue threshold', desc: 'A loan crosses the overdue day threshold you set' },
-] as const
-
-function triggerLabel(type: string, days: number): string {
-  const unit = days === 1 ? 'day' : 'days'
-  if (type === 'REPAYMENT_ON_DUE') return 'On the due date'
-  if (type === 'REPAYMENT_BEFORE_DUE') return `${days} ${unit} before due date`
-  if (type === 'REPAYMENT_AFTER_DUE') return `${days} ${unit} after due date (overdue)`
-  if (type === 'REPAYMENT_BEFORE_MATURITY') return `${days} ${unit} before loan maturity`
-  if (type === 'REPAYMENT_DIGEST_WEEKLY') return 'Weekly roll-up — Monday morning'
-  if (type === 'TASK_ON_DEADLINE') return 'On the task deadline'
-  if (type === 'TASK_BEFORE_DEADLINE') return `${days} ${unit} before task deadline`
-  if (type === 'TASK_AFTER_DEADLINE') return `${days} ${unit} after task deadline (overdue)`
-  // Legacy fallback
-  if (type === 'ON_DUE') return 'On the due date'
-  if (type === 'BEFORE_DUE') return `${days} ${unit} before due date`
-  if (type === 'AFTER_DUE') return `${days} ${unit} after due date (overdue)`
-  if (type === 'BEFORE_MATURITY') return `${days} ${unit} before loan maturity`
-  return `${days} ${unit}`
-}
-
-// Triggers that don't take a "days offset" — the daysOffset input is hidden for these.
-const isOnTrigger = (t: string) =>
-  t === 'REPAYMENT_ON_DUE' || t === 'TASK_ON_DEADLINE' || t === 'ON_DUE' || t === 'REPAYMENT_DIGEST_WEEKLY'
 
 /* ─── Notification Subscriptions Tab ─── */
 
@@ -1338,227 +1253,6 @@ function UserMultiSelectDropdown({
   )
 }
 
-function RemindersTab({ portfolioId }: { portfolioId: string }) {
-  const queryClient = useQueryClient()
-  const portfolioRoles = usePortfolioRoleNames(portfolioId)
-  const [addingFor, setAddingFor] = useState<'repayment' | 'task' | null>(null)
-  const [newRule, setNewRule] = useState({ triggerType: 'REPAYMENT_BEFORE_DUE', daysOffset: 3, channels: ['email'] as string[], audienceRoles: [] as string[] })
-  const [editingDefaults, setEditingDefaults] = useState(false)
-  const [defaultsForm, setDefaultsForm] = useState({ quietHoursStart: '22:00', quietHoursEnd: '07:00', maxRemindersPerLoan: 5 })
-
-  const configQuery = useQuery({
-    queryKey: ['reminder-config', portfolioId],
-    queryFn: () => apiClient.get<ApiResponse<ReminderConfig>>(`/portfolios/${portfolioId}/reminders`).then((r) => r.data.data),
-  })
-
-  const config = configQuery.data
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['reminder-config', portfolioId] })
-
-  const createMutation = useMutation({
-    mutationFn: (data: typeof newRule) => apiClient.post(`/portfolios/${portfolioId}/reminders/rules`, data),
-    onSuccess: () => { invalidate(); setAddingFor(null); toast.success('Reminder rule added') },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to add rule'),
-  })
-
-  const toggleMutation = useMutation({
-    mutationFn: ({ ruleId, isActive }: { ruleId: string; isActive: boolean }) =>
-      apiClient.patch(`/portfolios/${portfolioId}/reminders/rules/${ruleId}`, { isActive }),
-    onSuccess: () => { invalidate() },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update rule'),
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: (ruleId: string) => apiClient.delete(`/portfolios/${portfolioId}/reminders/rules/${ruleId}`),
-    onSuccess: () => { invalidate(); toast.success('Rule deleted') },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to delete rule'),
-  })
-
-  const defaultsMutation = useMutation({
-    mutationFn: (data: typeof defaultsForm) => apiClient.patch(`/portfolios/${portfolioId}/reminders/defaults`, data),
-    onSuccess: () => { invalidate(); setEditingDefaults(false); toast.success('Defaults updated') },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update defaults'),
-  })
-
-  const defaults = config?.defaults
-  const syncDefaults = () => {
-    if (defaults) setDefaultsForm({ quietHoursStart: defaults.quietHoursStart, quietHoursEnd: defaults.quietHoursEnd, maxRemindersPerLoan: defaults.maxRemindersPerLoan })
-  }
-
-  const toggleChannel = (list: string[], ch: string) =>
-    list.includes(ch) ? list.filter((c) => c !== ch) : [...list, ch]
-
-  const toggleRole = (list: string[], role: string) =>
-    list.includes(role) ? list.filter((r) => r !== role) : [...list, role]
-
-  if (configQuery.isLoading) return <p className="text-sm text-muted-foreground">Loading...</p>
-  if (configQuery.isError) return <p className="text-sm text-red-600">Failed to load reminder settings.</p>
-
-  // Split rules into repayment vs task
-  const repaymentRules = config?.rules.filter((r) => r.triggerType.startsWith('REPAYMENT_') || !r.triggerType.startsWith('TASK_')) ?? []
-  const taskRules = config?.rules.filter((r) => r.triggerType.startsWith('TASK_')) ?? []
-
-  const triggerOptions = addingFor === 'task' ? TASK_TRIGGER_TYPES : REPAYMENT_TRIGGER_TYPES
-
-  const startAdding = (type: 'repayment' | 'task') => {
-    const defaultTrigger = type === 'task' ? 'TASK_BEFORE_DEADLINE' : 'REPAYMENT_BEFORE_DUE'
-    // Audience defaults to tokens — they resolve to real users without depending on role names
-    // that the Owner may or may not have created yet.
-    const defaultAudience = type === 'task'
-      ? ['@task_assignee', '@portfolio_owner']
-      : ['@loan_creator', '@portfolio_owner']
-    setNewRule({ triggerType: defaultTrigger, daysOffset: 3, channels: ['email', 'in_app'], audienceRoles: defaultAudience })
-    setAddingFor(type)
-  }
-
-  return (
-    <div className="space-y-8">
-
-      {/* ── Repayment Reminders ── */}
-      <div className="space-y-4">
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">Repayment Reminders</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Scheduled alerts for upcoming and overdue loan repayments. Includes maturity alerts and an optional weekly roll-up.
-          </p>
-        </div>
-
-        <RuleList
-          rules={repaymentRules}
-          onToggle={(id, active) => toggleMutation.mutate({ ruleId: id, isActive: active })}
-          onDelete={(id) => deleteMutation.mutate(id)}
-          emptyMessage="No repayment reminders yet."
-        />
-
-        {addingFor === 'repayment' ? (
-          <AddRuleForm
-            triggerOptions={triggerOptions}
-            availableRoles={portfolioRoles}
-            newRule={newRule}
-            setNewRule={setNewRule}
-            onSubmit={() => createMutation.mutate(newRule)}
-            onCancel={() => setAddingFor(null)}
-            isPending={createMutation.isPending}
-            toggleChannel={toggleChannel}
-            toggleRole={toggleRole}
-          />
-        ) : (
-          <button onClick={() => startAdding('repayment')} className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
-            <Plus className="h-4 w-4" /> Add repayment reminder
-          </button>
-        )}
-      </div>
-
-      {/* ── Task Reminders ── */}
-      <div className="space-y-4">
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">Task Reminders</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Alerts for non-repayment tasks (documents, custom). Repayment tasks are covered by the Repayment Reminders above to avoid duplicate pings.
-          </p>
-        </div>
-
-        <RuleList
-          rules={taskRules}
-          onToggle={(id, active) => toggleMutation.mutate({ ruleId: id, isActive: active })}
-          onDelete={(id) => deleteMutation.mutate(id)}
-          emptyMessage="No task reminders yet."
-        />
-
-        {addingFor === 'task' ? (
-          <AddRuleForm
-            triggerOptions={triggerOptions}
-            availableRoles={portfolioRoles}
-            newRule={newRule}
-            setNewRule={setNewRule}
-            onSubmit={() => createMutation.mutate(newRule)}
-            onCancel={() => setAddingFor(null)}
-            isPending={createMutation.isPending}
-            toggleChannel={toggleChannel}
-            toggleRole={toggleRole}
-          />
-        ) : (
-          <button onClick={() => startAdding('task')} className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
-            <Plus className="h-4 w-4" /> Add task reminder
-          </button>
-        )}
-      </div>
-
-      {/* ── Defaults ── */}
-      <div className="rounded-lg border bg-card p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">Defaults</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">Global settings that apply to all reminder rules in this portfolio.</p>
-          </div>
-          {!editingDefaults ? (
-            <button onClick={() => { syncDefaults(); setEditingDefaults(true) }} className="text-xs text-primary hover:underline">Edit</button>
-          ) : (
-            <button onClick={() => setEditingDefaults(false)} className="text-xs text-muted-foreground hover:underline">Cancel</button>
-          )}
-        </div>
-
-        {!editingDefaults ? (
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <p className="text-xs text-muted-foreground">Quiet hours (SMS / WhatsApp)</p>
-              <p className="mt-0.5 text-sm font-medium">{defaults?.quietHoursStart} – {defaults?.quietHoursEnd}</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground/70">Email and in-app are unaffected.</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">Stop after N consecutive overdue alerts</p>
-              <p className="mt-0.5 text-sm font-medium">{defaults?.maxRemindersPerLoan}</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground/70">Prevents indefinite-overdue spam.</p>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Quiet hours start (SMS / WhatsApp)</label>
-                <input
-                  type="time"
-                  value={defaultsForm.quietHoursStart}
-                  onChange={(e) => setDefaultsForm((f) => ({ ...f, quietHoursStart: e.target.value }))}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Quiet hours end</label>
-                <input
-                  type="time"
-                  value={defaultsForm.quietHoursEnd}
-                  onChange={(e) => setDefaultsForm((f) => ({ ...f, quietHoursEnd: e.target.value }))}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Stop after N overdue alerts</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={defaultsForm.maxRemindersPerLoan}
-                  onChange={(e) => setDefaultsForm((f) => ({ ...f, maxRemindersPerLoan: parseInt(e.target.value) || 1 }))}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-            <button
-              onClick={() => defaultsMutation.mutate(defaultsForm)}
-              disabled={defaultsMutation.isPending}
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {defaultsMutation.isPending ? 'Saving...' : 'Save defaults'}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/* ─── Task Rules Tab ─── */
-
 interface TaskRule {
   id: string
   triggerType: string
@@ -1567,7 +1261,7 @@ interface TaskRule {
   loanStatusTrigger: string | null
   taskTitle: string
   taskDescription: string | null
-  assigneeRole: string
+  assigneeRole: string | null
   priority: string
   category: string
   isActive: boolean
@@ -1798,349 +1492,6 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
   )
 }
 
-/* ─── Shared Reminder Components ─── */
-
-function RuleList({ rules, onToggle, onDelete, emptyMessage }: { rules: ReminderRule[]; onToggle: (id: string, active: boolean) => void; onDelete: (id: string) => void; emptyMessage: string }) {
-  return (
-    <div className="space-y-2">
-      {rules.map((rule) => (
-        <div key={rule.id} className={cn('rounded-lg border bg-card px-4 py-3 transition-opacity', !rule.isActive && 'opacity-50')}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-foreground">{triggerLabel(rule.triggerType, rule.daysOffset)}</p>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {rule.channels.map((ch) => (
-                  <span key={ch} className="rounded bg-blue-100 dark:bg-blue-900/30 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400 uppercase">{ch.replace('_', '-')}</span>
-                ))}
-                <span className="text-[10px] text-muted-foreground mx-0.5">&rarr;</span>
-                {rule.audienceRoles.map((entry) => {
-                  const isToken = entry.startsWith('@')
-                  return (
-                    <span
-                      key={entry}
-                      className={cn(
-                        'rounded px-1.5 py-0.5 text-[10px] font-medium',
-                        isToken
-                          ? 'bg-primary/10 text-primary border border-primary/20'
-                          : 'bg-muted text-muted-foreground'
-                      )}
-                      title={isToken ? `Special audience: ${TOKEN_LABEL[entry] ?? entry}` : `Role: ${entry}`}
-                    >
-                      {isToken ? (TOKEN_LABEL[entry] ?? entry) : entry}
-                    </span>
-                  )
-                })}
-              </div>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                onClick={() => onToggle(rule.id, !rule.isActive)}
-                className={cn('rounded p-1 transition-colors', rule.isActive ? 'text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20' : 'text-muted-foreground hover:bg-accent')}
-                title={rule.isActive ? 'Disable' : 'Enable'}
-              >
-                <Power className="h-3.5 w-3.5" />
-              </button>
-              <button onClick={() => onDelete(rule.id)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-red-600" title="Delete rule">
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-      ))}
-      {rules.length === 0 && (
-        <div className="rounded-lg border border-dashed border-border py-6 text-center">
-          <Bell className="mx-auto h-6 w-6 text-muted-foreground/40" />
-          <p className="mt-2 text-sm text-muted-foreground">{emptyMessage}</p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function AddRuleForm({ triggerOptions, availableRoles, newRule, setNewRule, onSubmit, onCancel, isPending, toggleChannel, toggleRole }: {
-  triggerOptions: readonly { value: string; label: string }[]
-  /** Live portfolio role names — replaces the old hardcoded Admin/Finance/Loan Officer list. */
-  availableRoles: string[]
-  newRule: { triggerType: string; daysOffset: number; channels: string[]; audienceRoles: string[] }
-  setNewRule: React.Dispatch<React.SetStateAction<typeof newRule>>
-  onSubmit: () => void
-  onCancel: () => void
-  isPending: boolean
-  toggleChannel: (list: string[], ch: string) => string[]
-  toggleRole: (list: string[], role: string) => string[]
-}) {
-  return (
-    <div className="rounded-lg border border-border bg-card p-4 space-y-4">
-      <h4 className="text-sm font-semibold">New reminder rule</h4>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">When</label>
-          <select
-            value={newRule.triggerType}
-            onChange={(e) => setNewRule((r) => ({ ...r, triggerType: e.target.value }))}
-            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-          >
-            {triggerOptions.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-          </select>
-        </div>
-        {!isOnTrigger(newRule.triggerType) && (
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Days</label>
-            <input type="number" min={1} max={30} value={newRule.daysOffset} onChange={(e) => setNewRule((r) => ({ ...r, daysOffset: parseInt(e.target.value) || 1 }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
-          </div>
-        )}
-      </div>
-      <div>
-        <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Channels</label>
-        <div className="flex flex-wrap gap-3">
-          {CHANNELS.map((ch) => (
-            <label key={ch} className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={newRule.channels.includes(ch)} onChange={() => setNewRule((r) => ({ ...r, channels: toggleChannel(r.channels, ch) }))} className="h-4 w-4 rounded border-input" />
-              <span className="text-sm">{ch === 'in_app' ? 'In-app' : ch.charAt(0).toUpperCase() + ch.slice(1)}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Notify (special audiences)</label>
-        <p className="mb-2 text-[11px] text-muted-foreground">
-          Tokens resolve at fire time. Use these so reminders work even when no roles exist yet.
-        </p>
-        <div className="space-y-1.5">
-          {AUDIENCE_TOKENS.map((token) => (
-            <label key={token.value} className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={newRule.audienceRoles.includes(token.value)}
-                onChange={() => setNewRule((r) => ({ ...r, audienceRoles: toggleRole(r.audienceRoles, token.value) }))}
-                className="mt-0.5 h-4 w-4 rounded border-input"
-              />
-              <span className="text-xs">
-                <span className="font-medium">{token.label}</span>
-                <span className="text-muted-foreground"> — {token.desc}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Notify (roles)</label>
-        <div className="flex flex-wrap gap-2">
-          {availableRoles.length === 0 ? (
-            <p className="text-xs text-muted-foreground italic">No custom roles configured yet — use a special audience above.</p>
-          ) : (
-            availableRoles.map((role) => (
-              <label key={role} className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" checked={newRule.audienceRoles.includes(role)} onChange={() => setNewRule((r) => ({ ...r, audienceRoles: toggleRole(r.audienceRoles, role) }))} className="h-4 w-4 rounded border-input" />
-                <span className="text-sm">{role}</span>
-              </label>
-            ))
-          )}
-        </div>
-      </div>
-
-      <div className="flex gap-2 pt-1">
-        <button onClick={onSubmit} disabled={newRule.channels.length === 0 || newRule.audienceRoles.length === 0 || isPending} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-          {isPending ? 'Adding...' : 'Add rule'}
-        </button>
-        <button onClick={onCancel} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">Cancel</button>
-      </div>
-    </div>
-  )
-}
-
-/* ─── Event Alerts Tab ─── */
-
-function EventAlertsTab({ portfolioId }: { portfolioId: string }) {
-  const queryClient = useQueryClient()
-  const portfolioRoles = usePortfolioRoleNames(portfolioId)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [editChannels, setEditChannels] = useState<string[]>([])
-  const [editRoles, setEditRoles] = useState<string[]>([])
-
-  const configQuery = useQuery({
-    queryKey: ['reminder-config', portfolioId],
-    queryFn: () => apiClient.get<ApiResponse<ReminderConfig>>(`/portfolios/${portfolioId}/reminders`).then((r) => r.data.data),
-  })
-
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['reminder-config', portfolioId] })
-  const eventAlerts = configQuery.data?.eventAlerts ?? []
-  const alertsByType = new Map(eventAlerts.map((a) => [a.triggerType, a]))
-
-  const createMutation = useMutation({
-    mutationFn: (data: { triggerType: string; daysOffset: number; channels: string[]; audienceRoles: string[] }) =>
-      apiClient.post(`/portfolios/${portfolioId}/reminders/rules`, data),
-    onSuccess: () => { invalidate(); toast.success('Alert enabled') },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to enable alert'),
-  })
-
-  const toggleMutation = useMutation({
-    mutationFn: ({ ruleId, isActive }: { ruleId: string; isActive: boolean }) =>
-      apiClient.patch(`/portfolios/${portfolioId}/reminders/rules/${ruleId}`, { isActive }),
-    onSuccess: () => { invalidate() },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update alert'),
-  })
-
-  const updateMutation = useMutation({
-    mutationFn: ({ ruleId, channels, audienceRoles }: { ruleId: string; channels: string[]; audienceRoles: string[] }) =>
-      apiClient.patch(`/portfolios/${portfolioId}/reminders/rules/${ruleId}`, { channels, audienceRoles }),
-    onSuccess: () => { invalidate(); setEditingId(null); toast.success('Alert updated') },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update alert'),
-  })
-
-  const toggleChannel = (list: string[], ch: string) =>
-    list.includes(ch) ? list.filter((c) => c !== ch) : [...list, ch]
-
-  const toggleRole = (list: string[], role: string) =>
-    list.includes(role) ? list.filter((r) => r !== role) : [...list, role]
-
-  if (configQuery.isLoading) return <p className="text-sm text-muted-foreground">Loading...</p>
-  if (configQuery.isError) return <p className="text-sm text-red-600">Failed to load event alert settings.</p>
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">Alerts</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Real-time, trigger-based notifications. Triggered when something happens in your portfolio such as loan created, lender added, approval needed.
-        </p>
-      </div>
-
-      <div className="space-y-2">
-        {EVENT_ALERT_TYPES.map((eventType) => {
-          const existing = alertsByType.get(eventType.value)
-          const isEnabled = existing?.isActive ?? false
-          const isEditing = editingId === (existing?.id ?? eventType.value)
-
-          return (
-            <div key={eventType.value} className={cn('rounded-lg border bg-card px-4 py-3 transition-opacity', existing && !isEnabled && 'opacity-50')}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground">{eventType.label}</p>
-                  <p className="text-xs text-muted-foreground">{eventType.desc}</p>
-                  {existing && !isEditing && (
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      {existing.channels.map((ch) => (
-                        <span key={ch} className="rounded bg-blue-100 dark:bg-blue-900/30 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400 uppercase">{ch.replace('_', '-')}</span>
-                      ))}
-                      <span className="text-[10px] text-muted-foreground mx-0.5">&rarr;</span>
-                      {existing.audienceRoles.map((entry) => {
-                        const isToken = entry.startsWith('@')
-                        return (
-                          <span
-                            key={entry}
-                            className={cn(
-                              'rounded px-1.5 py-0.5 text-[10px] font-medium',
-                              isToken
-                                ? 'bg-primary/10 text-primary border border-primary/20'
-                                : 'bg-muted text-muted-foreground'
-                            )}
-                          >
-                            {isToken ? (TOKEN_LABEL[entry] ?? entry) : entry}
-                          </span>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {existing ? (
-                    <>
-                      <button
-                        onClick={() => {
-                          if (isEditing) { setEditingId(null) } else { setEditingId(existing.id); setEditChannels(existing.channels); setEditRoles(existing.audienceRoles) }
-                        }}
-                        className="rounded px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-                      >
-                        {isEditing ? 'Cancel' : 'Edit'}
-                      </button>
-                      <button
-                        onClick={() => toggleMutation.mutate({ ruleId: existing.id, isActive: !existing.isActive })}
-                        className={cn('rounded p-1 transition-colors', isEnabled ? 'text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20' : 'text-muted-foreground hover:bg-accent')}
-                        title={isEnabled ? 'Disable' : 'Enable'}
-                      >
-                        <Power className="h-3.5 w-3.5" />
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      onClick={() => createMutation.mutate({ triggerType: eventType.value, daysOffset: 0, channels: ['email', 'in_app'], audienceRoles: ['@portfolio_owner'] })}
-                      className="rounded-md bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary hover:bg-primary/20"
-                    >
-                      Enable
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {isEditing && existing && (
-                <div className="mt-3 space-y-3 border-t border-border pt-3">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Channels</label>
-                    <div className="flex flex-wrap gap-3">
-                      {CHANNELS.map((ch) => (
-                        <label key={ch} className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={editChannels.includes(ch)} onChange={() => setEditChannels((c) => toggleChannel(c, ch))} className="h-4 w-4 rounded border-input" />
-                          <span className="text-sm">{ch === 'in_app' ? 'In-app' : ch.charAt(0).toUpperCase() + ch.slice(1)}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Notify (special audiences)</label>
-                    <div className="space-y-1.5">
-                      {AUDIENCE_TOKENS.map((token) => (
-                        <label key={token.value} className="flex items-start gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={editRoles.includes(token.value)}
-                            onChange={() => setEditRoles((r) => toggleRole(r, token.value))}
-                            className="mt-0.5 h-4 w-4 rounded border-input"
-                          />
-                          <span className="text-xs">
-                            <span className="font-medium">{token.label}</span>
-                            <span className="text-muted-foreground"> — {token.desc}</span>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Notify (roles)</label>
-                    <div className="flex flex-wrap gap-2">
-                      {portfolioRoles.length === 0 ? (
-                        <p className="text-xs text-muted-foreground italic">No custom roles configured yet — use a special audience above.</p>
-                      ) : (
-                        portfolioRoles.map((role) => (
-                          <label key={role} className="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" checked={editRoles.includes(role)} onChange={() => setEditRoles((r) => toggleRole(r, role))} className="h-4 w-4 rounded border-input" />
-                            <span className="text-sm">{role}</span>
-                          </label>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => updateMutation.mutate({ ruleId: existing.id, channels: editChannels, audienceRoles: editRoles })}
-                    disabled={editChannels.length === 0 || editRoles.length === 0 || updateMutation.isPending}
-                    className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                  >
-                    {updateMutation.isPending ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
-/* ─── Wrapper components ─── */
-
 /* ─── Roles & Permissions Tab ─── */
 
 interface RoleData {
@@ -2157,7 +1508,6 @@ interface ResourceSchema {
   actions: { key: string; label: string; description: string }[]
   fields: { key: string; label: string; description: string; defaultTier: string; isSensitive?: boolean }[]
 }
-
 
 const VISIBILITY_OPTIONS = {
   hidden: { label: 'Hidden', backendValue: 'hidden' },
@@ -2927,113 +2277,6 @@ function LoanLifecycleTab({ portfolioId }: { portfolioId: string }) {
   )
 }
 
-/* ─── Verdict Thresholds (deprecated — replaced by benchmark rate) ─── */
-
-function VerdictThresholdsSection({ portfolioId }: { portfolioId: string }) {
-  const queryClient = useQueryClient()
-  const [editing, setEditing] = useState(false)
-  const [form, setForm] = useState({ greenMaxRate: 6, greenMaxTenor: 12, amberMaxRate: 10, amberMaxTenor: 24 })
-
-  const query = useQuery({
-    queryKey: ['verdict-thresholds', portfolioId],
-    queryFn: () => apiClient.get<ApiResponse<{ greenMaxRate: number; greenMaxTenor: number; amberMaxRate: number; amberMaxTenor: number }>>(`/portfolios/${portfolioId}/verdict-thresholds`).then((r) => r.data.data),
-  })
-
-  const data = query.data
-
-  const saveMutation = useMutation({
-    mutationFn: (d: typeof form) => apiClient.patch(`/portfolios/${portfolioId}/verdict-thresholds`, d),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['verdict-thresholds', portfolioId] }); setEditing(false); toast.success('Thresholds updated') },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update'),
-  })
-
-  const startEdit = () => {
-    if (data) setForm({ greenMaxRate: data.greenMaxRate, greenMaxTenor: data.greenMaxTenor, amberMaxRate: data.amberMaxRate, amberMaxTenor: data.amberMaxTenor })
-    setEditing(true)
-  }
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">Loan Calculator Thresholds</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Define what's considered a favourable, cautious, or high-risk loan in the Loan Calculator's verdict. These thresholds determine the green/amber/red assessment based on effective interest rate and loan tenor.
-        </p>
-      </div>
-
-      <div className="rounded-lg border bg-card p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-medium">Risk assessment thresholds</p>
-          {!editing ? (
-            <button onClick={startEdit} className="text-xs text-primary hover:underline">Edit</button>
-          ) : (
-            <button onClick={() => setEditing(false)} className="text-xs text-muted-foreground hover:underline">Cancel</button>
-          )}
-        </div>
-
-        {!editing ? (
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <span className="h-3 w-3 rounded-full bg-green-500" />
-              <div>
-                <p className="text-sm font-medium text-green-700 dark:text-green-400">Favourable</p>
-                <p className="text-xs text-muted-foreground">Rate ≤ {data?.greenMaxRate ?? 6}% and tenor ≤ {data?.greenMaxTenor ?? 12} months</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="h-3 w-3 rounded-full bg-amber-500" />
-              <div>
-                <p className="text-sm font-medium text-amber-700 dark:text-amber-400">Cautious</p>
-                <p className="text-xs text-muted-foreground">Rate ≤ {data?.amberMaxRate ?? 10}% and tenor ≤ {data?.amberMaxTenor ?? 24} months</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="h-3 w-3 rounded-full bg-red-500" />
-              <div>
-                <p className="text-sm font-medium text-red-700 dark:text-red-400">High risk</p>
-                <p className="text-xs text-muted-foreground">Everything above the cautious threshold</p>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-md border border-green-200 dark:border-green-800 bg-green-50/50 dark:bg-green-900/10 p-3 space-y-2">
-                <p className="text-xs font-medium text-green-700 dark:text-green-400">Favourable (Green)</p>
-                <div>
-                  <label className="mb-1 block text-[11px] text-muted-foreground">Max rate (%)</label>
-                  <input type="number" step="0.5" min="0.1" max="50" value={form.greenMaxRate} onChange={(e) => setForm((f) => ({ ...f, greenMaxRate: parseFloat(e.target.value) || 0 }))} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] text-muted-foreground">Max tenor (months)</label>
-                  <input type="number" min="1" max="120" value={form.greenMaxTenor} onChange={(e) => setForm((f) => ({ ...f, greenMaxTenor: parseInt(e.target.value) || 1 }))} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-                </div>
-              </div>
-              <div className="rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-900/10 p-3 space-y-2">
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-400">Cautious (Amber)</p>
-                <div>
-                  <label className="mb-1 block text-[11px] text-muted-foreground">Max rate (%)</label>
-                  <input type="number" step="0.5" min="0.1" max="50" value={form.amberMaxRate} onChange={(e) => setForm((f) => ({ ...f, amberMaxRate: parseFloat(e.target.value) || 0 }))} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] text-muted-foreground">Max tenor (months)</label>
-                  <input type="number" min="1" max="120" value={form.amberMaxTenor} onChange={(e) => setForm((f) => ({ ...f, amberMaxTenor: parseInt(e.target.value) || 1 }))} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm" />
-                </div>
-              </div>
-            </div>
-            <button
-              onClick={() => saveMutation.mutate(form)}
-              disabled={saveMutation.isPending}
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {saveMutation.isPending ? 'Saving...' : 'Save thresholds'}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
 
 /* ─── Document Templates Tab ─── */
 
@@ -3398,7 +2641,7 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmar
         expenseAllocationRatio: parseFloat(expense) / 100,
         benchmarkRate: benchmark ? parseFloat(benchmark) : null,
       })
-      await fetchPortfolios()
+      await fetchPortfolios({ force: true })
       toast.success('Budget allocation updated')
       setEditing(false)
     } catch (err: any) {

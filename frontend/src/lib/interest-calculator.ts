@@ -237,7 +237,7 @@ export function calculateProductPreview(inputs: ProductPreviewInputs): LoanPrevi
 
 function calcPrincipalForPeriod(
   type: PrincipalPaymentType, originalPrincipal: number, balance: number,
-  periodRate: number, activePeriods: number, activePeriodNum: number,
+  periodRate: number, activePeriods: number, _activePeriodNum: number,
 ): number {
   switch (type) {
     case 'AMORTIZED': {

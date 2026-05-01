@@ -19,7 +19,7 @@ data class TaskRuleResponse(
     val loanStatusTrigger: String?,
     val taskTitle: String,
     val taskDescription: String?,
-    val assigneeRole: String,
+    val assigneeRole: String?,
     val priority: String,
     val category: String,
     val isActive: Boolean
@@ -32,7 +32,7 @@ data class CreateTaskRuleRequest(
     val loanStatusTrigger: String? = null,
     val taskTitle: String,
     val taskDescription: String? = null,
-    val assigneeRole: String = "Loan Officer",
+    val assigneeRole: String? = null,
     val priority: String = "MEDIUM",
     val category: String = "custom"
 )
@@ -110,6 +110,11 @@ class TaskAutomationService(
 
     /**
      * Seeds sensible default task automation rules for a new portfolio.
+     *
+     * Assignee is left null at seed time — the only role that exists at portfolio creation is
+     * the implicit Owner, who has god-mode and never needs an auto-assigned task. The Owner
+     * sets a real role on each rule once they've created custom roles. Until then, auto-tasks
+     * land unassigned and show up in the "Unassigned" task bucket.
      */
     fun seedDefaults(portfolio: Portfolio) {
         val rules = listOf(
@@ -119,7 +124,7 @@ class TaskAutomationService(
                 this.daysOffset = 14
                 this.taskTitle = "Follow up on upcoming repayment"
                 this.taskDescription = "Repayment is due in 14 days. Contact the lender to confirm payment arrangements."
-                this.assigneeRole = "Loan Officer"
+                this.assigneeRole = null
                 this.priority = "MEDIUM"
                 this.category = "repayment"
             },
@@ -129,7 +134,7 @@ class TaskAutomationService(
                 this.daysOffset = 0
                 this.taskTitle = "Complete lender onboarding"
                 this.taskDescription = "New lender added. Verify KYC documents, confirm contact details, and set up payment methods."
-                this.assigneeRole = "Loan Officer"
+                this.assigneeRole = null
                 this.priority = "HIGH"
                 this.category = "document"
             },
@@ -139,7 +144,7 @@ class TaskAutomationService(
                 this.daysOffset = 30
                 this.taskTitle = "Review loan for maturity"
                 this.taskDescription = "Loan matures in 30 days. Review outstanding balance, confirm final payment, and prepare closure documentation."
-                this.assigneeRole = "Loan Officer"
+                this.assigneeRole = null
                 this.priority = "HIGH"
                 this.category = "repayment"
             },
@@ -149,7 +154,7 @@ class TaskAutomationService(
                 this.cronDayOfMonth = 1
                 this.taskTitle = "Prepare monthly portfolio report"
                 this.taskDescription = "Generate and review the monthly portfolio performance report for the previous month."
-                this.assigneeRole = "Finance"
+                this.assigneeRole = null
                 this.priority = "MEDIUM"
                 this.category = "custom"
             },
@@ -159,7 +164,7 @@ class TaskAutomationService(
                 this.loanStatusTrigger = "CLOSED"
                 this.taskTitle = "Initiate default recovery process"
                 this.taskDescription = "Loan has been marked as defaulted. Review the account, contact the lender, and document recovery actions."
-                this.assigneeRole = "Admin"
+                this.assigneeRole = null
                 this.priority = "URGENT"
                 this.category = "custom"
             },

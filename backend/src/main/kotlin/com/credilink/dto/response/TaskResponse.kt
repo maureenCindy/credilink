@@ -57,4 +57,6 @@ data class TaskSummaryResponse(
     val myOpen: Long,
     val myInProgress: Long,
     val myOverdue: Long = 0,
+    /** Active leaf tasks assigned to the user (or unclaimed for their role) due on the local day. */
+    val myDueToday: Long = 0,
 )

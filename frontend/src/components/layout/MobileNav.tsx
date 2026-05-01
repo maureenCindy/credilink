@@ -17,7 +17,6 @@ export function MobileNav() {
   const [open, setOpen] = useState(false)
   const location = useLocation()
   const logout = useLogout()
-  const userRole = useAuthStore((s) => s.user?.role)
   const user = useAuthStore((s) => s.user)
   const tenantName = useAuthStore((s) => s.tenant?.name)
   const { isOwner, canAccess, isLoaded } = usePermissions()

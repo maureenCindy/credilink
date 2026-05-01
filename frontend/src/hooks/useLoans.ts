@@ -1,22 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { loansApi } from '@/api/loans.api'
+import { loansApi, type LoanListParams } from '@/api/loans.api'
 import { queryKeys } from '@/lib/query-keys'
 import { getErrorMessage } from '@/lib/api-error'
-
-interface LoanListParams {
-  page?: number
-  size?: number
-  search?: string
-  status?: string
-  sort?: string
-  investorId?: string
-}
 
 export function useLoans(params?: LoanListParams) {
   return useQuery({
     queryKey: queryKeys.loans.list(params as Record<string, unknown>),
     queryFn: () => loansApi.getAll(params).then((res) => res.data),
+    // Keep the previous page visible while paginating/filtering — without this, every change
+    // flashes the list to skeleton then back, which is jarring on a simple page change.
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -164,8 +158,8 @@ export function useCloseLoan() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ id, reason, note }: { id: string; reason?: string; note?: string }) =>
-      loansApi.close(id, { reason, note }),
+    mutationFn: ({ id, reason, note, refinancedByLoanId }: { id: string; reason?: string; note?: string; refinancedByLoanId?: string }) =>
+      loansApi.close(id, { reason, note, refinancedByLoanId }),
     onSuccess: (response) => {
       const loan = response.data.data
       queryClient.invalidateQueries({ queryKey: queryKeys.loans.detail(loan.id) })

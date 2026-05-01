@@ -10,14 +10,38 @@ import { useLenders } from '@/hooks/useLenders'
 import { useFieldVisibility } from '@mpofusindie/iam-react'
 import { useActiveLoanProducts } from '@/hooks/useLoanProducts'
 import { useActivePortfolio, usePortfolioCurrency } from '@/stores/portfolio.store'
-import { usersApi } from '@/api/users.api'
-import { queryKeys } from '@/lib/query-keys'
+import { usePermissions } from '@/providers/PermissionProvider'
+import { getErrorMessage } from '@/lib/api-error'
+import apiClient from '@/api/client'
+import type { PaginatedResponse } from '@/types/api.types'
 import { Check, ChevronLeft, Info } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
 import { inputClassName } from '@/lib/styles'
 import { cn } from '@/lib/utils'
 import type { LoanProduct, PaymentFrequency } from '@/types/loan-product.types'
 import type { InterestMethod, CompoundingFrequency, PrincipalPaymentType } from '@/types/loan-product.types'
+
+/**
+ * Empty input → undefined for `register({ setValueAs })`. Without this, react-hook-form's
+ * `valueAsNumber: true` coerces empty strings to 0 (because `Number('') === 0`), which
+ * (a) shows "0" sneaking back into the UI when the user clears a field, and
+ * (b) passes Zod's `.positive()` check vacuously — the user thinks they cleared the field
+ * but the form thinks they entered 0.
+ */
+function emptyToUndef(v: unknown): number | undefined {
+  if (v === '' || v == null) return undefined
+  const n = typeof v === 'number' ? v : Number(v)
+  return Number.isFinite(n) ? n : undefined
+}
+
+interface PortfolioMember {
+  userId: string
+  email: string
+  firstName: string
+  lastName: string
+  role: string
+  status: string
+}
 
 const STEPS_CREATE = [
   { label: 'Lender', subtitle: 'Step 1 of 4 — Select lender' },
@@ -81,27 +105,45 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   const [step, setStep] = useState(1)
   const portfolioCurrency = usePortfolioCurrency()
   const portfolio = useActivePortfolio()
+  const { can, isLoaded: permsLoaded } = usePermissions()
+  const requiredPerm = isEdit ? 'Edit' : 'Create'
+  const isAllowed = !permsLoaded ? null : can('loans', requiredPerm)
+
   const { data: loanProducts } = useActiveLoanProducts(portfolio?.id)
   const createLoan = useCreateLoan()
   const updateDraft = useUpdateDraftLoan()
   const { data: existingLoanData } = useLoan(editLoanId ?? '')
   const existingLoan = existingLoanData?.data
   const { data: lendersData, isLoading: lendersLoading } = useLenders({ size: 100 })
-  const { data: usersData } = useQuery({
-    queryKey: [...queryKeys.users.all, 'staff-list'],
-    queryFn: () => usersApi.getAll({ page: 0, size: 100 }).then((res) => res.data),
+
+  // Officer dropdown — limit to actual portfolio members so we don't surface staff who can't
+  // even access this portfolio. Pre-portfolio-RBAC, we listed every tenant user; that allowed
+  // assigning loans to people who'd then get a 403 on every loan-related action.
+  const { data: portfolioMembersData } = useQuery({
+    queryKey: ['portfolio-members', portfolio?.id, 'loan-assignment'],
+    queryFn: () => apiClient
+      .get<PaginatedResponse<PortfolioMember>>(`/portfolios/${portfolio!.id}/members`, { params: { page: 0, size: 200 } })
+      .then((r) => r.data.data),
+    enabled: !!portfolio?.id,
+    staleTime: 5 * 60 * 1000,
   })
 
   const lenders = lendersData?.data ?? []
   const staffUsers = useMemo(
-    () => (usersData?.data ?? []).filter((u) => u.role === 'OWNER' || u.role === 'STAFF'),
-    [usersData],
+    () => (portfolioMembersData ?? [])
+      .filter((m) => m.status === 'ACTIVE' || m.status === 'ACCEPTED')
+      .map((m) => ({ id: m.userId, firstName: m.firstName, lastName: m.lastName })),
+    [portfolioMembersData],
   )
 
   const {
-    register, handleSubmit, watch, trigger, setValue, reset, formState: { errors },
+    register, handleSubmit, watch, trigger, setValue, reset, formState: { errors, touchedFields, isSubmitted },
   } = useForm<CreateLoanFormData>({
     resolver: zodResolver(createLoanSchema),
+    // onTouched: validate after first blur, then re-validate on every change. This is the
+    // mode that gives users the "fix it as you type" feedback they expect — errors clear the
+    // moment input becomes valid instead of waiting for the next click on Next/Submit.
+    mode: 'onTouched',
     defaultValues: { currency: portfolioCurrency, rateFrequency: 'PA' },
   })
 
@@ -140,6 +182,16 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   const selectedProduct = loanProducts?.find((p) => p.id === watchAll.loanProductId)
   const computedPeriods = calcPeriods(watchAll.tenorMonths, watchAll.paymentFrequency)
   const currency = watchAll.currency || portfolioCurrency
+
+  // Show field errors only for fields the user has actually touched (or after attempted submit).
+  // Without this, schema-level cross-field validation populates errors on every required field
+  // the moment ONE field is touched, blasting red text across inputs the user hasn't visited.
+  const showError = (field: keyof CreateLoanFormData): string | undefined => {
+    const wasTouched = (touchedFields as Record<string, boolean | undefined>)[field as string]
+    if (!wasTouched && !isSubmitted) return undefined
+    const err = (errors as Record<string, { message?: string } | undefined>)[field as string]
+    return err?.message
+  }
 
   // Real-time product bounds validation
   const boundsErrors = useMemo(() => {
@@ -254,6 +306,21 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   const selectedLender = lenders.find((i) => i.id === watchAll.lenderId)
   const selectedOfficer = staffUsers.find((u) => u.id === watchAll.assignedOfficerId)
 
+  // Page-level permission gate. Backend rejects unauthorized creates with 403, but rendering
+  // the form to a user who can't submit it is a UX dead-end — show a clear deny screen and
+  // bounce them back to the list.
+  if (isAllowed === false) {
+    return (
+      <div className="rounded-2xl border bg-card p-8 text-center">
+        <p className="text-base font-semibold">You don't have permission to {isEdit ? 'edit' : 'create'} loans.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Ask your portfolio owner to grant the {isEdit ? '"Edit"' : '"Create"'} action on the loans entity.</p>
+        <Link to="/loans" className="mt-4 inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+          Back to Loans
+        </Link>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-0">
       {!onComplete && (
@@ -269,30 +336,42 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
           <p className="text-xs text-muted-foreground">{STEPS[step - 1].subtitle}</p>
         </div>
 
-        {/* Step Bar */}
-        <div className="flex items-center gap-0 border-b bg-card px-6 py-3.5">
+        {/* Step Bar — semantic ordered list with aria-current on the active step so screen
+            readers announce "Step X of N: Label" naturally without us inventing custom labels. */}
+        <ol
+          aria-label={`${isEdit ? 'Edit loan' : 'Create loan'} progress`}
+          className="flex items-center gap-0 border-b bg-card px-6 py-3.5"
+        >
           {STEPS.map((s, idx) => {
             const num = idx + 1
             const isDone = num < step
             const isCurrent = num === step
             return (
-              <div key={num} className="flex flex-1 items-center gap-2">
-                <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold transition-all ${isDone ? 'border border-emerald-100 bg-emerald-50 text-emerald-600 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-400' : isCurrent ? 'bg-primary text-primary-foreground shadow-[0_0_0_4px] shadow-primary/20' : 'border border-input bg-muted text-muted-foreground'}`}>
+              <li key={num} aria-current={isCurrent ? 'step' : undefined} className="flex flex-1 items-center gap-2">
+                <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold transition-all ${isDone ? 'border border-emerald-100 bg-emerald-50 text-emerald-600 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-400' : isCurrent ? 'bg-primary text-primary-foreground shadow-[0_0_0_4px] shadow-primary/20' : 'border border-input bg-muted text-muted-foreground'}`} aria-hidden="true">
                   {isDone ? <Check className="h-3.5 w-3.5" /> : num}
                 </div>
                 <span className={`text-[13px] font-medium transition-colors ${isDone ? 'text-muted-foreground' : isCurrent ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
-                  {s.label}
+                  <span className="sr-only">Step {num} of {TOTAL_STEPS}: </span>{s.label}{isDone ? ' (completed)' : isCurrent ? ' (current)' : ''}
                 </span>
                 {idx < STEPS.length - 1 && (
-                  <div className={`mx-2 h-0.5 max-w-[40px] flex-1 transition-colors ${isDone ? 'bg-emerald-500' : 'bg-border'}`} />
+                  <div className={`mx-2 h-0.5 max-w-[40px] flex-1 transition-colors ${isDone ? 'bg-emerald-500' : 'bg-border'}`} aria-hidden="true" />
                 )}
-              </div>
+              </li>
             )
           })}
-        </div>
+        </ol>
 
-        {/* Body */}
-        <div onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); goNext() } }}>
+        {/* Live region announces step transitions for screen-reader users — without this they
+            see content change but get no signal that they advanced. */}
+        <p role="status" aria-live="polite" className="sr-only">
+          {STEPS[step - 1].subtitle}
+        </p>
+
+        {/* Body. Previously had a global Enter→Next handler here; that broke textareas (Notes)
+            because Enter advanced steps instead of inserting a newline. Removed — users use
+            the explicit Next button or Tab+Enter on it. */}
+        <div>
           <div className="max-h-[60vh] overflow-y-auto p-6">
 
             {/* ── Step 1: Lender ── */}
@@ -306,7 +385,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                     <option value="">{lendersLoading ? 'Loading lenders...' : 'Select lender...'}</option>
                     {lenders.map((inv) => <LenderOption key={inv.id} lender={inv} />)}
                   </select>
-                  {errors.lenderId && <p className="text-sm text-destructive">{errors.lenderId.message}</p>}
+                  {showError('lenderId') && <p className="text-sm text-destructive">{showError('lenderId')}</p>}
                 </div>
                 <input type="hidden" {...register('currency')} />
               </div>
@@ -353,7 +432,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                       <option value="">Select...</option>
                       {INTEREST_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                     </select>
-                    {errors.interestMethod && <p className="text-sm text-destructive">{errors.interestMethod.message}</p>}
+                    {showError('interestMethod') && <p className="text-sm text-destructive">{showError('interestMethod')}</p>}
                   </div>
                   {watchAll.interestMethod === 'COMPOUND' && (
                     <div className="space-y-1.5">
@@ -371,7 +450,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   <div className="grid grid-cols-2 gap-3">
                     <div className="relative">
                       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">%</span>
-                      <input type="number" step="0.01" {...register('interestRate', { valueAsNumber: true })} className={cn(inputClass, 'pl-7')} placeholder="0.00" />
+                      <input type="number" step="0.01" {...register('interestRate', { setValueAs: emptyToUndef })} className={cn(inputClass, 'pl-7')} placeholder="0.00" />
                     </div>
                     <select {...register('rateFrequency')} className={inputClass}>
                       <option value="PA">Per Annum (PA)</option>
@@ -388,7 +467,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                         ? <p className="text-xs text-destructive">Exceeds maximum rate of {selectedProduct.maxRate}%</p>
                         : null
                   )}
-                  {errors.interestRate && <p className="text-sm text-destructive">{errors.interestRate.message}</p>}
+                  {showError('interestRate') && <p className="text-sm text-destructive">{showError('interestRate')}</p>}
                 </div>
 
                 {/* Repayment config */}
@@ -399,7 +478,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                       <option value="">Select...</option>
                       {availableFrequencies.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
                     </select>
-                    {errors.paymentFrequency && <p className="text-sm text-destructive">{errors.paymentFrequency.message}</p>}
+                    {showError('paymentFrequency') && <p className="text-sm text-destructive">{showError('paymentFrequency')}</p>}
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[13px] font-medium text-muted-foreground">Principal Payment Type <span className="text-destructive">*</span></label>
@@ -407,7 +486,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                       <option value="">Select...</option>
                       {PRINCIPAL_TYPES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
                     </select>
-                    {errors.principalPaymentType && <p className="text-sm text-destructive">{errors.principalPaymentType.message}</p>}
+                    {showError('principalPaymentType') && <p className="text-sm text-destructive">{showError('principalPaymentType')}</p>}
                   </div>
                 </div>
 
@@ -415,7 +494,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <label className="text-[13px] font-medium text-muted-foreground">Principal Amount <span className="text-destructive">*</span></label>
-                    <input type="number" step="0.01" {...register('principalAmount', { valueAsNumber: true })} className={inputClass} placeholder="0.00" />
+                    <input type="number" step="0.01" {...register('principalAmount', { setValueAs: emptyToUndef })} className={inputClass} placeholder="0.00" />
                     {selectedProduct?.minPrincipal && selectedProduct?.maxPrincipal && (
                       <p className="text-xs text-muted-foreground">{formatCurrency(selectedProduct.minPrincipal, currency, 0)} – {formatCurrency(selectedProduct.maxPrincipal, currency, 0)} allowed</p>
                     )}
@@ -426,11 +505,11 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                           ? <p className="text-xs text-destructive">Exceeds maximum of {formatCurrency(selectedProduct.maxPrincipal, currency, 0)}</p>
                           : null
                     )}
-                    {errors.principalAmount && <p className="text-sm text-destructive">{errors.principalAmount.message}</p>}
+                    {showError('principalAmount') && <p className="text-sm text-destructive">{showError('principalAmount')}</p>}
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[13px] font-medium text-muted-foreground">Loan Term (months) <span className="text-destructive">*</span></label>
-                    <input type="number" {...register('tenorMonths', { valueAsNumber: true })} className={inputClass} placeholder="12" />
+                    <input type="number" {...register('tenorMonths', { setValueAs: emptyToUndef })} className={inputClass} placeholder="12" />
                     {selectedProduct?.minTenor && selectedProduct?.maxTenor && (
                       <p className="text-xs text-muted-foreground">{selectedProduct.minTenor}–{selectedProduct.maxTenor} months allowed</p>
                     )}
@@ -446,7 +525,7 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                         → {computedPeriods} {watchAll.paymentFrequency === 'BULLET' ? 'payment' : `${watchAll.paymentFrequency.replace(/_/g, ' ').toLowerCase()} payments`}
                       </p>
                     )}
-                    {errors.tenorMonths && <p className="text-sm text-destructive">{errors.tenorMonths.message}</p>}
+                    {showError('tenorMonths') && <p className="text-sm text-destructive">{showError('tenorMonths')}</p>}
                   </div>
                 </div>
 
@@ -530,8 +609,22 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
                   type="button"
                   disabled={createLoan.isPending || updateDraft.isPending}
                   onClick={handleSubmit(onSubmit, (errs) => {
-                    const first = Object.values(errs)[0] as { message?: string } | undefined
-                    toast.error(first?.message || 'Please fix the highlighted fields before saving')
+                    // Map each field to the step that owns it so the toast can route the user
+                    // back to the right place. Without this, a missing principalAmount on the
+                    // Review step just toasted "must be positive" with no hint where to fix it.
+                    const fieldToStep: Record<string, number> = {
+                      lenderId: isEdit ? -1 : 1,
+                      interestMethod: isEdit ? 1 : 2, principalAmount: isEdit ? 1 : 2,
+                      interestRate: isEdit ? 1 : 2, tenorMonths: isEdit ? 1 : 2,
+                      paymentFrequency: isEdit ? 1 : 2, principalPaymentType: isEdit ? 1 : 2,
+                      compoundingFrequency: isEdit ? 1 : 2, currency: isEdit ? 1 : 2,
+                      assignedOfficerId: isEdit ? 2 : 3, notes: isEdit ? 2 : 3,
+                    }
+                    const firstField = Object.keys(errs)[0]
+                    const firstError = errs[firstField as keyof typeof errs] as { message?: string } | undefined
+                    const targetStep = fieldToStep[firstField] ?? step
+                    if (targetStep > 0 && targetStep !== step) setStep(targetStep)
+                    toast.error(firstError?.message || 'Please fix the highlighted fields before saving')
                     // eslint-disable-next-line no-console
                     console.warn('Loan form validation errors:', errs)
                   })}
@@ -544,9 +637,8 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
           </div>
 
           {(createLoan.isError || updateDraft.isError) && (
-            <div className="border-t border-red-200 bg-red-50 px-6 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-              {((createLoan.error || updateDraft.error) as any)?.response?.data?.message
-                ?? `Failed to ${isEdit ? 'save changes' : 'create loan'}. Please try again.`}
+            <div role="alert" className="border-t border-red-200 bg-red-50 px-6 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+              {getErrorMessage(createLoan.error || updateDraft.error, `Failed to ${isEdit ? 'save changes' : 'create loan'}. Please try again.`)}
             </div>
           )}
         </div>
@@ -555,11 +647,11 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
   )
 }
 
-function ReviewField({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+function ReviewField({ label, value }: { label: string; value: string }) {
   return (
-    <div className={`rounded-md border p-3 ${highlight ? 'border-primary/30 bg-primary/5' : 'border-input bg-muted/50'}`}>
+    <div className="rounded-md border border-input bg-muted/50 p-3">
       <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className={`mt-0.5 font-semibold ${highlight ? 'text-xl tracking-tight text-primary' : 'text-[15px]'}`}>{value}</p>
+      <p className="mt-0.5 text-[15px] font-semibold">{value}</p>
     </div>
   )
 }

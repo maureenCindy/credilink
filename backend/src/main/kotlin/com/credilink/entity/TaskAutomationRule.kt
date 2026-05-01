@@ -34,8 +34,12 @@ class TaskAutomationRule {
     @Column(name = "task_description", columnDefinition = "TEXT")
     var taskDescription: String? = null
 
-    @Column(name = "assignee_role", nullable = false, length = 50)
-    var assigneeRole: String = "Loan Officer"
+    /**
+     * Nullable so role-delete cascade can clear it (Owner reassigns when re-editing the rule).
+     * RuleBasedScheduler treats null as "unassigned" — task is created but assignedTo stays null.
+     */
+    @Column(name = "assignee_role", length = 50)
+    var assigneeRole: String? = null
 
     @Column(name = "priority", nullable = false, length = 20)
     var priority: String = "MEDIUM"

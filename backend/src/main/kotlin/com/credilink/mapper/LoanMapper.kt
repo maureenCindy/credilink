@@ -48,6 +48,7 @@ fun Loan.toResponse(
         status = status.name,
         riskState = riskState.name,
         closureReason = closureReason?.name,
+        refinancedByLoanId = refinancedByLoanId?.toString(),
         documentState = documentState,
         assetClass = null,
         notes = masker.hide(e, "full", notes),

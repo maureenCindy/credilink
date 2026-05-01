@@ -1,13 +1,10 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
-import { useAuthStore } from '@/stores/auth.store'
 import { useAdminDashboard } from '@/hooks/useDashboard'
 import { cn } from '@/lib/utils'
 import {
   type InterestModel,
   type RateFrequency,
-  type LoanPreviewInputs,
   type LoanPreviewResult,
-  type ProductPreviewInputs,
   type PortfolioImpact,
   type ExistingLoan,
   type VerdictLevel,
@@ -24,14 +21,11 @@ import { useActiveLoanProducts } from '@/hooks/useLoanProducts'
 import type { PaymentFrequency, PrincipalPaymentType } from '@/types/loan-product.types'
 import { loansApi, type LoanPreviewApiResponse } from '@/api/loans.api'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Info, AlertTriangle, Plus } from 'lucide-react'
 import { AxiosError } from 'axios'
-import apiClient from '@/api/client'
 import { useActivePortfolio, usePortfolioCurrency } from '@/stores/portfolio.store'
 import { useLenders } from '@/hooks/useLenders'
 import { formatCurrency } from '@/lib/format'
-import type { ApiResponse } from '@/types/api.types'
 
 // ── Formatting helpers ──
 
@@ -58,18 +52,6 @@ function addMonths(dateStr: string, months: number): string {
 }
 
 // ── Model info ──
-
-const MODELS: { value: InterestModel; title: string; sub: string }[] = [
-  { value: 'COMPOUNDED_BULLET', title: 'Compounded bullet', sub: 'Interest compounds, lump sum at maturity' },
-  { value: 'NON_COMPOUND_MONTHLY', title: 'Non-compound monthly', sub: 'Simple interest, paid periodically' },
-  { value: 'NON_COMPOUND_BULLET', title: 'Non-compound bullet', sub: 'Simple interest, lump sum at maturity' },
-]
-
-const MODEL_HINTS: Record<InterestModel, string> = {
-  COMPOUNDED_BULLET: 'With a compounded bullet loan, interest compounds monthly. The full maturity amount (principal + compounded interest) is repaid in equal instalments across the repayment periods.',
-  NON_COMPOUND_MONTHLY: 'With non-compound monthly interest, simple interest is applied monthly. Interest payments may be made periodically with principal returned at maturity.',
-  NON_COMPOUND_BULLET: 'With a non-compound bullet loan, simple interest is calculated for the full term. The entire amount (principal + interest) is repaid in equal instalments at maturity.',
-}
 
 const QUICK_AMOUNTS = [10_000, 25_000, 50_000, 100_000, 250_000]
 
@@ -124,10 +106,7 @@ function apiResponseToUnified(apiRes: LoanPreviewApiResponse): UnifiedPreview {
 // ── Main component ──
 
 export default function LoanPreviewCalculatorPage() {
-  const userRole = useAuthStore((s) => s.user?.role)
-
-  // Calculator available to all authenticated users
-
+  // Calculator available to all authenticated users — no role gating.
   return <CalculatorContent />
 }
 
@@ -147,13 +126,18 @@ function CalculatorContent() {
   const [selectedLenderId, setSelectedLenderId] = useState<string | null>(null)
 
   // Input state
-  const [model, setModel] = useState<InterestModel>('COMPOUNDED_BULLET')
+  // Legacy interest-model selector was removed when the product engine landed; keep the value
+  // as a constant default so existing calculation code paths continue to read it without a
+  // refactor. Drop along with the legacy fallback once all loans are product-based.
+  const model: InterestModel = 'COMPOUNDED_BULLET'
   const [principal, setPrincipal] = useState(50_000)
   const [rateValue, setRateValue] = useState(6)
   const [rateFreq, setRateFreq] = useState<RateFrequency>('PA')
   const [disbDate, setDisbDate] = useState(todayStr)
   const [matDate, setMatDate] = useState(() => addMonths(todayStr(), 12))
-  const [periods, setPeriods] = useState(12)
+  // Periods are derived from tenor below; the explicit setter was removed when the wizard
+  // started computing tenor → periods directly. Constant default kept for downstream reads.
+  const periods: number = 12
 
   // New product engine fields
   const [interestMethod, setInterestMethod] = useState<'SIMPLE' | 'COMPOUND'>('SIMPLE')

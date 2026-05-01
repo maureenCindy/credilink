@@ -9,6 +9,7 @@ import com.credilink.entity.Task
 import com.credilink.entity.TaskReminder
 import com.credilink.enums.AuditAction
 import com.credilink.enums.NotificationChannel
+import com.credilink.enums.NotificationEventType
 import com.credilink.enums.NotificationType
 import com.credilink.enums.TaskClosureReason
 import com.credilink.enums.TaskCategory
@@ -50,7 +51,8 @@ class TaskService(
     private val tenantRepository: TenantRepository,
     private val portfolioMemberRepository: com.credilink.repository.PortfolioMemberRepository,
     private val lenderPaymentMethodService: LenderPaymentMethodService,
-    private val taskStatusHistoryService: TaskStatusHistoryService
+    private val taskStatusHistoryService: TaskStatusHistoryService,
+    private val notificationEventPublisher: NotificationEventPublisher,
 ) {
 
     @Transactional(readOnly = true)
@@ -173,6 +175,25 @@ class TaskService(
             entityId = saved.id,
             description = "Created task: ${saved.title}"
         )
+
+        // Subscription-based notifications. Direct notify above is unconditional + targeted at
+        // the assignee; this opens the door for an Owner subscribed to TASK_CREATED to also
+        // get a heads-up. Portfolio context resolves via loan.portfolio.id (custom tasks with
+        // no loan don't fire — they're rare and don't have a clear portfolio scope anyway).
+        val portfolioId = saved.loanId?.let { loanRepository.findById(it).orElse(null)?.portfolio?.id }
+        if (portfolioId != null) {
+            val taskEvent = if (saved.assignedTo != null) NotificationEventType.TASK_ASSIGNED else NotificationEventType.TASK_CREATED
+            notificationEventPublisher.publish(
+                tenantId = tenantId,
+                portfolioId = portfolioId,
+                eventType = taskEvent,
+                title = "Task created: ${saved.title}",
+                message = if (loanCode != null) "New task on loan $loanCode." else "New task.",
+                referenceType = "Task",
+                referenceId = saved.id,
+                taskAssignedTo = saved.assignedTo,
+            )
+        }
 
         return enrichTaskResponse(saved)
     }
@@ -362,6 +383,24 @@ class TaskService(
             description = "Changed status of '${saved.title}' from $oldStatus to $newStatus$reasonLabel$noteLabel"
         )
 
+        // Subscription notification on completion. Auto-loan-closed cascades complete a lot of
+        // tasks at once — silent is fine there since the loan-closed event already fires.
+        if (newStatus == TaskStatus.COMPLETED && oldStatus != TaskStatus.COMPLETED) {
+            val portfolioId = saved.loanId?.let { loanRepository.findById(it).orElse(null)?.portfolio?.id }
+            if (portfolioId != null) {
+                notificationEventPublisher.publish(
+                    tenantId = tenantId,
+                    portfolioId = portfolioId,
+                    eventType = NotificationEventType.TASK_COMPLETED,
+                    title = "Task completed: ${saved.title}",
+                    message = "Marked complete by user.",
+                    referenceType = "Task",
+                    referenceId = saved.id,
+                    taskAssignedTo = saved.assignedTo,
+                )
+            }
+        }
+
         return enrichTaskResponse(saved)
     }
 
@@ -381,10 +420,15 @@ class TaskService(
         )
     }
 
+    /**
+     * @param today the local "today" the caller wants overdue/due-today computed against.
+     * Pass `AnalyticsHelpers.todayIn(portfolio.timezone)` from the controller — this keeps the
+     * SQL clock-aware so a user near midnight in a non-server TZ doesn't see a task pop into
+     * "overdue" a day early or vanish from "due today" prematurely.
+     */
     @Transactional(readOnly = true)
-    fun getTaskSummary(tenantId: UUID, userId: UUID, userRole: String? = null): TaskSummaryResponse {
+    fun getTaskSummary(tenantId: UUID, userId: UUID, userRole: String? = null, today: LocalDate = LocalDate.now()): TaskSummaryResponse {
         // Use leaf-task counts to exclude parent/container tasks from dashboard metrics
-        val today = LocalDate.now()
         val openStatuses = listOf(TaskStatus.OPEN, TaskStatus.IN_PROGRESS)
         // totalAll must match the task list page's "All" pill, which shows top-level tasks
         // (parentTaskId IS NULL). Leaf-counting it would over-count sub-tasks while skipping
@@ -402,6 +446,7 @@ class TaskService(
         var myOpen = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.OPEN)
         var myInProgress = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatus(userId, tenantId, TaskStatus.IN_PROGRESS)
         var myOverdue = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatusInAndDueDateBefore(userId, tenantId, openStatuses, today)
+        var myDueToday = taskRepository.countLeafTasksByAssignedToAndTenantIdAndStatusInAndDueDate(userId, tenantId, openStatuses, today)
 
         // Role-tagged tasks count toward "my" totals only while still unclaimed (assignedTo IS NULL).
         // Once someone claims a role-tagged task, it leaves every other role member's queue —
@@ -410,6 +455,7 @@ class TaskService(
             myOpen += taskRepository.countLeafTasksByAssignedRoleUnclaimedAndTenantIdAndStatus(userRole, tenantId, TaskStatus.OPEN)
             myInProgress += taskRepository.countLeafTasksByAssignedRoleUnclaimedAndTenantIdAndStatus(userRole, tenantId, TaskStatus.IN_PROGRESS)
             myOverdue += taskRepository.countLeafTasksByAssignedRoleUnclaimedAndTenantIdAndStatusInAndDueDateBefore(userRole, tenantId, openStatuses, today)
+            myDueToday += taskRepository.countLeafTasksByAssignedRoleUnclaimedAndTenantIdAndStatusInAndDueDate(userRole, tenantId, openStatuses, today)
         }
 
         return TaskSummaryResponse(
@@ -423,6 +469,7 @@ class TaskService(
             myOpen = myOpen,
             myInProgress = myInProgress,
             myOverdue = myOverdue,
+            myDueToday = myDueToday,
         )
     }
 

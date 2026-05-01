@@ -50,6 +50,11 @@ class NotificationScheduler(
     @SchedulerLock(name = "activatePendingTasks", lockAtMostFor = "10m", lockAtLeastFor = "1m")
     @Transactional
     fun activatePendingTasks() {
+        // Server "today" is acceptable here: this method only activates tasks within a
+        // reminderDaysBefore *window*, not on a single calendar day, so a few-hour boundary
+        // mismatch in timezone-distant tenants doesn't materially affect activation timing.
+        // Per-portfolio timezone resolution would require iterating portfolios + an extra
+        // query per portfolio — not worth the cost for window-based activation.
         val today = LocalDate.now()
         val tenants = tenantRepository.findAll()
 
@@ -91,11 +96,15 @@ class NotificationScheduler(
     @Scheduled(cron = "0 0 8 * * *")
     @SchedulerLock(name = "sendRepaymentReminders", lockAtMostFor = "10m", lockAtLeastFor = "1m")
     fun sendRepaymentReminders() {
-        val today = LocalDate.now()
-        val threeDaysFromNow = today.plusDays(3)
+        // Use a generous server-side window to fetch candidates (covers any feasible portfolio
+        // timezone offset). Per-loan filtering below applies the portfolio's local "today" so a
+        // user in UTC+12 doesn't see reminders fire one calendar day off.
+        val now = LocalDate.now()
+        val fetchFloor = now.minusDays(1)
+        val fetchCeiling = now.plusDays(4)
 
         val upcoming = repaymentScheduleRepository.findByDueDateBetweenAndStatus(
-            today, threeDaysFromNow, RepaymentStatus.PENDING
+            fetchFloor, fetchCeiling, RepaymentStatus.PENDING
         )
 
         log.info("Found {} upcoming repayments for reminder", upcoming.size)
@@ -105,7 +114,12 @@ class NotificationScheduler(
                 val loan = repayment.loan ?: continue
                 val lender = loan.lender ?: continue
                 val tenantId = loan.tenantId ?: continue
-                val offsetDays = ChronoUnit.DAYS.between(today, repayment.dueDate).toInt()
+                // Anchor the 0..3-day window in the loan's portfolio timezone. Without this
+                // a user east of UTC could miss the reminder that should fire on their day-2.
+                val today = com.credilink.util.AnalyticsHelpers.todayIn(loan.portfolio?.timezone)
+                val due = repayment.dueDate ?: continue
+                if (due.isBefore(today) || due.isAfter(today.plusDays(3))) continue
+                val offsetDays = ChronoUnit.DAYS.between(today, due).toInt()
                 if (hasSubscriptionOverride(loan.portfolio?.id, tenantId, NotificationEventType.REPAYMENT_DUE_SOON, offsetDays)) {
                     continue
                 }
@@ -147,10 +161,14 @@ class NotificationScheduler(
     @Scheduled(cron = "0 0 9 * * *")
     @SchedulerLock(name = "sendOverdueAlerts", lockAtMostFor = "10m", lockAtLeastFor = "1m")
     fun sendOverdueAlerts() {
-        val today = LocalDate.now()
+        // Same shape as sendRepaymentReminders: fetch with a generous window then re-filter
+        // per loan using the portfolio's local "today" so timezone-distant users see the alert
+        // on the right calendar day.
+        val now = LocalDate.now()
+        val fetchCeiling = now.plusDays(1)
 
         val overdue = repaymentScheduleRepository.findByDueDateBeforeAndStatus(
-            today, RepaymentStatus.PENDING
+            fetchCeiling, RepaymentStatus.PENDING
         )
 
         log.info("Found {} overdue repayments for alert", overdue.size)
@@ -160,7 +178,12 @@ class NotificationScheduler(
                 val loan = repayment.loan ?: continue
                 val lender = loan.lender ?: continue
                 val tenantId = loan.tenantId ?: continue
-                val offsetDays = ChronoUnit.DAYS.between(repayment.dueDate, today).toInt()
+                val today = com.credilink.util.AnalyticsHelpers.todayIn(loan.portfolio?.timezone)
+                val due = repayment.dueDate ?: continue
+                // Skip if not yet overdue in the portfolio's local time — the wider fetch may
+                // have included tomorrow-due rows for portfolios where it's still today.
+                if (!due.isBefore(today)) continue
+                val offsetDays = ChronoUnit.DAYS.between(due, today).toInt()
                 val subscriptionHandlesOverdue = hasSubscriptionOverride(
                     loan.portfolio?.id,
                     tenantId,

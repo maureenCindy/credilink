@@ -123,6 +123,8 @@ class LoanApprovalService(
             message = "${portfolio.requiredApprovers} approver(s) needed before activation.",
             referenceType = "Loan",
             referenceId = loan.id,
+            loanCreatedBy = loan.createdBy,
+            loanAssignedTo = loan.assignedTo,
         )
         return getApprovals(loanId, tenantId)
     }
@@ -232,6 +234,8 @@ class LoanApprovalService(
                         message = "All ${portfolio.requiredApprovers} required approver(s) have signed off — ready to activate.",
                         referenceType = "Loan",
                         referenceId = loan.id,
+                        loanCreatedBy = loan.createdBy,
+                        loanAssignedTo = loan.assignedTo,
                     )
                 }
             }
@@ -244,6 +248,8 @@ class LoanApprovalService(
                     message = comment?.takeIf { it.isNotBlank() } ?: "No reason provided.",
                     referenceType = "Loan",
                     referenceId = loan.id,
+                    loanCreatedBy = loan.createdBy,
+                    loanAssignedTo = loan.assignedTo,
                 )
             }
         }

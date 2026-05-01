@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { X, Calendar, AlertCircle } from 'lucide-react'
 import { useActivateLoan } from '@/hooks/useLoans'
-import { calculateLoanPreview, calculateProductPreview, periodsFromTenor, type InterestModel, type RateFrequency, type ProductPreviewInputs } from '@/lib/interest-calculator'
+import { calculateLoanPreview, calculateProductPreview, type InterestModel, type RateFrequency } from '@/lib/interest-calculator'
 import type { PaymentFrequency, PrincipalPaymentType } from '@/types/loan-product.types'
 import type { Loan } from '@/types/loan.types'
 

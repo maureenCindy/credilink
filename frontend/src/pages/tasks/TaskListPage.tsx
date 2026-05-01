@@ -1,5 +1,5 @@
 import { useState, useEffect, useDeferredValue } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useTasks, useMyTasks, useTaskSummary, useUpdateTaskStatus } from '@/hooks/useTasks'
 import { usePermissions } from '@/providers/PermissionProvider'
@@ -86,18 +86,55 @@ function daysUntilDue(dateStr?: string): { text: string; color: string } | null 
   return { text: `${days}d left`, color: 'text-muted-foreground' }
 }
 
+/**
+ * Map dashboard tile click-throughs (?filter=mine|overdue|unassigned|completed) to the page's
+ * internal filter state. Anything else is treated as no preference and hands control back to
+ * the smart-default effect.
+ */
+function filterFromQueryParam(raw: string | null): FilterValue | null {
+  switch (raw?.toLowerCase()) {
+    case 'mine': return 'MY'
+    case 'overdue': return 'OVERDUE'
+    case 'unassigned': return 'UNASSIGNED'
+    case 'completed': return 'COMPLETED'
+    case 'all': return ''
+    default: return null
+  }
+}
+
 export default function TaskListPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [page, setPage] = useState(0)
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<FilterValue | null>(null)
+  // Seed from URL so deep-links from the dashboard land on the right pill. Falls back to null
+  // (smart-default effect kicks in) when the param is missing or unrecognised.
+  const [filter, setFilter] = useState<FilterValue | null>(() => filterFromQueryParam(searchParams.get('filter')))
   const [sort, setSort] = useState('')
   const [category, setCategory] = useState('')
-  const [showCreateForm, setShowCreateForm] = useState(false)
+  // ?new=1 opens the create modal on mount (deep link from the dashboard's Quick Actions).
+  // Gated behind canCreate further down — if the user lacks the permission, the param is ignored.
+  const [showCreateForm, setShowCreateForm] = useState(() => searchParams.get('new') === '1')
   const deferredSearch = useDeferredValue(search)
 
   const { can } = usePermissions()
   const canCreate = can('tasks', 'Create')
+
+  // Strip ?new=1 once handled so a refresh doesn't reopen the modal, and so the back button
+  // doesn't bounce between modal-open and modal-closed states. Filter param stays so reload
+  // preserves the current pill.
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      const next = new URLSearchParams(searchParams)
+      next.delete('new')
+      navigate({ search: next.toString() }, { replace: true })
+    }
+  }, [searchParams, navigate])
+
+  // Honour permissions: if the user can't create tasks, ignore a deep-linked ?new=1.
+  useEffect(() => {
+    if (showCreateForm && !canCreate) setShowCreateForm(false)
+  }, [showCreateForm, canCreate])
 
   const { data: summaryData } = useTaskSummary()
   const summary = summaryData?.data
