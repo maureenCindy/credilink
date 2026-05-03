@@ -5,6 +5,17 @@ spring:
   main:
     allow-bean-definition-overriding: true
 
+  # Upload caps. Keep these in sync with MAX_DOCUMENT_BYTES (10 MB documents) and
+  # MAX_BULK_IMPORT_BYTES (20 MB CSV/XLSX imports) in util/FileUploadLimits.kt — the
+  # service-level check provides the friendly error message; these framework limits
+  # protect the server from OOM on multi-GB uploads. max-file-size is the highest of
+  # any single-file cap; max-request-size is generously larger so a multi-file drop
+  # doesn't 413 mid-batch.
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 60MB
+
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/repayintel}
     username: ${DATABASE_USERNAME:}

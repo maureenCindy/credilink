@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { checkFileSize } from '@/lib/uploadLimits'
 import { useTaskAttachments, useUploadTaskAttachment, useDeleteTaskAttachment, downloadTaskAttachment } from '@/hooks/useTasks'
 import { useAuthStore } from '@/stores/auth.store'
 import { Paperclip, Download, Trash2, Upload } from 'lucide-react'
@@ -40,10 +41,10 @@ export function TaskAttachments({ taskId }: TaskAttachmentsProps) {
 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
-    if (file) {
+    if (file && checkFileSize(file)) {
       uploadAttachment.mutate({ taskId, file })
-      if (fileInputRef.current) fileInputRef.current.value = ''
     }
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   if (isLoading) {

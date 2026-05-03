@@ -5,6 +5,38 @@ import { calculateLoanPreview, calculateProductPreview, type InterestModel, type
 import type { PaymentFrequency, PrincipalPaymentType } from '@/types/loan-product.types'
 import type { Loan } from '@/types/loan.types'
 
+// Snapshot fields are JSONB so they come through as Record<string, unknown>; this narrows
+// once at the read site so the preview gets the real configured values rather than the
+// previously-hardcoded SIMPLE/AMORTIZED defaults (which silently diverged from the schedule
+// the backend actually generated at activation).
+type InterestMethod = 'SIMPLE' | 'COMPOUND'
+type CompoundingFrequency = 'MONTHLY' | 'QUARTERLY' | 'YEARLY'
+
+function readSnapshotValue<T extends string>(
+  snap: Record<string, unknown> | undefined,
+  key: string,
+): T | undefined {
+  const v = snap?.[key]
+  return typeof v === 'string' ? (v as T) : undefined
+}
+
+const PRINCIPAL_TYPE_LABELS: Record<PrincipalPaymentType, string> = {
+  AMORTIZED: 'Amortized',
+  EQUAL_PRINCIPAL: 'Equal principal',
+  INTEREST_ONLY: 'Interest-only',
+  BULLET: 'Lump sum at maturity',
+}
+
+const FREQUENCY_LABELS: Record<PaymentFrequency, { adj: string; noun: string }> = {
+  WEEKLY:        { adj: 'Weekly',         noun: 'weekly payments' },
+  BI_WEEKLY:     { adj: 'Bi-weekly',      noun: 'bi-weekly payments' },
+  MONTHLY:       { adj: 'Monthly',        noun: 'monthly payments' },
+  QUARTERLY:     { adj: 'Quarterly',      noun: 'quarterly payments' },
+  SEMI_ANNUALLY: { adj: 'Semi-annual',    noun: 'semi-annual payments' },
+  ANNUALLY:      { adj: 'Annual',         noun: 'annual payments' },
+  BULLET:        { adj: 'One-time',       noun: 'lump-sum payment at maturity' },
+}
+
 interface ActivateLoanModalProps {
   loan: Loan
   onClose: () => void
@@ -27,27 +59,38 @@ export function ActivateLoanModal({ loan, onClose }: ActivateLoanModalProps) {
     return null
   }, [disbursementDate, maturityDate])
 
+  // Pull the configured values out of the JSONB snapshots once. These are what the backend
+  // will use to generate the schedule at activation time, so the preview must match.
+  const interestMethod = readSnapshotValue<InterestMethod>(loan.interestModelSnapshot, 'interestMethod')
+  const compoundingFrequency = readSnapshotValue<CompoundingFrequency>(loan.interestModelSnapshot, 'compoundingFrequency')
+  const principalPaymentType = readSnapshotValue<PrincipalPaymentType>(loan.repaymentModelSnapshot, 'principalPaymentType')
+  const paymentFrequency = (loan.paymentFrequency as PaymentFrequency | undefined)
+  const rateFrequency = (loan.rateFrequency ?? 'PA') as RateFrequency
+  const isProductBased = !!(paymentFrequency && loan.loanProductId)
+
   // Preview schedule with the selected dates
   const preview = useMemo(() => {
     if (!disbursementDate || !maturityDate || dateError) return null
     try {
       const rateDecimal = parseFloat(loan.interestRate) / 100
-      const rateFreq = (loan.rateFrequency ?? 'PA') as RateFrequency
       const tenorDays = Math.round((new Date(maturityDate).getTime() - new Date(disbursementDate).getTime()) / (1000 * 60 * 60 * 24))
       const tenorMonths = tenorDays / 30.4375
 
-      // Use product engine if loan has product-based fields
-      if (loan.paymentFrequency && loan.loanProductId) {
+      // Product engine — feed the actual snapshot values. Falling back to SIMPLE/AMORTIZED
+      // when a snapshot field is missing is safe (legacy loans without snapshots use the
+      // legacy path below), but the values should normally be present for product-based loans.
+      if (isProductBased && paymentFrequency) {
         return calculateProductPreview({
           principal: parseFloat(loan.principalAmount),
           rate: rateDecimal,
-          rateFrequency: rateFreq,
+          rateFrequency,
           disbursementDate,
           maturityDate,
           tenorMonths,
-          interestMethod: 'SIMPLE', // will be overridden by snapshot at activation
-          paymentFrequency: loan.paymentFrequency as PaymentFrequency,
-          principalPaymentType: 'AMORTIZED' as PrincipalPaymentType,
+          interestMethod: interestMethod ?? 'SIMPLE',
+          compoundingFrequency,
+          paymentFrequency,
+          principalPaymentType: principalPaymentType ?? 'AMORTIZED',
         })
       }
 
@@ -56,7 +99,7 @@ export function ActivateLoanModal({ loan, onClose }: ActivateLoanModalProps) {
         interestModel: loan.interestModel as InterestModel,
         principal: parseFloat(loan.principalAmount),
         rate: rateDecimal,
-        rateFrequency: rateFreq,
+        rateFrequency,
         disbursementDate,
         maturityDate,
         repaymentPeriods: loan.repaymentPeriods ?? 12,
@@ -64,7 +107,10 @@ export function ActivateLoanModal({ loan, onClose }: ActivateLoanModalProps) {
     } catch {
       return null
     }
-  }, [disbursementDate, maturityDate, loan, dateError])
+  }, [
+    disbursementDate, maturityDate, loan, dateError, isProductBased,
+    paymentFrequency, interestMethod, compoundingFrequency, principalPaymentType, rateFrequency,
+  ])
 
   const handleActivate = () => {
     if (dateError) return
@@ -139,38 +185,69 @@ export function ActivateLoanModal({ loan, onClose }: ActivateLoanModalProps) {
             </div>
           )}
 
-          {/* Summary */}
-          {preview && (
-            <div className="rounded-lg border bg-muted/30 p-4">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Loan Summary</p>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <p className="text-xs text-muted-foreground">Principal</p>
-                  <p className="font-semibold">{loan.currency} {fmt(loan.principalAmount)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Interest Rate</p>
-                  <p className="font-semibold">{loan.interestRate}%</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Total Interest</p>
-                  <p className="font-semibold">{loan.currency} {fmt(preview.loanCost.totalInterest)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Maturity Amount</p>
-                  <p className="font-semibold">{loan.currency} {fmt(preview.loanCost.maturityAmount)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">{loan.paymentFrequency ? `${loan.paymentFrequency.replace(/_/g, ' ')} Repayment` : 'Periodic Repayment'}</p>
-                  <p className="font-semibold">{loan.currency} {fmt(preview.loanCost.monthlyRepayment)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Periods</p>
-                  <p className="font-semibold">{loan.repaymentPeriods} months</p>
+          {/* Summary — six fields chosen to answer "what am I committing to":
+              terms (rate + method + repayment style), totals (interest + maturity), and
+              schedule shape (payment size + period count). The rate carries its PA/PM suffix
+              so it can't be misread as "1% per month" when it's 1% per annum. */}
+          {preview && (() => {
+            const freqLabels = paymentFrequency ? FREQUENCY_LABELS[paymentFrequency] : null
+            const periodicLabel = freqLabels ? `${freqLabels.adj} payment` : 'Periodic payment'
+            const isBullet = paymentFrequency === 'BULLET'
+            const periodCount = preview.schedule?.length ?? loan.repaymentPeriods ?? 0
+            const periodsLabel = freqLabels
+              ? `${periodCount} ${freqLabels.noun}`
+              : `${periodCount} payments`
+            const rateSuffix = rateFrequency === 'PM' ? 'per month' : 'per annum'
+            const methodLabel =
+              interestMethod === 'COMPOUND'
+                ? `Compound${compoundingFrequency ? ` · ${compoundingFrequency.toLowerCase()}` : ''}`
+                : interestMethod === 'SIMPLE'
+                  ? 'Simple'
+                  : null
+            const principalLabel = principalPaymentType ? PRINCIPAL_TYPE_LABELS[principalPaymentType] : null
+
+            return (
+              <div className="rounded-lg border bg-muted/30 p-4">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Loan Summary</p>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Principal</p>
+                    <p className="font-semibold">{loan.currency} {fmt(loan.principalAmount)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Interest rate</p>
+                    <p className="font-semibold">{loan.interestRate}% <span className="font-normal text-muted-foreground">{rateSuffix}</span></p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Interest method</p>
+                    <p className="font-semibold">{methodLabel ?? <span className="text-muted-foreground">—</span>}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Repayment style</p>
+                    <p className="font-semibold">{principalLabel ?? <span className="text-muted-foreground">—</span>}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Total interest</p>
+                    <p className="font-semibold">{loan.currency} {fmt(preview.loanCost.totalInterest)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Maturity amount</p>
+                    <p className="font-semibold">{loan.currency} {fmt(preview.loanCost.maturityAmount)}</p>
+                  </div>
+                  {!isBullet && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">{periodicLabel}</p>
+                      <p className="font-semibold">{loan.currency} {fmt(preview.loanCost.monthlyRepayment)}</p>
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs text-muted-foreground">Schedule</p>
+                    <p className="font-semibold">{periodsLabel}</p>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )
+          })()}
 
           <div className="rounded-md border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/10 px-3 py-2">
             <p className="text-xs text-blue-700 dark:text-blue-400">

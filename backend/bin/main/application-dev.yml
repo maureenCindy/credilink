@@ -1,0 +1,84 @@
+spring:
+  main:
+    allow-bean-definition-overriding: true
+  datasource:
+    url: jdbc:postgresql://localhost:5432/credilink
+    username: credilink
+    password: credilink
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+
+  flyway:
+    enabled: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: 8081
+
+# CORS & dev defaults
+app:
+  cors:
+    allowed-origins: http://localhost:5173
+  jwt:
+    secret: repayintel-dev-secret-key-minimum-256-bits-long-for-hmac
+    expiry-ms: 900000
+  encryption:
+    key: repayintel-dev-encryption-key-32
+  frontend-url: http://localhost:5173
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+
+# IAM Plugin
+iam:
+  enabled: true
+  auth:
+    enabled-providers:
+      - password
+      - otp
+  jwt:
+    secret: repayintel-dev-secret-key-minimum-256-bits-long-for-hmac
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+    refresh-token-delivery: cookie
+    refresh-cookie-name: refresh_token
+    refresh-cookie-path: /
+  default-tenant:
+    name: Default
+    admin-email: admin@localhost
+    admin-password: admin-dev-password-123
+  multi-tenancy:
+    enabled: false
+  security:
+    cors-allowed-origins:
+      - http://localhost:5173
+    additional-permit-all:
+      - /actuator/health
+      - /api/v1/auth/otp/request
+      - /api/v1/auth/google
+      - /api/v1/tenants/signup
+      - /api/v1/users/accept-invite
+      - /api/v1/billing/webhook
+      - /api/v1/contact
+      - /ws/**
+      - /swagger-ui/**
+      - /api-docs/**
+      - /v3/api-docs/**
+  cache:
+    permissions-ttl: 5m
+  oauth2:
+    enabled: false
+    client-secret-encryption-key: dev-iam-oauth2-secret-key-32char
+  audit:
+    enabled: true
+    retention-days: 90
+
+logging:
+  level:
+    "[com.credilink.iam]": DEBUG

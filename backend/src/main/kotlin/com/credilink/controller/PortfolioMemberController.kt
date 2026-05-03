@@ -57,6 +57,21 @@ class PortfolioMemberController(
         return ResponseEntity.ok(ApiResponse(data = members, message = "Success", status = 200, pagination = pagination))
     }
 
+    /**
+     * Returns "who can be assigned work in this portfolio" — portfolio members PLUS the
+     * tenant Owner (who has implicit access to every portfolio and never appears in the
+     * portfolio_member table). Use this for assignee dropdowns instead of `/members`, which
+     * silently drops the Owner.
+     */
+    @GetMapping("/assignable")
+    fun listAssignableUsers(
+        @PathVariable portfolioId: UUID,
+    ): ResponseEntity<ApiResponse<List<MemberResponse>>> {
+        val auth = AuthContext.current()
+        val users = memberService.getAssignableUsers(portfolioId, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = users, message = "Success", status = 200))
+    }
+
     @PostMapping("/invite")
     fun inviteMember(
         @PathVariable portfolioId: UUID,

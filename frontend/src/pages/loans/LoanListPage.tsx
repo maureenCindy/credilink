@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useDeferredValue, lazy, Suspense } from 'react'
+import { useCallback, useEffect, useMemo, useState, useDeferredValue } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Can, usePermissions } from '@/providers/PermissionProvider'
 import { useLoans, useLoanStatusCounts, useDeleteLoan } from '@/hooks/useLoans'
@@ -14,8 +14,6 @@ import {
 } from 'lucide-react'
 import type { Loan } from '@/types/loan.types'
 import type { LoanListParams } from '@/api/loans.api'
-
-const CreateLoanPage = lazy(() => import('@/pages/loans/CreateLoanPage'))
 
 const STATUS_OPTIONS = [
   { label: 'Draft', value: 'DRAFT' },
@@ -145,7 +143,6 @@ export default function LoanListPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const filters = useMemo(() => readFilters(searchParams), [searchParams])
   const [showFilters, setShowFilters] = useState(false)
-  const [showCreateModal, setShowCreateModal] = useState(false)
   const [deleteModalLoan, setDeleteModalLoan] = useState<Loan | null>(null)
 
   // Local search input is debounced via useDeferredValue so we don't hit the server on every
@@ -240,7 +237,7 @@ export default function LoanListPage() {
         <div className="flex items-center gap-2">
           <Can entity="loans" action="Create">
             <button
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => navigate('/loans/new')}
               disabled={!canCreateLoan()}
               className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
@@ -443,7 +440,7 @@ export default function LoanListPage() {
           {!hasAnyFilter && (
             <Can entity="loans" action="Create">
               <button
-                onClick={() => setShowCreateModal(true)}
+                onClick={() => navigate('/loans/new')}
                 className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
               >
                 <Plus className="h-3.5 w-3.5" /> New Loan
@@ -571,31 +568,6 @@ export default function LoanListPage() {
         </div>
       )}
 
-      {/* Create Loan Modal */}
-      {showCreateModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm"
-          onClick={(e) => { if (e.target === e.currentTarget) setShowCreateModal(false) }}
-        >
-          <div className="relative my-8 w-full max-w-3xl animate-in fade-in slide-in-from-bottom-4 duration-200">
-            <button
-              onClick={() => setShowCreateModal(false)}
-              className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-lg border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <Suspense
-              fallback={
-                <div className="flex items-center justify-center rounded-2xl border bg-card py-20">
-                  <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-                </div>
-              }
-            >
-              <CreateLoanPage onComplete={() => setShowCreateModal(false)} />
-            </Suspense>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

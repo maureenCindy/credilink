@@ -60,6 +60,76 @@ class PortfolioMemberService(
     }
 
     /**
+     * Returns the unioned list of "users who can be assigned work in this portfolio":
+     *
+     *   • Active/accepted portfolio members (via portfolio_member rows)
+     *   • The tenant Owner — implicit access to every portfolio, never has a member row
+     *
+     * The dedicated endpoint avoids two failure modes:
+     *   1. Listing all tenant users (as the wizard used to) — surfaces STAFF without portfolio
+     *      access who'd 403 on every action after assignment.
+     *   2. Listing only portfolio_member rows — silently drops the Owner, who's the most
+     *      common assignee on small teams.
+     *
+     * Returned shape mirrors `MemberResponse` for client reuse; the owner gets a synthetic
+     * id (`owner-<userId>`) so it stays distinguishable from real membership rows.
+     */
+    @Transactional(readOnly = true)
+    fun getAssignableUsers(portfolioId: UUID, tenantId: UUID): List<MemberResponse> {
+        val tenant = tenantRepository.findById(tenantId).orElseThrow()
+
+        // Active/accepted members only — pending/suspended users can't act yet.
+        val members = portfolioMemberRepository.findByPortfolioId(portfolioId, Pageable.unpaged()).content
+            .filter { it.status == "ACTIVE" || it.status == "ACCEPTED" }
+        val memberUserIds = members.mapNotNull { it.userId }
+        val ownerUserId = tenant.ownerUserId
+        val ownerIncludedAsMember = ownerUserId != null && ownerUserId in memberUserIds
+
+        // Resolve user records in one batch — owner included so we get their name without a
+        // second round-trip if they're not also a member.
+        val allUserIds = (memberUserIds + listOfNotNull(ownerUserId)).distinct()
+        val usersById = userRepository.findAllById(allUserIds).associateBy { it.id }
+
+        val memberRows = members.mapNotNull { member ->
+            val user = usersById[member.userId] ?: return@mapNotNull null
+            MemberResponse(
+                id = member.id.toString(),
+                userId = user.id.toString(),
+                email = user.email!!,
+                firstName = user.firstName ?: "",
+                lastName = user.lastName ?: "",
+                role = member.portfolioRole?.name ?: "Unknown",
+                status = user.status,
+                isOwner = ownerUserId == user.id,
+                invitedByName = null,
+                joinedAt = member.createdAt.toString(),
+            )
+        }
+
+        // Synthetic owner row — only when the owner isn't already represented by a real
+        // portfolio_member, otherwise we'd duplicate them in the dropdown.
+        val ownerRow = if (ownerUserId != null && !ownerIncludedAsMember) {
+            usersById[ownerUserId]?.let { user ->
+                MemberResponse(
+                    id = "owner-${user.id}",
+                    userId = user.id.toString(),
+                    email = user.email!!,
+                    firstName = user.firstName ?: "",
+                    lastName = user.lastName ?: "",
+                    role = "Owner",
+                    status = user.status,
+                    isOwner = true,
+                    invitedByName = null,
+                    joinedAt = user.createdAt.toString(),
+                )
+            }
+        } else null
+
+        // Owner first — they're the most common assignee on small-team setups.
+        return listOfNotNull(ownerRow) + memberRows
+    }
+
+    /**
      * Returns a paginated list of portfolio members.
      *
      * Key design decisions:

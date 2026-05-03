@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { useRecordRepayment } from '@/hooks/useLoans'
 import { useEditRepayment } from '@/hooks/usePayments'
 import { paymentsApi } from '@/api/payments.api'
+import { checkFileSize } from '@/lib/uploadLimits'
 import { formatCurrency } from '@/lib/format'
 import { formatDate } from '@/lib/date'
 import { cn } from '@/lib/utils'
@@ -126,6 +127,7 @@ export function RecordRepaymentModal({ loan, schedule, onClose, editing }: Props
   }
 
   const handleProofUpload = async (file: File) => {
+    if (!checkFileSize(file)) return
     setUploading(true)
     try {
       const res = await paymentsApi.uploadProof(file)

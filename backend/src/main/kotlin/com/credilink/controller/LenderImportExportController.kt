@@ -111,6 +111,11 @@ class LenderImportExportController(
     fun importLenders(
         @RequestParam("file") file: MultipartFile
     ): ResponseEntity<ApiResponse<ImportResultResponse>> {
+        // Bulk imports get a higher cap (CSV/XLSX is text-dense, 20 MB covers tens of
+        // thousands of rows). The service consumes an InputStream so the check has to live
+        // here at the controller while we still hold the MultipartFile.
+        com.credilink.util.assertFileWithinSizeLimit(file, com.credilink.util.MAX_BULK_IMPORT_BYTES)
+
         val auth = AuthContext.current()
         val role = Role.valueOf(auth.role)
 

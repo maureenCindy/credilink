@@ -1,0 +1,4 @@
+ALTER TABLE loan_products ADD COLUMN IF NOT EXISTS min_rate NUMERIC(12,6);
+ALTER TABLE loan_products ADD COLUMN IF NOT EXISTS max_rate NUMERIC(12,6);
+ALTER TABLE loan_products ADD COLUMN IF NOT EXISTS min_tenor INT;
+ALTER TABLE loan_products ADD COLUMN IF NOT EXISTS max_tenor INT;

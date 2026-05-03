@@ -184,6 +184,8 @@ class DocumentTemplateService(
 
     @Transactional
     fun uploadTemplate(portfolioId: UUID, documentType: String, tenantId: UUID, file: MultipartFile): DocumentTemplateResponse {
+        com.credilink.util.assertFileWithinSizeLimit(file)
+
         val portfolio = portfolioRepository.findByIdAndTenantId(portfolioId, tenantId)
             ?: throw ResourceNotFoundException("Portfolio not found")
         require(documentType in DOCUMENT_TYPES) { "Invalid document type: $documentType" }

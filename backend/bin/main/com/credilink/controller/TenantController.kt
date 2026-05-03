@@ -1,0 +1,69 @@
+package com.credilink.controller
+
+import com.credilink.dto.request.SignupRequest
+import com.credilink.dto.request.UpdateTenantRequest
+import com.credilink.dto.response.ApiResponse
+import com.credilink.dto.response.AuthResponse
+import com.credilink.dto.response.PlanUsageResponse
+import com.credilink.dto.response.TenantResponse
+import com.credilink.iam.AuthContext
+import com.credilink.service.TenantService
+import jakarta.servlet.http.Cookie
+import jakarta.servlet.http.HttpServletResponse
+import jakarta.validation.Valid
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.*
+
+@RestController
+@RequestMapping("/api/v1/tenants")
+class TenantController(
+    private val tenantService: TenantService,
+) {
+    @PostMapping("/signup")
+    fun signup(
+        @Valid @RequestBody request: SignupRequest,
+        response: HttpServletResponse
+    ): ResponseEntity<ApiResponse<AuthResponse>> {
+        val result = tenantService.signup(request)
+        addRefreshTokenCookie(response, result.refreshToken)
+        val responseBody = result.copy(refreshToken = "")
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+            ApiResponse(data = responseBody, message = "Organization registered successfully", status = 201)
+        )
+    }
+
+    @GetMapping("/me")
+    fun getCurrentTenant(): ResponseEntity<ApiResponse<TenantResponse>> {
+        val auth = AuthContext.current()
+        val tenant = tenantService.getTenant(auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = tenant, message = "Success", status = 200))
+    }
+
+    @PatchMapping("/me")
+    fun updateTenant(
+        @Valid @RequestBody request: UpdateTenantRequest
+    ): ResponseEntity<ApiResponse<TenantResponse>> {
+        val auth = AuthContext.current()
+        val tenant = tenantService.updateTenant(auth.tenantId, auth.userId, request)
+        return ResponseEntity.ok(ApiResponse(data = tenant, message = "Workspace updated", status = 200))
+    }
+
+    @GetMapping("/me/usage")
+    fun getUsage(): ResponseEntity<ApiResponse<PlanUsageResponse>> {
+        val auth = AuthContext.current()
+        val usage = tenantService.getUsage(auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = usage, message = "Success", status = 200))
+    }
+
+    private fun addRefreshTokenCookie(response: HttpServletResponse, refreshToken: String) {
+        val cookie = Cookie("refresh_token", refreshToken).apply {
+            isHttpOnly = true
+            secure = false // Set to true in production with HTTPS
+            path = "/"    // Broad path so cookie is sent to /api/iam/v1/auth/refresh
+            maxAge = 7 * 24 * 60 * 60 // 7 days
+            setAttribute("SameSite", "Lax")
+        }
+        response.addCookie(cookie)
+    }
+}

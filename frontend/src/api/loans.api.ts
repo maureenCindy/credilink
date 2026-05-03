@@ -1,6 +1,6 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
-import type { Loan, LoanExposure, RepaymentScheduleEntry } from '@/types/loan.types'
+import type { Loan, LoanComment, LoanExposure, RepaymentScheduleEntry } from '@/types/loan.types'
 
 export interface CreateLoanRequest {
   lenderId: string
@@ -22,7 +22,10 @@ export interface CreateLoanRequest {
   notes?: string
 }
 
-export type UpdateDraftLoanRequest = Partial<Omit<CreateLoanRequest, 'lenderId'>>
+// Lender is editable on a draft (subject to backend approval-phase guards). Was previously
+// `Omit<..., 'lenderId'>` when lender was treated as immutable; now optional like everything
+// else, so the edit form can swap lenders before submission.
+export type UpdateDraftLoanRequest = Partial<CreateLoanRequest>
 
 export interface ActivateLoanRequest {
   disbursementDate: string
@@ -132,6 +135,18 @@ export const loansApi = {
 
   getExposure: (loanId: string) =>
     apiClient.get<ApiResponse<LoanExposure>>(`/loans/${loanId}/exposure`),
+
+  // Correspondence (loan comment thread). UI labels the surface "Correspondence" but the
+  // code-side terminology stays "comment" because that's what the data shape and API actually
+  // are — a chronological list of authored entries.
+  listComments: (loanId: string) =>
+    apiClient.get<ApiResponse<LoanComment[]>>(`/loans/${loanId}/comments`),
+  addComment: (loanId: string, content: string) =>
+    apiClient.post<ApiResponse<LoanComment>>(`/loans/${loanId}/comments`, { content }),
+  updateComment: (loanId: string, commentId: string, content: string) =>
+    apiClient.put<ApiResponse<LoanComment>>(`/loans/${loanId}/comments/${commentId}`, { content }),
+  deleteComment: (loanId: string, commentId: string) =>
+    apiClient.delete<ApiResponse<null>>(`/loans/${loanId}/comments/${commentId}`),
 
   preview: (data: LoanPreviewApiRequest) =>
     apiClient.post<ApiResponse<LoanPreviewApiResponse>>('/loans/preview', data),

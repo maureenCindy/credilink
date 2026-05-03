@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCloseLoan, useDeleteLoan, useReopenLoan } from '@/hooks/useLoans'
 import { useApproveLoan, useLoanApprovals, useRecallSubmission, useRejectLoan, useSubmitForApproval } from '@/hooks/useLoanApprovals'
 import { Can } from '@/providers/PermissionProvider'
 import {
   Pencil, Lock, RotateCcw, Send, Undo2, CheckCircle2, XCircle, Wallet, Trash2, AlertTriangle,
+  MoreHorizontal,
 } from 'lucide-react'
 import type { ClosureReason, LoanStatus, RiskState } from '@/types/loan.types'
 
@@ -49,6 +50,23 @@ export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, ris
   const [rejectReason, setRejectReason] = useState('')
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
+  const [overflowOpen, setOverflowOpen] = useState(false)
+  const overflowRef = useRef<HTMLDivElement>(null)
+
+  // Close overflow on outside click / Escape — same pattern as PortfolioSwitcher.
+  useEffect(() => {
+    if (!overflowOpen) return
+    const onPointer = (e: MouseEvent) => {
+      if (overflowRef.current && !overflowRef.current.contains(e.target as Node)) setOverflowOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOverflowOpen(false) }
+    document.addEventListener('mousedown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [overflowOpen])
 
   const anyPending = closeLoan.isPending || reopenLoan.isPending || deleteLoan.isPending || submit.isPending || recall.isPending || approve.isPending || reject.isPending
   const anyError = closeLoan.error || reopenLoan.error || deleteLoan.error
@@ -74,14 +92,15 @@ export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, ris
 
   return (
     <>
+      {/* Action bar — pills on the left for at-a-glance state, actions on the right.
+          Loan code is now in the page <h1>; the StatusBadge there pairs with these richer
+          pills (risk state, approval phase) without duplicating the code itself. */}
       <div className="mb-3 flex flex-wrap items-center justify-end gap-2 rounded-xl border bg-card px-4 py-3 print:hidden">
-        <StatusPill status={loanStatus} />
+        {/* The page <h1> already shows the StatusBadge; only render extra context pills here
+            (risk state, approval phase) so the action bar isn't a second status display. */}
         {loanStatus === 'ACTIVE' && riskState && <RiskStatePill state={riskState} />}
         {approvals && approvalsRequired && (
           <ApprovalPhasePill phase={phase} approved={approvals.approvedCount} required={approvals.requiredApprovers} />
-        )}
-        {loanCode && (
-          <span className="font-mono text-sm font-semibold tracking-tight">{loanCode}</span>
         )}
         <div className="flex-1" />
 
@@ -196,17 +215,38 @@ export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, ris
           </Can>
         )}
 
-        {/* ── Delete: DRAFT freely; CLOSED only when reason is CANCELLED ── */}
+        {/* Overflow menu — destructive/rare actions (Delete) live here so they don't share
+            visual weight with primary action buttons. Opens to a small dropdown anchored to
+            the trigger; closes on outside-click or Escape. */}
         {canDelete && (
           <Can entity="loans" action="Delete">
-            <button
-              onClick={() => { setDeleteConfirmText(''); setShowDeleteModal(true) }}
-              disabled={anyPending}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-red-200 bg-background px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
-              title={isCancelledClosure ? 'Permanently remove this cancelled loan record' : 'Delete this draft loan'}
-            >
-              <Trash2 className="h-3 w-3" /> Delete
-            </button>
+            <div ref={overflowRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setOverflowOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={overflowOpen}
+                aria-label="More actions"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border bg-background text-muted-foreground hover:bg-muted"
+              >
+                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              </button>
+              {overflowOpen && (
+                <div role="menu" className="absolute right-0 top-full z-10 mt-1 min-w-[180px] rounded-md border bg-popover py-1 shadow-md">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setOverflowOpen(false); setDeleteConfirmText(''); setShowDeleteModal(true) }}
+                    disabled={anyPending}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-700 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/30"
+                    title={isCancelledClosure ? 'Permanently remove this cancelled loan record' : 'Delete this draft loan'}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Delete loan
+                  </button>
+                </div>
+              )}
+            </div>
           </Can>
         )}
       </div>
@@ -409,20 +449,6 @@ export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, ris
         </div>
       )}
     </>
-  )
-}
-
-function StatusPill({ status }: { status: LoanStatus }) {
-  const map: Record<LoanStatus, { label: string; cls: string }> = {
-    DRAFT:  { label: 'Draft',  cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400' },
-    ACTIVE: { label: 'Active', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' },
-    CLOSED: { label: 'Closed', cls: 'bg-muted text-muted-foreground' },
-  }
-  const v = map[status]
-  return (
-    <span className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider ${v.cls}`}>
-      {v.label}
-    </span>
   )
 }
 

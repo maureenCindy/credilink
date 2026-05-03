@@ -83,13 +83,15 @@ const FREQUENCIES: { value: PaymentFrequency; label: string }[] = [
   { value: 'QUARTERLY', label: 'Quarterly' },
   { value: 'SEMI_ANNUALLY', label: 'Semi-Annually' },
   { value: 'ANNUALLY', label: 'Annually' },
-  { value: 'BULLET', label: 'Bullet (Single Payment)' },
+  { value: 'BULLET', label: 'One payment at maturity' },
 ]
+// Principal-type dropdown intentionally excludes BULLET — see the wizard for the full
+// rationale. A loan with frequency=BULLET auto-couples principal-type to BULLET; the
+// product CRUD UI hides this field entirely when BULLET is the only allowed frequency.
 const PRINCIPAL_TYPES: { value: PrincipalPaymentType; label: string }[] = [
-  { value: 'AMORTIZED', label: 'Amortized (equal payments)' },
-  { value: 'EQUAL_PRINCIPAL', label: 'Equal Principal (declining payments)' },
-  { value: 'BULLET', label: 'Bullet (all at maturity)' },
-  { value: 'INTEREST_ONLY', label: 'Interest Only (principal at end)' },
+  { value: 'AMORTIZED', label: 'Amortized — equal payments' },
+  { value: 'EQUAL_PRINCIPAL', label: 'Equal principal — declining payments' },
+  { value: 'INTEREST_ONLY', label: 'Interest-only — principal at maturity' },
 ]
 const INTEREST_TIMINGS: { value: InterestPaymentTiming; label: string }[] = [
   { value: 'PERIODIC', label: 'Periodic (with each instalment)' },
@@ -148,10 +150,17 @@ export function LoanProductsTab({ portfolioId }: { portfolioId: string }) {
     setShowForm(true)
   }
   const handleSave = () => {
+    // When the product only supports BULLET frequency, the principal-type dimension is
+    // meaningless — auto-couple it to BULLET on save so the data shape stays consistent
+    // with what the engine expects. Mirrors the wizard's BULLET-coupling rule.
+    const onlyBullet = form.allowedPaymentFrequencies?.length === 1 && form.allowedPaymentFrequencies[0] === 'BULLET'
+    const payload = onlyBullet
+      ? { ...form, principalPaymentType: 'BULLET' as PrincipalPaymentType }
+      : form
     if (editing) {
-      updateProduct.mutate({ id: editing.id, data: form }, { onSuccess: () => setShowForm(false) })
+      updateProduct.mutate({ id: editing.id, data: payload }, { onSuccess: () => setShowForm(false) })
     } else {
-      createProduct.mutate(form, { onSuccess: () => setShowForm(false) })
+      createProduct.mutate(payload, { onSuccess: () => setShowForm(false) })
     }
   }
   const set = <K extends keyof CreateLoanProductRequest>(key: K, value: CreateLoanProductRequest[K]) =>
@@ -237,12 +246,21 @@ export function LoanProductsTab({ portfolioId }: { portfolioId: string }) {
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label text="Principal Payment Type" info={FIELD_INFO.principalPaymentType} />
-              <select value={form.principalPaymentType} onChange={(e) => set('principalPaymentType', e.target.value as PrincipalPaymentType)} className={cn(INPUT, 'mt-1')}>
-                {PRINCIPAL_TYPES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-              </select>
-            </div>
+            {/* Principal-type field is only meaningful when at least one periodic frequency
+                is allowed. When BULLET is the only allowed frequency, principal-type is
+                auto-coupled to BULLET (set in the submit normalizer below) and hidden here. */}
+            {!(form.allowedPaymentFrequencies?.length === 1 && form.allowedPaymentFrequencies[0] === 'BULLET') && (
+              <div>
+                <Label text="Principal Payment Type" info={FIELD_INFO.principalPaymentType} />
+                <select
+                  value={form.principalPaymentType === 'BULLET' ? 'INTEREST_ONLY' : form.principalPaymentType}
+                  onChange={(e) => set('principalPaymentType', e.target.value as PrincipalPaymentType)}
+                  className={cn(INPUT, 'mt-1')}
+                >
+                  {PRINCIPAL_TYPES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <Label text="Interest Timing" info={FIELD_INFO.interestTiming} />
               <select value={form.interestPaymentTiming ?? 'PERIODIC'} onChange={(e) => set('interestPaymentTiming', e.target.value as InterestPaymentTiming)} className={cn(INPUT, 'mt-1')}>

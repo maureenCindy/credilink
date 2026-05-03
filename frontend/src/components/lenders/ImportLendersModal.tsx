@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react'
 import { X, Upload, Download, FileText, FileSpreadsheet, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { useDownloadTemplate, useImportLenders } from '@/hooks/useImportExport'
+import { checkFileSize, MAX_BULK_IMPORT_BYTES } from '@/lib/uploadLimits'
 import type { ExportFormat, ImportResult } from '@/types/import-export.types'
 
 interface ImportLendersModalProps {
@@ -16,7 +17,7 @@ export function ImportLendersModal({ onClose }: ImportLendersModalProps) {
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
-    if (file) {
+    if (file && checkFileSize(file, MAX_BULK_IMPORT_BYTES)) {
       setSelectedFile(file)
       setResult(null)
     }

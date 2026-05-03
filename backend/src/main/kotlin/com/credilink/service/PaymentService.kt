@@ -654,6 +654,7 @@ class PaymentService(
     }
 
     fun uploadProof(tenantId: UUID, file: MultipartFile): String {
+        com.credilink.util.assertFileWithinSizeLimit(file)
         return fileStorageService.store(file, tenantId, "payment-proof")
     }
 

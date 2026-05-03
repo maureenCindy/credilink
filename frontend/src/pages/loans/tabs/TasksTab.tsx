@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { tasksApi } from '@/api/tasks.api'
 import { queryKeys } from '@/lib/query-keys'
+import { usePermissions } from '@/providers/PermissionProvider'
 import type { Task } from '@/types/task.types'
 import { cn } from '@/lib/utils'
 import { PRIORITY_STYLES } from '@/lib/task-constants'
@@ -20,6 +21,8 @@ interface TasksTabProps {
 export function TasksTab({ loanId }: TasksTabProps) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const { can } = usePermissions()
+  const canCreateTask = can('tasks', 'Create')
   const [showCreate, setShowCreate] = useState(false)
   const [showCompleted, setShowCompleted] = useState(false)
 
@@ -87,12 +90,14 @@ export function TasksTab({ loanId }: TasksTabProps) {
           </span>
         )}
         <div className="flex-1" />
-        <button
-          onClick={() => setShowCreate(true)}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-        >
-          <Plus className="h-3 w-3" /> Add task
-        </button>
+        {canCreateTask && (
+          <button
+            onClick={() => setShowCreate(true)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="h-3 w-3" /> Add task
+          </button>
+        )}
       </div>
 
       {showCreate && (
@@ -109,12 +114,14 @@ export function TasksTab({ loanId }: TasksTabProps) {
         <div className="rounded-xl border border-dashed py-12 text-center">
           <ClipboardList className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">No tasks for this loan</p>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="mt-2 text-xs font-medium text-primary hover:underline"
-          >
-            Create one
-          </button>
+          {canCreateTask && (
+            <button
+              onClick={() => setShowCreate(true)}
+              className="mt-2 text-xs font-medium text-primary hover:underline"
+            >
+              Create one
+            </button>
+          )}
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border">

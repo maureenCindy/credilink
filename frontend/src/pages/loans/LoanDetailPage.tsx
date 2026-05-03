@@ -1,14 +1,15 @@
-import { useState, useMemo, useCallback, useRef } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import apiClient from '@/api/client'
 import type { ApiResponse } from '@/types/api.types'
-import { useLoan, useRepayments, useUpdateNotes } from '@/hooks/useLoans'
+import { useLoan, useRepayments } from '@/hooks/useLoans'
 import { useTasks } from '@/hooks/useTasks'
 import { documentsApi } from '@/api/documents.api'
 import { paymentsApi } from '@/api/payments.api'
 import { queryKeys } from '@/lib/query-keys'
-import { LoanDetailSidebar } from './LoanDetailSidebar'
+import { LoanDetailSidebar, MobileKeyFacts } from './LoanDetailSidebar'
+import { StatusBadge } from '@/components/common/StatusBadge'
 import { LoanActionBar } from './LoanActionBar'
 import { ActivateLoanModal } from './ActivateLoanModal'
 import { PreActivationReview } from './PreActivationReview'
@@ -23,18 +24,20 @@ import { TasksTab } from './tabs/TasksTab'
 import { CommentsTab } from './tabs/CommentsTab'
 import { usePermissions } from '@/providers/PermissionProvider'
 import { formatCurrency } from '@/lib/format'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, X } from 'lucide-react'
 
 // ── Tabs ──
 
 type TabId = 'schedule' | 'payment-history' | 'documents' | 'tasks' | 'comments' | 'approvals' | 'activity'
 
+// Tab id stays `comments` to preserve existing deep-links; label updated to "Notes" to match
+// what the field actually is (a single notes blob, not a threaded discussion).
 const TABS: { id: TabId; label: string }[] = [
   { id: 'schedule', label: 'Repayment Schedule' },
   { id: 'payment-history', label: 'Payments' },
   { id: 'documents', label: 'Documents' },
   { id: 'tasks', label: 'Tasks' },
-  { id: 'comments', label: 'Comments' },
+  { id: 'comments', label: 'Correspondence' },
   { id: 'approvals', label: 'Approvals' },
   { id: 'activity', label: 'Activity' },
 ]
@@ -100,12 +103,20 @@ export default function LoanDetailPage() {
   const { id } = useParams<{ id: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
 
-  // URL-synced tab
+  // URL-synced tab. Default depends on loan state — see `defaultTab` below, computed once
+  // the loan + approvals data are available so we can route DRAFT loans to the most actionable
+  // tab (Documents when an agreement is pending, Approvals when awaiting decisions).
+  //
+  // Important: writing the tab to the URL is unconditional. The previous shortcut
+  // (`tab === 'schedule' ? {} : { tab }`) cleared the param for Schedule under the assumption
+  // that Schedule is always the default. Once state-dependent defaults landed, clearing the
+  // URL re-applied the default — meaning a user clicking Schedule on a DRAFT-with-pending-
+  // agreement loan got silently bounced back to Documents on the next render. Always-write
+  // closes that loop.
   const tabParam = searchParams.get('tab')
-  const activeTab: TabId = isValidTab(tabParam) ? tabParam : 'schedule'
   const setActiveTab = useCallback(
     (tab: TabId) => {
-      setSearchParams(tab === 'schedule' ? {} : { tab }, { replace: true })
+      setSearchParams({ tab }, { replace: true })
     },
     [setSearchParams],
   )
@@ -117,13 +128,20 @@ export default function LoanDetailPage() {
 
   const { data: loanData, isLoading, isError } = useLoan(id!)
   const { data: repaymentsData, isLoading: repaymentsLoading } = useRepayments(id!)
-  const updateNotes = useUpdateNotes()
 
-  // Notes editing
-  const [editingNotes, setEditingNotes] = useState(false)
-  const [notesText, setNotesText] = useState('')
-  const notesTextRef = useRef(notesText)
-  notesTextRef.current = notesText
+  // Banner dismissals — persisted only for the current session so they reappear after the
+  // user reloads if the underlying state is still pending. localStorage scoped per-loan.
+  const [dismissedAgreement, setDismissedAgreement] = useState<boolean>(() => {
+    try { return sessionStorage.getItem(`loan:${id}:dismissed:agreement`) === '1' } catch { return false }
+  })
+  const dismissAgreementBanner = useCallback(() => {
+    setDismissedAgreement(true)
+    try { sessionStorage.setItem(`loan:${id}:dismissed:agreement`, '1') } catch { /* ignore */ }
+  }, [id])
+
+  // Correspondence (comments) state lives entirely inside CommentsTab now — no per-page
+  // notes editing flags needed. canSeeField gate stays so we deny access to the tab content
+  // for users without the required field tier.
   const { canSeeField } = usePermissions()
 
   const loan = loanData?.data
@@ -217,8 +235,45 @@ export default function LoanDetailPage() {
 
   const isDraft = loan.status === 'DRAFT'
 
+  // Default tab: DRAFT routes the user to the most actionable thing first. When the URL
+  // already names a tab, that wins. We compute lazily so we don't redirect on mount — just
+  // render the right tab content.
+  const defaultTab: TabId = (() => {
+    if (isDraft) {
+      if (loan.documentState === 'PENDING') return 'documents'
+      if (approvalSummary?.phase === 'AWAITING' || approvalSummary?.phase === 'DRAFTING') return 'approvals'
+    }
+    return 'schedule'
+  })()
+  const activeTab: TabId = isValidTab(tabParam) ? tabParam : defaultTab
+
   return (
     <div className="min-h-[calc(100vh-64px)] overflow-y-auto p-4 sm:p-6">
+
+        {/* Page heading — provides a real <h1> for screen readers, print, and SEO. The
+            previously-only loan code reference lived inside the action bar, which gave the
+            page no semantic title. */}
+        <div className="mb-3 flex items-center gap-3">
+          <Link
+            to="/loans"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Back to loans"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Link>
+          <h1 className="font-mono text-base font-semibold tracking-tight sm:text-lg">{loan.loanCode}</h1>
+          <StatusBadge status={loan.status} variant="loan" />
+        </div>
+
+        {/* Mobile-only "key facts" strip. Replaces the full sidebar on small screens so the
+            tabs surface above the fold instead of after 9 stacked sections. Desktop keeps the
+            sticky sidebar (hidden lg:block on the column below). */}
+        <MobileKeyFacts
+          loan={loan}
+          nextPayment={nextPayment}
+          scheduleStats={scheduleStats}
+          onTabSelect={(t) => setActiveTab(t)}
+        />
 
         <LoanActionBar
           loanId={id!}
@@ -244,23 +299,59 @@ export default function LoanDetailPage() {
           />
         )}
 
-        {/* Agreement workflow banner */}
-        {loan.documentState === 'PENDING' && loan.status === 'DRAFT' && (
-          <div className="mb-3 flex items-start gap-2.5 rounded-lg bg-amber-50 p-3.5 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-            <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+        {/* Agreement workflow banner — dismissable for the session so users who've uploaded
+            a doc and are awaiting verification aren't yelled at every page load. The banner
+            still re-appears on a fresh session if the document is still pending. */}
+        {loan.documentState === 'PENDING' && loan.status === 'DRAFT' && !dismissedAgreement && (
+          <div role="alert" className="mb-3 flex items-start gap-2.5 rounded-lg bg-amber-50 p-3.5 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+            <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
             <div className="flex-1 leading-relaxed">
               <strong>Signed agreement required</strong>
               {' — '}
               Upload a signed agreement in the Documents tab to enable activation.
             </div>
-            <button
-              onClick={() => setActiveTab('documents')}
-              className="shrink-0 rounded-full border border-amber-300 bg-white px-3 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300"
-            >
-              Documents
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                onClick={() => setActiveTab('documents')}
+                className="rounded-full border border-amber-300 bg-white px-3 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300"
+              >
+                Documents
+              </button>
+              <button
+                onClick={dismissAgreementBanner}
+                aria-label="Dismiss agreement banner"
+                className="rounded-full p-1 text-amber-700/70 hover:bg-amber-100 dark:text-amber-400/70 dark:hover:bg-amber-900/40"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
+
+        {/* Maturing-soon callout — fires on ACTIVE loans within 14 days of maturity, even when
+            no payment is overdue. Gives users a heads-up to plan, not a panic message. */}
+        {isActive && (() => {
+          const ms = loan.maturityDate ? new Date(loan.maturityDate).getTime() : NaN
+          if (isNaN(ms)) return null
+          const daysLeft = Math.ceil((ms - Date.now()) / (1000 * 60 * 60 * 24))
+          if (daysLeft < 0 || daysLeft > 14) return null
+          return (
+            <div role="status" className="mb-3 flex items-start gap-2.5 rounded-lg bg-blue-50 p-3.5 text-sm text-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+              <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-500" aria-hidden="true" />
+              <div className="flex-1 leading-relaxed">
+                <strong>Maturing in {daysLeft} day{daysLeft === 1 ? '' : 's'}</strong>
+                {' — '}
+                Final repayment due {new Date(loan.maturityDate).toLocaleDateString()}. Plan ahead.
+              </div>
+              <button
+                onClick={() => setActiveTab('schedule')}
+                className="shrink-0 rounded-full border border-blue-300 bg-white px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300"
+              >
+                View schedule
+              </button>
+            </div>
+          )
+        })()}
 
         {/* Overdue repayments banner */}
         {isActive && overdueRepayments.length > 0 && (
@@ -283,11 +374,13 @@ export default function LoanDetailPage() {
         {/* Pre-activation review (DRAFT only) */}
         {loan.status === 'DRAFT' && <PreActivationReview loan={loan} />}
 
-        {/* 2-column on lg+, stacked on mobile (sidebar appears above tabs) */}
+        {/* 2-column on lg+. Mobile renders only the tabs column — the sidebar's compact
+            "key facts" strip up top covers the at-a-glance need without pushing the tabs
+            below 9 stacked sections. */}
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-[380px_1fr] print:grid-cols-1">
 
-          {/* ── Column 1: Sidebar — always rendered, sticky on desktop ── */}
-          <div>
+          {/* ── Column 1: Sidebar — desktop only, hidden on mobile ── */}
+          <div className="hidden lg:block">
             <div className="space-y-4 lg:sticky lg:top-6">
               <div className="overflow-hidden rounded-xl border bg-card">
                 <LoanDetailSidebar loan={loan} nextPayment={nextPayment} scheduleStats={scheduleStats} />
@@ -299,35 +392,61 @@ export default function LoanDetailPage() {
           <div className="overflow-hidden rounded-xl border bg-card">
             {/* Tab bar */}
             <div className="flex items-center gap-0 overflow-x-auto border-b px-4 sm:px-5">
-              {TABS
-                .filter((t) => !(isDraft && t.id === 'payment-history'))
-                .filter((t) => {
-                  // Approvals tab only while DRAFT and a workflow is configured.
-                  if (t.id !== 'approvals') return true
-                  if (!approvalSummary || approvalSummary.requiredApprovers <= 0) return false
-                  return approvalSummary.phase !== 'COMPLETED' && approvalSummary.phase !== 'NOT_APPLICABLE'
-                })
-                .map((tab) => {
+              {(() => {
+                // Build the tab list for this loan's state. Two state-driven shapes:
+                //   • Hide tabs that don't apply (Payments on DRAFT; empty Activity; Approvals
+                //     when no workflow or already completed).
+                //   • Reorder: when approvals are pending decisions, promote Approvals to slot 2
+                //     so the user reaches the actionable surface without scanning through
+                //     Documents/Tasks/Notes first.
+                const filtered = TABS
+                  .filter((t) => !(isDraft && t.id === 'payment-history'))
+                  .filter((t) => {
+                    if (t.id === 'activity') return activityCount > 0
+                    if (t.id !== 'approvals') return true
+                    if (!approvalSummary || approvalSummary.requiredApprovers <= 0) return false
+                    return approvalSummary.phase !== 'COMPLETED' && approvalSummary.phase !== 'NOT_APPLICABLE'
+                  })
+
+                // Promote Approvals to position 2 (right after Schedule) while in flight.
+                const inFlight = approvalSummary?.phase === 'AWAITING' || approvalSummary?.phase === 'DRAFTING'
+                const ordered = inFlight
+                  ? (() => {
+                      const idx = filtered.findIndex((t) => t.id === 'approvals')
+                      if (idx <= 1) return filtered
+                      const copy = filtered.slice()
+                      const [approvals] = copy.splice(idx, 1)
+                      copy.splice(1, 0, approvals)
+                      return copy
+                    })()
+                  : filtered
+
+                return ordered
+              })().map((tab) => {
                 const isActiveTab = activeTab === tab.id
-                let badge: string | null = null
-                if (tab.id === 'schedule' && scheduleStats?.overdue) badge = `${scheduleStats.overdue} overdue`
-                if (tab.id === 'schedule' && repayments.length) badge = badge ?? `${repayments.length}`
-                if (tab.id === 'payment-history' && paymentCount > 0) badge = String(paymentCount)
-                if (tab.id === 'documents' && docCount > 0) badge = String(docCount)
-                if (tab.id === 'tasks' && taskCount > 0) badge = String(taskCount)
-                if (tab.id === 'comments' && loan.notes) badge = '1'
+                // Standardised badge semantics: counts only — status info lives inside the tab
+                // content, not on the tab label. Schedule-overdue gets a danger tone when the
+                // active loan has overdue rows; otherwise everything's a neutral count.
+                let badge: number | null = null
+                if (tab.id === 'schedule' && repayments.length) badge = repayments.length
+                if (tab.id === 'payment-history' && paymentCount > 0) badge = paymentCount
+                if (tab.id === 'documents' && docCount > 0) badge = docCount
+                if (tab.id === 'tasks' && taskCount > 0) badge = taskCount
                 if (tab.id === 'approvals' && approvalSummary) {
-                  badge = approvalSummary.phase === 'AWAITING' || approvalSummary.phase === 'DRAFTING'
-                    ? `${approvalSummary.approvedCount}/${approvalSummary.requiredApprovers}`
-                    : approvalSummary.phase === 'REJECTED' ? 'Rejected'
-                    : approvalSummary.phase === 'READY' || approvalSummary.phase === 'COMPLETED' ? '✓' : null
+                  // Required approvers as the count (e.g. "2/3" replaced with "3" — phase
+                  // information shows in the tab content).
+                  badge = approvalSummary.requiredApprovers
                 }
-                if (tab.id === 'activity' && activityCount > 0) badge = String(activityCount)
+                if (tab.id === 'activity' && activityCount > 0) badge = activityCount
+                // Schedule tab gets a danger tint when there's overdue work — the only state
+                // info we surface on the bar, because it's actionable from anywhere on the page.
+                const danger = tab.id === 'schedule' && (scheduleStats?.overdue ?? 0) > 0
 
                 return (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
+                    aria-current={isActiveTab ? 'page' : undefined}
                     className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-3 text-[13.5px] transition-colors ${
                       isActiveTab
                         ? 'border-primary font-medium text-primary'
@@ -335,14 +454,14 @@ export default function LoanDetailPage() {
                     }`}
                   >
                     {tab.label}
-                    {badge && (
+                    {badge != null && badge > 0 && (
                       <span
-                        className={`rounded-full px-1.5 py-px text-[10.5px] font-medium ${
-                          isActiveTab
-                            ? scheduleStats?.overdue && tab.id === 'schedule'
-                              ? 'bg-destructive/10 text-destructive'
-                              : 'bg-primary/10 text-primary'
-                            : 'bg-muted text-muted-foreground'
+                        className={`rounded-full px-1.5 py-px text-[10.5px] font-medium tabular-nums ${
+                          danger
+                            ? 'bg-destructive/10 text-destructive'
+                            : isActiveTab
+                              ? 'bg-primary/10 text-primary'
+                              : 'bg-muted text-muted-foreground'
                         }`}
                       >
                         {badge}
@@ -390,19 +509,8 @@ export default function LoanDetailPage() {
 
               {activeTab === 'comments' && (
                 canSeeField('loans', 'full')
-                  ? <CommentsTab
-                      notes={loan.notes}
-                      editingNotes={editingNotes}
-                      setEditingNotes={setEditingNotes}
-                      notesText={notesText}
-                      setNotesText={setNotesText}
-                      onSave={() => {
-                        updateNotes.mutate({ id: id!, notes: notesTextRef.current })
-                        setEditingNotes(false)
-                      }}
-                      isSaving={updateNotes.isPending}
-                    />
-                  : <div className="text-center py-10 text-muted-foreground">You do not have permission to view loan notes</div>
+                  ? <CommentsTab loanId={id!} />
+                  : <div className="text-center py-10 text-muted-foreground">You do not have permission to view this loan's correspondence</div>
               )}
 
               {activeTab === 'activity' && (

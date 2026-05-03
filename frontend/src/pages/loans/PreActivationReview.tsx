@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Wallet, Gauge, Building2, ExternalLink, ChevronDown } from 'lucide-react'
 import apiClient from '@/api/client'
 import { loansApi } from '@/api/loans.api'
 import { useActivePortfolio } from '@/stores/portfolio.store'
+import { usePermissions } from '@/providers/PermissionProvider'
 import { formatCurrency, formatPct } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Loan, LoanExposure } from '@/types/loan.types'
@@ -24,20 +25,65 @@ interface AffordabilityData {
 
 export function PreActivationReview({ loan }: { loan: Loan }) {
   const portfolio = useActivePortfolio()
-  const [collapsed, setCollapsed] = useState(false)
+  // The review composes sensitive numbers — borrower's allocated income, existing repayment
+  // load, DTI ratios, lender exposure across the portfolio. Restrict to the `full` field tier
+  // on `loans`. Users on a lower tier still see the loan and the action bar; they just don't
+  // see the affordability/exposure breakdown. Mirrors the gate on Correspondence.
+  const { canSeeField } = usePermissions()
+  const canSeeReview = canSeeField('loans', 'full')
+
+  // Collapsed by default — the cards are dense and most loans have no warnings to surface.
+  // The auto-expand effect below opens the section once if any warning is detected, after
+  // which the user's manual toggles win.
+  const [collapsed, setCollapsed] = useState(true)
+  const [autoExpanded, setAutoExpanded] = useState(false)
+
   const { data: affordability } = useQuery<AffordabilityData>({
     queryKey: ['affordability', portfolio?.id],
     queryFn: () => apiClient.get(`/portfolios/${portfolio!.id}/affordability`).then((r) => r.data.data),
-    enabled: !!portfolio?.id,
+    enabled: !!portfolio?.id && canSeeReview,
   })
   const { data: exposure } = useQuery<LoanExposure>({
     queryKey: ['loan-exposure', loan.id],
     queryFn: () => loansApi.getExposure(loan.id).then((r) => r.data.data),
-    enabled: !!loan.id,
+    enabled: !!loan.id && canSeeReview,
   })
 
   const currency = loan.currency
   const monthlyRepayment = parseFloat(loan.monthlyRepayment ?? loan.projectedCost?.periodicRepayment ?? '0')
+
+  // Compute "is something worth flagging?" — drives the auto-expand and the collapsed
+  // header's visual cue. Warnings:
+  //   • affordability profile not configured, OR projected DTI exceeds safe-instalment ratio
+  //   • currency mismatch with no conversion rate set
+  //   • cost verdict red ("expensive")
+  //   • lender exposure flagged as high concentration
+  const hasWarnings = (() => {
+    if (!affordability?.isProfileConfigured) return true
+    const allocIncome = parseFloat(affordability.allocatedIncome ?? '0')
+    const existing = parseFloat(affordability.existingMonthlyRepayments ?? '0')
+    const maxSafe = parseFloat(affordability.maxSafeInstalment ?? '0')
+    if (maxSafe > 0 && existing + monthlyRepayment > maxSafe) return true
+    if (allocIncome > 0 && (existing + monthlyRepayment) / allocIncome > 0.5) return true
+    if (affordability.incomeCurrency && affordability.portfolioCurrency
+      && affordability.incomeCurrency !== affordability.portfolioCurrency
+      && !affordability.conversionRate) return true
+    if (loan.verdict === 'red') return true
+    if (exposure?.isHighConcentration) return true
+    return false
+  })()
+
+  // Open the section once when warnings first appear. Subsequent user toggles take precedence,
+  // so dismissing a warning by reading it doesn't yank the section closed unexpectedly.
+  useEffect(() => {
+    if (autoExpanded || !hasWarnings) return
+    setCollapsed(false)
+    setAutoExpanded(true)
+  }, [autoExpanded, hasWarnings])
+
+  // Hide the review entirely from low-tier viewers. Returns null after all hooks have run, so
+  // we don't break the rules of hooks while still keeping the surface invisible.
+  if (!canSeeReview) return null
 
   return (
     <div className="mb-3 overflow-hidden rounded-xl border bg-card">
@@ -50,11 +96,23 @@ export function PreActivationReview({ loan }: { loan: Loan }) {
           !collapsed && 'border-b',
         )}
       >
-        <div>
-          <p className="text-sm font-semibold">Pre-activation review</p>
-          <p className="text-xs text-muted-foreground">Verify affordability, cost, and lender exposure before activating this loan.</p>
+        <div className="flex min-w-0 items-center gap-2">
+          {hasWarnings && (
+            <span className="inline-flex h-5 items-center gap-1 rounded-full bg-amber-100 px-2 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-400">
+              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+              Review needed
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">Pre-activation review</p>
+            <p className="text-xs text-muted-foreground">
+              {hasWarnings
+                ? 'Affordability, cost, or exposure has flags worth checking before activation.'
+                : 'Affordability, cost, and lender exposure all look good.'}
+            </p>
+          </div>
         </div>
-        <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', collapsed && '-rotate-90')} />
+        <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', collapsed && '-rotate-90')} aria-hidden="true" />
       </button>
       {!collapsed && (
         <div className="grid grid-cols-1 gap-px bg-border md:grid-cols-3">

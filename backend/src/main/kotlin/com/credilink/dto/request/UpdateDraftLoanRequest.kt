@@ -6,9 +6,18 @@ import java.math.BigDecimal
 
 /**
  * Updates a DRAFT loan in place. All fields optional — only provided fields are applied.
- * Lender cannot be changed (kept stable post-creation).
+ *
+ * Lender CAN be changed while the draft is in DRAFTING phase (no approvals submitted).
+ * Once the draft enters AWAITING / READY (approvers reviewed the original lender), the
+ * service rejects lender changes — the UI already locks Edit at that point, but the
+ * service is defensive in case a client bypasses the gate.
+ *
+ * Currency is intentionally not changeable in-place — changing it would invalidate every
+ * monetary field on the loan and any projections derived from them. Cancel + recreate is the
+ * supported path if a different currency is needed.
  */
 data class UpdateDraftLoanRequest(
+    val lenderId: String? = null,
     val loanProductId: String? = null,
     val interestMethod: InterestMethod? = null,
     val compoundingFrequency: CompoundingFrequency? = null,

@@ -390,30 +390,49 @@ function CalculatorContent() {
             )}
           </div>
 
-          {/* Repayment structure */}
+          {/* Repayment structure — frequency=BULLET implies principal-type=BULLET (no
+              periods to amortize). The principal-type field hides accordingly; same rule
+              as the wizard. Selecting BULLET frequency auto-couples the principal-type
+              state below via onChange. */}
           <SectionLabel>Repayment</SectionLabel>
-          <div className="mb-5 grid grid-cols-2 gap-2">
+          <div className={cn('mb-5 grid gap-2', paymentFrequency !== 'BULLET' && 'grid-cols-2')}>
             <div>
               <label className="mb-1 block text-[10px] text-muted-foreground">Frequency</label>
-              <select value={paymentFrequency} onChange={(e) => { setPaymentFrequency(e.target.value as PaymentFrequency); setUseProductEngine(true) }} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
+              <select
+                value={paymentFrequency}
+                onChange={(e) => {
+                  const next = e.target.value as PaymentFrequency
+                  setPaymentFrequency(next)
+                  // Auto-couple principal-type when switching to BULLET; reset to AMORTIZED
+                  // (most common) when leaving BULLET so the user has a sensible default.
+                  if (next === 'BULLET') setPrincipalPaymentType('BULLET')
+                  else if (principalPaymentType === 'BULLET') setPrincipalPaymentType('AMORTIZED')
+                  setUseProductEngine(true)
+                }}
+                className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary"
+              >
                 <option value="WEEKLY">Weekly</option>
                 <option value="BI_WEEKLY">Bi-Weekly</option>
                 <option value="MONTHLY">Monthly</option>
                 <option value="QUARTERLY">Quarterly</option>
                 <option value="SEMI_ANNUALLY">Semi-Annually</option>
                 <option value="ANNUALLY">Annually</option>
-                <option value="BULLET">Bullet</option>
+                <option value="BULLET">One payment at maturity</option>
               </select>
+              {paymentFrequency === 'BULLET' && (
+                <p className="mt-1 text-[10px] text-muted-foreground">One combined payment at maturity. No periodic payments.</p>
+              )}
             </div>
-            <div>
-              <label className="mb-1 block text-[10px] text-muted-foreground">Principal Type</label>
-              <select value={principalPaymentType} onChange={(e) => { setPrincipalPaymentType(e.target.value as PrincipalPaymentType); setUseProductEngine(true) }} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
-                <option value="AMORTIZED">Amortized</option>
-                <option value="EQUAL_PRINCIPAL">Equal Principal</option>
-                <option value="BULLET">Bullet</option>
-                <option value="INTEREST_ONLY">Interest Only</option>
-              </select>
-            </div>
+            {paymentFrequency !== 'BULLET' && (
+              <div>
+                <label className="mb-1 block text-[10px] text-muted-foreground">Principal Type</label>
+                <select value={principalPaymentType === 'BULLET' ? 'INTEREST_ONLY' : principalPaymentType} onChange={(e) => { setPrincipalPaymentType(e.target.value as PrincipalPaymentType); setUseProductEngine(true) }} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
+                  <option value="AMORTIZED">Amortized</option>
+                  <option value="EQUAL_PRINCIPAL">Equal Principal</option>
+                  <option value="INTEREST_ONLY">Interest Only</option>
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Principal */}

@@ -233,6 +233,7 @@ class LoanController(
     }
 
     @PostMapping("/preview")
+    @RequiresPermission(resource = "loans", action = "read")
     fun previewLoan(
         @Valid @RequestBody request: LoanPreviewRequest
     ): ResponseEntity<ApiResponse<LoanPreviewResponse>> {
@@ -242,6 +243,7 @@ class LoanController(
     }
 
     @GetMapping("/{id}/statement")
+    @RequiresPermission(resource = "loans", action = "read")
     fun getLoanStatement(
         @PathVariable id: UUID
     ): ResponseEntity<ByteArray> {
@@ -254,6 +256,7 @@ class LoanController(
     }
 
     @GetMapping("/{id}/repayments")
+    @RequiresPermission(resource = "loans", action = "read")
     fun getRepaymentSchedule(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<List<RepaymentResponse>>> {

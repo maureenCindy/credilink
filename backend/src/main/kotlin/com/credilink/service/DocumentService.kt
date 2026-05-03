@@ -15,6 +15,7 @@ import com.credilink.repository.KycDocumentRepository
 import com.credilink.repository.LoanDocumentRepository
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.PortfolioDocumentTemplateRepository
+import com.credilink.util.assertFileWithinSizeLimit
 import org.springframework.core.io.Resource
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -40,6 +41,8 @@ class DocumentService(
         file: MultipartFile,
         documentType: String
     ): KycDocumentResponse {
+        assertFileWithinSizeLimit(file)
+
         val lender = lenderRepository.findByIdAndTenantId(lenderId, tenantId)
             ?: throw ResourceNotFoundException("Lender not found")
 
@@ -111,6 +114,8 @@ class DocumentService(
         file: MultipartFile,
         documentType: String
     ): LoanDocumentResponse {
+        assertFileWithinSizeLimit(file)
+
         val loan = loanRepository.findByIdAndTenantId(loanId, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 

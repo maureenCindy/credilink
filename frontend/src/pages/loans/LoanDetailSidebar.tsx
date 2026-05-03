@@ -34,11 +34,16 @@ function titleCase(s: string): string {
 function fmtRepaymentType(loan: Loan): string | null {
   const t = loan.repaymentModelSnapshot?.principalPaymentType as string | undefined
   if (!t) return null
+  // BULLET shows up here in two contexts:
+  //   • paired with frequency=BULLET → "one payment at maturity" (the canonical use)
+  //   • paired with periodic frequency on legacy data → semantically interest-only
+  // Either way "Lump sum at maturity" reads correctly: the principal arrives in one chunk
+  // at the end. For the legacy case, the user's reading lines up with INTEREST_ONLY.
   const labels: Record<string, string> = {
     AMORTIZED: 'Amortized',
     EQUAL_PRINCIPAL: 'Equal principal',
-    BULLET: 'Bullet',
-    INTEREST_ONLY: 'Interest only',
+    BULLET: 'Lump sum at maturity',
+    INTEREST_ONLY: 'Interest-only',
   }
   return labels[t] ?? titleCase(t)
 }
@@ -168,6 +173,114 @@ function DetailRow({ label, value, mono, info }: { label: string; value: string;
   )
 }
 
+/**
+ * Compact horizontal "key facts" strip for mobile. Replaces the full sidebar on small screens
+ * so the user reaches the schedule tabs without scrolling past 9 stacked sections. Shows the
+ * 4 most-needed facts; the full sidebar is still reachable on `lg+` screens.
+ *
+ * Each card is a real button — taps jump to the relevant tab so users can drill in without
+ * hunting through the sidebar's deeper sections.
+ */
+export function MobileKeyFacts({ loan, nextPayment, scheduleStats, onTabSelect }: {
+  loan: Loan
+  nextPayment: RepaymentScheduleEntry | null
+  scheduleStats: { paid: number; overdue: number; totalPaid: number; totalExpected: number; progressPct: number } | null
+  onTabSelect: (tab: 'schedule' | 'payment-history') => void
+}) {
+  const isActive = loan.status === 'ACTIVE'
+  const isDraft = loan.status === 'DRAFT'
+  const overdueDays = daysOverdue(loan.maturityDate, loan.status)
+  const dtm = daysToMaturity(loan.maturityDate)
+  const interestLabel = fmtInterestModel(loan)
+
+  return (
+    <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden" role="list" aria-label="Loan key facts">
+      <KeyFactCard
+        label="Principal"
+        value={formatCurrency(loan.principalAmount, loan.currency, 0)}
+        onClick={() => onTabSelect('schedule')}
+      />
+
+      {/* DRAFT-only: surface Lender + Interest type so the strip isn't a near-empty
+          Principal+Term row when the loan hasn't been activated yet. */}
+      {isDraft && loan.lenderCode && (
+        <KeyFactCard
+          label="Lender"
+          value={loan.lenderCode}
+        />
+      )}
+      {isDraft && interestLabel && (
+        <KeyFactCard
+          label="Interest"
+          value={interestLabel}
+        />
+      )}
+
+      {isActive && scheduleStats && (
+        <KeyFactCard
+          label="Progress"
+          value={`${scheduleStats.progressPct.toFixed(0)}%`}
+          tone={scheduleStats.progressPct >= 75 ? 'emerald' : scheduleStats.progressPct >= 25 ? 'primary' : 'muted'}
+          onClick={() => onTabSelect('schedule')}
+        />
+      )}
+      {isActive && nextPayment && (
+        <KeyFactCard
+          label={nextPayment.status === 'OVERDUE' ? 'Overdue' : 'Next due'}
+          value={formatCurrency(
+            Math.max(parseFloat(String(nextPayment.expectedAmount)) - parseFloat(String(nextPayment.actualAmountPaid ?? 0)), 0),
+            loan.currency,
+            0,
+          )}
+          subtitle={formatDate(nextPayment.dueDate)}
+          tone={nextPayment.status === 'OVERDUE' ? 'red' : 'primary'}
+          onClick={() => onTabSelect('payment-history')}
+        />
+      )}
+      <KeyFactCard
+        label={overdueDays ? 'Past maturity' : isActive ? 'Maturity' : 'Loan term'}
+        value={
+          overdueDays ? `${overdueDays}d`
+            : isActive && dtm != null ? `${Math.max(0, dtm)}d`
+              : loan.tenorMonths ? `${parseFloat(loan.tenorMonths)} mo`
+                : '—'
+        }
+        subtitle={isActive ? formatDate(loan.maturityDate) : undefined}
+        tone={overdueDays ? 'red' : 'primary'}
+      />
+    </div>
+  )
+}
+
+function KeyFactCard({ label, value, subtitle, tone = 'primary', onClick }: {
+  label: string
+  value: string
+  subtitle?: string
+  tone?: 'primary' | 'emerald' | 'red' | 'muted'
+  onClick?: () => void
+}) {
+  const accent = tone === 'red' ? 'bg-red-500'
+    : tone === 'emerald' ? 'bg-emerald-500'
+    : tone === 'muted' ? 'bg-muted-foreground/40'
+    : 'bg-primary'
+  const Wrapper = onClick ? 'button' : 'div'
+  return (
+    <Wrapper
+      role="listitem"
+      onClick={onClick}
+      className={cn(
+        'relative shrink-0 overflow-hidden rounded-xl border bg-card px-3 py-2.5 text-left',
+        onClick && 'transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      )}
+    >
+      <div className={cn('absolute left-0 right-0 top-0 h-0.5', accent)} aria-hidden="true" />
+      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className={cn('mt-0.5 text-sm font-semibold tabular-nums', tone === 'red' && 'text-destructive')}>{value}</p>
+      {subtitle && <p className="text-[10px] text-muted-foreground">{subtitle}</p>}
+    </Wrapper>
+  )
+}
+
 // ── Main sidebar component ──
 
 interface LoanDetailSidebarProps {
@@ -222,19 +335,31 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
               {isFieldVisible('loans', 'maturityDate') && loan.maturityDate ? formatDate(loan.maturityDate) : '—'}
             </p>
           </div>
-          <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
-            <div className={cn('absolute left-0 right-0 top-0 h-0.5', overdueDays ? 'bg-red-500' : isDraft ? 'bg-primary' : 'bg-emerald-500')} />
-            <p className="text-[10px] text-muted-foreground">
-              {overdueDays ? 'Overdue' : isDraft ? 'Loan term' : 'Days to completion'}
-            </p>
-            <p className={cn('text-[12px] font-semibold', overdueDays && 'text-destructive')}>
-              {overdueDays
-                ? `${overdueDays}d`
-                : isDraft
-                  ? loan.tenorDays != null ? `${loan.tenorDays}d` : (loan.tenorMonths ? `${parseFloat(loan.tenorMonths)} mo` : '—')
-                  : isFieldVisible('loans', 'maturityDate') && dtm != null ? `${Math.max(0, dtm)}d` : '—'}
-            </p>
-          </div>
+          {/* Third tile splits cleanly by state instead of cramming three meanings into one slot:
+              DRAFT → "Loan term" (the agreed-on duration), ACTIVE+overdue → "Overdue", ACTIVE → "Days left". */}
+          {(() => {
+            const tone = overdueDays ? 'red' : isDraft ? 'primary' : 'emerald'
+            const label = overdueDays ? 'Overdue' : isDraft ? 'Loan term' : 'Days left'
+            const value = overdueDays
+              ? `${overdueDays}d`
+              : isDraft
+                ? loan.tenorDays != null
+                  ? `${loan.tenorDays}d`
+                  : (loan.tenorMonths ? `${parseFloat(loan.tenorMonths)} mo` : '—')
+                : isFieldVisible('loans', 'maturityDate') && dtm != null
+                  ? `${Math.max(0, dtm)}d`
+                  : '—'
+            return (
+              <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
+                <div className={cn(
+                  'absolute left-0 right-0 top-0 h-0.5',
+                  tone === 'red' ? 'bg-red-500' : tone === 'primary' ? 'bg-primary' : 'bg-emerald-500'
+                )} />
+                <p className="text-[10px] text-muted-foreground">{label}</p>
+                <p className={cn('text-[12px] font-semibold', tone === 'red' && 'text-destructive')}>{value}</p>
+              </div>
+            )
+          })()}
         </div>
       </div>
 
@@ -281,71 +406,83 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
       {isFieldVisible('loans', 'principalAmount') && scheduleStats && (
         <div className="border-b px-5 py-4">
           <SidebarLabel>Repayment progress</SidebarLabel>
-          <div className="flex items-center gap-3">
-            <span className={cn(
-              'text-3xl font-light',
-              scheduleStats.progressPct >= 75 ? 'text-emerald-600 dark:text-emerald-400' :
-              scheduleStats.progressPct >= 40 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
-            )}>
-              {scheduleStats.progressPct.toFixed(0)}%
-            </span>
-            <div className="flex-1">
-              <div className="mb-1.5 h-2 overflow-hidden rounded-full bg-muted">
-                <div
-                  className={cn(
-                    'h-full rounded-full transition-all duration-500',
-                    scheduleStats.progressPct >= 75 ? 'bg-emerald-500' :
-                    scheduleStats.progressPct >= 40 ? 'bg-amber-500' : 'bg-primary'
-                  )}
-                  style={{ width: `${scheduleStats.progressPct}%` }}
-                />
+          {/* Progress thresholds tuned to read as "neutral / on track / nearly there" rather
+              than "stop / warning / good". 25% paid is normal mid-term; the previous amber tone
+              read as a warning to users who were perfectly on schedule. */}
+          {(() => {
+            const pct = scheduleStats.progressPct
+            const tone = pct >= 75 ? 'emerald' : pct >= 25 ? 'primary' : 'muted'
+            return (
+              <div className="flex items-center gap-3">
+                <span className={cn(
+                  'text-3xl font-light',
+                  tone === 'emerald' ? 'text-emerald-600 dark:text-emerald-400' :
+                  tone === 'primary' ? 'text-primary' : 'text-muted-foreground'
+                )}>
+                  {pct.toFixed(0)}%
+                </span>
+                <div className="flex-1">
+                  <div className="mb-1.5 h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={cn(
+                        'h-full rounded-full transition-all duration-500',
+                        tone === 'emerald' ? 'bg-emerald-500' :
+                        tone === 'primary' ? 'bg-primary' : 'bg-muted-foreground/40'
+                      )}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <div className="flex justify-between text-[11px] text-muted-foreground">
+                    <span>{formatCurrency(scheduleStats.totalPaid, currency)} repaid</span>
+                    <span>of {formatCurrency(scheduleStats.totalExpected, currency)}</span>
+                  </div>
+                </div>
               </div>
-              <div className="flex justify-between text-[11px] text-muted-foreground">
-                <span>{formatCurrency(scheduleStats.totalPaid, currency)} repaid</span>
-                <span>of {formatCurrency(scheduleStats.totalExpected, currency)}</span>
-              </div>
-            </div>
-          </div>
+            )
+          })()}
         </div>
       )}
 
-      {/* Key metrics */}
-      <div className="border-b px-4 py-4">
-        <SidebarLabel className="px-1">{isDraft ? 'Projected financials' : 'Financials'}</SidebarLabel>
-        <div className="grid grid-cols-2 gap-2">
-          {isFieldVisible('loans', 'principalAmount') && <MetricCard label="Principal" value={formatCurrency(loan.principalAmount, currency)} accent="primary" />}
-          {isFieldVisible('loans', 'interestRate') && (
-            <MetricCard
-              label="Interest rate"
-              value={
-                <>
-                  {fmtRate(loan.interestRate)}%
-                  {loan.rateFrequency && (
-                    <span className="ml-1 text-[10px] font-normal text-muted-foreground">
-                      {loan.rateFrequency === 'PM' ? 'per month' : 'per annum'}
-                    </span>
-                  )}
-                </>
-              }
-              accent="primary"
-            />
-          )}
-          {isFieldVisible('loans', 'monthlyRepayment') && <MetricCard label={isDraft ? 'Periodic repayment' : 'Monthly repayment'} value={monthlyRepayment ? formatCurrency(monthlyRepayment, currency) : '—'} accent="emerald" />}
-          {isFieldVisible('loans', 'totalInterest') && <MetricCard label="Total interest" value={totalInterest ? formatCurrency(totalInterest, currency) : '—'} accent="amber" />}
-          {isFieldVisible('loans', 'maturityAmount') && <MetricCard label="Maturity amount" value={maturityAmount ? formatCurrency(maturityAmount, currency) : '—'} accent="violet" />}
-          {isFieldVisible('loans', 'effectiveRate') && (
-            <MetricCard
-              label="EIR"
-              value={effectiveRate ? `${fmtRate(effectiveRate)}%` : '—'}
-              accent="primary"
-              info="Effective Interest Rate — the true annual cost of the loan after compounding. Lets you compare loans on like-for-like terms regardless of how often interest is charged."
-            />
-          )}
+      {/* Key metrics — for ACTIVE/CLOSED loans only. DRAFT loans get the same projection
+          numbers (and richer ones — affordability + cost verdict + exposure) in
+          PreActivationReview. Showing both was 400-500px of duplicated projection UI before
+          the user reached the schedule preview, so the sidebar steps back here and focuses
+          on identity (loan details, lender, assignee). */}
+      {!isDraft && (
+        <div className="border-b px-4 py-4">
+          <SidebarLabel className="px-1">Financials</SidebarLabel>
+          <div className="grid grid-cols-2 gap-2">
+            {isFieldVisible('loans', 'principalAmount') && <MetricCard label="Principal" value={formatCurrency(loan.principalAmount, currency)} accent="primary" />}
+            {isFieldVisible('loans', 'interestRate') && (
+              <MetricCard
+                label="Interest rate"
+                value={
+                  <>
+                    {fmtRate(loan.interestRate)}%
+                    {loan.rateFrequency && (
+                      <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                        {loan.rateFrequency === 'PM' ? 'per month' : 'per annum'}
+                      </span>
+                    )}
+                  </>
+                }
+                accent="primary"
+              />
+            )}
+            {isFieldVisible('loans', 'monthlyRepayment') && <MetricCard label="Monthly repayment" value={monthlyRepayment ? formatCurrency(monthlyRepayment, currency) : '—'} accent="emerald" />}
+            {isFieldVisible('loans', 'totalInterest') && <MetricCard label="Total interest" value={totalInterest ? formatCurrency(totalInterest, currency) : '—'} accent="amber" />}
+            {isFieldVisible('loans', 'maturityAmount') && <MetricCard label="Maturity amount" value={maturityAmount ? formatCurrency(maturityAmount, currency) : '—'} accent="violet" />}
+            {isFieldVisible('loans', 'effectiveRate') && (
+              <MetricCard
+                label="EIR"
+                value={effectiveRate ? `${fmtRate(effectiveRate)}%` : '—'}
+                accent="primary"
+                info="Effective Interest Rate — the true annual cost of the loan after compounding. Lets you compare loans on like-for-like terms regardless of how often interest is charged."
+              />
+            )}
+          </div>
         </div>
-        {isDraft && projected && (
-          <p className="mt-2 px-1 text-[10px] text-muted-foreground">Projected from current terms — final values set on activation.</p>
-        )}
-      </div>
+      )}
 
       {/* Loan details */}
       <div className="border-b px-5 py-4">
@@ -391,10 +528,12 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
         )}
       </div>
 
-      {/* Assigned officer */}
+      {/* Assigned to — terminology matches the Create Loan wizard's "Assigned to" field. The
+          subtitle previously read "Loan Officer" which presumed a banking-side role taxonomy
+          that doesn't fit borrower-side custom roles. */}
       {loan.assignedOfficerName && (
         <div className="border-b px-5 py-4">
-          <SidebarLabel>Assigned officer</SidebarLabel>
+          <SidebarLabel>Assigned to</SidebarLabel>
           <div className="rounded-xl border p-3">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-xs font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-400">
@@ -402,7 +541,7 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
               </div>
               <div>
                 <p className="text-[13px] font-medium">{loan.assignedOfficerName}</p>
-                <p className="text-[11.5px] text-muted-foreground">Loan Officer</p>
+                <p className="text-[11.5px] text-muted-foreground">Responsible for this loan</p>
               </div>
             </div>
           </div>

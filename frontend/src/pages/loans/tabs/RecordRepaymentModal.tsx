@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { paymentsApi } from '@/api/payments.api'
+import { checkFileSize } from '@/lib/uploadLimits'
 import { queryKeys } from '@/lib/query-keys'
 import type { PaymentMethod } from '@/types/payment.types'
 import { X, Upload } from 'lucide-react'
@@ -133,7 +134,14 @@ export function RecordRepaymentModal({
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium">Proof of payment</label>
-            <input ref={fileInputRef} type="file" onChange={(e) => setProofFile(e.target.files?.[0] ?? null)} className="hidden" accept=".pdf,.jpg,.jpeg,.png" />
+            <input ref={fileInputRef} type="file" onChange={(e) => {
+              const f = e.target.files?.[0] ?? null
+              if (f && !checkFileSize(f)) {
+                if (fileInputRef.current) fileInputRef.current.value = ''
+                return
+              }
+              setProofFile(f)
+            }} className="hidden" accept=".pdf,.jpg,.jpeg,.png" />
             {proofFile ? (
               <div className="flex items-center gap-2 rounded-md border bg-muted/20 px-3 py-2">
                 <Upload className="h-3.5 w-3.5 text-muted-foreground" />

@@ -67,6 +67,7 @@ class LoanService(
     private val paymentRepository: com.credilink.repository.PaymentRepository,
     private val notificationEventPublisher: NotificationEventPublisher,
     private val portfolioDocumentTemplateRepository: PortfolioDocumentTemplateRepository,
+    private val loanCommentRepository: com.credilink.repository.LoanCommentRepository,
 ) {
     @Transactional(readOnly = true)
     fun getLoans(
@@ -385,6 +386,20 @@ class LoanService(
 
         val savedLoan = loanRepository.save(loan)
 
+        // Wizard-supplied notes flow into the correspondence thread as the first entry, so
+        // users see them on the Correspondence tab without needing to retype. The legacy
+        // loans.notes column is also populated above for backward compatibility — comments
+        // are the new source of truth for the UI.
+        if (!request.notes.isNullOrBlank()) {
+            val firstComment = com.credilink.entity.LoanComment().apply {
+                this.tenantId = tenantId
+                this.loanId = savedLoan.id
+                this.authorId = createdBy
+                this.content = request.notes
+            }
+            loanCommentRepository.save(firstComment)
+        }
+
         auditService.log(
             tenantId = tenantId, userId = createdBy, action = AuditAction.CREATE,
             entityType = "Loan", entityId = savedLoan.id,
@@ -426,6 +441,22 @@ class LoanService(
         val touchesAgreementTerms = touchesAgreementTerms(request)
         if (touchesAgreementTerms && hasSignedAgreement(loan.id!!)) {
             throw BadRequestException("Loan terms cannot be changed after a signed agreement has been uploaded. Remove the signed agreement first.")
+        }
+
+        // Lender swap — allowed in DRAFTING phase only. Once approvals are AWAITING/READY,
+        // approvers reviewed the original lender and silently swapping would invalidate their
+        // decision. The UI gates Edit at AWAITING; this is the defensive backend check.
+        request.lenderId?.let { newLenderIdStr ->
+            val newLenderId = UUID.fromString(newLenderIdStr)
+            if (newLenderId != loan.lender?.id) {
+                val approvals = loanApprovalService.getApprovals(loan.id!!, tenantId)
+                if (approvals.phase == "AWAITING" || approvals.phase == "READY") {
+                    throw BadRequestException("Lender cannot be changed while approvals are pending. Recall the submission first.")
+                }
+                val newLender = lenderRepository.findByIdAndTenantId(newLenderId, tenantId)
+                    ?: throw ResourceNotFoundException("Lender not found")
+                loan.lender = newLender
+            }
         }
 
         // Resolve product if changing

@@ -84,6 +84,21 @@ export interface ProjectedScheduleEntry {
   isGracePeriod: boolean
 }
 
+/**
+ * One entry in a loan's correspondence thread (UI-labelled "Correspondence" but
+ * code/API-side it's a comment — the same shape as TaskComment).
+ */
+export interface LoanComment {
+  id: string
+  loanId: string
+  authorId: string
+  authorName: string | null
+  content: string
+  createdAt: string
+  updatedAt: string
+  edited: boolean
+}
+
 export interface RepaymentScheduleEntry {
   id: string
   loanId: string

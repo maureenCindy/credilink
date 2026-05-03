@@ -1,0 +1,101 @@
+spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+
+  main:
+    allow-bean-definition-overriding: true
+
+  # Upload caps. Keep these in sync with MAX_DOCUMENT_BYTES (10 MB documents) and
+  # MAX_BULK_IMPORT_BYTES (20 MB CSV/XLSX imports) in util/FileUploadLimits.kt — the
+  # service-level check provides the friendly error message; these framework limits
+  # protect the server from OOM on multi-GB uploads. max-file-size is the highest of
+  # any single-file cap; max-request-size is generously larger so a multi-file drop
+  # doesn't 413 mid-batch.
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 60MB
+
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/repayintel}
+    username: ${DATABASE_USERNAME:}
+    password: ${DATABASE_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        physical_naming_strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    repair-on-migrate: true
+    locations: classpath:db/repayintel
+
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:zimaihub@gmail.com}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+server:
+  port: ${PORT:8080}
+
+# JWT Configuration
+app:
+  frontend-url: ${FRONTEND_URL}
+  jwt:
+    secret: ${JWT_SECRET:change-me-in-production-must-be-at-least-256-bits}
+    expiry-ms: ${JWT_EXPIRY_MS:900000}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+  encryption:
+    key: ${ENCRYPTION_KEY:change-me-in-prod-32-chars-long!}
+  r2:
+    access-key-id: ${R2_ACCESS_KEY_ID:}
+    secret-access-key: ${R2_SECRET_ACCESS_KEY:}
+    endpoint: ${R2_ENDPOINT:}
+    bucket: ${R2_BUCKET:}
+  email:
+    provider: ${EMAIL_PROVIDER:smtp}
+  contact:
+    recipient: ${CONTACT_EMAIL:support@repayintel.com}
+  resend:
+    api-key: ${RESEND_API_KEY:}
+    from-address: ${RESEND_FROM_ADDRESS:noreply@repayintel.com}
+    from-name: ${RESEND_FROM_NAME:RepayIntel}
+  otp:
+    expiry-seconds: ${OTP_EXPIRY_SECONDS:600}
+  invite-token:
+    expiry-seconds: ${INVITE_TOKEN_EXPIRY_SECONDS:604800}
+  rate-limit:
+    max-requests: ${RATE_LIMIT_MAX_REQUESTS:10}
+    window-ms: ${RATE_LIMIT_WINDOW_MS:60000}
+  yoco:
+    secret-key: ${YOCO_SECRET_KEY:}
+    webhook-secret: ${YOCO_WEBHOOK_SECRET:}
+    api-url: https://payments.yoco.com/api
+
+# OpenAPI / Swagger
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+    tagsSorter: alpha
+  info:
+    title: RepayIntel API
+    description: Multi-tenant credit management platform API
+    version: 0.0.1

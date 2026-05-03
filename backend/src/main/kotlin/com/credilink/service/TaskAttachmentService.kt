@@ -7,6 +7,7 @@ import com.credilink.mapper.toResponse
 import com.credilink.repository.TaskAttachmentRepository
 import com.credilink.repository.TaskRepository
 import com.credilink.repository.UserRepository
+import com.credilink.util.assertFileWithinSizeLimit
 import org.springframework.core.io.Resource
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -29,6 +30,8 @@ class TaskAttachmentService(
         userId: UUID,
         file: MultipartFile
     ): TaskAttachmentResponse {
+        assertFileWithinSizeLimit(file)
+
         taskRepository.findByIdAndTenantId(taskId, tenantId)
             ?: throw ResourceNotFoundException("Task not found")
 

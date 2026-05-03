@@ -5,6 +5,7 @@ import com.credilink.dto.response.KycDocumentResponse
 import com.credilink.dto.response.LoanDocumentResponse
 import com.credilink.iam.AuthContext
 import com.credilink.service.DocumentService
+import dev.mpofusindie.iam.security.RequiresPermission
 import org.springframework.core.io.Resource
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -22,6 +23,7 @@ class DocumentController(
     // ── KYC Documents ──────────────────────────────────────────────────
 
     @PostMapping("/kyc/{lenderId}")
+    @RequiresPermission(resource = "lenders", action = "update")
     fun uploadKycDocument(
         @PathVariable lenderId: UUID,
         @RequestParam file: MultipartFile,
@@ -41,6 +43,7 @@ class DocumentController(
     }
 
     @GetMapping("/kyc/{lenderId}")
+    @RequiresPermission(resource = "lenders", action = "read")
     fun getKycDocuments(
         @PathVariable lenderId: UUID
     ): ResponseEntity<ApiResponse<List<KycDocumentResponse>>> {
@@ -52,6 +55,7 @@ class DocumentController(
     }
 
     @GetMapping("/kyc/{lenderId}/{documentId}/download")
+    @RequiresPermission(resource = "lenders", action = "read")
     fun downloadKycDocument(
         @PathVariable lenderId: UUID,
         @PathVariable documentId: UUID
@@ -65,6 +69,7 @@ class DocumentController(
     }
 
     @DeleteMapping("/kyc/{documentId}")
+    @RequiresPermission(resource = "lenders", action = "update")
     fun deleteKycDocument(
         @PathVariable documentId: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {
@@ -78,6 +83,7 @@ class DocumentController(
     // ── Loan Documents ─────────────────────────────────────────────────
 
     @PostMapping("/loan/{loanId}")
+    @RequiresPermission(resource = "loans", action = "update")
     fun uploadLoanDocument(
         @PathVariable loanId: UUID,
         @RequestParam file: MultipartFile,
@@ -97,6 +103,7 @@ class DocumentController(
     }
 
     @GetMapping("/loan/{loanId}")
+    @RequiresPermission(resource = "loans", action = "read")
     fun getLoanDocuments(
         @PathVariable loanId: UUID
     ): ResponseEntity<ApiResponse<List<LoanDocumentResponse>>> {
@@ -108,6 +115,7 @@ class DocumentController(
     }
 
     @GetMapping("/loan/{loanId}/{documentId}/download")
+    @RequiresPermission(resource = "loans", action = "read")
     fun downloadLoanDocument(
         @PathVariable loanId: UUID,
         @PathVariable documentId: UUID
@@ -121,6 +129,7 @@ class DocumentController(
     }
 
     @DeleteMapping("/loan/{documentId}")
+    @RequiresPermission(resource = "loans", action = "update")
     fun deleteLoanDocument(
         @PathVariable documentId: UUID
     ): ResponseEntity<ApiResponse<Nothing>> {

@@ -228,3 +228,55 @@ export function useRepayments(loanId: string) {
     enabled: !!loanId,
   })
 }
+
+// ── Loan correspondence (comment thread) ──────────────────────────────────────────
+
+export function useLoanComments(loanId: string) {
+  return useQuery({
+    queryKey: queryKeys.loans.comments(loanId),
+    queryFn: () => loansApi.listComments(loanId).then((res) => res.data),
+    enabled: !!loanId,
+  })
+}
+
+export function useAddLoanComment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ loanId, content }: { loanId: string; content: string }) =>
+      loansApi.addComment(loanId, content),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.comments(vars.loanId) })
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to add comment'))
+    },
+  })
+}
+
+export function useUpdateLoanComment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ loanId, commentId, content }: { loanId: string; commentId: string; content: string }) =>
+      loansApi.updateComment(loanId, commentId, content),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.comments(vars.loanId) })
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to update comment'))
+    },
+  })
+}
+
+export function useDeleteLoanComment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ loanId, commentId }: { loanId: string; commentId: string }) =>
+      loansApi.deleteComment(loanId, commentId),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.loans.comments(vars.loanId) })
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Failed to delete comment'))
+    },
+  })
+}
