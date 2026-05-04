@@ -25,7 +25,9 @@ data class CreatePortfolioRequest(
     @field:Size(max = 20) val dateFormat: String = "DD/MM/YYYY",
     val incomeAllocationRatio: BigDecimal = BigDecimal("1.0"),
     val expenseAllocationRatio: BigDecimal = BigDecimal("0.0"),
-    val portfolioType: PortfolioType? = null
+    val portfolioType: PortfolioType? = null,
+    /** Optional. Annual rate (%) above which the loan calculator flags loans as "high cost". */
+    val benchmarkRate: BigDecimal? = null,
 )
 
 data class UpdatePortfolioRequest(
@@ -100,7 +102,8 @@ class PortfolioController(
             dateFormat = request.dateFormat,
             incomeAllocationRatio = request.incomeAllocationRatio,
             expenseAllocationRatio = request.expenseAllocationRatio,
-            portfolioType = request.portfolioType
+            portfolioType = request.portfolioType,
+            benchmarkRate = request.benchmarkRate,
         )
 
         // Sync IAM after transaction commits — outside @Transactional boundary.

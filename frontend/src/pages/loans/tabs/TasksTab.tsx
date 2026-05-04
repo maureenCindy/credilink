@@ -101,6 +101,23 @@ export function TasksTab({ loanId }: TasksTabProps) {
 
   const hasActiveFilters = stateFilter !== 'all' || categoryFilter !== 'all' || searchQuery.trim() !== ''
 
+  // Visible set: filtered active tasks, plus completed ones when the user has expanded that
+  // section. Completed tasks bypass the state filter (the user expanded "completed" because
+  // they wanted to see them), but still respect category + search.
+  //
+  // MUST stay above the `isLoading` early return — otherwise a refetch (e.g. after recording a
+  // payment) flips the loading flag, the hook count between renders changes, and React fails
+  // with "Rendered more hooks than during the previous render."
+  const visibleCompleted = useMemo(() => {
+    if (!showCompleted) return []
+    const q = searchQuery.trim().toLowerCase()
+    return completedTasks.filter((t) => {
+      if (categoryFilter !== 'all' && t.category !== categoryFilter) return false
+      if (q && !t.title.toLowerCase().includes(q)) return false
+      return true
+    })
+  }, [showCompleted, completedTasks, categoryFilter, searchQuery])
+
   if (isLoading) {
     return (
       <div className="space-y-2">
@@ -111,18 +128,6 @@ export function TasksTab({ loanId }: TasksTabProps) {
     )
   }
 
-  // Visible set: filtered active tasks, plus completed ones when the user has expanded that
-  // section. Completed tasks bypass the state filter (the user expanded "completed" because
-  // they wanted to see them), but still respect category + search.
-  const visibleCompleted = useMemo(() => {
-    if (!showCompleted) return []
-    const q = searchQuery.trim().toLowerCase()
-    return completedTasks.filter((t) => {
-      if (categoryFilter !== 'all' && t.category !== categoryFilter) return false
-      if (q && !t.title.toLowerCase().includes(q)) return false
-      return true
-    })
-  }, [showCompleted, completedTasks, categoryFilter, searchQuery])
   const visibleTasks = [...filteredActive, ...visibleCompleted]
   const matchedCount = filteredActive.length + (showCompleted ? visibleCompleted.length : 0)
 
@@ -132,8 +137,13 @@ export function TasksTab({ loanId }: TasksTabProps) {
           Add task on the right. Counts read against the unfiltered active set so the pills
           stay stable as the user filters. */}
       <div className="mb-2 flex flex-wrap items-center gap-2">
+        {/* "Active" not "All" — the count excludes completed/cancelled tasks. The other
+            chips (overdue/in-progress/open/scheduled) all filter within the active set, so
+            this chip's label needs to communicate "all active" to keep the relationship
+            consistent. The completed bucket has its own affordance (the "Show completed"
+            button or the empty-state reveal). */}
         <CountChip
-          label="All"
+          label="active"
           count={activeTasks.length}
           active={stateFilter === 'all'}
           onClick={() => setStateFilter('all')}
@@ -249,17 +259,35 @@ export function TasksTab({ loanId }: TasksTabProps) {
           )}
         </div>
       ) : matchedCount === 0 ? (
-        <div className="rounded-xl border border-dashed py-10 text-center">
-          <p className="text-sm text-muted-foreground">No tasks match the current filters.</p>
-          {hasActiveFilters && (
+        // Distinguish "no active tasks but completed ones exist" from "filters matched nothing".
+        // The first case happens after recording a payment auto-completes the repayment task —
+        // without this branch the user sees "No tasks match the current filters" with no
+        // affordance to reveal the completed one (the tab badge says 1 but the list looks empty).
+        !hasActiveFilters && filteredActive.length === 0 && completedTasks.length > 0 ? (
+          <div className="rounded-xl border border-dashed py-10 text-center">
+            <p className="text-sm text-muted-foreground">
+              No active tasks. {completedTasks.length} completed task{completedTasks.length !== 1 ? 's' : ''} hidden.
+            </p>
             <button
-              onClick={() => { setStateFilter('all'); setCategoryFilter('all'); setSearchQuery('') }}
+              onClick={() => setShowCompleted(true)}
               className="mt-2 text-xs font-medium text-primary hover:underline"
             >
-              Clear filters
+              Show completed
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed py-10 text-center">
+            <p className="text-sm text-muted-foreground">No tasks match the current filters.</p>
+            {hasActiveFilters && (
+              <button
+                onClick={() => { setStateFilter('all'); setCategoryFilter('all'); setSearchQuery('') }}
+                className="mt-2 text-xs font-medium text-primary hover:underline"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        )
       ) : (
         <div className="overflow-hidden rounded-xl border">
           <div className="overflow-x-auto">

@@ -107,6 +107,8 @@ interface OnboardingDraft {
   pDateFormat: string
   pIncomeRatio: string
   pExpenseRatio: string
+  /** Interest-rate threshold (annual, %). Loans above this show "high cost" in the calculator. */
+  pBenchmarkRate: string
   pType: string
   pDesc: string
 }
@@ -125,8 +127,15 @@ const EMPTY_DRAFT: OnboardingDraft = {
   pTimezone: detectTimezone(),
   pFiscalMonth: 1,
   pDateFormat: 'DD/MM/YYYY',
-  pIncomeRatio: '1.0',
-  pExpenseRatio: '0.0',
+  // Percentage values (0–100). Stored as ratios (0–1) on the backend; we divide by 100
+  // at submit time. Default 100% income / 0% expense matches `Portfolio.kt` defaults.
+  pIncomeRatio: '100',
+  pExpenseRatio: '0',
+  // Empty by default — most customers don't have a benchmark in mind on day one. They
+  // can set it later from Portfolio Settings → Budget Allocation when they have data
+  // to compare against. The calculator falls back to a sensible default verdict
+  // threshold when none is set.
+  pBenchmarkRate: '',
   pType: 'PERSONAL',
   pDesc: '',
 }
@@ -206,6 +215,7 @@ export default function GettingStartedPage() {
   const [pDateFormat, setPDateFormat] = useState(initialDraft.pDateFormat)
   const [pIncomeRatio, setPIncomeRatio] = useState(initialDraft.pIncomeRatio)
   const [pExpenseRatio, setPExpenseRatio] = useState(initialDraft.pExpenseRatio)
+  const [pBenchmarkRate, setPBenchmarkRate] = useState(initialDraft.pBenchmarkRate)
   const [pType, setPType] = useState(initialDraft.pType)
   const [pDesc, setPDesc] = useState(initialDraft.pDesc)
 
@@ -216,14 +226,14 @@ export default function GettingStartedPage() {
     if (portfolioId) return
     const draft: OnboardingDraft = {
       pName, pCurrency, pTimezone, pFiscalMonth, pDateFormat,
-      pIncomeRatio, pExpenseRatio, pType, pDesc,
+      pIncomeRatio, pExpenseRatio, pBenchmarkRate, pType, pDesc,
     }
     if (pName || pDesc) {
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
     } else {
       sessionStorage.removeItem(DRAFT_KEY)
     }
-  }, [portfolioId, pName, pCurrency, pTimezone, pFiscalMonth, pDateFormat, pIncomeRatio, pExpenseRatio, pType, pDesc])
+  }, [portfolioId, pName, pCurrency, pTimezone, pFiscalMonth, pDateFormat, pIncomeRatio, pExpenseRatio, pBenchmarkRate, pType, pDesc])
 
   // ── Step 2: Branding ──
   const [brandColor, setBrandColor] = useState('#18181b')
@@ -274,14 +284,24 @@ export default function GettingStartedPage() {
   async function handleCreatePortfolio() {
     setIsSubmitting(true)
     try {
+      // Form collects percentages (0–100); backend stores as ratios (0–1). Divide here
+       // so a user typing "50" gets persisted as 0.5, not 50.0. Without this, the value
+       // round-trips at 100x and the settings card displays "5000%".
+      const incomePct = parseFloat(pIncomeRatio)
+      const expensePct = parseFloat(pExpenseRatio)
+      const benchmark = parseFloat(pBenchmarkRate)
       const res = await portfoliosApi.create({
         name: pName.trim(),
         defaultCurrency: pCurrency,
         timezone: pTimezone,
         fiscalYearStartMonth: pFiscalMonth,
         dateFormat: pDateFormat,
-        incomeAllocationRatio: parseFloat(pIncomeRatio),
-        expenseAllocationRatio: parseFloat(pExpenseRatio),
+        incomeAllocationRatio: Number.isFinite(incomePct) ? incomePct / 100 : 1.0,
+        expenseAllocationRatio: Number.isFinite(expensePct) ? expensePct / 100 : 0.0,
+        // Benchmark is a percentage (e.g. 12 = 12% PA). Sent as-is to the backend, which
+        // stores it as a decimal in the same units. Omitted when blank — Owner can set
+        // it later from Portfolio Settings → Budget Allocation.
+        benchmarkRate: pBenchmarkRate.trim() && Number.isFinite(benchmark) ? benchmark : undefined,
         portfolioType: pType,
         description: pDesc.trim() || undefined,
       })
@@ -509,17 +529,34 @@ export default function GettingStartedPage() {
                   </select>
                 </Field>
               </div>
+              <Field label="Portfolio Type" htmlFor={id('p-type')}>
+                <select id={id('p-type')} value={pType} onChange={(e) => setPType(e.target.value)} className={INPUT}>
+                  {PORTFOLIO_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </select>
+              </Field>
               <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Portfolio Type" htmlFor={id('p-type')}>
-                  <select id={id('p-type')} value={pType} onChange={(e) => setPType(e.target.value)} className={INPUT}>
-                    {PORTFOLIO_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                  </select>
+                <Field label="Income Budget %" hint="% of your income going to this portfolio (0–100)" htmlFor={id('p-income')}>
+                  <input id={id('p-income')} type="number" step="1" min="0" max="100" value={pIncomeRatio} onChange={(e) => setPIncomeRatio(e.target.value)} className={INPUT} />
                 </Field>
-                <Field label="Income Budget %" hint="% of income for this portfolio" htmlFor={id('p-income')}>
-                  <input id={id('p-income')} type="number" step="0.01" min="0" max="1" value={pIncomeRatio} onChange={(e) => setPIncomeRatio(e.target.value)} className={INPUT} />
+                <Field label="Expense Budget %" hint="% of your expenses for this portfolio (0–100)" htmlFor={id('p-expense')}>
+                  <input id={id('p-expense')} type="number" step="1" min="0" max="100" value={pExpenseRatio} onChange={(e) => setPExpenseRatio(e.target.value)} className={INPUT} />
                 </Field>
-                <Field label="Expense Budget %" hint="% of expenses for this portfolio" htmlFor={id('p-expense')}>
-                  <input id={id('p-expense')} type="number" step="0.01" min="0" max="1" value={pExpenseRatio} onChange={(e) => setPExpenseRatio(e.target.value)} className={INPUT} />
+                <Field
+                  label="Benchmark Rate %"
+                  hint="Optional. Annual rate above which loans are flagged 'high cost'."
+                  htmlFor={id('p-benchmark')}
+                >
+                  <input
+                    id={id('p-benchmark')}
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="200"
+                    placeholder="e.g. 12"
+                    value={pBenchmarkRate}
+                    onChange={(e) => setPBenchmarkRate(e.target.value)}
+                    className={INPUT}
+                  />
                 </Field>
               </div>
               <Field label="Description" hint="optional" htmlFor={id('p-desc')}>

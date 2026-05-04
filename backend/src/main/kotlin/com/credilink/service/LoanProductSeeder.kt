@@ -9,7 +9,17 @@ import org.springframework.stereotype.Component
 
 /**
  * Seeds default loan products for a new portfolio.
- * Maps to the 3 legacy InterestModel enum values so existing behavior is preserved.
+ *
+ * The three products cover the most common shapes a v1 customer reaches for:
+ *  - **Bullet Loan — Compound**: a single payoff at maturity with compounding interest.
+ *    Common for short-term bridge finance.
+ *  - **Monthly Repayment Loan**: equal periodic payments. The standard "loan you'd
+ *    expect" shape — predictable, amortising over the term.
+ *  - **Bullet Loan — Simple**: a single payoff at maturity with simple interest.
+ *    Common for very short tenors where compounding doesn't add up to much.
+ *
+ * Names were chosen to be readable to a non-finance audience. Owners can rename / edit
+ * any of them from Portfolio Settings → Loan Products.
  */
 @Component
 class LoanProductSeeder(
@@ -23,18 +33,18 @@ class LoanProductSeeder(
 
         if (loanProductRepo.findByPortfolioIdAndTenantId(portfolioId, tenantId).isNotEmpty()) return
 
-        seed(portfolio, "Compounded Bullet",
-            "Compound interest with single bullet repayment at maturity",
+        seed(portfolio, "Bullet Loan — Compound",
+            "Single payoff at maturity, with interest compounding monthly.",
             InterestMethod.COMPOUND, CompoundingFrequency.MONTHLY,
             PaymentFrequency.BULLET, PrincipalPaymentType.BULLET, InterestPaymentTiming.CAPITALIZED)
 
-        seed(portfolio, "Non-Compound Monthly",
-            "Simple interest with equal monthly instalments",
+        seed(portfolio, "Monthly Repayment Loan",
+            "Equal monthly instalments over the loan term, with simple interest.",
             InterestMethod.SIMPLE, null,
             PaymentFrequency.MONTHLY, PrincipalPaymentType.INTEREST_ONLY, InterestPaymentTiming.PERIODIC)
 
-        seed(portfolio, "Non-Compound Bullet",
-            "Simple interest with single bullet payment at maturity",
+        seed(portfolio, "Bullet Loan — Simple",
+            "Single payoff at maturity, with flat (simple) interest.",
             InterestMethod.SIMPLE, null,
             PaymentFrequency.BULLET, PrincipalPaymentType.BULLET, InterestPaymentTiming.CAPITALIZED)
 

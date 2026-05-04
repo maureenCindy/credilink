@@ -4,7 +4,7 @@
 .vscode/
 *.swp
 *.swo
-
+bin/ 
 # OS
 .DS_Store
 Thumbs.db

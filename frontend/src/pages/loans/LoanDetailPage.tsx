@@ -189,7 +189,10 @@ export default function LoanDetailPage() {
   const activityCount = (activityData?.length ?? 0) + paymentCount
 
   // Task count for badge
-  const { data: tasksData } = useTasks({ loanId: id!, size: 1 })
+  // Tasks tab badge: count parent tasks only. Sub-tasks roll up under their parent in
+  // the list view, so counting them in the badge would over-state the work the user has.
+  // Mirrors the filter the TasksTab list itself uses.
+  const { data: tasksData } = useTasks({ loanId: id!, parentOnly: true, size: 1 })
   const taskCount = tasksData?.pagination?.totalElements ?? 0
 
   // Repayment stats

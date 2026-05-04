@@ -80,9 +80,21 @@ class PortfolioService(
         dateFormat: String = "DD/MM/YYYY",
         incomeAllocationRatio: java.math.BigDecimal = java.math.BigDecimal("1.0"),
         expenseAllocationRatio: java.math.BigDecimal = java.math.BigDecimal("0.0"),
-        portfolioType: PortfolioType? = null
+        portfolioType: PortfolioType? = null,
+        benchmarkRate: java.math.BigDecimal? = null,
     ): Portfolio {
         planEnforcementService.checkCanCreatePortfolio(tenantId)
+
+        // Cap check: total income allocation across all the tenant's non-archived portfolios
+        // can't exceed 100%. Without this, a user creates portfolio #2 with the default 100%
+        // allocation, the row inserts cleanly, and the next *update* (where the cap IS enforced)
+        // returns "Only 0% is available." Apply the same cap on create — clamp the requested
+        // ratio to whatever's left, instead of failing outright.
+        val othersIncomeTotal = portfolioRepository.sumIncomeAllocation(
+            tenantId, com.credilink.enums.PortfolioStatus.ARCHIVED
+        )
+        val incomeRoom = java.math.BigDecimal.ONE.subtract(othersIncomeTotal).max(java.math.BigDecimal.ZERO)
+        val effectiveIncomeRatio = incomeAllocationRatio.min(incomeRoom)
 
         val portfolio = Portfolio().apply {
             this.tenantId = tenantId
@@ -93,9 +105,13 @@ class PortfolioService(
             this.timezone = timezone
             this.fiscalYearStartMonth = fiscalYearStartMonth.coerceIn(1, 12)
             this.dateFormat = dateFormat
-            this.incomeAllocationRatio = incomeAllocationRatio
+            this.incomeAllocationRatio = effectiveIncomeRatio
             this.expenseAllocationRatio = expenseAllocationRatio
             this.portfolioType = portfolioType
+            // Optional at creation time; can be set later from Portfolio Settings →
+            // Budget Allocation. Drives the loan-calculator verdict (rates above this
+            // benchmark show as "high cost").
+            this.benchmarkRate = benchmarkRate
         }
         val saved = portfolioRepository.save(portfolio)
 

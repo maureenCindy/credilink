@@ -17,4 +17,8 @@ interface PortfolioRepository : JpaRepository<Portfolio, UUID> {
 
     @Query("SELECT COALESCE(SUM(p.incomeAllocationRatio), 0) FROM Portfolio p WHERE p.tenantId = :tenantId AND p.status <> :excludeStatus AND p.id <> :excludeId")
     fun sumIncomeAllocationExcluding(@Param("tenantId") tenantId: UUID, @Param("excludeStatus") excludeStatus: PortfolioStatus, @Param("excludeId") excludeId: UUID): BigDecimal
+
+    /** Sum across every non-archived portfolio. Used at create time (no portfolio yet to exclude). */
+    @Query("SELECT COALESCE(SUM(p.incomeAllocationRatio), 0) FROM Portfolio p WHERE p.tenantId = :tenantId AND p.status <> :excludeStatus")
+    fun sumIncomeAllocation(@Param("tenantId") tenantId: UUID, @Param("excludeStatus") excludeStatus: PortfolioStatus): BigDecimal
 }

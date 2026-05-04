@@ -12,7 +12,6 @@ import com.credilink.exception.PlanLimitExceededException
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.mapper.toResponse
 import com.credilink.repository.ExchangeRateRepository
-import com.credilink.repository.SubscriptionPlanRepository
 import com.credilink.repository.TenantRepository
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
@@ -26,7 +25,6 @@ import java.util.UUID
 class ExchangeRateService(
     private val exchangeRateRepository: ExchangeRateRepository,
     private val tenantRepository: TenantRepository,
-    private val subscriptionPlanRepository: SubscriptionPlanRepository,
     private val auditService: AuditService
 ) {
 
@@ -143,15 +141,23 @@ class ExchangeRateService(
         )
     }
 
+    /**
+     * Per-tier currency caps. Switched from feature-flag string lookup
+     * (`"multi_currency_unlimited" in plan.features`) to a plain tier mapping after the
+     * features array dropped the original `multi_currency_*` flags during a plan-config
+     * refresh — the lookup silently fell through to `else -> 1` for every tier, capping
+     * even the MAX plan at one currency. Mirrors how `PlanEnforcementService` reads
+     * `max*` columns from `subscription_plans`: tier → integer, no string matching.
+     *
+     * If/when a `max_currencies` column lands on `subscription_plans`, swap this for a
+     * column read so customers can override the cap without a code change.
+     */
     private fun getMaxCurrencies(tenantId: UUID): Int {
         val tenant = tenantRepository.findById(tenantId).orElseThrow()
-        val plan = subscriptionPlanRepository.findByTier(tenant.subscriptionTier)
-            ?: return 1
-        val features = plan.features
-        return when {
-            "multi_currency_unlimited" in features -> Int.MAX_VALUE
-            "multi_currency_3" in features -> 3
-            else -> 1
+        return when (tenant.subscriptionTier) {
+            SubscriptionTier.STARTER -> 1
+            SubscriptionTier.PRO -> 3
+            SubscriptionTier.MAX -> Int.MAX_VALUE
         }
     }
 }

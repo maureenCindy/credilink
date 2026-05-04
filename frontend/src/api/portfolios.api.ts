@@ -16,6 +16,8 @@ export interface CreatePortfolioPayload {
   incomeAllocationRatio?: number
   expenseAllocationRatio?: number
   portfolioType?: string
+  /** Optional. Drives the loan-calculator verdict — rates above this show as "high cost". */
+  benchmarkRate?: number
 }
 
 interface UpdatePortfolioPayload {
