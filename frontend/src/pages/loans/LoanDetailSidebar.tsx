@@ -1,12 +1,26 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePermissions } from '@/providers/PermissionProvider'
+import { useFieldVisibility } from '@mpofusindie/iam-react'
 import { cn } from '@/lib/utils'
 import { formatCurrency } from '@/lib/format'
 import { formatDate } from '@/lib/date'
 import { ArrowRight, CalendarClock, Info } from 'lucide-react'
-import { StatusBadge } from '@/components/common/StatusBadge'
 import type { Loan, RepaymentScheduleEntry } from '@/types/loan.types'
+
+// Same gating rule the CreateLoan dropdown applies: name visible only when at least one of
+// the first/surname tiers is visible. When both are hidden the user falls back to the lender
+// code (always-visible identifier). Returns the label to display as the lender card primary.
+function useLenderDisplay(loan: Loan): { primary: string; secondary?: string } {
+  const { state: firstVis } = useFieldVisibility('lenders', 'firstName')
+  const { state: surnameVis } = useFieldVisibility('lenders', 'surname')
+  const code = loan.lenderCode || 'Unknown'
+  const nameVisible = firstVis !== 'hidden' || surnameVis !== 'hidden'
+  if (!nameVisible || !loan.lenderName) {
+    return { primary: code }
+  }
+  return { primary: loan.lenderName, secondary: code }
+}
 
 // ── Helpers ──
 
@@ -187,6 +201,7 @@ export function MobileKeyFacts({ loan, nextPayment, scheduleStats, onTabSelect }
   scheduleStats: { paid: number; overdue: number; totalPaid: number; totalExpected: number; progressPct: number } | null
   onTabSelect: (tab: 'schedule' | 'payment-history') => void
 }) {
+  const { canAccess } = usePermissions()
   const isActive = loan.status === 'ACTIVE'
   const isDraft = loan.status === 'DRAFT'
   const overdueDays = daysOverdue(loan.maturityDate, loan.status)
@@ -202,12 +217,11 @@ export function MobileKeyFacts({ loan, nextPayment, scheduleStats, onTabSelect }
       />
 
       {/* DRAFT-only: surface Lender + Interest type so the strip isn't a near-empty
-          Principal+Term row when the loan hasn't been activated yet. */}
-      {isDraft && loan.lenderCode && (
-        <KeyFactCard
-          label="Lender"
-          value={loan.lenderCode}
-        />
+          Principal+Term row when the loan hasn't been activated yet. Hidden for users without
+          `lenders` access. Value matches the desktop card's rule — full name when first/
+          surname tiers are visible, lender code otherwise. */}
+      {isDraft && loan.lenderCode && canAccess('lenders') && (
+        <MobileLenderFact loan={loan} />
       )}
       {isDraft && interestLabel && (
         <KeyFactCard
@@ -297,7 +311,7 @@ interface LoanDetailSidebarProps {
 
 export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDetailSidebarProps) {
   const navigate = useNavigate()
-  const { isFieldVisible } = usePermissions()
+  const { isFieldVisible, canAccess } = usePermissions()
 
   const overdueDays = daysOverdue(loan.maturityDate, loan.status)
   const dtm = daysToMaturity(loan.maturityDate)
@@ -317,12 +331,10 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
 
   return (
     <>
-      {/* Hero */}
+      {/* Hero — status badge lives in the page <h1> next to the loan code; we don't repeat it
+          here so the user only sees one source of truth for the loan's lifecycle state. */}
       <div className="border-b px-5 pb-5 pt-5">
-        <div className="mt-2 flex items-center gap-2">
-          <StatusBadge status={loan.status} variant="loan" />
-        </div>
-        <div className="mt-3.5 grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <div className="relative overflow-hidden rounded-lg border px-2.5 py-2">
             <div className="absolute left-0 right-0 top-0 h-0.5 bg-primary" />
             <p className="text-[10px] text-muted-foreground">Start date</p>
@@ -548,25 +560,47 @@ export function LoanDetailSidebar({ loan, nextPayment, scheduleStats }: LoanDeta
         </div>
       )}
 
-      {/* Lender */}
-      {isFieldVisible('loans', 'investorName') && (
-      <div className="px-5 py-4">
-        <SidebarLabel>Lender</SidebarLabel>
-        <button
-          onClick={() => navigate(`/lenders/${loan.lenderId}`)}
-          className="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50"
-        >
-          <div className="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[13px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
-            {loan.lenderCode?.slice(0, 2)?.toUpperCase() ?? '??'}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-medium font-mono">{loan.lenderCode || 'Unknown'}</p>
-            <p className="truncate text-[11.5px] text-muted-foreground">View lender profile</p>
-          </div>
-          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        </button>
-      </div>
+      {/* Lender — gated on access to the `lenders` entity. The label respects per-field
+          visibility: full name when first/surname are visible, lender code otherwise (matches
+          the CreateLoan dropdown's rule). */}
+      {canAccess('lenders') && (
+        <LenderCard loan={loan} onOpen={() => navigate(`/lenders/${loan.lenderId}`)} />
       )}
     </>
+  )
+}
+
+// Mobile-strip equivalent of LenderCard — same name/code fallback, rendered as a KeyFactCard.
+// Same component-isolation reason: keeps field-visibility hooks out of the parent's hook list.
+function MobileLenderFact({ loan }: { loan: Loan }) {
+  const { primary } = useLenderDisplay(loan)
+  return <KeyFactCard label="Lender" value={primary} />
+}
+
+// Renders the lender card with name/code fallback. Lives in its own component so the field-
+// visibility hooks aren't called from the parent (keeps that component's hook list stable
+// regardless of whether the user has lender access).
+function LenderCard({ loan, onOpen }: { loan: Loan; onOpen: () => void }) {
+  const { primary, secondary } = useLenderDisplay(loan)
+  const initials = (loan.lenderCode || primary).slice(0, 2).toUpperCase()
+  return (
+    <div className="px-5 py-4">
+      <SidebarLabel>Lender</SidebarLabel>
+      <button
+        onClick={onOpen}
+        className="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50"
+      >
+        <div className="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[13px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+          {initials}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13.5px] font-medium">{primary}</p>
+          <p className="truncate font-mono text-[11.5px] text-muted-foreground">
+            {secondary ?? 'View lender profile'}
+          </p>
+        </div>
+        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      </button>
+    </div>
   )
 }

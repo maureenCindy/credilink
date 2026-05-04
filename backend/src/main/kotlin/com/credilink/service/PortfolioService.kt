@@ -23,6 +23,7 @@ class PortfolioService(
     private val lifecycleStageService: LifecycleStageService,
     private val taskAutomationService: TaskAutomationService,
     private val loanProductSeeder: LoanProductSeeder,
+    private val portfolioRoleSeeder: PortfolioRoleSeeder,
     private val portfolioScopeManager: com.credilink.iam.PortfolioScopeManager,
     private val planEnforcementService: PlanEnforcementService,
     private val portfolioBudgetHistoryRepository: com.credilink.repository.PortfolioBudgetHistoryRepository,
@@ -98,13 +99,17 @@ class PortfolioService(
         }
         val saved = portfolioRepository.save(portfolio)
 
-        // No system portfolio roles. Tenant Owner has god-mode via StaffPermissionService bypass —
-        // they don't need a portfolio_member row to access portfolios they create. The Owner can
-        // create custom roles ("+ Add role" in Portfolio Settings) before inviting team members.
+        // Seed default workflow + RBAC. Order matters only between role-seeder and any
+        // future seeder that references a role by name (none today). All best-effort —
+        // a failed seeder logs and continues.
         notificationSubscriptionSeeder.seedDefaults(saved)
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
         loanProductSeeder.seedDefaults(saved)
+        // Roles must seed AFTER IAM scope creation, which happens during portfolioRepository.save
+        // via the @PostPersist hook on Portfolio (creates the iam_scope row). Seeding before that
+        // would race the IAM-companion-role insert in PortfolioRoleService.createRole.
+        portfolioRoleSeeder.seedDefaults(saved, tenantId)
 
         log.info("Created portfolio '{}' for tenant {} by user {}", name, tenantId, ownerId)
         return saved
@@ -129,6 +134,7 @@ class PortfolioService(
         lifecycleStageService.seedDefaults(saved)
         taskAutomationService.seedDefaults(saved)
         loanProductSeeder.seedDefaults(saved)
+        portfolioRoleSeeder.seedDefaults(saved, tenantId)
 
         // IAM scoped RBAC handled by IamScopeBackfill on startup
         log.info("Created default sample portfolio for user {}", ownerId)

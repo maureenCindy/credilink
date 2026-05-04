@@ -1,18 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { reportsApi } from '@/api/reports.api'
 import { useReportTypes, useGenerateReportAsync, useReportJobs, useDownloadReport } from '@/hooks/useReports'
 import { usePermissions } from '@/providers/PermissionProvider'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/date'
 import { formatCurrency } from '@/lib/format'
 import { usePortfolioCurrency } from '@/stores/portfolio.store'
 import {
-  Download, Loader2, FileSpreadsheet, FileText,
-  Users, CalendarDays, BookOpen, CreditCard,
+  Download, Loader2, FileSpreadsheet, FileText, X,
+  Users, CalendarDays, BookOpen, CreditCard, Shield,
   CheckCircle2, XCircle, Clock, Wallet, TrendingUp, TrendingDown, Minus,
-  ScrollText,
+  ScrollText, AlertCircle,
 } from 'lucide-react'
 import { useActivePortfolio } from '@/stores/portfolio.store'
 import apiClient from '@/api/client'
@@ -123,13 +124,40 @@ export default function ReportsPage() {
     }
   }
 
-  usePermissions() // ensure permissions loaded
+  // Page-level gate. Backend enforces with @RequiresPermission(reports, ...) but without
+  // this the page renders for any authenticated user and the empty data states masquerade
+  // as "no data" instead of "you don't have access".
+  const { canAccess, can, isLoaded: permsLoaded } = usePermissions()
+  const isAllowed = !permsLoaded ? null : (canAccess('reports') && can('reports', 'View'))
+  const canExport = can('reports', 'Export')
+
   const { data: typesData } = useReportTypes()
   const generateReport = useGenerateReportAsync()
-  const allowedFormats = typesData?.data?.allowedFormats ?? ['CSV']
+  // Single Export gate covers CSV / XLSX / PDF — the registry deliberately doesn't split per
+  // format, since the controller can't gate by format from the @RequiresPermission annotation
+  // (format is in the body, parsed after authorisation). Viewers without export rights see no
+  // Export button at all.
+  const allowedFormats = canExport ? (typesData?.data?.allowedFormats ?? ['CSV']) : []
   const [showExportModal, setShowExportModal] = useState(false)
+  // Date-range validity guards both the on-screen view and the export trigger. The
+  // backend doesn't reject an inverted range — it just returns empty data, which is
+  // indistinguishable from "no records" without the guard.
+  const dateRangeValid = !dateFrom || !dateTo || dateFrom <= dateTo
 
   const report = REPORTS.find((r) => r.id === activeReport)!
+
+  if (isAllowed === null) {
+    return <div className="space-y-4"><div className="h-8 w-48 animate-pulse rounded bg-muted" /></div>
+  }
+  if (!isAllowed) {
+    return (
+      <div className="rounded-lg border border-dashed p-8 text-center">
+        <Shield className="mx-auto h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
+        <p className="mt-3 text-base font-medium">You don't have access to reports</p>
+        <p className="mt-1 text-sm text-muted-foreground">Ask an admin to grant the Reports permission on your role.</p>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">
@@ -220,21 +248,40 @@ export default function ReportsPage() {
                 ))}
                 {datePreset === 'custom' && (
                   <div className="flex items-center gap-1.5">
-                    <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-[11px]" />
-                    <span className="text-[11px] text-muted-foreground">to</span>
-                    <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-7 rounded-md border bg-background px-2 text-[11px]" />
+                    <label htmlFor="report-date-from" className="sr-only">From date</label>
+                    <input
+                      id="report-date-from"
+                      type="date"
+                      value={dateFrom}
+                      max={dateTo || undefined}
+                      onChange={(e) => setDateFrom(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-[11px]"
+                    />
+                    <span className="text-[11px] text-muted-foreground" aria-hidden="true">to</span>
+                    <label htmlFor="report-date-to" className="sr-only">To date</label>
+                    <input
+                      id="report-date-to"
+                      type="date"
+                      value={dateTo}
+                      min={dateFrom || undefined}
+                      onChange={(e) => setDateTo(e.target.value)}
+                      className="h-7 rounded-md border bg-background px-2 text-[11px]"
+                    />
                   </div>
                 )}
               </div>
             )}
-            <button
-              onClick={() => setShowExportModal(true)}
-              disabled={generateReport.isPending}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {generateReport.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              Export
-            </button>
+            {allowedFormats.length > 0 && (
+              <button
+                onClick={() => setShowExportModal(true)}
+                disabled={generateReport.isPending || !dateRangeValid}
+                title={!dateRangeValid ? '"From" must be on or before "To"' : undefined}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              >
+                {generateReport.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
+                Export
+              </button>
+            )}
           </div>
         </div>
 
@@ -420,8 +467,9 @@ function ExportModal({ reportType, reportLabel, allowedFormats, dateFrom, dateTo
   const [format, setFormat] = useState(allowedFormats[0] ?? 'CSV')
   const [selectedFields, setSelectedFields] = useState<string[]>([])
   const [allSelected, setAllSelected] = useState(true)
+  const panelRef = useFocusTrap<HTMLDivElement>(true)
 
-  const { data: fieldsData, isLoading } = useQuery({
+  const { data: fieldsData, isLoading, isError } = useQuery({
     queryKey: ['report-fields', reportType],
     queryFn: () => reportsApi.getFields(reportType).then((r) => r.data.data),
     enabled: !!reportType,
@@ -429,17 +477,27 @@ function ExportModal({ reportType, reportLabel, allowedFormats, dateFrom, dateTo
 
   const availableFields = fieldsData ?? []
 
-  // Initialize with all fields selected
-  useState(() => {
-    if (availableFields.length > 0 && selectedFields.length === 0) {
+  // Default-select all fields once they load. Previously this was attempted via a `useState`
+  // initializer plus a setState-during-render call; both were broken (useState initializer
+  // ignores the callback's return, the setState-during-render fires every render). useEffect
+  // is the correct hook for syncing local state with async data.
+  useEffect(() => {
+    if (availableFields.length > 0 && allSelected && selectedFields.length === 0) {
       setSelectedFields([...availableFields])
     }
-  })
+  }, [availableFields, allSelected, selectedFields.length])
 
-  // Sync when fields load
-  if (availableFields.length > 0 && selectedFields.length === 0 && allSelected) {
-    setSelectedFields([...availableFields])
-  }
+  // Esc closes the modal — same dismissal path as the X button and the backdrop click.
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [onClose])
 
   const toggleField = (field: string) => {
     setSelectedFields((prev) => {
@@ -459,28 +517,40 @@ function ExportModal({ reportType, reportLabel, allowedFormats, dateFrom, dateTo
     }
   }
 
+  const titleId = `export-modal-title-${reportType}`
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
-      <div className="w-full max-w-md rounded-xl border bg-card shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border bg-card shadow-xl"
+      >
         <div className="flex items-center justify-between border-b px-5 py-4">
           <div>
-            <p className="text-[15px] font-semibold">Export {reportLabel}</p>
+            <p id={titleId} className="text-[15px] font-semibold">Export {reportLabel}</p>
             <p className="text-xs text-muted-foreground">{dateFrom} to {dateTo}</p>
           </div>
-          <button onClick={onClose} className="rounded-md p-1 text-muted-foreground hover:bg-accent">
-            <FileText className="h-4 w-4" />
+          <button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-muted-foreground hover:bg-accent">
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         <div className="space-y-4 px-5 py-4">
           {/* Format selection */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium">Format</label>
-            <div className="flex gap-2">
+            <p className="mb-1.5 text-xs font-medium" id={`${titleId}-format`}>Format</p>
+            <div className="flex gap-2" role="group" aria-labelledby={`${titleId}-format`}>
               {allowedFormats.map((fmt) => (
                 <button
                   key={fmt}
                   onClick={() => setFormat(fmt)}
+                  aria-pressed={format === fmt}
                   className={cn(
                     'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
                     format === fmt ? 'border-primary bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
@@ -495,17 +565,22 @@ function ExportModal({ reportType, reportLabel, allowedFormats, dateFrom, dateTo
           {/* Field selection */}
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <label className="text-xs font-medium">Fields to export</label>
+              <p className="text-xs font-medium" id={`${titleId}-fields`}>Fields to export</p>
               <button onClick={toggleAll} className="text-[10px] font-medium text-primary hover:underline">
                 {allSelected ? 'Deselect all' : 'Select all'}
               </button>
             </div>
-            {isLoading ? (
-              <div className="space-y-1.5">
+            {isError ? (
+              <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                Couldn't load field list. Try again or close this dialog.
+              </div>
+            ) : isLoading ? (
+              <div className="space-y-1.5" aria-busy="true">
                 {[1, 2, 3, 4].map((i) => <div key={i} className="h-6 animate-pulse rounded bg-muted" />)}
               </div>
             ) : (
-              <div className="max-h-60 space-y-1 overflow-y-auto rounded-lg border p-2">
+              <div className="max-h-60 space-y-1 overflow-y-auto rounded-lg border p-2" role="group" aria-labelledby={`${titleId}-fields`}>
                 {availableFields.map((field) => (
                   <label key={field} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-accent/50">
                     <input
@@ -529,7 +604,7 @@ function ExportModal({ reportType, reportLabel, allowedFormats, dateFrom, dateTo
           <button onClick={onClose} className="h-9 rounded-md border px-4 text-sm font-medium hover:bg-muted">Cancel</button>
           <button
             onClick={() => onExport(format, allSelected ? [] : selectedFields)}
-            disabled={isPending || selectedFields.length === 0}
+            disabled={isPending || selectedFields.length === 0 || isError}
             className="h-9 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {isPending ? 'Exporting...' : `Export ${FORMAT_LABELS[format]?.label ?? format}`}
@@ -571,6 +646,19 @@ function EmptyReport({ message }: { message: string }) {
   )
 }
 
+function ErrorReport({ onRetry }: { onRetry?: () => void }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-16 text-center">
+      <AlertCircle className="h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
+      <p className="mt-3 text-sm font-medium">Couldn't load this report</p>
+      <p className="mt-1 text-xs text-muted-foreground">The server returned an error. Try again, or pick a different date range.</p>
+      {onRetry && (
+        <button onClick={onRetry} className="mt-3 text-xs font-medium text-primary hover:underline">Try again</button>
+      )}
+    </div>
+  )
+}
+
 const TH = 'px-3 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground'
 const TD = 'px-3 py-2.5 text-[13px]'
 
@@ -580,7 +668,7 @@ function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
   const currency = usePortfolioCurrency()
   const [selectedLender, setSelectedLender] = useState<string>('')
 
-  const { data: allData, isLoading: allLoading } = useQuery({
+  const { data: allData, isLoading: allLoading, isError, refetch } = useQuery({
     queryKey: ['reports', 'lender-statement', { dateFrom, dateTo }],
     queryFn: () => reportsApi.investorStatement({ dateFrom, dateTo }).then((r) => r.data),
   })
@@ -590,6 +678,7 @@ function LenderStatementView({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
     ? allStatements.filter((s) => s.lenderCode === selectedLender)
     : allStatements
 
+  if (isError) return <ErrorReport onRetry={() => refetch()} />
   if (allLoading) return <ReportSkeleton />
 
   return (
@@ -669,7 +758,7 @@ function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
   const [filterLender, setFilterLender] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['reports', 'repayment-schedule', { dateFrom, dateTo }],
     queryFn: () => reportsApi.repaymentSchedule({ dateFrom, dateTo }).then((r) => r.data),
   })
@@ -692,6 +781,7 @@ function RepaymentScheduleView({ dateFrom, dateTo }: { dateFrom: string; dateTo:
   const totalPaid = entries.reduce((s, e) => s + Number(e.actualPaid ?? 0), 0)
   const totalOutstanding = entries.reduce((s, e) => s + Number(e.outstanding ?? 0), 0)
 
+  if (isError) return <ErrorReport onRetry={() => refetch()} />
   if (isLoading) return <ReportSkeleton />
   if (!report || allEntries.length === 0) return <EmptyReport message="No repayments due in this period." />
 
@@ -768,7 +858,7 @@ function LoanBookView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }
   const [filterLender, setFilterLender] = useState('')
   const [filterCurrency, setFilterCurrency] = useState('')
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['reports', 'loan-book', { dateFrom, dateTo }],
     queryFn: () => reportsApi.loanBook({ dateFrom, dateTo }).then((r) => r.data),
   })
@@ -807,6 +897,7 @@ function LoanBookView({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }
   })
   const statusBreakdown = [...statusMap.entries()].map(([status, v]) => ({ status, ...v }))
 
+  if (isError) return <ErrorReport onRetry={() => refetch()} />
   if (isLoading) return <ReportSkeleton />
   if (!report || allLoans.length === 0) return <EmptyReport message="No loans in the portfolio." />
 
@@ -906,7 +997,7 @@ function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: st
   const [filterStatus, setFilterStatus] = useState('')
   const [filterLoan, setFilterLoan] = useState('')
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['reports', 'payment-history', { dateFrom, dateTo }],
     queryFn: () => reportsApi.paymentHistory({ dateFrom, dateTo }).then((r) => r.data),
   })
@@ -928,6 +1019,7 @@ function PaymentHistoryView({ dateFrom, dateTo }: { dateFrom: string; dateTo: st
 
   const totalAmount = payments.reduce((s, p) => s + Number(p.amount), 0)
 
+  if (isError) return <ErrorReport onRetry={() => refetch()} />
   if (isLoading) return <ReportSkeleton />
   if (!report || allPayments.length === 0) return <EmptyReport message="No payments recorded in this period." />
 
@@ -1017,15 +1109,18 @@ function AffordabilityReportView({ dateFrom, dateTo }: { dateFrom: string; dateT
   const currency = usePortfolioCurrency()
   const portfolio = useActivePortfolio()
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['reports', 'affordability', { dateFrom, dateTo, portfolioId: portfolio?.id }],
+    // Global axios client already adds X-Portfolio-Id from the portfolio store; passing it
+    // here was duplicate work. Going via reportsApi would be cleaner still — left for the
+    // ReportsApi consolidation pass.
     queryFn: () => apiClient.get('/reports/affordability', {
       params: { dateFrom, dateTo },
-      headers: portfolio ? { 'X-Portfolio-Id': portfolio.id } : {},
     }).then((r) => r.data.data),
     enabled: !!portfolio?.id,
   })
 
+  if (isError) return <ErrorReport onRetry={() => refetch()} />
   if (isLoading) return <ReportSkeleton />
   if (!data) return <EmptyReport message="No affordability data available." />
 

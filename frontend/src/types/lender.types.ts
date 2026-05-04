@@ -25,6 +25,22 @@ export interface NextOfKin {
   physicalAddress?: string
 }
 
+/**
+ * Maps NextOfKin entity field names to the IAM field-tier permission keys configured under
+ * the `lenders` resource. The backend's PermissionRegistry exposes NoK fields under the
+ * `lenders` resource using `nok*` prefixes (e.g. `nokName`, `nokAddress`) rather than the
+ * entity's literal names (`fullName`, `physicalAddress`). Use this map when calling
+ * `useFieldVisibility('lenders', NOK_FIELD_TO_IAM[entityField])` so consumers stay in sync
+ * if either side ever renames.
+ */
+export const NOK_FIELD_TO_IAM = {
+  fullName: 'nokName',
+  phone: 'nokPhone',
+  email: 'nokEmail',
+  relationship: 'nokRelationship',
+  physicalAddress: 'nokAddress',
+} as const
+
 export interface KycDocument {
   id: string
   lenderId: string

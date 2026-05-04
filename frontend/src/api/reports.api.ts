@@ -19,10 +19,9 @@ export const reportsApi = {
   getTypes: () =>
     apiClient.get<ApiResponse<ReportTypesResponse>>('/reports/types'),
 
-  generate: (data: GenerateReportRequest) =>
-    apiClient.post<Blob>('/reports/generate', data, { responseType: 'blob' }),
-
-  /** Async report generation — queues job, returns immediately */
+  /** Async report generation — queues job, returns immediately. The sync `/reports/generate`
+   *  endpoint was removed: every caller already uses async, and a synchronous blocking export
+   *  can time out for any non-trivial dataset. */
   generateAsync: (data: GenerateReportRequest) =>
     apiClient.post<ApiResponse<ReportJob>>('/reports/generate-async', data),
 

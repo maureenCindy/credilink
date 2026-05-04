@@ -25,7 +25,9 @@ export const createLenderSchema = z.object({
   firstName: z.string().min(1, 'First name is required'),
   surname: z.string().min(1, 'Last name is required'),
   companyName: z.string().optional(),
-  idNumber: z.string().optional(),
+  // Backend column is length=50. Mirror so the user sees the cap before submit instead of a
+  // generic 400 from the server.
+  idNumber: z.string().max(50, 'ID/Registration number must be 50 characters or fewer').optional(),
   email: z.union([z.string().email('Invalid email'), z.literal('')]).optional(),
   phone: z.string().optional(),
   address: z.string().optional(),
@@ -33,6 +35,18 @@ export const createLenderSchema = z.object({
   paymentInstructionNotes: z.string().max(2000).optional(),
   nextOfKin: nextOfKinSchema.optional(),
   paymentMethods: z.array(paymentMethodSchema).optional(),
+})
+// CORPORATE lenders must have a companyName — the form labels it as required (asterisk) but
+// the base shape leaves it optional so INDIVIDUAL submissions don't have to fill it. Refine
+// adds the conditional rule and surfaces a typed error on the right field.
+.superRefine((data, ctx) => {
+  if (data.lenderType === 'CORPORATE' && !data.companyName?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['companyName'],
+      message: 'Company name is required for corporate lenders',
+    })
+  }
 })
 
 export const updateNextOfKinSchema = nextOfKinSchema

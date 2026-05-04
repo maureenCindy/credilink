@@ -12,7 +12,7 @@ export interface Payment {
   repaymentScheduleId: string
   loanId: string
   loanCode?: string
-  investorName?: string
+  lenderName?: string
   periodNumber?: number
   amount: number | string
   currency: string
@@ -29,18 +29,6 @@ export interface Payment {
   recordedByName?: string
   allocations?: PaymentAllocation[]
   createdAt: string
-}
-
-export interface RecordPaymentRequest {
-  repaymentScheduleId?: string
-  loanId: string
-  amount: number
-  currency: string
-  exchangeRate?: number
-  paymentMethod: string
-  paymentReference?: string
-  paymentDate: string
-  proofOfPaymentPath?: string
 }
 
 export interface FinanceDashboard {

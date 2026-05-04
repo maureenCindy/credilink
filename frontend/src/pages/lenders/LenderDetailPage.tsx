@@ -5,6 +5,7 @@ import { useFieldVisibility, FieldGuard } from '@mpofusindie/iam-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import type { UpdateLenderRequest } from '@/api/lenders.api'
 import {
   Pencil, X, Plus, Trash2, ChevronLeft, Download, FileText, Landmark,
   Mail, Phone, MapPin, Building2, Smartphone, Banknote, Wallet,
@@ -13,6 +14,7 @@ import {
 import { useLender, useNextOfKin, useUpdateLender, usePaymentMethods, useCreatePaymentMethod, useUpdatePaymentMethod, useDeletePaymentMethod, useLenderLoans, usePaymentInstruction, useUpsertPaymentInstruction } from '@/hooks/useLenders'
 import { useKycDocuments, useUploadKycDocument, useDeleteKycDocument } from '@/hooks/useDocuments'
 import { EditNextOfKinModal } from '@/components/lenders/EditNextOfKinModal'
+import { ConfirmDeleteModal } from '@/components/common/ConfirmDeleteModal'
 import { PAYMENT_METHODS, MOBILE_PROVIDERS } from '@/lib/constants'
 import { CURRENCY_OPTIONS as CURRENCIES } from '@/lib/currency'
 import { formatCurrency } from '@/lib/format'
@@ -20,7 +22,7 @@ import { inputClassName } from '@/lib/styles'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { formatDate } from '@/lib/date'
 import { cn } from '@/lib/utils'
-import type { Lender, NextOfKin } from '@/types/lender.types'
+import { NOK_FIELD_TO_IAM, type Lender, type NextOfKin } from '@/types/lender.types'
 
 const TABS = ['Overview', 'Loans', 'Documents', 'Payment Instructions', 'Next of Kin'] as const
 type Tab = (typeof TABS)[number]
@@ -70,7 +72,7 @@ function VisField({ resource, field, label, value, icon }: { resource: string; f
 }
 
 /** Contact fields with three-state masking for email/phone/address */
-function ContactFieldsView({ lender }: { lender: any }) {
+function ContactFieldsView({ lender }: { lender: Lender }) {
   const { state: emailVis } = useFieldVisibility('lenders', 'email')
   const { state: phoneVis } = useFieldVisibility('lenders', 'phone')
   const { state: addressVis } = useFieldVisibility('lenders', 'address')
@@ -103,11 +105,13 @@ function ContactFieldsView({ lender }: { lender: any }) {
 }
 
 function NextOfKinDisplay({ nok }: { nok: NextOfKin }) {
-  const { state: nameVis } = useFieldVisibility('lenders', 'nokName')
-  const { state: phoneVis } = useFieldVisibility('lenders', 'nokPhone')
-  const { state: emailVis } = useFieldVisibility('lenders', 'nokEmail')
-  const { state: relVis } = useFieldVisibility('lenders', 'nokRelationship')
-  const { state: addrVis } = useFieldVisibility('lenders', 'nokAddress')
+  // IAM exposes NoK fields under the `lenders` resource using `nok*` names; the entity uses
+  // `fullName / physicalAddress`. NOK_FIELD_TO_IAM holds the mapping so renames stay in sync.
+  const { state: nameVis } = useFieldVisibility('lenders', NOK_FIELD_TO_IAM.fullName)
+  const { state: phoneVis } = useFieldVisibility('lenders', NOK_FIELD_TO_IAM.phone)
+  const { state: emailVis } = useFieldVisibility('lenders', NOK_FIELD_TO_IAM.email)
+  const { state: relVis } = useFieldVisibility('lenders', NOK_FIELD_TO_IAM.relationship)
+  const { state: addrVis } = useFieldVisibility('lenders', NOK_FIELD_TO_IAM.physicalAddress)
 
   const maskedName = nameVis === 'masked' ? (nok.fullName?.[0] + '•••••') : nok.fullName
   const maskedPhone = phoneVis === 'masked' ? maskPhone(nok.phone ?? '') : nok.phone
@@ -192,17 +196,22 @@ function CancelButton({ onClick }: { onClick: () => void }) {
   )
 }
 
-function maskEmail(email: string): string {
+function maskEmail(email: string | null | undefined): string {
+  // Empty / null → render as no-data dash. Previously returned '•••@•••' for null inputs,
+  // which read as "this lender has an email but you can't see it" instead of "there's no
+  // email on file at all".
+  if (!email) return '—'
   const [local, domain] = email.split('@')
   if (!domain) return '•••@•••'
   return `${local[0]}${'•'.repeat(Math.min(local.length - 1, 4))}@${domain}`
 }
 
-function maskPhone(phone: string): string {
+function maskPhone(phone: string | null | undefined): string {
+  if (!phone) return '—'
   return '•'.repeat(Math.max(phone.length - 4, 3)) + phone.slice(-4)
 }
 
-function LenderProfileHeader({ lender }: { lender: any }) {
+function LenderProfileHeader({ lender }: { lender: Lender }) {
   const { state: firstVis } = useFieldVisibility('lenders', 'firstName')
   const { state: surnameVis } = useFieldVisibility('lenders', 'surname')
   const { state: emailVis } = useFieldVisibility('lenders', 'email')
@@ -354,11 +363,17 @@ function DetailSkeleton() {
 
 /* ─── Tab: Overview (Personal + Contact + Preferences) ─── */
 
-const identitySchema = z.object({
+// Built per-render so the CORPORATE companyName-required rule can branch on `isCorporate`.
+// Mirrors the refinement on createLenderSchema — a corporate lender can't have its
+// companyName erased on edit any more than it can on creation. idNumber capped at 50 to
+// match the backend column constraint.
+const buildIdentitySchema = (isCorporate: boolean) => z.object({
   firstName: z.string().min(1, 'First name is required'),
   surname: z.string().min(1, 'Surname is required'),
-  companyName: z.string().optional(),
-  idNumber: z.string().optional(),
+  companyName: isCorporate
+    ? z.string().min(1, 'Company name is required for corporate lenders')
+    : z.string().optional(),
+  idNumber: z.string().max(50, 'ID/Registration number must be 50 characters or fewer').optional(),
 })
 
 const contactSchema = z.object({
@@ -373,6 +388,7 @@ function OverviewTab({ lender }: { lender: Lender }) {
   const updateLender = useUpdateLender(lender.id)
 
   const isCorporate = lender.lenderType === 'CORPORATE'
+  const identitySchema = useMemo(() => buildIdentitySchema(isCorporate), [isCorporate])
 
   const identityForm = useForm({
     resolver: zodResolver(identitySchema),
@@ -389,12 +405,14 @@ function OverviewTab({ lender }: { lender: Lender }) {
     values: { email: lender.email ?? '', phone: lender.phone ?? '', address: lender.address ?? '' },
   })
 
-  const onIdentitySubmit = (data: z.infer<typeof identitySchema>) => {
-    updateLender.mutate(data as any, { onSuccess: () => setEditingIdentity(false) })
+  const onIdentitySubmit = (data: z.infer<ReturnType<typeof buildIdentitySchema>>) => {
+    // Narrow to UpdateLenderRequest — the schemas are subsets of that shape; explicit cast
+    // keeps TypeScript honest without the dangerous `as any` we used to ship.
+    updateLender.mutate(data satisfies UpdateLenderRequest, { onSuccess: () => setEditingIdentity(false) })
   }
 
   const onContactSubmit = (data: z.infer<typeof contactSchema>) => {
-    updateLender.mutate(data as any, { onSuccess: () => setEditingContact(false) })
+    updateLender.mutate(data satisfies UpdateLenderRequest, { onSuccess: () => setEditingContact(false) })
   }
 
   return (
@@ -413,32 +431,34 @@ function OverviewTab({ lender }: { lender: Lender }) {
           <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-sm text-muted-foreground">Lender Code</label>
+                <span className="mb-1 block text-sm text-muted-foreground">Lender Code</span>
                 <p className="flex h-10 items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground font-mono">{lender.lenderCode}</p>
               </div>
               <div>
-                <label className="mb-1 block text-sm text-muted-foreground">Type</label>
+                <span className="mb-1 block text-sm text-muted-foreground">Type</span>
                 <p className="flex h-10 items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground">{isCorporate ? 'Corporate' : 'Individual'}</p>
               </div>
               {isCorporate && (
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">Company Name</label>
-                  <input type="text" {...identityForm.register('companyName')} className={inputClassName} />
+                  <label htmlFor="lender-companyName" className="text-sm font-medium">Company Name <span className="text-destructive" aria-hidden="true">*</span></label>
+                  <input id="lender-companyName" type="text" aria-required="true" autoComplete="organization" {...identityForm.register('companyName')} className={inputClassName} />
+                  {identityForm.formState.errors.companyName && <p className="text-xs text-destructive">{identityForm.formState.errors.companyName.message}</p>}
                 </div>
               )}
               <div className="space-y-2">
-                <label className="text-sm font-medium">{isCorporate ? 'Contact First Name' : 'First Name'} <span className="text-destructive">*</span></label>
-                <input type="text" {...identityForm.register('firstName')} className={inputClassName} />
+                <label htmlFor="lender-firstName" className="text-sm font-medium">{isCorporate ? 'Contact First Name' : 'First Name'} <span className="text-destructive" aria-hidden="true">*</span></label>
+                <input id="lender-firstName" type="text" aria-required="true" autoComplete={isCorporate ? 'off' : 'given-name'} {...identityForm.register('firstName')} className={inputClassName} />
                 {identityForm.formState.errors.firstName && <p className="text-xs text-destructive">{identityForm.formState.errors.firstName.message}</p>}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">{isCorporate ? 'Contact Surname' : 'Surname'} <span className="text-destructive">*</span></label>
-                <input type="text" {...identityForm.register('surname')} className={inputClassName} />
+                <label htmlFor="lender-surname" className="text-sm font-medium">{isCorporate ? 'Contact Surname' : 'Surname'} <span className="text-destructive" aria-hidden="true">*</span></label>
+                <input id="lender-surname" type="text" aria-required="true" autoComplete={isCorporate ? 'off' : 'family-name'} {...identityForm.register('surname')} className={inputClassName} />
                 {identityForm.formState.errors.surname && <p className="text-xs text-destructive">{identityForm.formState.errors.surname.message}</p>}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">{isCorporate ? 'Registration Number' : 'ID Number'}</label>
-                <input type="text" {...identityForm.register('idNumber')} className={inputClassName} />
+                <label htmlFor="lender-idNumber" className="text-sm font-medium">{isCorporate ? 'Registration Number' : 'ID Number'}</label>
+                <input id="lender-idNumber" type="text" maxLength={50} autoComplete="off" {...identityForm.register('idNumber')} className={inputClassName} />
+                {identityForm.formState.errors.idNumber && <p className="text-xs text-destructive">{identityForm.formState.errors.idNumber.message}</p>}
               </div>
             </div>
             <div className="flex justify-end gap-3 border-t pt-4">
@@ -476,18 +496,18 @@ function OverviewTab({ lender }: { lender: Lender }) {
           <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium">Email</label>
-                <input type="email" {...contactForm.register('email')} className={inputClassName} />
+                <label htmlFor="lender-email" className="text-sm font-medium">Email</label>
+                <input id="lender-email" type="email" autoComplete="email" {...contactForm.register('email')} className={inputClassName} />
                 {contactForm.formState.errors.email && <p className="text-xs text-destructive">{contactForm.formState.errors.email.message}</p>}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Phone</label>
-                <input type="tel" {...contactForm.register('phone')} className={inputClassName} />
+                <label htmlFor="lender-phone" className="text-sm font-medium">Phone</label>
+                <input id="lender-phone" type="tel" autoComplete="tel" {...contactForm.register('phone')} className={inputClassName} />
               </div>
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">Address</label>
-              <input type="text" {...contactForm.register('address')} className={inputClassName} />
+              <label htmlFor="lender-address" className="text-sm font-medium">Address</label>
+              <input id="lender-address" type="text" autoComplete="street-address" {...contactForm.register('address')} className={inputClassName} />
             </div>
             <div className="flex justify-end gap-3 border-t pt-4">
               <button type="button" onClick={() => setEditingContact(false)} className="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-muted">Cancel</button>
@@ -653,6 +673,9 @@ function DocumentsTab({ lenderId }: { lenderId: string }) {
   const { data: docsResponse } = useKycDocuments(lenderId)
   const uploadDoc = useUploadKycDocument(lenderId)
   const deleteDoc = useDeleteKycDocument(lenderId)
+  // KYC docs are legal artifacts — gating delete behind a confirm dialog instead of a single
+  // click prevents stray taps from destroying compliance evidence.
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; label: string } | null>(null)
 
   const documents = docsResponse?.data ?? []
   const canView = can('lenders', 'View Documents')
@@ -699,7 +722,7 @@ function DocumentsTab({ lenderId }: { lenderId: string }) {
         </div>
       ) : (
         <div className="space-y-2">
-          {documents.map((doc: any) => (
+          {documents.map((doc) => (
             <div key={doc.id} className="flex items-center gap-4 rounded-lg border p-3 transition-colors hover:bg-muted/50">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted">
                 <FileText className="h-5 w-5 text-muted-foreground" />
@@ -719,14 +742,16 @@ function DocumentsTab({ lenderId }: { lenderId: string }) {
                   onClick={() => downloadKycDocumentHelper(lenderId, doc.id, doc.fileName)}
                   className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                   title="Download"
+                  aria-label={`Download ${doc.fileName}`}
                 >
                   <Download className="h-4 w-4" />
                 </button>
                 {canDelete && (
                   <button
-                    onClick={() => deleteDoc.mutate(doc.id)}
+                    onClick={() => setDeleteTarget({ id: doc.id, label: doc.fileName })}
                     className="rounded-md p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-600"
                     title="Delete"
+                    aria-label={`Delete ${doc.fileName}`}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -735,6 +760,16 @@ function DocumentsTab({ lenderId }: { lenderId: string }) {
             </div>
           ))}
         </div>
+      )}
+
+      {deleteTarget && (
+        <ConfirmDeleteModal
+          title="Delete KYC document"
+          items={[deleteTarget]}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={() => deleteDoc.mutate(deleteTarget.id, { onSuccess: () => setDeleteTarget(null) })}
+          isPending={deleteDoc.isPending}
+        />
       )}
     </div>
   )
@@ -751,8 +786,9 @@ function UploadForm({ documentTypeOptions, uploading, onUpload }: {
   return (
     <>
       <div>
-        <label className="mb-1 block text-sm font-medium">Document Type</label>
+        <label htmlFor="kyc-doc-type" className="mb-1 block text-sm font-medium">Document Type</label>
         <select
+          id="kyc-doc-type"
           value={selectedType}
           onChange={(e) => setSelectedType(e.target.value)}
           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
@@ -763,8 +799,9 @@ function UploadForm({ documentTypeOptions, uploading, onUpload }: {
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-sm font-medium">File</label>
+        <label htmlFor="kyc-doc-file" className="mb-1 block text-sm font-medium">File</label>
         <input
+          id="kyc-doc-file"
           type="file"
           accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
           onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
@@ -800,6 +837,9 @@ const MAX_METHODS_PER_LENDER = 3
 function PaymentMethodsTab({ lender }: { lender: Lender }) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  // Confirm before deleting — saved bank/mobile-money references are operational data the
+  // borrower depends on; one stray click shouldn't wipe them.
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; label: string } | null>(null)
   const { data: methodsData, isLoading } = usePaymentMethods(lender.id)
   const createMethod = useCreatePaymentMethod(lender.id)
   const updateMethod = useUpdatePaymentMethod(lender.id)
@@ -894,41 +934,42 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
           <p className="mb-2 text-xs font-medium text-primary">{editingId ? 'Edit Account' : 'New Account'}</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Type</label>
-              <select {...register('method')} className={inputClassName}>
+              <label htmlFor="pm-method" className="text-xs font-medium">Type</label>
+              <select id="pm-method" {...register('method')} className={inputClassName}>
                 {PAYMENT_METHODS.map((m) => (
                   <option key={m.value} value={m.value}>{m.label}</option>
                 ))}
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Label <span className="text-destructive">*</span></label>
-              <input type="text" {...register('label')} className={inputClassName} placeholder="e.g. KCB Current Account" />
+              <label htmlFor="pm-label" className="text-xs font-medium">Label <span className="text-destructive" aria-hidden="true">*</span></label>
+              <input id="pm-label" type="text" aria-required="true" {...register('label')} className={inputClassName} placeholder="e.g. KCB Current Account" />
               {errors.label && <p className="text-xs text-destructive">{errors.label.message}</p>}
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Currency <span className="text-destructive">*</span></label>
-              <select {...register('currency')} className={inputClassName}>
+              <label htmlFor="pm-currency" className="text-xs font-medium">Currency <span className="text-destructive" aria-hidden="true">*</span></label>
+              <select id="pm-currency" aria-required="true" {...register('currency')} className={inputClassName}>
                 {CURRENCIES.map((c) => (
                   <option key={c.value} value={c.value}>{c.label}</option>
                 ))}
               </select>
+              {errors.currency && <p className="text-xs text-destructive">{errors.currency.message}</p>}
             </div>
           </div>
 
           {selectedMethod === 'BANK_TRANSFER' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium">Bank Name</label>
-                <input type="text" {...register('bankName')} className={inputClassName} placeholder="Bank name" />
+                <label htmlFor="pm-bankName" className="text-xs font-medium">Bank Name</label>
+                <input id="pm-bankName" type="text" autoComplete="off" {...register('bankName')} className={inputClassName} placeholder="Bank name" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium">Account Number</label>
-                <input type="text" {...register('accountNumber')} className={inputClassName} placeholder="Account number" />
+                <label htmlFor="pm-accountNumber" className="text-xs font-medium">Account Number</label>
+                <input id="pm-accountNumber" type="text" autoComplete="off" {...register('accountNumber')} className={inputClassName} placeholder="Account number" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium">Branch Code</label>
-                <input type="text" {...register('branchCode')} className={inputClassName} placeholder="Branch code" />
+                <label htmlFor="pm-branchCode" className="text-xs font-medium">Branch Code</label>
+                <input id="pm-branchCode" type="text" autoComplete="off" {...register('branchCode')} className={inputClassName} placeholder="Branch code" />
               </div>
             </div>
           )}
@@ -936,8 +977,8 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
           {selectedMethod === 'MOBILE_MONEY' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium">Provider</label>
-                <select {...register('mobileProvider')} className={inputClassName}>
+                <label htmlFor="pm-mobileProvider" className="text-xs font-medium">Provider</label>
+                <select id="pm-mobileProvider" {...register('mobileProvider')} className={inputClassName}>
                   <option value="">Select provider...</option>
                   {MOBILE_PROVIDERS.map((p) => (
                     <option key={p.value} value={p.value}>{p.label}</option>
@@ -945,22 +986,22 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium">Phone Number</label>
-                <input type="text" {...register('accountNumber')} className={inputClassName} placeholder="+254700000000" />
+                <label htmlFor="pm-mobile-phone" className="text-xs font-medium">Phone Number</label>
+                <input id="pm-mobile-phone" type="tel" autoComplete="off" {...register('accountNumber')} className={inputClassName} placeholder="+254700000000" />
               </div>
             </div>
           )}
 
           {(selectedMethod === 'BANK_TRANSFER' || selectedMethod === 'MOBILE_MONEY') && (
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Account Name</label>
-              <input type="text" {...register('accountName')} className={inputClassName} placeholder="Account holder name" />
+              <label htmlFor="pm-accountName" className="text-xs font-medium">Account Name</label>
+              <input id="pm-accountName" type="text" autoComplete="off" {...register('accountName')} className={inputClassName} placeholder="Account holder name" />
             </div>
           )}
 
           <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 text-xs font-medium">
-              <input type="checkbox" {...register('isDefault')} className="rounded border-input" />
+            <label htmlFor="pm-isDefault" className="flex items-center gap-2 text-xs font-medium">
+              <input id="pm-isDefault" type="checkbox" {...register('isDefault')} className="rounded border-input" />
               Set as default
             </label>
           </div>
@@ -1041,19 +1082,23 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
                     </div>
                   </div>
                   <Can entity="lenders" action="Edit">
-                    <div className="flex shrink-0 items-center gap-1 opacity-0 transition-all group-hover:opacity-100">
+                    {/* Always visible on touch (no hover state on phones); fade-in on hover/focus
+                        for pointer devices. Mirrors the lender-list pattern. */}
+                    <div className="flex shrink-0 items-center gap-1 transition-all sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                       <button
                         onClick={() => startEdit(pm)}
                         className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         title="Edit"
+                        aria-label={`Edit ${pm.label}`}
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
                       <button
-                        onClick={() => deleteMethod.mutate(pm.id)}
+                        onClick={() => setDeleteTarget({ id: pm.id, label: pm.label })}
                         disabled={deleteMethod.isPending}
                         className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                         title="Delete"
+                        aria-label={`Delete ${pm.label}`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1066,6 +1111,16 @@ function PaymentMethodsTab({ lender }: { lender: Lender }) {
         </div>
       )}
       </div>
+      )}
+
+      {deleteTarget && (
+        <ConfirmDeleteModal
+          title="Delete payment method"
+          items={[deleteTarget]}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={() => deleteMethod.mutate(deleteTarget.id, { onSuccess: () => setDeleteTarget(null) })}
+          isPending={deleteMethod.isPending}
+        />
       )}
     </div>
   )
@@ -1141,12 +1196,14 @@ function PaymentInstructionMeta({ lenderId }: { lenderId: string }) {
         <div className="mt-3 space-y-3">
           {refVisible && (
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Reference</label>
+              <label htmlFor="pi-reference" className="text-xs font-medium">Reference</label>
               <input
+                id="pi-reference"
                 type="text"
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
                 maxLength={120}
+                autoComplete="off"
                 placeholder="e.g. Use the loan code as the payment reference"
                 className={inputClassName}
               />
@@ -1155,8 +1212,9 @@ function PaymentInstructionMeta({ lenderId }: { lenderId: string }) {
           )}
           {notesVisible && (
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Notes</label>
+              <label htmlFor="pi-notes" className="text-xs font-medium">Notes</label>
               <textarea
+                id="pi-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 maxLength={2000}
@@ -1250,11 +1308,12 @@ function PaymentMethodDetails({ pm }: { pm: { method: string; bankName?: string;
 
 function NextOfKinTab({ lenderId, nextOfKin, loading }: { lenderId: string; nextOfKin: NextOfKin | null; loading: boolean }) {
   const [editOpen, setEditOpen] = useState(false)
-  const { state: nokNameVis } = useFieldVisibility('lenders', 'nokName')
-  const { state: nokPhoneVis } = useFieldVisibility('lenders', 'nokPhone')
-  const { state: nokEmailVis } = useFieldVisibility('lenders', 'nokEmail')
-  const { state: nokRelVis } = useFieldVisibility('lenders', 'nokRelationship')
-  const { state: nokAddrVis } = useFieldVisibility('lenders', 'nokAddress')
+  // Same NOK_FIELD_TO_IAM mapping as NextOfKinDisplay — keeps the IAM key set consistent.
+  const { state: nokNameVis } = useFieldVisibility('lenders', NOK_FIELD_TO_IAM.fullName)
+  const { state: nokPhoneVis } = useFieldVisibility('lenders', NOK_FIELD_TO_IAM.phone)
+  const { state: nokEmailVis } = useFieldVisibility('lenders', NOK_FIELD_TO_IAM.email)
+  const { state: nokRelVis } = useFieldVisibility('lenders', NOK_FIELD_TO_IAM.relationship)
+  const { state: nokAddrVis } = useFieldVisibility('lenders', NOK_FIELD_TO_IAM.physicalAddress)
 
   const allHidden = nokNameVis === 'hidden' && nokPhoneVis === 'hidden' && nokEmailVis === 'hidden' && nokRelVis === 'hidden' && nokAddrVis === 'hidden'
 
@@ -1327,6 +1386,14 @@ function NextOfKinTab({ lenderId, nextOfKin, loading }: { lenderId: string; next
 
 export default function LenderDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const { canAccess, can, isLoaded: permsLoaded } = usePermissions()
+  // Page-level gate. Without this, a user without `lenders` access lands on the data fetch's
+  // "Lender not found" empty state — misleading. Backend gates the underlying endpoints with
+  // @RequiresPermission(lenders, read); we mirror so the UI doesn't pretend to work. We also
+  // require the `View Profile` action so reachability matches the registry — a user with
+  // entity access but no profile-view action would 403 on first fetch otherwise.
+  const isAllowed = !permsLoaded ? null : (canAccess('lenders') && can('lenders', 'View Profile'))
+
   const { data: lenderData, isLoading: lenderLoading } = useLender(id!)
   const { data: nokData, isLoading: nokLoading } = useNextOfKin(id!)
   const { data: methodsData } = usePaymentMethods(id!)
@@ -1366,7 +1433,9 @@ export default function LenderDetailPage() {
     }
   }, [loansData])
 
-  if (lenderLoading) {
+  // Permissions still resolving — show a thin shell so the page doesn't flash the deny
+  // screen between mount and IAM resolve.
+  if (isAllowed === null || lenderLoading) {
     return (
       <div className="space-y-6">
         <Link to="/lenders" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
@@ -1374,6 +1443,21 @@ export default function LenderDetailPage() {
           Back to lenders
         </Link>
         <DetailSkeleton />
+      </div>
+    )
+  }
+  if (!isAllowed) {
+    return (
+      <div className="space-y-6">
+        <Link to="/lenders" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+          <ChevronLeft className="h-4 w-4" />
+          Back to lenders
+        </Link>
+        <div className="rounded-lg border border-dashed p-8 text-center">
+          <Shield className="mx-auto h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
+          <p className="mt-3 text-base font-medium">You don't have access to lenders</p>
+          <p className="mt-1 text-sm text-muted-foreground">Ask an admin to grant the Lenders permission on your role.</p>
+        </div>
       </div>
     )
   }

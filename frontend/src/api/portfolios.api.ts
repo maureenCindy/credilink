@@ -2,10 +2,19 @@ import apiClient from './client'
 import type { ApiResponse } from '@/types/api.types'
 import type { Portfolio } from '@/stores/portfolio.store'
 
-interface CreatePortfolioPayload {
+// Mirrors backend `CreatePortfolioRequest` (PortfolioController.kt). Stays a strict subset of
+// what the controller accepts so callers can pass any combination without a server-side
+// validation surprise. Only `name` is genuinely required at this layer; everything else has
+// a backend default.
+export interface CreatePortfolioPayload {
   name: string
   description?: string
   defaultCurrency?: string
+  timezone?: string
+  fiscalYearStartMonth?: number
+  dateFormat?: string
+  incomeAllocationRatio?: number
+  expenseAllocationRatio?: number
   portfolioType?: string
 }
 

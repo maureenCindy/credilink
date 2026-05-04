@@ -39,7 +39,13 @@ data class UpdateHandlingModeRequest(
 /**
  * Manages document template configuration per portfolio.
  *
- * Each portfolio has 4 document types, each with an independent handling mode:
+ * Today there's only one live document type — `LOAN_AGREEMENT`. The previous shape carried
+ * `REPAYMENT_RECEIPT`, `LENDER_STATEMENT`, and `LENDER_ONBOARDING_FORM` entries with merge
+ * field catalogs, but no service ever generated those documents (the `syncLoanAgreementState`
+ * guard explicitly returned early for any non-agreement type). When that need lands, restore
+ * the entries here and wire a generator. For now, presenting them in the UI was misleading.
+ *
+ * Handling modes per type:
  * - PLATFORM: template uploaded, platform generates documents using merge fields
  * - EXTERNAL: documents handled outside the platform, uploaded manually per record
  * - DISABLED: document type not used in this portfolio
@@ -56,9 +62,6 @@ class DocumentTemplateService(
     companion object {
         val DOCUMENT_TYPES = listOf(
             "LOAN_AGREEMENT",
-            "REPAYMENT_RECEIPT",
-            "LENDER_STATEMENT",
-            "LENDER_ONBOARDING_FORM"
         )
 
         /** Merge fields available per document type */
@@ -96,37 +99,6 @@ class DocumentTemplateService(
                 MergeFieldInfo("{{organisation_phone}}", "Organisation phone number"),
                 MergeFieldInfo("{{organisation_country}}", "Organisation country"),
                 MergeFieldInfo("{{today_date}}", "Current date"),
-            ),
-            "REPAYMENT_RECEIPT" to listOf(
-                MergeFieldInfo("{{lender_name}}", "Full name of the lender"),
-                MergeFieldInfo("{{loan_code}}", "Loan reference code"),
-                MergeFieldInfo("{{payment_amount}}", "Amount paid"),
-                MergeFieldInfo("{{payment_date}}", "Date payment was recorded"),
-                MergeFieldInfo("{{payment_method}}", "How the payment was made"),
-                MergeFieldInfo("{{remaining_balance}}", "Outstanding loan balance after payment"),
-                MergeFieldInfo("{{currency}}", "Payment currency code"),
-                MergeFieldInfo("{{receipt_number}}", "Auto-generated receipt reference"),
-                MergeFieldInfo("{{portfolio_name}}", "Name of the portfolio"),
-            ),
-            "LENDER_STATEMENT" to listOf(
-                MergeFieldInfo("{{lender_name}}", "Full name of the lender"),
-                MergeFieldInfo("{{statement_period}}", "Period covered (e.g. Jan 2026 – Mar 2026)"),
-                MergeFieldInfo("{{total_loans}}", "Number of active loans"),
-                MergeFieldInfo("{{total_disbursed}}", "Total amount lent"),
-                MergeFieldInfo("{{total_repaid}}", "Total repayments received in period"),
-                MergeFieldInfo("{{total_outstanding}}", "Remaining balance across all loans"),
-                MergeFieldInfo("{{currency}}", "Statement currency"),
-                MergeFieldInfo("{{generated_date}}", "Date statement was generated"),
-                MergeFieldInfo("{{portfolio_name}}", "Name of the portfolio"),
-            ),
-            "LENDER_ONBOARDING_FORM" to listOf(
-                MergeFieldInfo("{{lender_name}}", "Full name of the lender"),
-                MergeFieldInfo("{{lender_email}}", "Lender's email address"),
-                MergeFieldInfo("{{lender_phone}}", "Lender's phone number"),
-                MergeFieldInfo("{{lender_id_number}}", "National ID or passport number"),
-                MergeFieldInfo("{{lender_address}}", "Physical address"),
-                MergeFieldInfo("{{onboarding_date}}", "Date of onboarding"),
-                MergeFieldInfo("{{portfolio_name}}", "Name of the portfolio"),
             ),
         )
 
@@ -225,15 +197,19 @@ class DocumentTemplateService(
     }
 
     private fun syncLoanAgreementState(portfolioId: UUID, documentType: String, mode: String) {
+        // `DOCUMENT_TYPES` is a single-element list (LOAN_AGREEMENT) after the v1 cleanup, so
+        // this defensive check would never reject. Kept as a no-op guard so the call site can
+        // pass any `documentType` and the function remains correct if more types return.
         if (documentType != "LOAN_AGREEMENT") return
 
         val draftLoans = loanRepository.findByPortfolioIdAndStatus(portfolioId, LoanStatus.DRAFT)
         draftLoans.forEach { loan ->
             loan.documentState = when {
                 mode == "DISABLED" -> "NOT_REQUIRED"
-                loanDocumentRepository.existsByLoanIdAndDocumentTypeIn(
+                loanDocumentRepository.existsByLoanIdAndDocumentTypeInAndTenantId(
                     loan.id!!,
-                    listOf(LoanDocumentType.SIGNED_AGREEMENT, LoanDocumentType.AGREEMENT)
+                    listOf(LoanDocumentType.SIGNED_AGREEMENT, LoanDocumentType.AGREEMENT),
+                    loan.tenantId!!,
                 ) -> "SIGNED"
                 else -> "PENDING"
             }

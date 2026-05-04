@@ -256,8 +256,12 @@ class PortfolioRoleService(
                 label = "Reports",
                 actions = listOf(
                     ActionMetadata("View", "View", "View reports"),
-                    ActionMetadata("Export CSV", "Export CSV", "Download reports as CSV"),
-                    ActionMetadata("Export PDF", "Export PDF", "Download reports as PDF"),
+                    // Single Export covers CSV / XLSX / PDF — the controller annotation can't
+                    // gate by format from the request body, so per-format gating wasn't ever
+                    // enforced. The action map below still recognises legacy "Export CSV" /
+                    // "Export PDF" strings so any role JSON written before the consolidation
+                    // continues to resolve correctly.
+                    ActionMetadata("Export", "Export", "Download reports (CSV / XLSX / PDF)"),
                 ),
                 fields = emptyList()
             ),

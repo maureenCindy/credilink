@@ -10,11 +10,11 @@ import { paymentsApi } from '@/api/payments.api'
 import { queryKeys } from '@/lib/query-keys'
 import { LoanDetailSidebar, MobileKeyFacts } from './LoanDetailSidebar'
 import { StatusBadge } from '@/components/common/StatusBadge'
-import { LoanActionBar } from './LoanActionBar'
+import { LoanActionBar, RiskStatePill } from './LoanActionBar'
 import { ActivateLoanModal } from './ActivateLoanModal'
 import { PreActivationReview } from './PreActivationReview'
 import { ApprovalsCard } from './ApprovalsCard'
-import { RecordRepaymentModal } from './RecordRepaymentModal'
+import { RecordPaymentModal } from '@/components/payments/RecordPaymentModal'
 import { useLoanApprovals } from '@/hooks/useLoanApprovals'
 import { ScheduleTab } from './tabs/ScheduleTab'
 import { PaymentHistoryTab } from './tabs/PaymentHistoryTab'
@@ -142,7 +142,12 @@ export default function LoanDetailPage() {
   // Correspondence (comments) state lives entirely inside CommentsTab now — no per-page
   // notes editing flags needed. canSeeField gate stays so we deny access to the tab content
   // for users without the required field tier.
-  const { canSeeField } = usePermissions()
+  const { canSeeField, canAccess } = usePermissions()
+  const canSeePayments = canAccess('payments')
+  const canSeeTasks = canAccess('tasks')
+  // Correspondence is gated on full field-tier on `loans`; users below that tier shouldn't
+  // see a tab they can only land on a "no permission" message inside.
+  const canSeeCorrespondence = canSeeField('loans', 'full')
 
   const loan = loanData?.data
   const repayments = repaymentsData?.data ?? []
@@ -245,15 +250,24 @@ export default function LoanDetailPage() {
     }
     return 'schedule'
   })()
-  const activeTab: TabId = isValidTab(tabParam) ? tabParam : defaultTab
+  const requestedTab: TabId = isValidTab(tabParam) ? tabParam : defaultTab
+  // If the URL deep-links to a tab the user can no longer access (e.g. payments-tab link
+  // shared from a higher-permission session), fall back to the default rather than render an
+  // empty pane the data fetch would 403 on anyway.
+  const activeTab: TabId = (
+    (requestedTab === 'payment-history' && !canSeePayments)
+    || (requestedTab === 'tasks' && !canSeeTasks)
+    || (requestedTab === 'comments' && !canSeeCorrespondence)
+  ) ? defaultTab : requestedTab
 
   return (
     <div className="min-h-[calc(100vh-64px)] overflow-y-auto p-4 sm:p-6">
 
-        {/* Page heading — provides a real <h1> for screen readers, print, and SEO. The
-            previously-only loan code reference lived inside the action bar, which gave the
-            page no semantic title. */}
-        <div className="mb-3 flex items-center gap-3">
+        {/* Page heading — real <h1> for screen readers/print/SEO, paired with the lifecycle
+            status (DRAFT/ACTIVE/CLOSED) and the risk pill (HEALTHY/AT_RISK/DELINQUENT) so a
+            user lands on the page knowing both "where in the flow" and "is it healthy". The
+            risk pill renders only on ACTIVE loans where the computation is meaningful. */}
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Link
             to="/loans"
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -263,6 +277,7 @@ export default function LoanDetailPage() {
           </Link>
           <h1 className="font-mono text-base font-semibold tracking-tight sm:text-lg">{loan.loanCode}</h1>
           <StatusBadge status={loan.status} variant="loan" />
+          {loan.status === 'ACTIVE' && loan.riskState && <RiskStatePill state={loan.riskState} />}
         </div>
 
         {/* Mobile-only "key facts" strip. Replaces the full sidebar on small screens so the
@@ -280,11 +295,14 @@ export default function LoanDetailPage() {
           loanCode={loan.loanCode}
           loanStatus={loan.status}
           closureReason={loan.closureReason}
-          riskState={loan.riskState}
           repaymentPeriods={loan.repaymentPeriods}
           onActivate={() => setShowActivateModal(true)}
           onRecordRepayment={() => setShowRepaymentModal(true)}
           activateBlockedReason={activateBlockedReason}
+          // Auto-close runs server-side when the final payment lands, but the UI may render
+          // before that transaction completes. Suppress "Make repayment" in that window so
+          // the user doesn't try to record a payment with zero outstanding allocations.
+          isFullyPaid={!!repayments.length && repayments.every((r) => r.status === 'PAID' || r.status === 'WAIVED')}
         />
 
         {showActivateModal && loan && (
@@ -292,7 +310,7 @@ export default function LoanDetailPage() {
         )}
 
         {showRepaymentModal && loan && (
-          <RecordRepaymentModal
+          <RecordPaymentModal
             loan={loan}
             schedule={repayments}
             onClose={() => setShowRepaymentModal(false)}
@@ -329,19 +347,29 @@ export default function LoanDetailPage() {
         )}
 
         {/* Maturing-soon callout — fires on ACTIVE loans within 14 days of maturity, even when
-            no payment is overdue. Gives users a heads-up to plan, not a panic message. */}
-        {isActive && (() => {
-          const ms = loan.maturityDate ? new Date(loan.maturityDate).getTime() : NaN
-          if (isNaN(ms)) return null
-          const daysLeft = Math.ceil((ms - Date.now()) / (1000 * 60 * 60 * 24))
+            no payment is overdue. Gives users a heads-up to plan, not a panic message.
+
+            Day count uses date-only arithmetic so a maturity of "2026-05-10" reads the same
+            for users in any timezone (the previous Date.now() vs. UTC parse could shift the
+            count by ±1 across timezones). "Today" gets a dedicated label since "in 0 days"
+            reads oddly. */}
+        {isActive && loan.maturityDate && (() => {
+          const todayMidnight = new Date()
+          todayMidnight.setHours(0, 0, 0, 0)
+          const matMidnight = new Date(`${loan.maturityDate.split('T')[0]}T00:00:00`)
+          if (isNaN(matMidnight.getTime())) return null
+          const daysLeft = Math.round((matMidnight.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24))
           if (daysLeft < 0 || daysLeft > 14) return null
+          const headline = daysLeft === 0
+            ? 'Maturing today'
+            : `Maturing in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`
           return (
             <div role="status" className="mb-3 flex items-start gap-2.5 rounded-lg bg-blue-50 p-3.5 text-sm text-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
               <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-500" aria-hidden="true" />
               <div className="flex-1 leading-relaxed">
-                <strong>Maturing in {daysLeft} day{daysLeft === 1 ? '' : 's'}</strong>
+                <strong>{headline}</strong>
                 {' — '}
-                Final repayment due {new Date(loan.maturityDate).toLocaleDateString()}. Plan ahead.
+                Final repayment due {matMidnight.toLocaleDateString()}. Plan ahead.
               </div>
               <button
                 onClick={() => setActiveTab('schedule')}
@@ -400,7 +428,18 @@ export default function LoanDetailPage() {
                 //     so the user reaches the actionable surface without scanning through
                 //     Documents/Tasks/Notes first.
                 const filtered = TABS
+                  // Payments tab: hide on DRAFT (no payments yet) or when the user has no
+                  // `payments` entity access at all (the data fetch would 403; tab would be a
+                  // dead-end). Backend mirrors this with @RequiresPermission(payments, read).
                   .filter((t) => !(isDraft && t.id === 'payment-history'))
+                  .filter((t) => !(t.id === 'payment-history' && !canSeePayments))
+                  // Tasks tab: hide when user has no `tasks` access — same reasoning as
+                  // Payments. Backend mirrors with @RequiresPermission(tasks, read).
+                  .filter((t) => !(t.id === 'tasks' && !canSeeTasks))
+                  // Correspondence tab: hide when user lacks full field-tier on loans. The
+                  // content gate below was already enforcing this — hiding the tab too means
+                  // the user doesn't see a tab they can only land on a deny message.
+                  .filter((t) => !(t.id === 'comments' && !canSeeCorrespondence))
                   .filter((t) => {
                     if (t.id === 'activity') return activityCount > 0
                     if (t.id !== 'approvals') return true
@@ -507,11 +546,10 @@ export default function LoanDetailPage() {
                 <ApprovalsCard loan={loan} />
               )}
 
-              {activeTab === 'comments' && (
-                canSeeField('loans', 'full')
-                  ? <CommentsTab loanId={id!} />
-                  : <div className="text-center py-10 text-muted-foreground">You do not have permission to view this loan's correspondence</div>
-              )}
+              {/* Tab visibility + activeTab fallback already enforce canSeeCorrespondence,
+                  so by the time we render here the user has the right field tier. The inner
+                  gate that lived here became unreachable and was removed. */}
+              {activeTab === 'comments' && <CommentsTab loanId={id!} />}
 
               {activeTab === 'activity' && (
                 <ActivityTab loanId={id!} />

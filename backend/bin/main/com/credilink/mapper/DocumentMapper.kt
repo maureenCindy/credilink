@@ -18,13 +18,14 @@ fun KycDocument.toResponse() = KycDocumentResponse(
     uploadedBy = uploadedBy.toString()
 )
 
-fun LoanDocument.toResponse() = LoanDocumentResponse(
+fun LoanDocument.toResponse(uploadedByName: String? = null) = LoanDocumentResponse(
     id = id.toString(),
     loanId = loan?.id.toString(),
     documentType = documentType!!.name,
     fileName = fileName!!,
     uploadedAt = uploadedAt.toString(),
-    uploadedBy = uploadedBy.toString()
+    uploadedBy = uploadedBy.toString(),
+    uploadedByName = uploadedByName,
 )
 
 fun TaskAttachment.toResponse(

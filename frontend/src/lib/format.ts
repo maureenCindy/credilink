@@ -53,6 +53,26 @@ export function formatCurrency(amount: number | string | null | undefined, curre
 }
 
 /**
+ * Number-only money format (no currency symbol or code). Use in dense tabular layouts where
+ * the currency context is established once elsewhere (column header, toolbar caption) and
+ * repeating it on every row would inflate column widths and force horizontal scroll.
+ */
+export function formatAmount(amount: number | string | null | undefined, decimals = 2): string {
+  if (amount == null) return '—'
+  const num = typeof amount === 'string' ? parseFloat(amount) : amount
+  if (isNaN(num)) return '—'
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'decimal',
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    }).format(num)
+  } catch {
+    return '—'
+  }
+}
+
+/**
  * Format a percentage with adaptive precision so big and tiny values both read clearly.
  * - ≥0.1 → 1 decimal (e.g. `25.0%`)
  * - ≥0.0001 → 4 decimals (e.g. `0.0178%`)

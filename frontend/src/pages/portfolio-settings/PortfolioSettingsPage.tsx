@@ -6,21 +6,20 @@ import { toast } from 'sonner'
 import {
   Users, Paintbrush, FileText, Shield, Plus, Trash2,
   MoreVertical, UserMinus, RefreshCw, ShieldCheck,
-  Bell, X, Power, Radio, ChevronRight, ListChecks, GitBranch, Lock, Pencil, Download,
+  Bell, X, Power, ChevronRight, ListChecks, GitBranch, Lock, Pencil, Download,
   Globe, Package, Coins, ArrowLeft,
 } from 'lucide-react'
 import { useActivePortfolio, usePortfolioStore } from '@/stores/portfolio.store'
 import { useAuthStore } from '@/stores/auth.store'
+import { usePermissions } from '@/providers/PermissionProvider'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { BrandingTab } from '@/pages/settings/tabs/BrandingTab'
 import { LoanProductsTab } from './tabs/LoanProductsTab'
 import { ApprovalsTab } from './tabs/ApprovalsTab'
-import { useTenantInfo } from '@/hooks/useTenant'
 import { CURRENCIES } from '@/lib/currency'
 import { MONTHS, TIMEZONES, DATE_FORMATS } from '@/lib/constants'
-import { tenantApi } from '@/api/tenant.api'
 import { portfoliosApi } from '@/api/portfolios.api'
 import { usersApi } from '@/api/users.api'
-import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 import { getErrorMessage } from '@/lib/api-error'
 import apiClient from '@/api/client'
@@ -31,7 +30,7 @@ type SectionKey =
   | 'localization' | 'budget'
   | 'identity' | 'roles' | 'members'
   | 'loan-products' | 'lifecycle' | 'approvals' | 'task-rules'
-  | 'notification-prefs' | 'notification-subscriptions'
+  | 'notification-subscriptions'
   | 'documents' | 'data-export'
 
 interface SectionItem {
@@ -73,7 +72,6 @@ const SECTION_GROUPS: SectionGroup[] = [
   {
     label: 'Notifications',
     items: [
-      { key: 'notification-prefs', label: 'Preferences', description: 'Default notification channels', icon: <Radio className="h-4 w-4" /> },
       { key: 'notification-subscriptions', label: 'Subscriptions', description: 'Route alerts and reminders to users and roles', icon: <Bell className="h-4 w-4" /> },
     ],
   },
@@ -142,6 +140,13 @@ export default function PortfolioSettingsPage() {
   const portfolio = useActivePortfolio()
   const navigate = useNavigate()
   const params = useParams<{ section?: string }>()
+  const { canAccess, isLoaded } = usePermissions()
+
+  // Page-level IAM gate — `settings` is the entity that gates this whole page. Per-tab
+  // gating for *actions* (edit/save/invite/delete) is layered on top inside each section,
+  // since 'settings:Edit' is the standard write check while 'settings:View' (canAccess)
+  // is enough to land here.
+  const canViewSettings = canAccess('settings')
 
   // null when URL is /portfolio-settings (no section). On mobile this is the menu screen;
   // on desktop the rail still renders and the right pane shows DEFAULT_SECTION's content.
@@ -155,6 +160,18 @@ export default function PortfolioSettingsPage() {
 
   const handleSelect = (key: SectionKey) => navigate(`/portfolio-settings/${key}`)
   const handleBack = () => navigate('/portfolio-settings')
+
+  if (isLoaded && !canViewSettings) {
+    return (
+      <div className="mx-auto mt-12 max-w-md rounded-lg border border-dashed bg-card p-8 text-center">
+        <Lock className="mx-auto h-8 w-8 text-muted-foreground/50" />
+        <h2 className="mt-4 text-lg font-semibold">Settings access required</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          You don't have permission to view portfolio settings. Ask the portfolio owner to grant the Settings permission.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="w-full">
@@ -248,7 +265,6 @@ export default function PortfolioSettingsPage() {
 function SectionContent({ section, portfolio }: { section: SectionKey; portfolio: ReturnType<typeof useActivePortfolio> }) {
   // Identity (Branding) reads its own portfolio from the store; everything else needs portfolioId.
   if (section === 'identity') return <BrandingTabWrapper />
-  if (section === 'notification-prefs') return <NotificationChannelsTab />
 
   if (!portfolio) {
     return <p className="text-sm text-muted-foreground">No portfolio selected.</p>
@@ -274,6 +290,12 @@ function SectionContent({ section, portfolio }: { section: SectionKey; portfolio
 function LocalizationSection() {
   const portfolio = useActivePortfolio()
   const fetchPortfolios = usePortfolioStore((s) => s.fetch)
+  const { can } = usePermissions()
+  // Read-only fallback when the user can view but not edit settings. Matches the page-level
+  // gate (`canAccess('settings')`) layered with the action gate ('Edit') for write access.
+  const canEdit = can('settings', 'Edit')
+  // Portfolio-level fields — the dropped tenant-level versions (tenant.defaultCurrency etc.)
+  // are no longer the source of truth.
   const [defaultCurrency, setDefaultCurrency] = useState(portfolio?.defaultCurrency ?? 'USD')
   const [timezone, setTimezone] = useState(portfolio?.timezone ?? 'UTC')
   const [fiscalYearStartMonth, setFiscalYearStartMonth] = useState<number>(portfolio?.fiscalYearStartMonth ?? 1)
@@ -308,14 +330,15 @@ function LocalizationSection() {
       })
       await fetchPortfolios({ force: true })
       toast.success('Localization updated')
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to update localization')
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to update localization'))
     } finally {
       setSaving(false)
     }
   }
 
   const handleReset = () => {
+    if (dirty && !window.confirm('Discard unsaved changes?')) return
     setDefaultCurrency(portfolio.defaultCurrency ?? 'USD')
     setTimezone(portfolio.timezone ?? 'UTC')
     setFiscalYearStartMonth(portfolio.fiscalYearStartMonth ?? 1)
@@ -324,11 +347,13 @@ function LocalizationSection() {
 
   return (
     <div className="space-y-5">
-      <Field label="Currency" hint="Default currency used for new loans in this portfolio">
+      <Field id="loc-currency" label="Currency" hint="Default currency used for new loans in this portfolio">
         <select
+          id="loc-currency"
           value={defaultCurrency}
           onChange={(e) => setDefaultCurrency(e.target.value)}
-          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          disabled={!canEdit}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
         >
           {CURRENCIES.map((c) => (
             <option key={c.code} value={c.code}>{c.code} — {c.name} ({c.symbol})</option>
@@ -336,11 +361,13 @@ function LocalizationSection() {
         </select>
       </Field>
 
-      <Field label="Timezone" hint="Used for due dates, reminders, and reports">
+      <Field id="loc-timezone" label="Timezone" hint="Used for due dates, reminders, and reports">
         <select
+          id="loc-timezone"
           value={timezone}
           onChange={(e) => setTimezone(e.target.value)}
-          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          disabled={!canEdit}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
         >
           {TIMEZONES.map((tz) => (
             <option key={tz} value={tz}>{tz.replace(/_/g, ' ')}</option>
@@ -348,11 +375,13 @@ function LocalizationSection() {
         </select>
       </Field>
 
-      <Field label="Fiscal Year Start" hint="Month when this portfolio's fiscal year begins">
+      <Field id="loc-fiscal" label="Fiscal Year Start" hint="Month when this portfolio's fiscal year begins">
         <select
+          id="loc-fiscal"
           value={fiscalYearStartMonth}
           onChange={(e) => setFiscalYearStartMonth(parseInt(e.target.value, 10))}
-          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          disabled={!canEdit}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
         >
           {MONTHS.map((m, i) => (
             <option key={m} value={i + 1}>{m}</option>
@@ -360,11 +389,13 @@ function LocalizationSection() {
         </select>
       </Field>
 
-      <Field label="Date Format" hint="How dates are displayed throughout the portfolio">
+      <Field id="loc-date-format" label="Date Format" hint="How dates are displayed throughout the portfolio">
         <select
+          id="loc-date-format"
           value={dateFormat}
           onChange={(e) => setDateFormat(e.target.value)}
-          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          disabled={!canEdit}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
         >
           {DATE_FORMATS.map((f) => (
             <option key={f.value} value={f.value}>{f.label}</option>
@@ -372,7 +403,7 @@ function LocalizationSection() {
         </select>
       </Field>
 
-      {dirty && (
+      {dirty && canEdit && (
         <div className="flex items-center gap-2 pt-2 border-t">
           <button
             onClick={handleSave}
@@ -394,10 +425,10 @@ function LocalizationSection() {
   )
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function Field({ id, label, hint, children }: { id?: string; label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <label className="text-sm font-medium">{label}</label>
+      <label htmlFor={id} className="text-sm font-medium">{label}</label>
       {children}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
@@ -423,10 +454,16 @@ function BudgetAllocationSection() {
 
 export function MembersTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
+  const { can } = usePermissions()
+  // Member admin gates — invite/remove/suspend are write actions on settings.
+  const canManageMembers = can('settings', 'Edit')
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState('')
   const [page, setPage] = useState(0)
   const portfolioRoles = usePortfolioRoleNames(portfolioId)
+  // Live roles drive the dropdown — after the PortfolioRoleSeeder work, the default seed
+  // contains Admin + Loan Officer. The empty-state below is a real fallback for new portfolios
+  // mid-seed, not a hardcoded list.
 
   // Default the invite-role dropdown to the first available role once they load. Avoids the
   // empty-string state submitting an invite with no role.
@@ -451,77 +488,105 @@ export function MembersTab({ portfolioId }: { portfolioId: string }) {
     mutationFn: (data: { email: string; role: string }) =>
       apiClient.post<ApiResponse<Member>>(`/portfolios/${portfolioId}/members/invite`, data),
     onSuccess: () => { invalidateMembers(); setInviteEmail(''); toast.success('Invitation sent') },
-    onError: (err: any) => { toast.error(err?.response?.data?.message || 'Failed to send invitation') },
+    onError: (err) => { toast.error(getErrorMessage(err, 'Failed to send invitation')) },
   })
 
   const removeMutation = useMutation({
     mutationFn: (memberId: string) => apiClient.delete<ApiResponse<null>>(`/portfolios/${portfolioId}/members/${memberId}`),
     onSuccess: () => { invalidateMembers(); toast.success('Member removed') },
-    onError: (err: any) => { toast.error(err?.response?.data?.message || 'Failed to remove member') },
+    onError: (err) => { toast.error(getErrorMessage(err, 'Failed to remove member')) },
   })
 
   const suspendMutation = useMutation({
     mutationFn: (memberId: string) => apiClient.post<ApiResponse<null>>(`/portfolios/${portfolioId}/members/${memberId}/suspend`),
     onSuccess: () => { invalidateMembers(); toast.success('Member suspended') },
-    onError: (err: any) => { toast.error(err?.response?.data?.message || 'Failed to suspend member') },
+    onError: (err) => { toast.error(getErrorMessage(err, 'Failed to suspend member')) },
   })
 
   const resendMutation = useMutation({
     mutationFn: (memberId: string) => apiClient.post<ApiResponse<null>>(`/portfolios/${portfolioId}/members/${memberId}/resend-invite`),
     onSuccess: () => { toast.success('Invitation resent') },
-    onError: (err: any) => { toast.error(err?.response?.data?.message || 'Failed to resend invitation') },
+    onError: (err) => { toast.error(getErrorMessage(err, 'Failed to resend invitation')) },
   })
 
   const reassignMutation = useMutation({
     mutationFn: ({ memberId, role }: { memberId: string; role: string }) =>
       apiClient.patch<ApiResponse<null>>(`/portfolios/${portfolioId}/members/${memberId}/role`, { role }),
     onSuccess: () => { invalidateMembers(); toast.success('Role updated') },
-    onError: (err: any) => { toast.error(err?.response?.data?.message || 'Failed to update role') },
+    onError: (err) => { toast.error(getErrorMessage(err, 'Failed to update role')) },
   })
 
   const handleInvite = () => {
+    if (!canManageMembers) return
     if (!inviteEmail.includes('@')) return
+    if (!inviteRole) {
+      toast.error('Pick a role for the invitee')
+      return
+    }
     inviteMutation.mutate({ email: inviteEmail, role: inviteRole })
+  }
+
+  // Confirmation wrappers — these are destructive enough to warrant a guard. window.confirm is
+  // intentionally simple here; the role/delete modals in RolesPermissionsTab use full dialogs
+  // because they offer richer context. Member remove/suspend are quick reversible decisions.
+  const handleSuspend = (memberId: string, displayName: string) => {
+    if (!window.confirm(`Suspend ${displayName}? They'll lose access until you re-enable them.`)) return
+    suspendMutation.mutate(memberId)
+  }
+  const handleRemove = (memberId: string, displayName: string) => {
+    if (!window.confirm(`Remove ${displayName} from this portfolio? This can't be undone.`)) return
+    removeMutation.mutate(memberId)
   }
 
   return (
     <div className="space-y-5">
-      {/* Invite form */}
-      <div className="rounded-lg border border-border bg-card p-6 space-y-3">
-        <h3 className="text-sm font-semibold text-foreground">Invite a team member</h3>
-        <p className="text-xs text-muted-foreground">They'll receive an email with a link to join this portfolio.</p>
-        <div>
-          <input
-            type="email"
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder="email@example.com"
-            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-            onKeyDown={(e) => { if (e.key === 'Enter') handleInvite() }}
-          />
+      {/* Invite form — gated. Read-only members shouldn't see the invite affordance at all. */}
+      {canManageMembers && (
+        <div className="rounded-lg border border-border bg-card p-6 space-y-3">
+          <h3 className="text-sm font-semibold text-foreground">Invite a team member</h3>
+          <p className="text-xs text-muted-foreground">They'll receive an email with a link to join this portfolio.</p>
+          <div>
+            <label htmlFor="invite-email" className="sr-only">Email address</label>
+            <input
+              id="invite-email"
+              type="email"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="email@example.com"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              onKeyDown={(e) => { if (e.key === 'Enter') handleInvite() }}
+            />
+          </div>
+          <div className="flex gap-2">
+            <label htmlFor="invite-role" className="sr-only">Role</label>
+            <select
+              id="invite-role"
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value)}
+              disabled={portfolioRoles.length === 0}
+              className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+            >
+              {portfolioRoles.length === 0 && <option value="">No roles configured</option>}
+              {portfolioRoles.map((role) => (
+                <option key={role} value={role}>{role}</option>
+              ))}
+            </select>
+            <button
+              onClick={handleInvite}
+              disabled={!inviteEmail.includes('@') || inviteMutation.isPending || portfolioRoles.length === 0}
+              className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {inviteMutation.isPending ? 'Sending...' : 'Invite'}
+            </button>
+          </div>
+          {portfolioRoles.length === 0 && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              No roles configured yet. Add roles under Identity &amp; Access → Roles before inviting members.
+            </p>
+          )}
         </div>
-        <div className="flex gap-2">
-          <select
-            value={inviteRole}
-            onChange={(e) => setInviteRole(e.target.value)}
-            disabled={portfolioRoles.length === 0}
-            className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
-          >
-            {portfolioRoles.length === 0 && <option value="">No roles configured</option>}
-            {portfolioRoles.map((role) => (
-              <option key={role} value={role}>{role}</option>
-            ))}
-          </select>
-          <button
-            onClick={handleInvite}
-            disabled={!inviteEmail.includes('@') || inviteMutation.isPending}
-            className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {inviteMutation.isPending ? 'Sending...' : 'Invite'}
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Members list */}
       <div>
@@ -533,21 +598,22 @@ export function MembersTab({ portfolioId }: { portfolioId: string }) {
           {membersQuery.isLoading && (
             <p className="px-4 py-3 text-sm text-muted-foreground">Loading members...</p>
           )}
-          {membersQuery.isError && (
+          {membersQuery.isError && !membersQuery.isLoading && (
             <p className="px-4 py-3 text-sm text-red-600">Failed to load members.</p>
           )}
-          {members.map((member) => (
+          {!membersQuery.isLoading && !membersQuery.isError && members.map((member) => (
             <MemberRow
               key={member.id}
               member={member}
               availableRoles={portfolioRoles}
-              onSuspend={() => suspendMutation.mutate(member.id)}
-              onRemove={() => removeMutation.mutate(member.id)}
+              canManage={canManageMembers}
+              onSuspend={() => handleSuspend(member.id, `${member.firstName} ${member.lastName}`.trim() || member.email)}
+              onRemove={() => handleRemove(member.id, `${member.firstName} ${member.lastName}`.trim() || member.email)}
               onResendInvite={() => resendMutation.mutate(member.id)}
               onReassignRole={(role) => reassignMutation.mutate({ memberId: member.id, role })}
             />
           ))}
-          {members.length === 0 && !membersQuery.isLoading && (
+          {!membersQuery.isLoading && !membersQuery.isError && members.length === 0 && (
             <p className="px-4 py-3 text-sm text-muted-foreground">No members yet.</p>
           )}
         </div>
@@ -628,16 +694,11 @@ const SUBSCRIPTION_CHANNELS: { value: SubscriptionChannel; label: string }[] = [
   { value: 'SMS', label: 'SMS' },
 ]
 
-function configuredSubscriptionChannels(raw?: string | null): SubscriptionChannel[] {
-  const legacy = raw === 'both' || raw === 'sms_email'
-    ? ['email', 'sms']
-    : (raw ?? '').split(',').map((channel) => channel.trim()).filter(Boolean)
-  const normalized = new Set([...REQUIRED_CHANNELS, ...legacy])
-  const channels: SubscriptionChannel[] = []
-  if (normalized.has('in_app')) channels.push('IN_APP')
-  if (normalized.has('email')) channels.push('EMAIL')
-  if (normalized.has('sms')) channels.push('SMS')
-  return channels
+// Available channels are now constant — the dropped tenant.notificationChannel column
+// used to filter to a per-tenant subset, but per-event subscriptions choose their own
+// channels at the row level so the gating layer was redundant.
+function configuredSubscriptionChannels(): SubscriptionChannel[] {
+  return ['IN_APP', 'EMAIL', 'SMS']
 }
 
 const emptySubscriptionForm = (): SubscriptionFormState => ({
@@ -656,7 +717,6 @@ const subscriptionEventLabel = (value: string, events: NotificationEventDefiniti
 function NotificationSubscriptionsTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
-  const { data: tenant } = useTenantInfo()
   const roles = usePortfolioRoles(portfolioId)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<SubscriptionFormState>(() => emptySubscriptionForm())
@@ -733,7 +793,7 @@ function NotificationSubscriptionsTab({ portfolioId }: { portfolioId: string }) 
 
   const subscriptions = subscriptionsQuery.data ?? []
   const eventDefinitions = eventDefinitionsQuery.data ?? []
-  const availableChannels = useMemo(() => configuredSubscriptionChannels(tenant?.notificationChannel), [tenant?.notificationChannel])
+  const availableChannels = useMemo(() => configuredSubscriptionChannels(), [])
   const users = (usersQuery.data ?? []).filter((u) => u.isActive)
   const userRoleById = useMemo(() => {
     const entries = (membersQuery.data ?? []).map((member) => [member.userId, member.isOwner ? 'Owner' : member.role] as const)
@@ -1267,7 +1327,16 @@ interface TaskRule {
   isActive: boolean
 }
 
-const TASK_TRIGGERS = [
+interface TaskTrigger {
+  value: string
+  label: string
+  desc: string
+  hasDays?: boolean
+  hasStatus?: boolean
+  hasCron?: boolean
+}
+
+const TASK_TRIGGERS: readonly TaskTrigger[] = [
   { value: 'REPAYMENT_APPROACHING', label: 'Repayment approaching', desc: 'Days before a repayment is due', hasDays: true },
   { value: 'NEW_LENDER', label: 'New lender added', desc: 'When a lender is added to the portfolio', hasDays: false },
   { value: 'LOAN_STATUS_CHANGED', label: 'Loan status changed', desc: 'When a loan moves to a specific status', hasDays: false, hasStatus: true },
@@ -1296,8 +1365,12 @@ function triggerDescription(rule: TaskRule): string {
 
 function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
+  const { can } = usePermissions()
+  const canEdit = can('settings', 'Edit')
   const portfolioRoles = usePortfolioRoleNames(portfolioId)
   const [adding, setAdding] = useState(false)
+  // Default the assignee role to the first live role rather than the hardcoded 'Loan Officer'.
+  // After PortfolioRoleSeeder, that's still the standard seed but we should not assume it.
   const [form, setForm] = useState({
     triggerType: 'REPAYMENT_APPROACHING',
     daysOffset: 14,
@@ -1305,10 +1378,21 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
     loanStatusTrigger: 'CLOSED',
     taskTitle: '',
     taskDescription: '',
-    assigneeRole: 'Loan Officer',
+    assigneeRole: '',
     priority: 'MEDIUM',
     category: 'custom',
   })
+
+  // Default assigneeRole once the live roles load. Avoids submitting an empty string.
+  // KNOWN GAP (per docs/roadmap/todo.md): assigneeRole has no cascade on rename/delete in the
+  // backend yet. UI treats it as a snapshot at creation time — there's no inline rename here,
+  // and deletion of the underlying role won't visibly update existing rules. We surface the
+  // role as a static badge in the rules list rather than pretending it's editable.
+  useEffect(() => {
+    if (!form.assigneeRole && portfolioRoles.length > 0) {
+      setForm((f) => ({ ...f, assigneeRole: portfolioRoles[0] }))
+    }
+  }, [portfolioRoles, form.assigneeRole])
 
   const rulesQuery = useQuery({
     queryKey: ['task-rules', portfolioId],
@@ -1320,26 +1404,32 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
   const createMutation = useMutation({
     mutationFn: (data: typeof form) => apiClient.post(`/portfolios/${portfolioId}/task-rules`, data),
     onSuccess: () => { invalidate(); setAdding(false); setForm((f) => ({ ...f, taskTitle: '', taskDescription: '' })); toast.success('Rule created') },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to create rule'),
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to create rule')),
   })
 
   const toggleMutation = useMutation({
     mutationFn: ({ ruleId, isActive }: { ruleId: string; isActive: boolean }) =>
       apiClient.patch(`/portfolios/${portfolioId}/task-rules/${ruleId}`, { isActive }),
     onSuccess: () => invalidate(),
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update rule'),
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to update rule')),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (ruleId: string) => apiClient.delete(`/portfolios/${portfolioId}/task-rules/${ruleId}`),
     onSuccess: () => { invalidate(); toast.success('Rule deleted') },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to delete rule'),
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to delete rule')),
   })
+
+  const handleDelete = (rule: TaskRule) => {
+    if (!window.confirm(`Delete the rule "${rule.taskTitle}"? This can't be undone.`)) return
+    deleteMutation.mutate(rule.id)
+  }
 
   const rules = rulesQuery.data ?? []
   const triggerMeta = TASK_TRIGGERS.find((t) => t.value === form.triggerType)
 
   if (rulesQuery.isLoading) return <p className="text-sm text-muted-foreground">Loading...</p>
+  if (rulesQuery.isError) return <p className="text-sm text-red-600">Failed to load task rules.</p>
 
   return (
     <div className="space-y-6">
@@ -1371,18 +1461,24 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
                   <p className="mt-1.5 text-[11px] text-muted-foreground/70 line-clamp-2">{rule.taskDescription}</p>
                 )}
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  onClick={() => toggleMutation.mutate({ ruleId: rule.id, isActive: !rule.isActive })}
-                  className={cn('rounded p-1 transition-colors', rule.isActive ? 'text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20' : 'text-muted-foreground hover:bg-accent')}
-                  title={rule.isActive ? 'Disable' : 'Enable'}
-                >
-                  <Power className="h-3.5 w-3.5" />
-                </button>
-                <button onClick={() => deleteMutation.mutate(rule.id)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-red-600" title="Delete">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              {canEdit && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => toggleMutation.mutate({ ruleId: rule.id, isActive: !rule.isActive })}
+                    className={cn('rounded p-1 transition-colors', rule.isActive ? 'text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20' : 'text-muted-foreground hover:bg-accent')}
+                    aria-label={rule.isActive ? `Disable rule ${rule.taskTitle}` : `Enable rule ${rule.taskTitle}`}
+                  >
+                    <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(rule)}
+                    className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-red-600"
+                    aria-label={`Delete rule ${rule.taskTitle}`}
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -1395,15 +1491,16 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
         )}
       </div>
 
-      {/* Add rule form */}
-      {adding ? (
+      {/* Add rule form — gated on edit permission */}
+      {adding && canEdit ? (
         <div className="rounded-lg border border-border bg-card p-4 space-y-4">
           <h4 className="text-sm font-semibold">New task rule</h4>
 
           {/* Trigger */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">When</label>
+            <label htmlFor="task-rule-trigger" className="mb-1.5 block text-xs font-medium text-muted-foreground">When</label>
             <select
+              id="task-rule-trigger"
               value={form.triggerType}
               onChange={(e) => setForm((f) => ({ ...f, triggerType: e.target.value }))}
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
@@ -1417,20 +1514,20 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
           <div className="grid gap-3 sm:grid-cols-2">
             {triggerMeta?.hasDays && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Days before</label>
-                <input type="number" min={1} max={90} value={form.daysOffset} onChange={(e) => setForm((f) => ({ ...f, daysOffset: parseInt(e.target.value) || 1 }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
+                <label htmlFor="task-rule-days" className="mb-1 block text-xs font-medium text-muted-foreground">Days before</label>
+                <input id="task-rule-days" type="number" min={1} max={90} value={form.daysOffset} onChange={(e) => setForm((f) => ({ ...f, daysOffset: parseInt(e.target.value) || 1 }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
               </div>
             )}
-            {(triggerMeta as any)?.hasCron && (
+            {triggerMeta?.hasCron && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Day of month</label>
-                <input type="number" min={1} max={28} value={form.cronDayOfMonth} onChange={(e) => setForm((f) => ({ ...f, cronDayOfMonth: parseInt(e.target.value) || 1 }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
+                <label htmlFor="task-rule-day-of-month" className="mb-1 block text-xs font-medium text-muted-foreground">Day of month</label>
+                <input id="task-rule-day-of-month" type="number" min={1} max={28} value={form.cronDayOfMonth} onChange={(e) => setForm((f) => ({ ...f, cronDayOfMonth: parseInt(e.target.value) || 1 }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
               </div>
             )}
-            {(triggerMeta as any)?.hasStatus && (
+            {triggerMeta?.hasStatus && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">When status becomes</label>
-                <select value={form.loanStatusTrigger} onChange={(e) => setForm((f) => ({ ...f, loanStatusTrigger: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
+                <label htmlFor="task-rule-status" className="mb-1 block text-xs font-medium text-muted-foreground">When status becomes</label>
+                <select id="task-rule-status" value={form.loanStatusTrigger} onChange={(e) => setForm((f) => ({ ...f, loanStatusTrigger: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
                   <option value="CLOSED">Closed</option>
                   <option value="ACTIVE">Active</option>
                   <option value="DRAFT">Draft</option>
@@ -1441,32 +1538,35 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
 
           {/* Task details */}
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Task title</label>
-            <input type="text" value={form.taskTitle} onChange={(e) => setForm((f) => ({ ...f, taskTitle: e.target.value }))} placeholder="e.g. Follow up on upcoming repayment" className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
+            <label htmlFor="task-rule-title" className="mb-1 block text-xs font-medium text-muted-foreground">Task title</label>
+            <input id="task-rule-title" type="text" value={form.taskTitle} onChange={(e) => setForm((f) => ({ ...f, taskTitle: e.target.value }))} placeholder="e.g. Follow up on upcoming repayment" className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Description (optional)</label>
-            <textarea value={form.taskDescription} onChange={(e) => setForm((f) => ({ ...f, taskDescription: e.target.value }))} placeholder="What should the assignee do?" rows={2} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm resize-none" />
+            <label htmlFor="task-rule-description" className="mb-1 block text-xs font-medium text-muted-foreground">Description (optional)</label>
+            <textarea id="task-rule-description" value={form.taskDescription} onChange={(e) => setForm((f) => ({ ...f, taskDescription: e.target.value }))} placeholder="What should the assignee do?" rows={2} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm resize-none" />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Assign to role</label>
-              <select value={form.assigneeRole} onChange={(e) => setForm((f) => ({ ...f, assigneeRole: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
+              <label htmlFor="task-rule-assignee" className="mb-1 block text-xs font-medium text-muted-foreground">Assign to role</label>
+              <select id="task-rule-assignee" value={form.assigneeRole} onChange={(e) => setForm((f) => ({ ...f, assigneeRole: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
                 {portfolioRoles.length === 0 && <option value="">No roles configured</option>}
                 {portfolioRoles.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
+              <p className="mt-1 text-[10px] text-muted-foreground/70">
+                Snapshot at creation. Renaming or deleting this role later won't update existing rules.
+              </p>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Priority</label>
-              <select value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
+              <label htmlFor="task-rule-priority" className="mb-1 block text-xs font-medium text-muted-foreground">Priority</label>
+              <select id="task-rule-priority" value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
                 {PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0) + p.slice(1).toLowerCase()}</option>)}
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Category</label>
-              <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
+              <label htmlFor="task-rule-category" className="mb-1 block text-xs font-medium text-muted-foreground">Category</label>
+              <select id="task-rule-category" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
                 {CATEGORIES.map((c) => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
               </select>
             </div>
@@ -1475,7 +1575,7 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
           <div className="flex gap-2 pt-1">
             <button
               onClick={() => createMutation.mutate(form)}
-              disabled={!form.taskTitle.trim() || createMutation.isPending}
+              disabled={!form.taskTitle.trim() || !form.assigneeRole || createMutation.isPending}
               className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {createMutation.isPending ? 'Creating...' : 'Create rule'}
@@ -1483,11 +1583,11 @@ function TaskRulesTab({ portfolioId }: { portfolioId: string }) {
             <button onClick={() => setAdding(false)} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">Cancel</button>
           </div>
         </div>
-      ) : (
+      ) : canEdit ? (
         <button onClick={() => setAdding(true)} className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
-          <Plus className="h-4 w-4" /> Add task rule
+          <Plus className="h-4 w-4" aria-hidden="true" /> Add task rule
         </button>
-      )}
+      ) : null}
     </div>
   )
 }
@@ -1532,6 +1632,8 @@ interface RoleTemplate {
 
 export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
+  const { can } = usePermissions()
+  const canEdit = can('settings', 'Edit')
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null)
   const [expandedResource, setExpandedResource] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -1561,7 +1663,7 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
       setDirty(false)
       toast.success('Permissions saved')
     },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to save'),
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to save')),
   })
 
   const templatesQuery = useQuery({
@@ -1578,7 +1680,7 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
       setSelectedRoleId(newRole.id)
       toast.success('Role created')
     },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to create role'),
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to create role')),
   })
 
   const renameMutation = useMutation({
@@ -1589,7 +1691,7 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
       setRenamingRoleId(null)
       toast.success('Role updated')
     },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to rename role'),
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to rename role')),
   })
 
   const deleteMutation = useMutation({
@@ -1603,7 +1705,7 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
       setInitialized(false)
       toast.success('Role deleted')
     },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to delete role'),
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to delete role')),
   })
 
   const roles = rolesQuery.data ?? []
@@ -1641,12 +1743,14 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
   }
 
   const toggleResourceEnabled = (resourceKey: string) => {
+    if (!canEdit) return
     const current = getResourcePerms(resourceKey)
     setLocalPerms((prev) => ({ ...prev, [resourceKey]: { ...prev[resourceKey], enabled: !current.enabled } }))
     setDirty(true)
   }
 
   const toggleAction = (resourceKey: string, actionKey: string) => {
+    if (!canEdit) return
     const current = getResourcePerms(resourceKey)
     const actions = current.actions.includes(actionKey)
       ? current.actions.filter((a) => a !== actionKey)
@@ -1656,6 +1760,7 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
   }
 
   const setFieldTier = (resourceKey: string, fieldKey: string, tier: string) => {
+    if (!canEdit) return
     const current = getResourcePerms(resourceKey)
     const fv = { ...current.fieldVisibility, [fieldKey]: tier }
     setLocalPerms((prev) => ({ ...prev, [resourceKey]: { ...prev[resourceKey], fieldVisibility: fv } }))
@@ -1663,6 +1768,7 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
   }
 
   if (rolesQuery.isLoading || schemaQuery.isLoading) return <p className="text-sm text-muted-foreground">Loading...</p>
+  if (rolesQuery.isError || schemaQuery.isError) return <p className="text-sm text-red-600">Failed to load roles &amp; permissions.</p>
 
   return (
     <div className="space-y-5">
@@ -1694,8 +1800,8 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
                 {role.name}
               </button>
               {role.isSystem ? (
-                <Lock className={cn('h-3 w-3 mr-1.5', isSelected ? 'text-primary-foreground/70' : 'text-muted-foreground/60')} />
-              ) : (
+                <Lock className={cn('h-3 w-3 mr-1.5', isSelected ? 'text-primary-foreground/70' : 'text-muted-foreground/60')} aria-label="System role" />
+              ) : canEdit ? (
                 <>
                   <button
                     type="button"
@@ -1708,9 +1814,9 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
                       'rounded-full p-1 opacity-0 transition-opacity group-hover:opacity-100',
                       isSelected ? 'hover:bg-primary-foreground/20' : 'hover:bg-foreground/10'
                     )}
-                    title="Rename role"
+                    aria-label={`Rename ${role.name}`}
                   >
-                    <Pencil className="h-3 w-3" />
+                    <Pencil className="h-3 w-3" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -1722,22 +1828,24 @@ export function RolesPermissionsTab({ portfolioId }: { portfolioId: string }) {
                       'mr-0.5 rounded-full p-1 opacity-0 transition-opacity group-hover:opacity-100',
                       isSelected ? 'hover:bg-destructive/30 text-primary-foreground' : 'hover:bg-destructive/15 hover:text-destructive'
                     )}
-                    title="Delete role"
+                    aria-label={`Delete ${role.name}`}
                   >
-                    <Trash2 className="h-3 w-3" />
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
                   </button>
                 </>
-              )}
+              ) : null}
             </div>
           )
         })}
-        <button
-          type="button"
-          onClick={() => setShowAddRoleModal(true)}
-          className="inline-flex items-center gap-1 rounded-full border border-dashed border-input px-3 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary hover:text-primary"
-        >
-          <Plus className="h-3 w-3" /> Add role
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setShowAddRoleModal(true)}
+            className="inline-flex items-center gap-1 rounded-full border border-dashed border-input px-3 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary hover:text-primary"
+          >
+            <Plus className="h-3 w-3" aria-hidden="true" /> Add role
+          </button>
+        )}
       </div>
 
       {showAddRoleModal && (
@@ -1942,6 +2050,10 @@ function AddRoleModal({
   const [description, setDescription] = useState('')
   const [templateKey, setTemplateKey] = useState<string>('')
   const canSubmit = name.trim().length > 0 && !isPending
+  const dirty = name.trim().length > 0 || description.trim().length > 0 || templateKey.length > 0
+  // Focus trap on the modal panel — keeps Tab/Shift+Tab cycling inside the dialog.
+  const panelRef = useFocusTrap<HTMLDivElement>(true)
+  const titleId = 'add-role-modal-title'
 
   // When a template is picked, pre-fill name + description so the user sees what they're creating.
   // They can override either before submitting.
@@ -1956,23 +2068,46 @@ function AddRoleModal({
     }
   }
 
+  const handleCancel = () => {
+    if (dirty && !window.confirm('Discard your draft role?')) return
+    onCancel()
+  }
+
+  // Esc to close — natural keyboard exit. Mirrors window.confirm for dirty drafts.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty])
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
-      <div className="relative my-12 w-full max-w-lg animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm"
+      onClick={(e) => { if (e.target === e.currentTarget) handleCancel() }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative my-12 w-full max-w-lg animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg"
+      >
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-lg font-semibold">Add Role</h2>
+            <h2 id={titleId} className="text-lg font-semibold">Add Role</h2>
             <p className="mt-1 text-sm text-muted-foreground">Create a custom role from scratch or start from a template.</p>
           </div>
-          <button onClick={onCancel} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close">
-            <X className="h-4 w-4" />
+          <button onClick={handleCancel} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close">
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         <div className="mt-5 space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">Start from</label>
+            <label htmlFor="add-role-template" className="mb-1 block text-sm font-medium">Start from</label>
             <select
+              id="add-role-template"
               value={templateKey}
               onChange={(e) => onTemplateChange(e.target.value)}
               className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -1988,8 +2123,9 @@ function AddRoleModal({
             </p>
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">Name</label>
+            <label htmlFor="add-role-name" className="mb-1 block text-sm font-medium">Name</label>
             <input
+              id="add-role-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -2000,8 +2136,9 @@ function AddRoleModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">Description <span className="font-normal text-muted-foreground/60">(optional)</span></label>
+            <label htmlFor="add-role-description" className="mb-1 block text-sm font-medium">Description <span className="font-normal text-muted-foreground/60">(optional)</span></label>
             <textarea
+              id="add-role-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
@@ -2012,7 +2149,7 @@ function AddRoleModal({
         </div>
 
         <div className="mt-6 flex justify-end gap-2 border-t pt-4">
-          <button type="button" onClick={onCancel} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">Cancel</button>
+          <button type="button" onClick={handleCancel} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">Cancel</button>
           <button
             type="button"
             disabled={!canSubmit}
@@ -2043,24 +2180,48 @@ function RenameRoleModal({
   const [name, setName] = useState(initialName)
   const [description, setDescription] = useState(initialDescription)
   const dirty = name.trim() !== initialName.trim() || description.trim() !== initialDescription.trim()
+  const panelRef = useFocusTrap<HTMLDivElement>(true)
+  const titleId = 'rename-role-modal-title'
+
+  const handleCancel = () => {
+    if (dirty && !window.confirm('Discard unsaved changes?')) return
+    onCancel()
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
-      <div className="relative my-12 w-full max-w-lg animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm"
+      onClick={(e) => { if (e.target === e.currentTarget) handleCancel() }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative my-12 w-full max-w-lg animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg"
+      >
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-lg font-semibold">Edit Role</h2>
+            <h2 id={titleId} className="text-lg font-semibold">Edit Role</h2>
             <p className="mt-1 text-sm text-muted-foreground">Display name + description only. Permissions are edited in the main panel.</p>
           </div>
-          <button onClick={onCancel} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close">
-            <X className="h-4 w-4" />
+          <button onClick={handleCancel} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close">
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         <div className="mt-5 space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">Name</label>
+            <label htmlFor="rename-role-name" className="mb-1 block text-sm font-medium">Name</label>
             <input
+              id="rename-role-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -2070,8 +2231,9 @@ function RenameRoleModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">Description <span className="font-normal text-muted-foreground/60">(optional)</span></label>
+            <label htmlFor="rename-role-description" className="mb-1 block text-sm font-medium">Description <span className="font-normal text-muted-foreground/60">(optional)</span></label>
             <textarea
+              id="rename-role-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
@@ -2081,7 +2243,7 @@ function RenameRoleModal({
         </div>
 
         <div className="mt-6 flex justify-end gap-2 border-t pt-4">
-          <button type="button" onClick={onCancel} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">Cancel</button>
+          <button type="button" onClick={handleCancel} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">Cancel</button>
           <button
             type="button"
             disabled={!dirty || isPending || !name.trim()}
@@ -2104,10 +2266,28 @@ function DeleteRoleConfirm({
   onCancel: () => void
   onConfirm: () => void
 }) {
+  const panelRef = useFocusTrap<HTMLDivElement>(true)
+  const titleId = 'delete-role-confirm-title'
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
-      <div className="relative my-20 w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg">
-        <h2 className="text-lg font-semibold">Delete role?</h2>
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm"
+      onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative my-20 w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg"
+      >
+        <h2 id={titleId} className="text-lg font-semibold">Delete role?</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           You're about to delete <strong>{roleName}</strong>. If any members are still assigned to this role,
           the server will block the delete and ask you to reassign them first.
@@ -2148,8 +2328,11 @@ const STAGE_COLOURS: Record<string, string> = {
 
 function LoanLifecycleTab({ portfolioId }: { portfolioId: string }) {
   const queryClient = useQueryClient()
+  const { can } = usePermissions()
+  const canEdit = can('settings', 'Edit')
   const [editingStage, setEditingStage] = useState<string | null>(null)
   const [editDesc, setEditDesc] = useState('')
+  const [originalDesc, setOriginalDesc] = useState('')
 
   const stagesQuery = useQuery({
     queryKey: ['lifecycle-stages', portfolioId],
@@ -2162,15 +2345,20 @@ function LoanLifecycleTab({ portfolioId }: { portfolioId: string }) {
     mutationFn: ({ stage, isEnabled }: { stage: string; isEnabled: boolean }) =>
       apiClient.patch(`/portfolios/${portfolioId}/lifecycle-stages/${stage}`, { isEnabled }),
     onSuccess: () => { invalidate() },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update stage'),
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to update stage')),
   })
 
   const descMutation = useMutation({
     mutationFn: ({ stage, description }: { stage: string; description: string }) =>
       apiClient.patch(`/portfolios/${portfolioId}/lifecycle-stages/${stage}`, { description }),
     onSuccess: () => { invalidate(); setEditingStage(null); toast.success('Description updated') },
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update'),
+    onError: (err) => toast.error(getErrorMessage(err, 'Failed to update')),
   })
+
+  const cancelEditDesc = () => {
+    if (editDesc !== originalDesc && !window.confirm('Discard description changes?')) return
+    setEditingStage(null)
+  }
 
   if (stagesQuery.isLoading) return <p className="text-sm text-muted-foreground">Loading...</p>
   if (stagesQuery.isError) return <p className="text-sm text-red-600">Failed to load lifecycle stages.</p>
@@ -2221,17 +2409,21 @@ function LoanLifecycleTab({ portfolioId }: { portfolioId: string }) {
                   {!isEditing ? (
                     <div className="mt-1 flex items-center gap-1.5">
                       <p className="text-xs text-muted-foreground">{stage.description}</p>
-                      <button
-                        onClick={() => { setEditingStage(stage.stage); setEditDesc(stage.description) }}
-                        className="shrink-0 rounded p-0.5 text-muted-foreground/50 hover:text-muted-foreground"
-                        title="Edit description"
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </button>
+                      {canEdit && (
+                        <button
+                          onClick={() => { setEditingStage(stage.stage); setEditDesc(stage.description); setOriginalDesc(stage.description) }}
+                          className="shrink-0 rounded p-0.5 text-muted-foreground/50 hover:text-muted-foreground"
+                          aria-label={`Edit description for ${stage.label}`}
+                        >
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="mt-2 flex gap-2">
+                      <label htmlFor={`stage-desc-${stage.stage}`} className="sr-only">Description for {stage.label}</label>
                       <input
+                        id={`stage-desc-${stage.stage}`}
                         type="text"
                         value={editDesc}
                         onChange={(e) => setEditDesc(e.target.value)}
@@ -2245,24 +2437,26 @@ function LoanLifecycleTab({ portfolioId }: { portfolioId: string }) {
                       >
                         Save
                       </button>
-                      <button onClick={() => setEditingStage(null)} className="rounded-md border border-input px-2 py-1 text-[11px] font-medium hover:bg-accent">Cancel</button>
+                      <button onClick={cancelEditDesc} className="rounded-md border border-input px-2 py-1 text-[11px] font-medium hover:bg-accent">Cancel</button>
                     </div>
                   )}
                 </div>
                 <div className="shrink-0">
                   {stage.isRequired ? (
-                    <span className="inline-flex h-6 w-11 items-center rounded-full bg-primary cursor-not-allowed opacity-70">
+                    <span className="inline-flex h-6 w-11 items-center rounded-full bg-primary cursor-not-allowed opacity-70" aria-label="Required stage — always enabled">
                       <span className="inline-block h-5 w-5 translate-x-5 rounded-full bg-white shadow-sm" />
                     </span>
                   ) : (
                     <button
                       onClick={() => toggleMutation.mutate({ stage: stage.stage, isEnabled: !stage.isEnabled })}
+                      disabled={!canEdit}
                       className={cn(
-                        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors',
+                        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                         stage.isEnabled ? 'bg-primary' : 'bg-muted'
                       )}
                       role="switch"
                       aria-checked={stage.isEnabled}
+                      aria-label={`${stage.isEnabled ? 'Disable' : 'Enable'} ${stage.label} stage`}
                     >
                       <span className={cn('pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform', stage.isEnabled ? 'translate-x-5' : 'translate-x-0')} />
                     </button>
@@ -2294,18 +2488,10 @@ const DOC_TYPE_META: Record<string, { label: string; desc: string }> = {
     label: 'Loan Agreement',
     desc: 'Controls whether a signed agreement is required before a loan can be activated.',
   },
-  REPAYMENT_RECEIPT: {
-    label: 'Repayment Receipt',
-    desc: 'Generated when a payment is recorded. Provides proof of payment for the lender.',
-  },
-  LENDER_STATEMENT: {
-    label: 'Lender Statement',
-    desc: 'Periodic summary showing all loans, payments received, and outstanding balances for a lender.',
-  },
-  LENDER_ONBOARDING_FORM: {
-    label: 'Lender Onboarding Form',
-    desc: 'Collected during lender registration. Used for KYC and record-keeping.',
-  },
+  // Removed: REPAYMENT_RECEIPT, LENDER_STATEMENT, LENDER_ONBOARDING_FORM. Their backend
+  // entries were configured-only — no service ever generated them. When that capability
+  // lands, restore the entries here in lockstep with the matching DocumentTemplateService
+  // generators.
 }
 
 const HANDLING_MODES = [
@@ -2494,127 +2680,9 @@ function DocumentTemplatesTab({ portfolioId }: { portfolioId: string }) {
 
 /* ─── Notification Channels Tab ─── */
 
-const PLATFORM_CHANNELS = [
-  { key: 'email', label: 'Email', required: true, desc: 'Critical alerts and reports are always sent by email. Requires a verified email address for each member.' },
-  { key: 'in_app', label: 'In-App Push', required: true, desc: 'Real-time notifications inside the RepayIntel dashboard. Always on when members are logged in.' },
-  { key: 'sms', label: 'SMS', required: false, desc: 'Text message alerts for time-sensitive notifications like overdue repayments and urgent tasks.' },
-  { key: 'whatsapp', label: 'WhatsApp', required: false, desc: 'Receive notifications via WhatsApp. Requires members to have WhatsApp-enabled phone numbers.' },
-] as const
-
-const REQUIRED_CHANNELS: string[] = PLATFORM_CHANNELS.filter((c) => c.required).map((c) => c.key)
-
-function NotificationChannelsTab() {
-  const { data: tenant } = useTenantInfo()
-  const queryClient = useQueryClient()
-  const [saving, setSaving] = useState(false)
-
-  // Parse the saved channel list and force-include the required ones — this makes the toggle
-  // state match reality even on tenants whose persisted value pre-dated email/in-app being
-  // non-optional. The next save normalises the DB row.
-  const currentChannels = useMemo(() => {
-    const raw = tenant?.notificationChannel ?? ''
-    const legacy = raw === 'both' || raw === 'sms_email' ? ['email', 'sms'] : raw.split(',').map((c) => c.trim()).filter(Boolean)
-    return Array.from(new Set([...REQUIRED_CHANNELS, ...legacy]))
-  }, [tenant?.notificationChannel])
-
-  const [enabled, setEnabled] = useState<string[]>(currentChannels)
-
-  // Re-sync when the tenant query lands or the tenant changes.
-  useEffect(() => { setEnabled(currentChannels) }, [currentChannels])
-
-  const toggle = (key: string) => {
-    if (REQUIRED_CHANNELS.includes(key)) return // can't disable required channels
-    setEnabled((prev) => prev.includes(key) ? prev.filter((c) => c !== key) : [...prev, key])
-  }
-
-  const hasChanged = JSON.stringify([...enabled].sort()) !== JSON.stringify([...currentChannels].sort())
-
-  const handleSave = async () => {
-    setSaving(true)
-    try {
-      // Defensive normalisation — required channels are always persisted, regardless of any local
-      // state weirdness.
-      const toPersist = Array.from(new Set([...REQUIRED_CHANNELS, ...enabled])).join(',')
-      await tenantApi.update({ notificationChannel: toPersist })
-      queryClient.invalidateQueries({ queryKey: queryKeys.tenant.current })
-      toast.success('Notification channels updated')
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to update channels')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="space-y-5">
-      <div>
-        <p className="text-xs text-muted-foreground">
-          Choose which delivery channels are available for reminders and event alerts in this portfolio.
-          Email and In-App Push are always on — required for critical alerts and audit trail.
-        </p>
-      </div>
-
-      <div className="space-y-2">
-        {PLATFORM_CHANNELS.map((channel) => {
-          const isOn = enabled.includes(channel.key)
-          const required = channel.required
-          return (
-            <div key={channel.key} className={cn('rounded-lg border bg-card px-4 py-4 transition-opacity', !isOn && !required && 'opacity-60')}>
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-medium text-foreground">{channel.label}</p>
-                    {required && (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground">
-                        <Lock className="h-3 w-3" /> Required
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{channel.desc}</p>
-                </div>
-                {required ? (
-                  <span
-                    className="relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent bg-primary opacity-70 cursor-not-allowed"
-                    role="switch"
-                    aria-checked={true}
-                    aria-disabled={true}
-                    title="Required — cannot be disabled"
-                  >
-                    <span className="pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full bg-white shadow-sm" />
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => toggle(channel.key)}
-                    className={cn(
-                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors',
-                      isOn ? 'bg-primary' : 'bg-muted'
-                    )}
-                    role="switch"
-                    aria-checked={isOn}
-                  >
-                    <span className={cn('pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform', isOn ? 'translate-x-5' : 'translate-x-0')} />
-                  </button>
-                )}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      {hasChanged && (
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-        >
-          {saving ? 'Saving...' : 'Save changes'}
-        </button>
-      )}
-    </div>
-  )
-}
-
 function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmarkRate: benchmarkRateProp }: { portfolioId: string; incomeRatio: string; expenseRatio: string; benchmarkRate?: string }) {
+  const { can } = usePermissions()
+  const canEdit = can('settings', 'Edit')
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [income, setIncome] = useState('')
@@ -2626,11 +2694,18 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmar
   const expPct = (parseFloat(expenseRatio ?? '0') * 100).toFixed(0)
   const benchPct = benchmarkRateProp ? parseFloat(benchmarkRateProp).toFixed(1) : null
 
+  const dirty = editing && (income !== incPct || expense !== expPct || benchmark !== (benchPct ?? ''))
+
   const handleEdit = () => {
     setIncome(incPct)
     setExpense(expPct)
     setBenchmark(benchPct ?? '')
     setEditing(true)
+  }
+
+  const handleCancel = () => {
+    if (dirty && !window.confirm('Discard unsaved changes?')) return
+    setEditing(false)
   }
 
   const handleSave = async () => {
@@ -2644,8 +2719,8 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmar
       await fetchPortfolios({ force: true })
       toast.success('Budget allocation updated')
       setEditing(false)
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to update allocation')
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to update allocation'))
     } finally {
       setSaving(false)
     }
@@ -2653,9 +2728,9 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmar
 
   return (
     <div>
-      {!editing && (
+      {!editing && canEdit && (
         <div className="flex justify-end mb-3">
-          <button onClick={handleEdit} className="text-xs text-primary hover:underline flex items-center gap-1">
+          <button onClick={handleEdit} className="text-xs text-primary hover:underline flex items-center gap-1" aria-label="Edit budget allocation">
             <Pencil className="h-3 w-3" />
             Edit
           </button>
@@ -2688,24 +2763,24 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmar
           <p className="text-xs text-muted-foreground">What % of your total income and expenses does this portfolio account for?</p>
           <div className="flex gap-4">
             <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">Income %</label>
+              <label htmlFor="budget-income" className="text-xs font-medium text-muted-foreground">Income %</label>
               <div className="relative w-28">
-                <input type="number" min="0" max="100" value={income} onChange={(e) => setIncome(e.target.value)} className={cn('w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm pr-8')} />
+                <input id="budget-income" type="number" min="0" max="100" value={income} onChange={(e) => setIncome(e.target.value)} className={cn('w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm pr-8')} />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">Expenses %</label>
+              <label htmlFor="budget-expense" className="text-xs font-medium text-muted-foreground">Expenses %</label>
               <div className="relative w-28">
-                <input type="number" min="0" max="100" value={expense} onChange={(e) => setExpense(e.target.value)} className={cn('w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm pr-8')} />
+                <input id="budget-expense" type="number" min="0" max="100" value={expense} onChange={(e) => setExpense(e.target.value)} className={cn('w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm pr-8')} />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
               </div>
             </div>
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">Benchmark Rate (% PA)</label>
+            <label htmlFor="budget-benchmark" className="text-xs font-medium text-muted-foreground">Benchmark Rate (% PA)</label>
             <div className="relative w-32">
-              <input type="number" step="0.1" min="0" value={benchmark} onChange={(e) => setBenchmark(e.target.value)} placeholder="e.g. 10" className={cn('w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm pr-10')} />
+              <input id="budget-benchmark" type="number" step="0.1" min="0" value={benchmark} onChange={(e) => setBenchmark(e.target.value)} placeholder="e.g. 10" className={cn('w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm pr-10')} />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">% PA</span>
             </div>
             <p className="text-[11px] text-muted-foreground">Loans above this rate are considered expensive</p>
@@ -2714,7 +2789,7 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmar
             <button onClick={handleSave} disabled={saving} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
               {saving ? 'Saving...' : 'Save'}
             </button>
-            <button onClick={() => setEditing(false)} className="rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent">Cancel</button>
+            <button onClick={handleCancel} className="rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-accent">Cancel</button>
           </div>
         </div>
       )}
@@ -2725,14 +2800,17 @@ function BudgetAllocationCard({ portfolioId, incomeRatio, expenseRatio, benchmar
 function BrandingTabWrapper() {
   const portfolio = useActivePortfolio()
   if (!portfolio) return <p className="text-sm text-muted-foreground">No portfolio selected.</p>
-  // Adapt portfolio to the shape BrandingTab expects
-  const tenantLike = {
+  // Adapt the typed Portfolio entity into the BrandingData shape BrandingTab expects.
+  // Portfolios do not have a tagline today (only the tenant does); pass an empty string so the
+  // shared BrandingTab can render. Drift here would silently break the field — call out so the
+  // BrandingData interface stays the contract, not `as any`.
+  const brandingInput = {
     name: portfolio.name,
-    tagline: (portfolio as any).tagline ?? '',
-    brandColor: (portfolio as any).brandColor ?? '#18181b',
-    logoUrl: (portfolio as any).logoUrl ?? '',
+    tagline: '',
+    brandColor: portfolio.brandColor ?? '#18181b',
+    logoUrl: portfolio.logoUrl ?? '',
   }
-  return <BrandingTab tenant={tenantLike as any} portfolioId={portfolio.id} />
+  return <BrandingTab tenant={brandingInput} portfolioId={portfolio.id} />
 }
 
 
@@ -2755,13 +2833,15 @@ interface MemberRowProps {
   member: Member
   /** Live list of role names this portfolio supports — used by the Change Role submenu. */
   availableRoles: string[]
+  /** When false, the row is read-only — the actions menu trigger is hidden entirely. */
+  canManage: boolean
   onSuspend: () => void
   onRemove: () => void
   onResendInvite: () => void
   onReassignRole: (role: string) => void
 }
 
-function MemberRow({ member, availableRoles, onSuspend, onRemove, onResendInvite, onReassignRole }: MemberRowProps) {
+function MemberRow({ member, availableRoles, canManage, onSuspend, onRemove, onResendInvite, onReassignRole }: MemberRowProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [roleMenuOpen, setRoleMenuOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -2826,14 +2906,17 @@ function MemberRow({ member, availableRoles, onSuspend, onRemove, onResendInvite
         {!member.isOwner && (
           <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{member.role}</span>
         )}
-        {!member.isOwner && (
+        {!member.isOwner && canManage && (
           <div className="relative">
             <button
               ref={triggerRef}
               onClick={() => menuOpen ? closeMenu() : openMenu()}
               className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              aria-label={`Actions for ${displayName}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
             >
-              <MoreVertical className="h-4 w-4" />
+              <MoreVertical className="h-4 w-4" aria-hidden="true" />
             </button>
             {menuOpen && menuPos && createPortal(
               <>
@@ -2918,20 +3001,39 @@ function MemberRow({ member, availableRoles, onSuspend, onRemove, onResendInvite
    Export Configuration Tab
    ═══════════════════════════════════════════════════════ */
 
+// Report-type display labels. Keep in sync with `ReportService.REPORT_FIELDS` keys —
+// drift here means an admin sees the raw enum value instead of the friendly label.
 const REPORT_LABELS: Record<string, string> = {
   LOAN_BOOK: 'Loan Book',
-  INVESTOR_STATEMENT: 'Lender Statement',
+  LENDER_STATEMENT: 'Lender Statement',
   PAYMENT_HISTORY: 'Payment History',
   REPAYMENT_SCHEDULE: 'Repayment Schedule',
+  REPAYMENT_SUMMARY: 'Repayment Summary',
+  AFFORDABILITY: 'Affordability',
+  // Legacy alias — older deployments stored INVESTOR_STATEMENT before the rename to
+  // LENDER_STATEMENT. Map both so existing rows render correctly while we migrate.
+  INVESTOR_STATEMENT: 'Lender Statement',
+}
+
+interface ExportConfigEntry {
+  reportType: string
+  allFields: string[]
+  disabledFields: string[]
 }
 
 function ExportConfigTab({ portfolioId }: { portfolioId: string }) {
+  const { can } = usePermissions()
+  // Owner-only governance — toggling export-field visibility is policy, not member work.
+  // Backend `payments:export` and `reports:Export *` permissions don't exist on member
+  // roles, so let the same gate stop unauthorised members from even rendering the UI.
+  const canManage = can('settings', 'update')
+
   const [expandedReport, setExpandedReport] = useState<string | null>(null)
 
-  const { data: configsData, isLoading, refetch } = useQuery({
+  const { data: configsData, isLoading, isError, refetch } = useQuery({
     queryKey: ['export-configs', portfolioId],
-    queryFn: () => apiClient.get<ApiResponse<any[]>>('/reports/export-config').then((r) => r.data.data),
-    enabled: !!portfolioId,
+    queryFn: () => apiClient.get<ApiResponse<ExportConfigEntry[]>>('/reports/export-config').then((r) => r.data.data),
+    enabled: !!portfolioId && canManage,
   })
 
   const updateConfig = useMutation({
@@ -2946,6 +3048,15 @@ function ExportConfigTab({ portfolioId }: { portfolioId: string }) {
 
   const configs = configsData ?? []
 
+  if (!canManage) {
+    return (
+      <div className="rounded-lg border border-dashed p-6 text-center">
+        <p className="text-sm font-medium">You don't have access to export configuration</p>
+        <p className="mt-1 text-xs text-muted-foreground">Ask the portfolio owner to grant the Settings permission.</p>
+      </div>
+    )
+  }
+  if (isError) return <p className="text-sm text-amber-700 dark:text-amber-400">Couldn't load export configuration. Please refresh and try again.</p>
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading export configuration...</p>
 
   return (
@@ -2958,7 +3069,7 @@ function ExportConfigTab({ portfolioId }: { portfolioId: string }) {
       </div>
 
       <div className="space-y-2">
-        {configs.map((config: any) => {
+        {configs.map((config) => {
           const label = REPORT_LABELS[config.reportType] ?? config.reportType
           const isExpanded = expandedReport === config.reportType
           const disabledCount = (config.disabledFields ?? []).length
@@ -2988,16 +3099,16 @@ function ExportConfigTab({ portfolioId }: { portfolioId: string }) {
                 <div className="border-t px-4 py-3">
                   <p className="mb-2 text-[10px] text-muted-foreground">Toggle fields on/off. Disabled fields won't be available in exports.</p>
                   <div className="space-y-1">
-                    {(config.allFields ?? []).map((field: string) => {
+                    {(config.allFields ?? []).map((field) => {
                       const isDisabled = (config.disabledFields ?? []).includes(field)
                       return (
                         <div key={field} className="flex items-center justify-between rounded-md px-3 py-1.5 text-xs hover:bg-accent/50">
                           <span className={isDisabled ? 'text-muted-foreground line-through' : 'font-medium'}>{field}</span>
                           <button
                             onClick={() => {
-                              const currentDisabled: string[] = config.disabledFields ?? []
+                              const currentDisabled = config.disabledFields ?? []
                               const newDisabled = isDisabled
-                                ? currentDisabled.filter((f: string) => f !== field)
+                                ? currentDisabled.filter((f) => f !== field)
                                 : [...currentDisabled, field]
                               updateConfig.mutate({ reportType: config.reportType, disabledFields: newDisabled })
                             }}

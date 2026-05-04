@@ -16,9 +16,13 @@ class LenderSearchSpecification(
         if (search.isNullOrBlank()) return null
         val term = "%${search.lowercase()}%"
         return Specification { root, _, cb ->
+            // companyName included so searching for a corporate lender by name actually
+            // matches — corporate lenders typically have firstName/surname blank and only
+            // populate companyName, so the previous spec missed them entirely.
             cb.or(
                 cb.like(cb.lower(root.get("firstName")), term),
                 cb.like(cb.lower(root.get("surname")), term),
+                cb.like(cb.lower(root.get("companyName")), term),
                 cb.like(cb.lower(root.get("email")), term),
                 cb.like(cb.lower(root.get("lenderCode")), term),
             )

@@ -46,7 +46,6 @@ export const queryKeys = {
     subtasks: (taskId: string) => [...queryKeys.tasks.all, 'subtasks', taskId] as const,
     comments: (taskId: string) => [...queryKeys.tasks.all, 'comments', taskId] as const,
     attachments: (taskId: string) => [...queryKeys.tasks.all, 'attachments', taskId] as const,
-    reminders: (taskId: string) => [...queryKeys.tasks.all, 'reminders', taskId] as const,
     activity: (taskId: string) => [...queryKeys.tasks.all, 'activity', taskId] as const,
   },
   staffGroups: {

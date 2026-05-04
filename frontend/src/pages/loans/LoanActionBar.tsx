@@ -22,14 +22,17 @@ interface LoanActionBarProps {
   loanCode?: string
   loanStatus: LoanStatus
   closureReason?: ClosureReason
-  riskState?: RiskState
   repaymentPeriods?: number
   onActivate: () => void
   onRecordRepayment?: () => void
   activateBlockedReason?: string | null
+  // True when every schedule row is settled but the backend hasn't auto-closed yet. The
+  // "Make repayment" button is hidden in this window so users don't try to record a payment
+  // that the engine has nothing left to allocate.
+  isFullyPaid?: boolean
 }
 
-export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, riskState, onActivate, onRecordRepayment, activateBlockedReason }: LoanActionBarProps) {
+export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, onActivate, onRecordRepayment, activateBlockedReason, isFullyPaid }: LoanActionBarProps) {
   const navigate = useNavigate()
 
   const closeLoan = useCloseLoan()
@@ -92,13 +95,10 @@ export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, ris
 
   return (
     <>
-      {/* Action bar — pills on the left for at-a-glance state, actions on the right.
-          Loan code is now in the page <h1>; the StatusBadge there pairs with these richer
-          pills (risk state, approval phase) without duplicating the code itself. */}
+      {/* Action bar — actions on the right; the page <h1> carries the loan code, status badge,
+          and risk pill. Approval phase stays here because it's a workflow-state read tied to
+          the action surface (Submit / Approve / Recall) on the right. */}
       <div className="mb-3 flex flex-wrap items-center justify-end gap-2 rounded-xl border bg-card px-4 py-3 print:hidden">
-        {/* The page <h1> already shows the StatusBadge; only render extra context pills here
-            (risk state, approval phase) so the action bar isn't a second status display. */}
-        {loanStatus === 'ACTIVE' && riskState && <RiskStatePill state={riskState} />}
         {approvals && approvalsRequired && (
           <ApprovalPhasePill phase={phase} approved={approvals.approvedCount} required={approvals.requiredApprovers} />
         )}
@@ -186,20 +186,27 @@ export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, ris
         )}
 
         {/* ── ACTIVE actions ── */}
-        {loanStatus === 'ACTIVE' && onRecordRepayment && (
+        {/* Hidden when isFullyPaid: the schedule has nothing left to allocate; the backend
+            auto-close path may not have fired yet. Showing the button in that window invites
+            an impossible action and a confusing "no unpaid installments" toast. */}
+        {loanStatus === 'ACTIVE' && onRecordRepayment && !isFullyPaid && (
           <Can entity="payments" action="Record Payment">
             <button
               onClick={onRecordRepayment}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500"
+              disabled={anyPending}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Wallet className="h-3 w-3" /> Make repayment
+              <Wallet className="h-3 w-3" /> Record payment
             </button>
           </Can>
         )}
         {loanStatus === 'ACTIVE' && (
           <Can entity="loans" action="Close">
-            <button onClick={() => { setCloseReason('FULLY_REPAID'); setCloseNote(''); setShowCloseModal(true) }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted">
+            <button
+              onClick={() => { setCloseReason('FULLY_REPAID'); setCloseNote(''); setShowCloseModal(true) }}
+              disabled={anyPending}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+            >
               <Lock className="h-3 w-3" /> Close
             </button>
           </Can>
@@ -208,8 +215,11 @@ export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, ris
         {/* ── CLOSED actions ── */}
         {loanStatus === 'CLOSED' && (
           <Can entity="loans" action="Close">
-            <button onClick={() => { setReopenNote(''); setShowReopenModal(true) }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted">
+            <button
+              onClick={() => { setReopenNote(''); setShowReopenModal(true) }}
+              disabled={anyPending}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-3 text-xs font-medium hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+            >
               <RotateCcw className="h-3 w-3" /> Re-open
             </button>
           </Can>
@@ -452,7 +462,7 @@ export function LoanActionBar({ loanId, loanCode, loanStatus, closureReason, ris
   )
 }
 
-function RiskStatePill({ state }: { state: RiskState }) {
+export function RiskStatePill({ state }: { state: RiskState }) {
   const map: Record<RiskState, { label: string; cls: string }> = {
     HEALTHY:    { label: 'Healthy',    cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' },
     AT_RISK:    { label: 'At risk',    cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400' },

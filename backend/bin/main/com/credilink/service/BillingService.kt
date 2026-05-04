@@ -6,13 +6,16 @@ import com.credilink.dto.response.BillingTransactionResponse
 import com.credilink.dto.response.CheckoutResponse
 import com.credilink.dto.response.SubscriptionPlanResponse
 import com.credilink.entity.BillingTransaction
+import com.credilink.entity.WebhookEventProcessed
 import com.credilink.enums.AuditAction
 import com.credilink.enums.BillingTransactionStatus
 import com.credilink.enums.SubscriptionTier
 import com.credilink.repository.BillingTransactionRepository
 import com.credilink.repository.SubscriptionPlanRepository
 import com.credilink.repository.TenantRepository
+import com.credilink.repository.WebhookEventProcessedRepository
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.springframework.dao.DataIntegrityViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.domain.Page
@@ -33,6 +36,7 @@ class BillingService(
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
     private val billingTransactionRepository: BillingTransactionRepository,
     private val tenantRepository: TenantRepository,
+    private val webhookEventProcessedRepository: WebhookEventProcessedRepository,
     private val auditService: AuditService,
     private val yocoProperties: YocoProperties,
     private val objectMapper: ObjectMapper,
@@ -40,6 +44,10 @@ class BillingService(
     @Value("\${app.frontend-url}") private val frontendUrl: String
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    companion object {
+        private const val WEBHOOK_PROVIDER_YOCO = "yoco"
+    }
 
     @Transactional(readOnly = true)
     fun getPlans(): List<SubscriptionPlanResponse> {
@@ -144,6 +152,32 @@ class BillingService(
         val event = objectMapper.readValue(payload, Map::class.java)
         val type = event["type"]?.toString() ?: return
         val data = (event["payload"] ?: event["data"]) as? Map<*, *> ?: return
+
+        // Idempotency: Yoco assigns a unique top-level `id` per event delivery. Record it
+        // BEFORE running side effects so a redelivery (provider retry, network blip) is a
+        // 200-OK no-op rather than a second tier promotion. Two concurrent deliveries hit
+        // the unique index on (provider, event_id) — the loser catches the violation and
+        // exits cleanly. If the eventId is missing (older payload shape) we fall through
+        // to the legacy "transaction.status == COMPLETED" check below as a backstop.
+        val eventId = event["id"]?.toString()
+        if (!eventId.isNullOrBlank()) {
+            if (webhookEventProcessedRepository.existsByProviderAndEventId(WEBHOOK_PROVIDER_YOCO, eventId)) {
+                log.info("Yoco webhook event {} already processed — skipping", eventId)
+                return
+            }
+            try {
+                webhookEventProcessedRepository.saveAndFlush(WebhookEventProcessed().apply {
+                    this.provider = WEBHOOK_PROVIDER_YOCO
+                    this.eventId = eventId
+                    this.eventType = type
+                })
+            } catch (e: DataIntegrityViolationException) {
+                // Lost the race against a concurrent delivery — the other request will (or
+                // already did) process the event. Return cleanly so Yoco gets a 200.
+                log.info("Yoco webhook event {} processed concurrently — skipping", eventId)
+                return
+            }
+        }
 
         if (type != "payment.succeeded" && type != "checkout.completed") {
             // Handle failure

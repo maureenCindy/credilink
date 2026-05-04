@@ -1,6 +1,6 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
-import type { Task, CreateTaskRequest, UpdateTaskRequest, ReassignTaskRequest, BulkReassignRequest, TaskSummary, TaskComment, TaskAttachment, TaskReminder, TaskActivityEntry } from '@/types/task.types'
+import type { Task, CreateTaskRequest, UpdateTaskRequest, ReassignTaskRequest, BulkReassignRequest, TaskSummary, TaskComment, TaskAttachment, TaskActivityEntry, TaskStatus } from '@/types/task.types'
 
 export interface TaskListParams {
   page?: number
@@ -53,7 +53,7 @@ export const tasksApi = {
   update: (id: string, data: UpdateTaskRequest) =>
     apiClient.put<ApiResponse<Task>>(`/tasks/${id}`, data),
 
-  updateStatus: (id: string, status: string, closureReason?: string, note?: string) =>
+  updateStatus: (id: string, status: TaskStatus, closureReason?: string, note?: string) =>
     apiClient.patch<ApiResponse<Task>>(`/tasks/${id}/status`, { status, closureReason, note }),
 
   delete: (id: string) =>
@@ -99,20 +99,7 @@ export const tasksApi = {
   deleteAttachment: (taskId: string, attachmentId: string) =>
     apiClient.delete<ApiResponse<null>>(`/tasks/${taskId}/attachments/${attachmentId}`),
 
-  // Reminders
-  sendReminder: (taskId: string) =>
-    apiClient.post<ApiResponse<null>>(`/tasks/${taskId}/remind`),
-
-  getReminders: (taskId: string) =>
-    apiClient.get<ApiResponse<TaskReminder[]>>(`/tasks/${taskId}/reminders`),
-
-  addReminder: (taskId: string, data: { scheduledAt: string; channel: string }) =>
-    apiClient.post<ApiResponse<TaskReminder>>(`/tasks/${taskId}/reminders`, data),
-
-  deleteReminder: (taskId: string, reminderId: string) =>
-    apiClient.delete<ApiResponse<null>>(`/tasks/${taskId}/reminders/${reminderId}`),
-
-  // Payment details (task-scoped — abstracts the lender resolution server-side)
+// Payment details (task-scoped — abstracts the lender resolution server-side)
   updatePaymentMethod: (taskId: string, data: TaskPaymentMethodPayload) =>
     apiClient.put<ApiResponse<unknown>>(`/tasks/${taskId}/payment-method`, data),
 

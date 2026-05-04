@@ -9,7 +9,6 @@ import com.credilink.enums.TaskStatus
 import com.credilink.repository.NotificationSubscriptionRepository
 import com.credilink.repository.RepaymentScheduleRepository
 import com.credilink.repository.TaskRepository
-import com.credilink.repository.TaskReminderRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.service.EmailService
 import com.credilink.service.NotificationService
@@ -33,7 +32,6 @@ class NotificationScheduler(
     private val notificationService: NotificationService,
     private val emailService: EmailService,
     private val taskRepository: TaskRepository,
-    private val taskReminderRepository: TaskReminderRepository,
     private val tenantRepository: TenantRepository,
     private val notificationSubscriptionRepository: NotificationSubscriptionRepository,
     private val taskService: TaskService,
@@ -44,7 +42,7 @@ class NotificationScheduler(
 
     /**
      * Runs daily at 7:00 AM. Activates PENDING repayment tasks whose due date
-     * falls within the tenant's reminder window (today + taskReminderDaysBefore).
+     * falls within the tenant's activation window (today + taskActivationDaysBefore).
      */
     @Scheduled(cron = "0 0 7 * * *")
     @SchedulerLock(name = "activatePendingTasks", lockAtMostFor = "10m", lockAtLeastFor = "1m")
@@ -61,8 +59,8 @@ class NotificationScheduler(
         for (tenant in tenants) {
             try {
                 val tenantId = tenant.id ?: continue
-                val reminderDays = tenant.taskReminderDaysBefore.toLong()
-                val cutoffDate = today.plusDays(reminderDays)
+                val activationDays = tenant.taskActivationDaysBefore.toLong()
+                val cutoffDate = today.plusDays(activationDays)
 
                 val pendingTasks = taskRepository.findByTenantIdAndStatusAndCategoryAndDueDateLessThanEqual(
                     tenantId, TaskStatus.PENDING, TaskCategory.REPAYMENT, cutoffDate
@@ -74,10 +72,9 @@ class NotificationScheduler(
 
                     taskStatusHistoryService.recordStatusChange(task, TaskStatus.PENDING, TaskStatus.OPEN, null)
 
-                    // Create reminder for newly activated task
-                    if (task.dueDate != null) {
-                        taskService.createTaskReminder(task, tenantId)
-                    }
+                    // Per-task reminders dropped — TASK_DUE_SOON / TASK_OVERDUE notifications
+                    // are dispatched by NotificationSubscriptionScheduler from subscription
+                    // rules, so activation no longer needs to create a bespoke reminder row.
                 }
 
                 if (pendingTasks.isNotEmpty()) {
@@ -253,64 +250,17 @@ class NotificationScheduler(
             }
     }
 
-    /**
-     * Runs daily at 8:30 AM. Finds group-assigned tasks due within the next 3 days
-     * and sends reminders to all group members.
-     *
-     * TODO: StaffGroupMember lookup removed — group task notifications are disabled
-     *       until portfolio roles replace staff groups.
-     */
-    @Scheduled(cron = "0 30 8 * * *")
-    @SchedulerLock(name = "sendGroupTaskReminders", lockAtMostFor = "10m", lockAtLeastFor = "1m")
-    fun sendGroupTaskReminders() {
-        log.debug("sendGroupTaskReminders is a no-op — staff group member lookup not yet replaced by portfolio roles")
-    }
+    // sendGroupTaskReminders removed — staff groups have been replaced by portfolio roles,
+    // and TASK_DUE_SOON / TASK_OVERDUE reminders for both individuals and roles now ride
+    // exclusively on NotificationSubscriptionScheduler.processTaskDueSoon/Overdue, which
+    // resolves role recipients via NotificationDispatchService.resolveRecipients(ROLE).
+    // The previous stub here was a silent no-op leaking a configured cron — better gone.
 
-    /**
-     * Runs every 5 minutes. Finds unsent task reminders where scheduledAt <= now
-     * and sends in-app notifications.
-     */
-    @Scheduled(cron = "0 */5 * * * *")
-    @SchedulerLock(name = "processTaskReminders", lockAtMostFor = "4m", lockAtLeastFor = "30s")
-    @Transactional
-    fun processTaskReminders() {
-        val now = Instant.now()
-        val reminders = taskReminderRepository.findByScheduledAtBeforeAndSentAtIsNull(now)
+    // processTaskReminders removed — TASK_DUE_SOON / TASK_OVERDUE notifications now ride
+    // exclusively on the notification subscription rules (NotificationSubscriptionScheduler),
+    // so there's no per-task reminder queue to drain anymore.
 
-        log.info("Found {} task reminders to process", reminders.size)
-
-        for (reminder in reminders) {
-            try {
-                val task = reminder.taskId?.let { taskRepository.findById(it).orElse(null) } ?: continue
-                val tenantId = reminder.tenantId ?: continue
-                val userId = reminder.userId ?: continue
-
-                // Skip PENDING, completed, or cancelled tasks
-                if (task.status == TaskStatus.PENDING || task.status == TaskStatus.COMPLETED || task.status == TaskStatus.CANCELLED) {
-                    reminder.sentAt = now
-                    taskReminderRepository.save(reminder)
-                    continue
-                }
-
-                notificationService.sendInApp(
-                    tenantId = tenantId,
-                    userId = userId,
-                    type = NotificationType.TASK_REMINDER,
-                    title = "Task Reminder - ${task.title}",
-                    message = "Task \"${task.title}\" is due on ${task.dueDate}",
-                    referenceType = "TASK",
-                    referenceId = task.id
-                )
-
-                reminder.sentAt = now
-                taskReminderRepository.save(reminder)
-            } catch (e: Exception) {
-                log.warn("Failed to process task reminder {}", reminder.id, e)
-            }
-        }
-    }
-
-    private fun formatCurrency(amount: Double, currency: String): String {
+private fun formatCurrency(amount: Double, currency: String): String {
         val format = NumberFormat.getCurrencyInstance(Locale("en", "KE"))
         format.currency = java.util.Currency.getInstance(currency)
         return format.format(amount)

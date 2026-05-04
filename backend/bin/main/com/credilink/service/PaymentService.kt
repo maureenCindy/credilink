@@ -1,6 +1,5 @@
 package com.credilink.service
 
-import com.credilink.dto.request.RecordPaymentRequest
 import com.credilink.dto.request.RecordRepaymentRequest
 import com.credilink.dto.response.FinanceDashboardResponse
 import com.credilink.dto.response.PaginationInfo
@@ -54,17 +53,29 @@ class PaymentService(
         pageable: Pageable,
         portfolioId: UUID? = null,
         search: String? = null,
+        method: PaymentMethod? = null,
+        loanId: UUID? = null,
+        dateFrom: LocalDate? = null,
+        dateTo: LocalDate? = null,
     ): Pair<List<PaymentResponse>, PaginationInfo> {
-        val q = search?.trim()
-        val page = when {
-            !q.isNullOrEmpty() -> paymentRepository.searchByTenantId(tenantId, q, pageable)
-            status != null -> paymentRepository.findByTenantIdAndStatus(tenantId, status, pageable)
-            else -> paymentRepository.findByTenantId(tenantId, pageable)
-        }
+        // Pass "" rather than null — see PaymentRepository.filterPayments for the bytea-inference reason.
+        val q = search?.trim().orEmpty()
+        val page = paymentRepository.filterPayments(
+            tenantId = tenantId,
+            status = status,
+            method = method,
+            loanId = loanId,
+            dateFrom = dateFrom,
+            dateTo = dateTo,
+            search = q,
+            pageable = pageable,
+        )
 
-        // Filter by portfolio: payments are linked to loans which carry a portfolio_id
+        // Filter by portfolio: payments are linked to loans which carry a portfolio_id.
+        // Done in-memory because portfolio-scope is rare and the page is already capped.
         val filtered = if (portfolioId != null) {
-            val loanIds = loanRepository.findByTenantIdAndPortfolioId(tenantId, portfolioId, Pageable.unpaged()).content.mapNotNull { it.id }.toSet()
+            val loanIds = loanRepository.findByTenantIdAndPortfolioId(tenantId, portfolioId, Pageable.unpaged())
+                .content.mapNotNull { it.id }.toSet()
             page.content.filter { it.loanId in loanIds }
         } else {
             page.content
@@ -77,25 +88,6 @@ class PaymentService(
         return Pair(responses, pagination)
     }
 
-    /** Lightweight metrics for the Payments page header. */
-    @Transactional(readOnly = true)
-    fun getPaymentSummary(tenantId: UUID): com.credilink.dto.response.PaymentSummaryResponse {
-        val active = listOf(PaymentStatus.RECORDED, PaymentStatus.VERIFIED)
-        val total = paymentRepository.sumAmountByTenantIdAndStatusIn(tenantId, active)
-        val now = java.time.LocalDate.now()
-        val startOfMonth = now.withDayOfMonth(1)
-        val endOfMonth = now.withDayOfMonth(now.lengthOfMonth())
-        val thisMonth = paymentRepository.sumAmountByTenantIdAndStatusInAndPaymentDateBetween(
-            tenantId, active, startOfMonth, endOfMonth
-        )
-        val count = paymentRepository.countByTenantIdAndStatusIn(tenantId, active)
-        return com.credilink.dto.response.PaymentSummaryResponse(
-            totalPaid = total.toPlainString(),
-            paidThisMonth = thisMonth.toPlainString(),
-            count = count,
-        )
-    }
-
     @Transactional(readOnly = true)
     fun getPayment(id: UUID, tenantId: UUID): PaymentResponse {
         val payment = paymentRepository.findByIdAndTenantId(id, tenantId)
@@ -104,47 +96,13 @@ class PaymentService(
     }
 
     @Transactional(readOnly = true)
-    fun getPaymentsByLoan(loanId: UUID): List<PaymentResponse> {
-        return paymentEnrichmentService.enrichPaymentResponses(paymentRepository.findByLoanId(loanId))
-    }
-
-    @Transactional
-    fun recordPayment(tenantId: UUID, request: RecordPaymentRequest, recordedBy: UUID): PaymentResponse {
-        val loan = loanRepository.findByIdAndTenantId(UUID.fromString(request.loanId), tenantId)
+    fun getPaymentsByLoan(loanId: UUID, tenantId: UUID): List<PaymentResponse> {
+        // Tenant gate: confirm the loan belongs to the caller's tenant before returning its
+        // payment history. Without this, a UUID-iteration attack could read any tenant's
+        // payment ledger via /api/v1/payments/loan/{loanId}.
+        loanRepository.findByIdAndTenantId(loanId, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
-
-        val scheduleId = request.repaymentScheduleId?.let { UUID.fromString(it) }
-
-        val payment = Payment().apply {
-            this.tenantId = tenantId
-            this.portfolioId = loan.portfolio?.id
-            this.repaymentScheduleId = scheduleId
-            this.loanId = loan.id
-            amount = request.amount
-            currency = request.currency
-            exchangeRate = request.exchangeRate
-            paymentMethod = PaymentMethod.valueOf(request.paymentMethod)
-            paymentReference = request.paymentReference
-            paymentDate = LocalDate.parse(request.paymentDate)
-            proofOfPaymentPath = request.proofOfPaymentPath
-            status = PaymentStatus.PENDING_VERIFICATION
-            this.recordedBy = recordedBy
-        }
-        val saved = paymentRepository.save(payment)
-
-        log.info("Payment recorded (pending verification): id={}, amount={} {}, loan={}, recordedBy={}, tenant={}",
-            saved.id, saved.amount, saved.currency, loan.loanCode, recordedBy, tenantId)
-
-        auditService.log(
-            tenantId = tenantId,
-            userId = recordedBy,
-            action = AuditAction.CREATE,
-            entityType = "Payment",
-            entityId = saved.id,
-            description = "Recorded payment of ${saved.amount} ${saved.currency} for loan ${loan.loanCode}"
-        )
-
-        return paymentEnrichmentService.enrichPaymentResponse(saved)
+        return paymentEnrichmentService.enrichPaymentResponses(paymentRepository.findByLoanId(loanId))
     }
 
     /**
@@ -158,6 +116,11 @@ class PaymentService(
     fun recordRepayment(loanId: UUID, tenantId: UUID, request: com.credilink.dto.request.RecordRepaymentRequest, recordedBy: UUID): PaymentResponse {
         val loan = loanRepository.findByIdAndTenantId(loanId, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
+        // State guard: repayments target a live schedule. Draft loans have no schedule;
+        // closed loans are immutable from the ledger's perspective.
+        if (loan.status != com.credilink.enums.LoanStatus.ACTIVE) {
+            throw BadRequestException("Repayments can only be recorded on ACTIVE loans (loan is ${loan.status})")
+        }
 
         if (request.allocations.isEmpty()) throw BadRequestException("At least one allocation is required")
 
@@ -368,6 +331,12 @@ class PaymentService(
         val loanId = payment.loanId ?: throw BadRequestException("Payment is not linked to a loan")
         val loan = loanRepository.findByIdAndTenantId(loanId, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
+        // State guard: editing a payment after the loan closes would silently mutate a
+        // settled ledger. Block it — a correction on a closed loan should go through the
+        // re-open flow first.
+        if (loan.status != com.credilink.enums.LoanStatus.ACTIVE) {
+            throw BadRequestException("Payments can only be edited while the loan is ACTIVE (loan is ${loan.status})")
+        }
 
         if (request.allocations.isEmpty()) throw BadRequestException("At least one allocation is required")
 
@@ -442,6 +411,12 @@ class PaymentService(
             ?: throw ResourceNotFoundException("Payment not found")
         val loanId = payment.loanId
         val loan = loanId?.let { loanRepository.findByIdAndTenantId(it, tenantId) }
+        // State guard: deleting a payment after the loan closes would silently rewrite a
+        // settled ledger and could re-open allocations on schedule entries the closure
+        // depended on. Block it; a correction on a closed loan must go through re-open first.
+        if (loan != null && loan.status != com.credilink.enums.LoanStatus.ACTIVE) {
+            throw BadRequestException("Payments can only be deleted while the loan is ACTIVE (loan is ${loan.status})")
+        }
 
         // Find affected entries
         val allocations = paymentAllocationRepository.findByPaymentId(paymentId)
@@ -656,6 +631,32 @@ class PaymentService(
     fun uploadProof(tenantId: UUID, file: MultipartFile): String {
         com.credilink.util.assertFileWithinSizeLimit(file)
         return fileStorageService.store(file, tenantId, "payment-proof")
+    }
+
+    /**
+     * Drop a proof file that was uploaded but never saved to a Payment row — e.g. the user
+     * uploaded, then changed their mind and clicked "Remove" before submitting. Without this
+     * path the file lingers in object storage forever.
+     *
+     * Three guards in order:
+     *   1. The path must be under the caller's tenant prefix (cross-tenant deletion would
+     *      otherwise be possible by guessing keys).
+     *   2. The path must be in the `payment-proof/` subdirectory (don't let this endpoint
+     *      delete arbitrary files like agreements or task attachments).
+     *   3. The path must NOT be referenced by any saved Payment for this tenant (refusing
+     *      to delete in-use proof — that would corrupt the audit trail).
+     */
+    fun deleteOrphanProof(tenantId: UUID, path: String) {
+        val expectedPrefix = "$tenantId/payment-proof/"
+        if (!path.startsWith(expectedPrefix)) {
+            throw BadRequestException("Invalid proof path")
+        }
+        val attachedCount = paymentRepository.countByTenantIdAndProofOfPaymentPath(tenantId, path)
+        if (attachedCount > 0) {
+            throw BadRequestException("Proof is attached to a recorded payment and can't be removed here")
+        }
+        fileStorageService.delete(path)
+        log.info("Orphan proof deleted: path={}, tenant={}", path, tenantId)
     }
 
     fun downloadProof(paymentId: UUID, tenantId: UUID): Pair<Resource, String> {

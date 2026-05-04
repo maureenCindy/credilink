@@ -12,4 +12,8 @@ data class LoanActivityEvent(
     val description: String? = null,
     val actorId: String? = null,
     val actorEmail: String? = null,
+    // Resolved display name (first + last, falling back to email when names are blank). The
+    // UI shows this as the primary attribution; email becomes the tooltip. Same pattern we
+    // use for documents (uploadedByName).
+    val actorName: String? = null,
 )

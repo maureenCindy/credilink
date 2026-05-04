@@ -1,9 +1,18 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useLoanComments, useAddLoanComment, useUpdateLoanComment, useDeleteLoanComment } from '@/hooks/useLoans'
 import { useAuthStore } from '@/stores/auth.store'
-import { Can, usePermissions } from '@/providers/PermissionProvider'
-import { MessageSquare, Send, Pencil, Trash2, Check, X } from 'lucide-react'
+import { usePermissions } from '@/providers/PermissionProvider'
+import { ChevronDown, MessageSquare, Send, Pencil, Trash2, Check, X } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
+
+// Server caps comment content; mirror it on the client so the textarea hard-stops typing
+// instead of toasting a generic error after the user sends a 5000-char message.
+const MAX_COMMENT_LENGTH = 4000
+
+// Lazy-render budget: backend returns the full thread (no pagination yet), so render only the
+// most recent N entries up front. The user expands "Show older" when they want the rest.
+// Long-running loans can rack up dozens of entries — flat scroll past all of them is harsh.
+const INITIAL_VISIBLE = 20
 
 interface CorrespondenceTabProps {
   loanId: string
@@ -31,14 +40,46 @@ export function CommentsTab({ loanId }: CorrespondenceTabProps) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [showAll, setShowAll] = useState(false)
 
   const comments = commentsData?.data ?? []
 
-  const handleAdd = (e: React.FormEvent) => {
-    e.preventDefault()
+  // Lazy-render: cap the rendered slice to the most recent INITIAL_VISIBLE until the user
+  // expands. Comments are oldest-first, so slice from the tail. The hidden-count powers the
+  // "Show older" affordance.
+  const { visibleComments, hiddenCount } = useMemo(() => {
+    if (showAll || comments.length <= INITIAL_VISIBLE) {
+      return { visibleComments: comments, hiddenCount: 0 }
+    }
+    return {
+      visibleComments: comments.slice(comments.length - INITIAL_VISIBLE),
+      hiddenCount: comments.length - INITIAL_VISIBLE,
+    }
+  }, [comments, showAll])
+
+  const handleAdd = (e?: React.FormEvent) => {
+    e?.preventDefault()
     const trimmed = composer.trim()
-    if (!trimmed) return
+    if (!trimmed || addComment.isPending) return
     addComment.mutate({ loanId, content: trimmed }, { onSuccess: () => setComposer('') })
+  }
+
+  // Cmd/Ctrl + Enter posts — the standard chat shortcut. Shift+Enter still inserts a newline
+  // so multi-line entries (the common case for negotiation notes) don't accidentally submit.
+  const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault()
+      handleAdd()
+    }
+  }
+  const handleEditKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault()
+      handleSaveEdit()
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      handleCancelEdit()
+    }
   }
 
   const handleStartEdit = (commentId: string, content: string) => {
@@ -111,7 +152,22 @@ export function CommentsTab({ loanId }: CorrespondenceTabProps) {
         </div>
       ) : (
         <ul className="space-y-3">
-          {comments.map((c) => {
+          {/* "Show older" reveal — lazy-render keeps long threads from front-loading the page
+              with N stale entries. Click expands to the full set; there's no "collapse" path
+              since users coming back from a long history rarely want to re-hide it. */}
+          {hiddenCount > 0 && (
+            <li>
+              <button
+                type="button"
+                onClick={() => setShowAll(true)}
+                className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed py-2 text-[11.5px] font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+              >
+                <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                Show {hiddenCount} older entr{hiddenCount === 1 ? 'y' : 'ies'}
+              </button>
+            </li>
+          )}
+          {visibleComments.map((c) => {
             const isAuthor = c.authorId === user?.id
             const canEdit = isAuthor
             const canDelete = isAuthor || isOwner
@@ -164,26 +220,33 @@ export function CommentsTab({ loanId }: CorrespondenceTabProps) {
                       <textarea
                         value={editText}
                         onChange={(e) => setEditText(e.target.value)}
+                        onKeyDown={handleEditKeyDown}
                         rows={3}
+                        maxLength={MAX_COMMENT_LENGTH}
                         className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                         autoFocus
                       />
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={handleSaveEdit}
-                          disabled={!editText.trim() || updateComment.isPending}
-                          className="inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                        >
-                          <Check className="h-3 w-3" /> Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleCancelEdit}
-                          className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium hover:bg-muted"
-                        >
-                          <X className="h-3 w-3" /> Cancel
-                        </button>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] text-muted-foreground">
+                          {editText.length}/{MAX_COMMENT_LENGTH} · ⌘/Ctrl+Enter to save · Esc to cancel
+                        </p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={handleSaveEdit}
+                            disabled={!editText.trim() || updateComment.isPending}
+                            className="inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                          >
+                            <Check className="h-3 w-3" /> Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleCancelEdit}
+                            className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium hover:bg-muted"
+                          >
+                            <X className="h-3 w-3" /> Cancel
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ) : isConfirmDelete ? (
@@ -215,34 +278,38 @@ export function CommentsTab({ loanId }: CorrespondenceTabProps) {
         </ul>
       )}
 
-      {/* Composer — gated on read access (current rule: anyone who can see the loan can
-          contribute to its correspondence). Wrap in <Can> to align with the field's RBAC. */}
-      <Can entity="loans" action="View Detail">
-        <form onSubmit={handleAdd} className="space-y-2 rounded-lg border bg-card p-3">
-          <label htmlFor="loan-comment-composer" className="block text-xs font-medium text-muted-foreground">
-            Add to the correspondence
-          </label>
-          <textarea
-            id="loan-comment-composer"
-            value={composer}
-            onChange={(e) => setComposer(e.target.value)}
-            rows={3}
-            placeholder="Write a note, capture a decision, or respond to a previous entry..."
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] text-muted-foreground">{composer.length}/4000</p>
-            <button
-              type="submit"
-              disabled={!composer.trim() || addComment.isPending}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              <Send className="h-3 w-3" />
-              {addComment.isPending ? 'Posting…' : 'Post'}
-            </button>
-          </div>
-        </form>
-      </Can>
+      {/* Composer — gating handled at the page level (Comments tab is hidden in the bar
+          when the user lacks `loans:full` field tier; route fallback covers URL deep-links).
+          So no additional gate wrapper here — by the time this renders, the user is allowed.
+          Cmd/Ctrl+Enter posts; Shift+Enter inserts a newline so multi-line entries work. */}
+      <form onSubmit={handleAdd} className="space-y-2 rounded-lg border bg-card p-3">
+        <label htmlFor="loan-comment-composer" className="block text-xs font-medium text-muted-foreground">
+          Add to the correspondence
+        </label>
+        <textarea
+          id="loan-comment-composer"
+          value={composer}
+          onChange={(e) => setComposer(e.target.value)}
+          onKeyDown={handleComposerKeyDown}
+          rows={3}
+          maxLength={MAX_COMMENT_LENGTH}
+          placeholder="Write a note, capture a decision, or respond to a previous entry..."
+          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+        />
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] text-muted-foreground">
+            {composer.length}/{MAX_COMMENT_LENGTH} · ⌘/Ctrl+Enter to post
+          </p>
+          <button
+            type="submit"
+            disabled={!composer.trim() || addComment.isPending}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          >
+            <Send className="h-3 w-3" />
+            {addComment.isPending ? 'Posting…' : 'Post'}
+          </button>
+        </div>
+      </form>
     </div>
   )
 }

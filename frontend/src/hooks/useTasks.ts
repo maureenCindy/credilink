@@ -4,7 +4,7 @@ import { tasksApi } from '@/api/tasks.api'
 import type { TaskListParams } from '@/api/tasks.api'
 import { queryKeys } from '@/lib/query-keys'
 import { getErrorMessage } from '@/lib/api-error'
-import type { CreateTaskRequest, UpdateTaskRequest, ReassignTaskRequest, BulkReassignRequest } from '@/types/task.types'
+import type { CreateTaskRequest, UpdateTaskRequest, ReassignTaskRequest, BulkReassignRequest, TaskStatus } from '@/types/task.types'
 
 export function useTasks(params?: TaskListParams) {
   return useQuery({
@@ -89,7 +89,7 @@ export function useUpdateTaskStatus() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ id, status, closureReason, note }: { id: string; status: string; closureReason?: string; note?: string }) =>
+    mutationFn: ({ id, status, closureReason, note }: { id: string; status: TaskStatus; closureReason?: string; note?: string }) =>
       tasksApi.updateStatus(id, status, closureReason, note),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
@@ -239,18 +239,6 @@ export function useDeleteTaskAttachment() {
   })
 }
 
-export function useSendReminder() {
-  return useMutation({
-    mutationFn: (taskId: string) => tasksApi.sendReminder(taskId),
-    onSuccess: () => {
-      toast.success('Reminder sent')
-    },
-    onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to send reminder'))
-    },
-  })
-}
-
 export function useUpdateTaskPaymentMethod(taskId: string, loanId?: string) {
   const queryClient = useQueryClient()
 
@@ -281,46 +269,6 @@ export function useBulkReassign() {
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, 'Failed to reassign tasks'))
-    },
-  })
-}
-
-export function useTaskReminders(taskId: string) {
-  return useQuery({
-    queryKey: queryKeys.tasks.reminders(taskId),
-    queryFn: () => tasksApi.getReminders(taskId).then((res) => res.data),
-    enabled: !!taskId,
-  })
-}
-
-export function useAddReminder() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: ({ taskId, data }: { taskId: string; data: { scheduledAt: string; channel: string } }) =>
-      tasksApi.addReminder(taskId, data),
-    onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.reminders(variables.taskId) })
-      toast.success('Reminder added')
-    },
-    onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to add reminder'))
-    },
-  })
-}
-
-export function useDeleteReminder() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: ({ taskId, reminderId }: { taskId: string; reminderId: string }) =>
-      tasksApi.deleteReminder(taskId, reminderId),
-    onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.tasks.reminders(variables.taskId) })
-      toast.success('Reminder deleted')
-    },
-    onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to delete reminder'))
     },
   })
 }

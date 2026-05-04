@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useId } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
@@ -10,11 +10,11 @@ import {
   Loader2, SkipForward, Bell
 } from 'lucide-react'
 import apiClient from '@/api/client'
-import { tenantApi } from '@/api/tenant.api'
+import { portfoliosApi } from '@/api/portfolios.api'
+import { getErrorMessage } from '@/lib/api-error'
 import { usePortfolioStore } from '@/stores/portfolio.store'
 import { useAuthStore } from '@/stores/auth.store'
 import { useCreateLender } from '@/hooks/useLenders'
-import { useTenantInfo } from '@/hooks/useTenant'
 import { cn } from '@/lib/utils'
 import { CURRENCIES } from '@/lib/currency'
 import { TIMEZONES, MONTHS, DATE_FORMATS } from '@/lib/constants'
@@ -92,12 +92,61 @@ function toSubscriptionChannel(channel: NotificationChannelKey): 'EMAIL' | 'IN_A
   return 'EMAIL'
 }
 
+// ── Draft persistence ──
+// Mirrors CreatePortfolioPage's sessionStorage pattern so a refresh / accidental tab close
+// does not wipe the multi-step form. Only step 0 (portfolio details) is persisted because
+// later steps either require a portfolio to exist (so are server-backed) or are simple
+// toggles. Cleared once the portfolio is successfully created.
+const DRAFT_KEY = 'getting-started-draft'
+
+interface OnboardingDraft {
+  pName: string
+  pCurrency: string
+  pTimezone: string
+  pFiscalMonth: number
+  pDateFormat: string
+  pIncomeRatio: string
+  pExpenseRatio: string
+  pType: string
+  pDesc: string
+}
+
+function detectTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
+  }
+}
+
+const EMPTY_DRAFT: OnboardingDraft = {
+  pName: '',
+  pCurrency: 'USD',
+  pTimezone: detectTimezone(),
+  pFiscalMonth: 1,
+  pDateFormat: 'DD/MM/YYYY',
+  pIncomeRatio: '1.0',
+  pExpenseRatio: '0.0',
+  pType: 'PERSONAL',
+  pDesc: '',
+}
+
+function loadDraft(): OnboardingDraft {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY)
+    if (!raw) return EMPTY_DRAFT
+    const parsed = JSON.parse(raw)
+    return { ...EMPTY_DRAFT, ...parsed }
+  } catch {
+    return EMPTY_DRAFT
+  }
+}
+
 // ── Main Component ──
 
 export default function GettingStartedPage() {
   const nav = useNavigate()
   const user = useAuthStore((s) => s.user)
-  const { data: tenant } = useTenantInfo()
   const fetchPortfolios = usePortfolioStore((s) => s.fetch)
   const setActivePortfolio = usePortfolioStore((s) => s.setActive)
 
@@ -140,16 +189,41 @@ export default function GettingStartedPage() {
   }, [derivedStep, portfolios.length])
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // ── Step 1: Portfolio ──
-  const [pName, setPName] = useState('')
-  const [pCurrency, setPCurrency] = useState('USD')
-  const [pTimezone, setPTimezone] = useState('UTC')
-  const [pFiscalMonth, setPFiscalMonth] = useState(1)
-  const [pDateFormat, setPDateFormat] = useState('DD/MM/YYYY')
-  const [pIncomeRatio, setPIncomeRatio] = useState('1.0')
-  const [pExpenseRatio, setPExpenseRatio] = useState('0.0')
-  const [pType, setPType] = useState('PERSONAL')
-  const [pDesc, setPDesc] = useState('')
+  // Move focus to the new step's heading when the step changes. Without this, screen-reader
+  // and keyboard-only users stay on the previous "Continue" button and don't realise the
+  // page advanced. Mirrors the pattern in CreatePortfolioPage.
+  const stepHeadingRef = useRef<HTMLHeadingElement | null>(null)
+  useEffect(() => {
+    stepHeadingRef.current?.focus()
+  }, [step])
+
+  // ── Step 1: Portfolio (state seeded from sessionStorage draft) ──
+  const initialDraft = loadDraft()
+  const [pName, setPName] = useState(initialDraft.pName)
+  const [pCurrency, setPCurrency] = useState(initialDraft.pCurrency)
+  const [pTimezone, setPTimezone] = useState(initialDraft.pTimezone)
+  const [pFiscalMonth, setPFiscalMonth] = useState(initialDraft.pFiscalMonth)
+  const [pDateFormat, setPDateFormat] = useState(initialDraft.pDateFormat)
+  const [pIncomeRatio, setPIncomeRatio] = useState(initialDraft.pIncomeRatio)
+  const [pExpenseRatio, setPExpenseRatio] = useState(initialDraft.pExpenseRatio)
+  const [pType, setPType] = useState(initialDraft.pType)
+  const [pDesc, setPDesc] = useState(initialDraft.pDesc)
+
+  // Persist step 0 draft on every change so refresh / accidental close preserves the work.
+  // Only persist while portfolio doesn't exist yet — once we have a portfolioId, all later
+  // step state is server-backed and a draft would just go stale.
+  useEffect(() => {
+    if (portfolioId) return
+    const draft: OnboardingDraft = {
+      pName, pCurrency, pTimezone, pFiscalMonth, pDateFormat,
+      pIncomeRatio, pExpenseRatio, pType, pDesc,
+    }
+    if (pName || pDesc) {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+    } else {
+      sessionStorage.removeItem(DRAFT_KEY)
+    }
+  }, [portfolioId, pName, pCurrency, pTimezone, pFiscalMonth, pDateFormat, pIncomeRatio, pExpenseRatio, pType, pDesc])
 
   // ── Step 2: Branding ──
   const [brandColor, setBrandColor] = useState('#18181b')
@@ -164,6 +238,11 @@ export default function GettingStartedPage() {
   const [notificationChannels, setNotificationChannels] = useState<NotificationChannelKey[]>(() => parseNotificationChannels())
   const [starterSubscriptions, setStarterSubscriptions] = useState<string[]>(STARTER_SUBSCRIPTIONS.map((item) => item.eventType))
 
+  // Stable id prefix so each form field gets a unique <label htmlFor> + <input id> pair
+  // without colliding when the page is rendered alongside other components.
+  const fieldId = useId()
+  const id = (suffix: string) => `${fieldId}-${suffix}`
+
   const { data: notificationEvents = [] } = useQuery({
     queryKey: ['onboarding-notification-events'],
     queryFn: () => apiClient
@@ -172,9 +251,10 @@ export default function GettingStartedPage() {
     staleTime: 10 * 60 * 1000,
   })
 
-  useEffect(() => {
-    setNotificationChannels(parseNotificationChannels(tenant?.notificationChannel))
-  }, [tenant?.notificationChannel])
+  // Initial channel selection is just the parsed default — was previously seeded from
+  // tenant.notificationChannel, but that field was removed when the tenant Advanced Settings
+  // tab was dropped (channel selection is portfolio-scoped via notification_subscriptions
+  // now, not a tenant-wide column).
 
   // ── Step 7: Lender (profile only — payment methods & next of kin added later via task) ──
   const createLender = useCreateLender()
@@ -194,7 +274,7 @@ export default function GettingStartedPage() {
   async function handleCreatePortfolio() {
     setIsSubmitting(true)
     try {
-      const { data } = await apiClient.post('/portfolios', {
+      const res = await portfoliosApi.create({
         name: pName.trim(),
         defaultCurrency: pCurrency,
         timezone: pTimezone,
@@ -203,16 +283,17 @@ export default function GettingStartedPage() {
         incomeAllocationRatio: parseFloat(pIncomeRatio),
         expenseAllocationRatio: parseFloat(pExpenseRatio),
         portfolioType: pType,
-        description: pDesc.trim() || null,
+        description: pDesc.trim() || undefined,
       })
-      const id = data.data.id
+      const id = res.data.data.id
       setPortfolioId(id)
+      sessionStorage.removeItem(DRAFT_KEY)
       await fetchPortfolios({ force: true })
       setActivePortfolio(id)
       toast.success('Portfolio created!')
       setStep(1)
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to create portfolio.')
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to create portfolio.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -222,14 +303,15 @@ export default function GettingStartedPage() {
     if (!portfolioId) return
     setIsSubmitting(true)
     try {
-      await apiClient.put(`/portfolios/${portfolioId}`, {
-        name: pName, defaultCurrency: pCurrency, portfolioType: pType,
-        brandColor, tagline: tagline.trim() || null,
-      })
+      // Use the dedicated branding endpoint — Portfolio entity stores brandColor only;
+      // tagline lives on Tenant and the portfolio update payload does not accept it, so
+      // the tagline input is captured locally but not persisted server-side here. (The
+      // older PUT /portfolios/:id call silently dropped tagline anyway.)
+      await portfoliosApi.updateBranding(portfolioId, { brandColor })
       toast.success('Branding saved!')
       setStep(2)
-    } catch {
-      toast.error('Failed to save branding.')
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to save branding.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -247,8 +329,8 @@ export default function GettingStartedPage() {
       }
       toast.success('Lifecycle stages saved!')
       setStep(3)
-    } catch {
-      toast.error('Failed to save lifecycle stages.')
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to save lifecycle stages.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -262,8 +344,9 @@ export default function GettingStartedPage() {
 
     setIsSubmitting(true)
     try {
-      const channelsToPersist = Array.from(new Set([...REQUIRED_NOTIFICATION_CHANNELS, ...notificationChannels]))
-      await tenantApi.update({ notificationChannel: channelsToPersist.join(',') })
+      // Channel selection used to write a comma-joined list to tenant.notificationChannel.
+      // That column was removed; per-subscription channels are persisted directly on
+      // notification_subscriptions rows below.
 
       const existing = await apiClient
         .get<{ data: Array<{ eventType: string }> }>(`/portfolios/${portfolioId}/notification-subscriptions`)
@@ -271,6 +354,9 @@ export default function GettingStartedPage() {
         .catch(() => [])
       const existingEvents = new Set(existing.map((subscription) => subscription.eventType))
 
+      // The previous flow merged the user-selected channels with REQUIRED_NOTIFICATION_CHANNELS
+      // before persisting; with the tenant-level field gone we apply the same merge inline.
+      const channelsToPersist = Array.from(new Set([...REQUIRED_NOTIFICATION_CHANNELS, ...notificationChannels]))
       const subscriptionChannels = channelsToPersist.map(toSubscriptionChannel)
       for (const template of STARTER_SUBSCRIPTIONS.filter((item) => starterSubscriptions.includes(item.eventType))) {
         if (existingEvents.has(template.eventType)) continue
@@ -288,8 +374,8 @@ export default function GettingStartedPage() {
 
       toast.success('Notification settings saved')
       setStep(5)
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to save notification settings.')
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to save notification settings.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -298,10 +384,10 @@ export default function GettingStartedPage() {
   async function handleCreateLender() {
     const valid = await lenderForm.trigger(['firstName', 'surname'])
     if (!valid) return
-    const data = lenderForm.getValues()
-    // Strip optional sections — will be completed via task later
-    delete (data as any).nextOfKin
-    delete (data as any).paymentMethods
+    // Strip optional sections — they're completed via task later. Pull only the fields the
+    // mutation needs, so the destructure does the type narrowing without `as any` casts.
+    const { nextOfKin: _nok, paymentMethods: _pm, ...data } = lenderForm.getValues()
+    void _nok; void _pm
     setIsSubmitting(true)
     createLender.mutate(data, {
       onSuccess: () => {
@@ -309,8 +395,8 @@ export default function GettingStartedPage() {
         setStep(6)
         setIsSubmitting(false)
       },
-      onError: () => {
-        toast.error('Failed to add lender.')
+      onError: (err) => {
+        toast.error(getErrorMessage(err, 'Failed to add lender.'))
         setIsSubmitting(false)
       },
     })
@@ -346,32 +432,44 @@ export default function GettingStartedPage() {
           </p>
         </div>
 
-        {/* Stepper */}
-        <div className="flex items-center justify-center gap-1">
+        {/* Stepper — semantic <ol> with aria-current so screen readers announce step state.
+            Each indicator gets an aria-label spelling out the step number, total, label, and
+            completion state, since icons and colour alone are not perceivable. */}
+        <ol
+          className="flex items-center justify-center gap-1"
+          aria-label="Onboarding progress"
+        >
           {STEPS.map((s, i) => {
             const Icon = s.icon
             const isComplete = i < step
             const isActive = i === step
+            const stateLabel = isActive ? ' (current)' : isComplete ? ' (complete)' : ''
             return (
-              <div key={s.id} className="flex items-center">
+              <li key={s.id} className="flex items-center">
                 <div
+                  aria-current={isActive ? 'step' : undefined}
+                  aria-label={`Step ${i + 1} of ${STEPS.length}: ${s.label}${stateLabel}`}
                   className={cn(
                     'flex h-8 w-8 items-center justify-center rounded-full border-2 transition-colors',
                     isComplete ? 'border-green-500 bg-green-500 text-white' :
                     isActive ? 'border-primary bg-primary text-primary-foreground' :
                     'border-muted bg-muted text-muted-foreground'
                   )}
-                  title={s.label}
                 >
-                  {isComplete ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-3.5 w-3.5" />}
+                  {isComplete
+                    ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    : <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
                 </div>
                 {i < STEPS.length - 1 && (
-                  <div className={cn('mx-1 h-0.5 w-6', i < step ? 'bg-green-500' : 'bg-muted')} />
+                  <div
+                    aria-hidden="true"
+                    className={cn('mx-1 h-0.5 w-6', i < step ? 'bg-green-500' : 'bg-muted')}
+                  />
                 )}
-              </div>
+              </li>
             )
           })}
-        </div>
+        </ol>
 
         {/* Step content */}
         <div className="rounded-lg border border-border bg-card p-6">
@@ -379,49 +477,53 @@ export default function GettingStartedPage() {
           {/* Step 1: Portfolio Details */}
           {step === 0 && (
             <div className="space-y-4">
-              <StepHeader title="Create your portfolio" desc="A portfolio groups your loans, lenders, and repayment schedules." />
-              <Field label="Portfolio Name" required>
-                <input type="text" value={pName} onChange={(e) => setPName(e.target.value)} placeholder="e.g. My Personal Loans" className={INPUT} autoFocus />
+              <StepHeader
+                title="Create your portfolio"
+                desc="A portfolio groups your loans, lenders, and repayment schedules."
+                headingRef={stepHeadingRef}
+              />
+              <Field label="Portfolio Name" required htmlFor={id('p-name')}>
+                <input id={id('p-name')} type="text" value={pName} onChange={(e) => setPName(e.target.value)} placeholder="e.g. My Personal Loans" className={INPUT} autoFocus />
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Default Currency" required>
-                  <select value={pCurrency} onChange={(e) => setPCurrency(e.target.value)} className={INPUT}>
+                <Field label="Default Currency" required htmlFor={id('p-currency')}>
+                  <select id={id('p-currency')} value={pCurrency} onChange={(e) => setPCurrency(e.target.value)} className={INPUT}>
                     {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.symbol} — {c.code} ({c.name})</option>)}
                   </select>
                 </Field>
-                <Field label="Timezone" required>
-                  <select value={pTimezone} onChange={(e) => setPTimezone(e.target.value)} className={INPUT}>
+                <Field label="Timezone" required htmlFor={id('p-timezone')}>
+                  <select id={id('p-timezone')} value={pTimezone} onChange={(e) => setPTimezone(e.target.value)} className={INPUT}>
                     {TIMEZONES.map((tz) => <option key={tz} value={tz}>{tz.replace(/_/g, ' ')}</option>)}
                   </select>
                 </Field>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Fiscal Year Start">
-                  <select value={pFiscalMonth} onChange={(e) => setPFiscalMonth(parseInt(e.target.value))} className={INPUT}>
+                <Field label="Fiscal Year Start" htmlFor={id('p-fiscal')}>
+                  <select id={id('p-fiscal')} value={pFiscalMonth} onChange={(e) => setPFiscalMonth(parseInt(e.target.value))} className={INPUT}>
                     {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
                   </select>
                 </Field>
-                <Field label="Date Format">
-                  <select value={pDateFormat} onChange={(e) => setPDateFormat(e.target.value)} className={INPUT}>
+                <Field label="Date Format" htmlFor={id('p-date')}>
+                  <select id={id('p-date')} value={pDateFormat} onChange={(e) => setPDateFormat(e.target.value)} className={INPUT}>
                     {DATE_FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
                   </select>
                 </Field>
               </div>
               <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Portfolio Type">
-                  <select value={pType} onChange={(e) => setPType(e.target.value)} className={INPUT}>
+                <Field label="Portfolio Type" htmlFor={id('p-type')}>
+                  <select id={id('p-type')} value={pType} onChange={(e) => setPType(e.target.value)} className={INPUT}>
                     {PORTFOLIO_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                 </Field>
-                <Field label="Income Budget %" hint="% of income for this portfolio">
-                  <input type="number" step="0.01" min="0" max="1" value={pIncomeRatio} onChange={(e) => setPIncomeRatio(e.target.value)} className={INPUT} />
+                <Field label="Income Budget %" hint="% of income for this portfolio" htmlFor={id('p-income')}>
+                  <input id={id('p-income')} type="number" step="0.01" min="0" max="1" value={pIncomeRatio} onChange={(e) => setPIncomeRatio(e.target.value)} className={INPUT} />
                 </Field>
-                <Field label="Expense Budget %" hint="% of expenses for this portfolio">
-                  <input type="number" step="0.01" min="0" max="1" value={pExpenseRatio} onChange={(e) => setPExpenseRatio(e.target.value)} className={INPUT} />
+                <Field label="Expense Budget %" hint="% of expenses for this portfolio" htmlFor={id('p-expense')}>
+                  <input id={id('p-expense')} type="number" step="0.01" min="0" max="1" value={pExpenseRatio} onChange={(e) => setPExpenseRatio(e.target.value)} className={INPUT} />
                 </Field>
               </div>
-              <Field label="Description" hint="optional">
-                <textarea value={pDesc} onChange={(e) => setPDesc(e.target.value)} rows={2} placeholder="Brief description..." className={INPUT} />
+              <Field label="Description" hint="optional" htmlFor={id('p-desc')}>
+                <textarea id={id('p-desc')} value={pDesc} onChange={(e) => setPDesc(e.target.value)} rows={2} placeholder="Brief description..." className={INPUT} />
               </Field>
               <StepActions
                 onNext={handleCreatePortfolio}
@@ -435,13 +537,24 @@ export default function GettingStartedPage() {
           {/* Step 2: Branding */}
           {step === 1 && (
             <div className="space-y-4">
-              <StepHeader title="Branding & Settings" desc="Customize how your portfolio looks. You can change these later." />
+              <StepHeader
+                title="Branding & Settings"
+                desc="Customize how your portfolio looks. You can change these later."
+                headingRef={stepHeadingRef}
+              />
               <Field label="Brand Color">
-                <div className="mt-2 flex items-center gap-2 flex-wrap">
+                <div
+                  className="mt-2 flex items-center gap-2 flex-wrap"
+                  role="radiogroup"
+                  aria-label="Brand color"
+                >
                   {['#18181b', '#1A4FBB', '#059669', '#7c3aed', '#dc2626', '#d97706', '#0891b2', '#be185d'].map((c) => (
                     <button
                       key={c}
                       type="button"
+                      role="radio"
+                      aria-checked={brandColor === c}
+                      aria-label={`Brand color ${c}`}
                       onClick={() => setBrandColor(c)}
                       className="h-9 w-9 rounded-md border-2 transition-all"
                       style={{
@@ -453,17 +566,19 @@ export default function GettingStartedPage() {
                     />
                   ))}
                   <input
+                    id={id('brand-color-picker')}
                     type="color"
                     value={brandColor}
                     onChange={(e) => setBrandColor(e.target.value)}
                     title="Pick custom colour"
+                    aria-label="Pick a custom brand color"
                     className="h-9 w-9 cursor-pointer rounded-md border-2 border-dashed border-input p-0 bg-transparent"
                   />
-                  <span className="ml-2 text-sm font-mono text-muted-foreground">{brandColor}</span>
+                  <span className="ml-2 text-sm font-mono text-muted-foreground" aria-live="polite">{brandColor}</span>
                 </div>
               </Field>
-              <Field label="Tagline" hint="optional">
-                <input type="text" value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="e.g. Managing my obligations" className={INPUT} />
+              <Field label="Tagline" hint="optional" htmlFor={id('tagline')}>
+                <input id={id('tagline')} type="text" value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="e.g. Managing my obligations" className={INPUT} />
               </Field>
               <StepActions onNext={handleSaveBranding} onBack={() => setStep(0)} onSkip={() => setStep(2)} onSaveExit={saveAndExit} isSubmitting={isSubmitting} />
             </div>
@@ -472,7 +587,11 @@ export default function GettingStartedPage() {
           {/* Step 3: Lifecycle Stages */}
           {step === 2 && (
             <div className="space-y-4">
-              <StepHeader title="Loan Lifecycle" desc="This is the journey every loan goes through. Toggle optional stages on or off." />
+              <StepHeader
+                title="Loan Lifecycle"
+                desc="This is the journey every loan goes through. Toggle optional stages on or off."
+                headingRef={stepHeadingRef}
+              />
               <div className="space-y-2">
                 {LIFECYCLE_STAGES.map((s, i) => {
                   const enabled = stageToggles[s.stage] ?? s.defaultOn
@@ -480,7 +599,7 @@ export default function GettingStartedPage() {
                     <div key={s.stage}>
                       {/* Connector line */}
                       {i > 0 && (
-                        <div className="flex justify-center py-1">
+                        <div className="flex justify-center py-1" aria-hidden="true">
                           <div className={cn('h-4 w-0.5', enabled ? 'bg-primary' : 'bg-muted')} />
                         </div>
                       )}
@@ -494,7 +613,9 @@ export default function GettingStartedPage() {
                         <div className={cn(
                           'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
                           enabled ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
-                        )}>
+                        )}
+                          aria-hidden="true"
+                        >
                           {i + 1}
                         </div>
                         {/* Info */}
@@ -508,19 +629,26 @@ export default function GettingStartedPage() {
                         {/* Toggle */}
                         {!s.fixed ? (
                           <button
+                            type="button"
+                            role="switch"
+                            aria-checked={enabled}
+                            aria-label={`${enabled ? 'Disable' : 'Enable'} ${s.label} stage`}
                             onClick={() => setStageToggles((prev) => ({ ...prev, [s.stage]: !enabled }))}
                             className={cn(
                               'relative h-5 w-9 shrink-0 rounded-full transition-colors',
                               enabled ? 'bg-primary' : 'bg-muted'
                             )}
                           >
-                            <span className={cn(
-                              'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
-                              enabled ? 'translate-x-4' : 'translate-x-0.5'
-                            )} />
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
+                                enabled ? 'translate-x-4' : 'translate-x-0.5'
+                              )}
+                            />
                           </button>
                         ) : (
-                          <div className="h-5 w-9 shrink-0" />
+                          <div className="h-5 w-9 shrink-0" aria-hidden="true" />
                         )}
                       </div>
                     </div>
@@ -531,10 +659,14 @@ export default function GettingStartedPage() {
             </div>
           )}
 
-	          {/* Step 4: Team Setup */}
-	          {step === 3 && (
+          {/* Step 4: Team Setup */}
+          {step === 3 && (
             <div className="space-y-6">
-              <StepHeader title="Roles & Members" desc="Configure portfolio roles, then invite or manage the people who should use them." />
+              <StepHeader
+                title="Roles & Members"
+                desc="Configure portfolio roles, then invite or manage the people who should use them."
+                headingRef={stepHeadingRef}
+              />
               {portfolioId && (
                 <>
                   <RolesPermissionsTab portfolioId={portfolioId} />
@@ -550,7 +682,11 @@ export default function GettingStartedPage() {
           {/* Step 5: Notification Settings */}
           {step === 4 && (
             <div className="space-y-4">
-              <StepHeader title="Notification settings" desc="Choose which channels are available and create a few starter subscriptions for this portfolio." />
+              <StepHeader
+                title="Notification settings"
+                desc="Choose which channels are available and create a few starter subscriptions for this portfolio."
+                headingRef={stepHeadingRef}
+              />
               <div className="rounded-lg border bg-muted/20 p-4">
                 <p className="text-sm font-medium">Available channels</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -639,6 +775,7 @@ export default function GettingStartedPage() {
               <StepHeader
                 title="Add your first lender"
                 desc="Enter the lender's details — the person or institution who gave you the loan. You can add payment methods and next of kin later."
+                headingRef={stepHeadingRef}
               />
               <LenderForm register={lenderForm.register} errors={lenderForm.formState.errors} watch={lenderForm.watch} setValue={lenderForm.setValue} />
               <StepActions
@@ -666,11 +803,17 @@ export default function GettingStartedPage() {
             <div className="space-y-6 text-center py-6">
               <div className="flex justify-center">
                 <div className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-950">
-                  <CheckCircle2 className="h-8 w-8 text-green-600 dark:text-green-400" />
+                  <CheckCircle2 className="h-8 w-8 text-green-600 dark:text-green-400" aria-hidden="true" />
                 </div>
               </div>
               <div>
-                <h2 className="text-xl font-bold">You're all set!</h2>
+                <h2
+                  ref={stepHeadingRef}
+                  tabIndex={-1}
+                  className="text-xl font-bold outline-none"
+                >
+                  You're all set!
+                </h2>
                 <p className="mt-2 text-sm text-muted-foreground">
                   Your portfolio is ready. You can now manage your loans, track repayments, and stay on top of your obligations.
                 </p>
@@ -680,7 +823,7 @@ export default function GettingStartedPage() {
                 className="inline-flex items-center gap-2 rounded-md bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
               >
                 Go to Dashboard
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           )}
@@ -694,21 +837,51 @@ export default function GettingStartedPage() {
 
 const INPUT = 'mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring'
 
-function StepHeader({ title, desc }: { title: string; desc: string }) {
+function StepHeader({
+  title,
+  desc,
+  headingRef,
+}: {
+  title: string
+  desc: string
+  headingRef?: React.Ref<HTMLHeadingElement>
+}) {
   return (
     <div className="mb-2">
-      <h2 className="text-base font-semibold">{title}</h2>
+      {/* tabIndex=-1 lets us programmatically focus the heading on step transitions
+          without making it a tab stop. outline-none keeps the visible focus ring off
+          when focused via JS — keyboard users still see focus on real interactives. */}
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-base font-semibold outline-none"
+      >
+        {title}
+      </h2>
       <p className="text-xs text-muted-foreground">{desc}</p>
     </div>
   )
 }
 
-function Field({ label, hint, required, children }: { label: string; hint?: string; required?: boolean; children: React.ReactNode }) {
+function Field({
+  label,
+  hint,
+  required,
+  htmlFor,
+  children,
+}: {
+  label: string
+  hint?: string
+  required?: boolean
+  htmlFor?: string
+  children: React.ReactNode
+}) {
   return (
     <div>
-      <label className="text-xs font-medium text-muted-foreground">
+      <label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground">
         {label}
-        {required && <span className="text-red-500 ml-0.5">*</span>}
+        {required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}
+        {required && <span className="sr-only"> required</span>}
         {hint && <span className="ml-1 text-muted-foreground/50">({hint})</span>}
       </label>
       {children}

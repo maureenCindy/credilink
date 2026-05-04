@@ -1,36 +1,30 @@
 import apiClient from './client'
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types'
-import type { Payment, RecordPaymentRequest, FinanceDashboard } from '@/types/payment.types'
+import type { Payment, FinanceDashboard } from '@/types/payment.types'
 import type { RecordRepaymentRequest } from './loans.api'
 
-interface PaymentListParams {
+export interface PaymentListParams {
   page?: number
   size?: number
   status?: string
+  method?: string
+  loanId?: string
+  /** ISO calendar date (YYYY-MM-DD), inclusive lower bound on `paymentDate`. */
+  dateFrom?: string
+  /** ISO calendar date (YYYY-MM-DD), inclusive upper bound on `paymentDate`. */
+  dateTo?: string
   search?: string
-}
-
-export interface PaymentSummary {
-  totalPaid: string
-  paidThisMonth: string
-  count: number
 }
 
 export const paymentsApi = {
   getAll: (params?: PaymentListParams) =>
     apiClient.get<PaginatedResponse<Payment>>('/payments', { params }),
 
-  getSummary: () =>
-    apiClient.get<ApiResponse<PaymentSummary>>('/payments/summary'),
-
   getById: (id: string) =>
     apiClient.get<ApiResponse<Payment>>(`/payments/${id}`),
 
   getByLoan: (loanId: string) =>
     apiClient.get<ApiResponse<Payment[]>>(`/payments/loan/${loanId}`),
-
-  record: (data: RecordPaymentRequest) =>
-    apiClient.post<ApiResponse<Payment>>('/payments', data),
 
   update: (id: string, data: RecordRepaymentRequest) =>
     apiClient.put<ApiResponse<Payment>>(`/payments/${id}`, data),
@@ -52,6 +46,10 @@ export const paymentsApi = {
       transformRequest: [(data: FormData) => data],
     })
   },
+
+  /** Drop an uploaded-but-unattached proof file (orphan cleanup on Remove-before-submit). */
+  deleteOrphanProof: (path: string) =>
+    apiClient.delete<ApiResponse<null>>('/payments/upload-proof', { data: { path } }),
 
   downloadProof: (paymentId: string) =>
     apiClient.get<Blob>(`/payments/${paymentId}/proof/download`, {

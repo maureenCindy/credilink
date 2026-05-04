@@ -14,11 +14,13 @@ export function NextOfKinForm({ register, errors }: NextOfKinFormProps) {
     <div className="space-y-4">
       <div className="space-y-2">
         <label htmlFor="nok-fullName" className="text-sm font-medium">
-          Full Name <span className="text-destructive">*</span>
+          Full Name <span className="text-destructive" aria-hidden="true">*</span>
         </label>
         <input
           id="nok-fullName"
           type="text"
+          aria-required="true"
+          autoComplete="off"
           {...register('nextOfKin.fullName')}
           className={inputClassName}
           placeholder="Full name of next of kin"
@@ -31,11 +33,13 @@ export function NextOfKinForm({ register, errors }: NextOfKinFormProps) {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <label htmlFor="nok-relationship" className="text-sm font-medium">
-            Relationship <span className="text-destructive">*</span>
+            Relationship <span className="text-destructive" aria-hidden="true">*</span>
           </label>
           <input
             id="nok-relationship"
             type="text"
+            aria-required="true"
+            autoComplete="off"
             {...register('nextOfKin.relationship')}
             className={inputClassName}
             placeholder="e.g. Spouse, Sibling, Parent"
@@ -47,11 +51,13 @@ export function NextOfKinForm({ register, errors }: NextOfKinFormProps) {
 
         <div className="space-y-2">
           <label htmlFor="nok-phone" className="text-sm font-medium">
-            Phone <span className="text-destructive">*</span>
+            Phone <span className="text-destructive" aria-hidden="true">*</span>
           </label>
           <input
             id="nok-phone"
             type="tel"
+            aria-required="true"
+            autoComplete="off"
             {...register('nextOfKin.phone')}
             className={inputClassName}
             placeholder="+254700000000"
@@ -69,6 +75,7 @@ export function NextOfKinForm({ register, errors }: NextOfKinFormProps) {
         <input
           id="nok-email"
           type="email"
+          autoComplete="off"
           {...register('nextOfKin.email')}
           className={inputClassName}
           placeholder="Optional email address"
@@ -85,6 +92,7 @@ export function NextOfKinForm({ register, errors }: NextOfKinFormProps) {
         <input
           id="nok-physicalAddress"
           type="text"
+          autoComplete="off"
           {...register('nextOfKin.physicalAddress')}
           className={inputClassName}
           placeholder="Residential address"

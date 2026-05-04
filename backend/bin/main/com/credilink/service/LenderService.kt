@@ -253,25 +253,26 @@ class LenderService(
     }
 
     @Transactional(readOnly = true)
-    fun getNextOfKin(lenderId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): NextOfKinResponse {
-        val nok = nextOfKinRepository.findByLenderId(lenderId)
+    fun getNextOfKin(lenderId: UUID, tenantId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): NextOfKinResponse {
+        val nok = nextOfKinRepository.findByLenderIdAndTenantId(lenderId, tenantId)
             ?: throw ResourceNotFoundException("Next of kin not found")
         return nok.toResponse(masker)
     }
 
     @Transactional(readOnly = true)
-    fun getNextOfKinOrNull(lenderId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): NextOfKinResponse? {
-        val nok = nextOfKinRepository.findByLenderId(lenderId) ?: return null
+    fun getNextOfKinOrNull(lenderId: UUID, tenantId: UUID, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): NextOfKinResponse? {
+        val nok = nextOfKinRepository.findByLenderIdAndTenantId(lenderId, tenantId) ?: return null
         return nok.toResponse(masker)
     }
 
     @Transactional
-    fun updateNextOfKin(lenderId: UUID, request: UpdateNextOfKinRequest): NextOfKinResponse {
-        val lender = lenderRepository.findById(lenderId).orElseThrow {
-            ResourceNotFoundException("Lender not found")
-        }
+    fun updateNextOfKin(lenderId: UUID, tenantId: UUID, request: UpdateNextOfKinRequest): NextOfKinResponse {
+        // Tenant-scoped lender lookup — was previously findById(lenderId), allowing a caller
+        // to point at a foreign tenant's lender by guessing its UUID.
+        val lender = lenderRepository.findByIdAndTenantId(lenderId, tenantId)
+            ?: throw ResourceNotFoundException("Lender not found")
 
-        val nok = nextOfKinRepository.findByLenderId(lenderId)
+        val nok = nextOfKinRepository.findByLenderIdAndTenantId(lenderId, tenantId)
             ?: NextOfKin().apply {
                 this.tenantId = lender.tenantId
                 this.lender = lender

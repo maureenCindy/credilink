@@ -2,11 +2,16 @@ package com.credilink.service
 
 import com.credilink.dto.request.LoanPreviewRequest
 import com.credilink.dto.response.*
+import com.credilink.enums.GracePeriodType
+import com.credilink.enums.InterestMethod
 import com.credilink.enums.InterestModel
+import com.credilink.enums.InterestPaymentTiming
 import com.credilink.enums.LoanStatus
+import com.credilink.enums.PrincipalPaymentType
 import com.credilink.exception.BadRequestException
 import com.credilink.repository.LoanRepository
 import com.credilink.util.InterestCalculator
+import com.credilink.util.LoanCalculationEngine
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -16,6 +21,20 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
+/**
+ * Calculates a what-if loan preview for the calculator and the loan wizard's review step.
+ *
+ * Two paths, one entry point:
+ *  - **Product-engine path** (preferred) — caller passes interestMethod + paymentFrequency +
+ *    principalPaymentType. We dispatch to `LoanCalculationEngine` which handles the full
+ *    product matrix (SIMPLE/COMPOUND × WEEKLY..ANNUALLY × AMORTIZED/EQUAL_PRINCIPAL/...) and
+ *    advances dates by the actual payment cadence.
+ *  - **Legacy path** — caller passes only `interestModel`. We route to `InterestCalculator`
+ *    which only handles the three legacy models with monthly periods.
+ *
+ * Splitting the math here (rather than at the controller) lets the same endpoint serve old
+ * clients that haven't migrated and new clients that pass full product config.
+ */
 @Service
 class LoanPreviewService(
     private val loanRepository: LoanRepository
@@ -29,7 +48,9 @@ class LoanPreviewService(
 
     @Transactional(readOnly = true)
     fun calculate(tenantId: UUID, request: LoanPreviewRequest): LoanPreviewResponse {
-        // Validate dates
+        // Common validation: dates and rate range. Mode-specific validation happens inside
+        // each branch since the legacy path needs `interestModel` and the product path needs
+        // `interestMethod` etc.
         val disbursementDate = LocalDate.parse(request.disbursementDate)
         val maturityDate = LocalDate.parse(request.maturityDate)
 
@@ -44,29 +65,136 @@ class LoanPreviewService(
             throw BadRequestException("Tenor must be at least 1 month")
         }
 
-        // Validate repayment periods
         val maxPeriods = tenorMonths.multiply(BigDecimal(2)).toInt()
         if (request.repaymentPeriods > maxPeriods) {
             throw BadRequestException("Repayment periods must not exceed ${maxPeriods} (tenor in months x 2)")
         }
 
-        // Validate rate
         if (request.annualNominalRate > BigDecimal(2)) {
             throw BadRequestException("Annual nominal rate must not exceed 200%")
         }
 
-        // Calculate loan cost using the existing InterestCalculator
+        val (loanCost, schedule) = if (request.isProductEngineMode()) {
+            calculateProductEngine(request, disbursementDate, maturityDate, tenorMonths, tenorDays)
+        } else {
+            calculateLegacy(request, disbursementDate, tenorMonths, tenorDays)
+        }
+
+        val portfolioImpact = buildPortfolioImpact(
+            tenantId,
+            request.principal,
+            loanCost.effectiveAnnualRate,
+            loanCost.totalInterest
+        )
+
+        return LoanPreviewResponse(
+            loanCost = loanCost,
+            repaymentSchedule = schedule,
+            portfolioImpact = portfolioImpact
+        )
+    }
+
+    /**
+     * Product-engine path. Dispatches to `LoanCalculationEngine.calculate` which advances
+     * dates by the actual payment cadence (so weekly loans get weekly entries, not monthly)
+     * and produces principalDue / interestDue per row.
+     *
+     * Defaults match the calculator's UI: PERIODIC interest timing (the standard repayment
+     * pattern) and no grace period. Full grace-period and interest-timing controls can be
+     * added to the request DTO when the wizard surfaces them.
+     */
+    private fun calculateProductEngine(
+        request: LoanPreviewRequest,
+        disbursementDate: LocalDate,
+        maturityDate: LocalDate,
+        tenorMonths: BigDecimal,
+        tenorDays: Long,
+    ): Pair<LoanCostOutput, List<ScheduleEntryOutput>> {
+        val output = LoanCalculationEngine.calculate(
+            LoanCalculationEngine.Input(
+                principal = request.principal,
+                annualRate = request.annualNominalRate,
+                disbursementDate = disbursementDate,
+                maturityDate = maturityDate,
+                totalPeriods = request.repaymentPeriods,
+                interestMethod = request.interestMethod!!,
+                compoundingFrequency = request.compoundingFrequency,
+                paymentFrequency = request.paymentFrequency!!,
+                principalPaymentType = request.principalPaymentType!!,
+                interestPaymentTiming = InterestPaymentTiming.PERIODIC,
+                gracePeriodType = GracePeriodType.NONE,
+                gracePeriodDuration = 0,
+            )
+        )
+
+        // Effective rate: SIMPLE interest = nominal annual; COMPOUND = engine-computed.
+        val effectiveRate = output.effectiveRate
+            ?: if (request.interestMethod == InterestMethod.SIMPLE) request.annualNominalRate
+            else {
+                val monthlyRate = request.annualNominalRate.divide(TWELVE, mc)
+                (BigDecimal.ONE.add(monthlyRate)).pow(12, mc).subtract(BigDecimal.ONE)
+            }
+
+        // Periodic repayment: engine returns null for BULLET (single payment at maturity),
+        // in which case we report the maturity amount as the "periodic" value so the UI's
+        // periodic-repayment card has something useful.
+        val periodicRepayment = output.periodicRepayment
+            ?: output.maturityAmount
+
+        val interestAsPct = if (request.principal > BigDecimal.ZERO) {
+            output.totalInterest.multiply(BigDecimal(100)).divide(request.principal, 2, RoundingMode.HALF_UP)
+        } else BigDecimal.ZERO
+
+        val loanCost = LoanCostOutput(
+            principal = request.principal.setScale(2, RoundingMode.HALF_UP),
+            totalInterest = output.totalInterest.setScale(2, RoundingMode.HALF_UP),
+            interestAsPctOfPrincipal = interestAsPct,
+            maturityAmount = output.maturityAmount.setScale(2, RoundingMode.HALF_UP),
+            monthlyRepayment = periodicRepayment.setScale(2, RoundingMode.HALF_UP),
+            effectiveAnnualRate = effectiveRate.setScale(6, RoundingMode.HALF_UP),
+            tenorMonths = tenorMonths.setScale(2, RoundingMode.HALF_UP),
+            tenorDays = tenorDays.toInt()
+        )
+
+        val schedule = output.scheduleEntries.map { e ->
+            ScheduleEntryOutput(
+                periodNumber = e.periodNumber,
+                dueDate = e.dueDate.toString(),
+                amountDue = e.totalDue.setScale(2, RoundingMode.HALF_UP),
+                principalDue = e.principalDue.setScale(2, RoundingMode.HALF_UP),
+                interestDue = e.interestDue.setScale(2, RoundingMode.HALF_UP),
+                outstandingBalance = e.outstandingBalance.setScale(2, RoundingMode.HALF_UP),
+                isFinalPeriod = e.periodNumber == output.scheduleEntries.size,
+            )
+        }
+
+        return loanCost to schedule
+    }
+
+    /**
+     * Legacy path. Handled by `InterestCalculator` which only knows the three legacy interest
+     * models and assumes monthly periods. Schedule rows here have `principalDue=0` and
+     * `interestDue=0` — the legacy calculator only reports the combined amount.
+     */
+    private fun calculateLegacy(
+        request: LoanPreviewRequest,
+        disbursementDate: LocalDate,
+        tenorMonths: BigDecimal,
+        tenorDays: Long,
+    ): Pair<LoanCostOutput, List<ScheduleEntryOutput>> {
+        val interestModel = request.interestModel
+            ?: throw BadRequestException("interestModel is required when product-engine fields are not provided")
+
         val calcResult = InterestCalculator.calculate(
-            model = request.interestModel,
+            model = interestModel,
             principal = request.principal,
             annualRate = request.annualNominalRate,
             tenorMonths = tenorMonths,
             repaymentPeriods = request.repaymentPeriods
         )
 
-        // Derive effective rate for non-compound models
         val effectiveRate = calcResult.effectiveRate
-            ?: if (request.interestModel == InterestModel.COMPOUNDED_BULLET) {
+            ?: if (interestModel == InterestModel.COMPOUNDED_BULLET) {
                 val monthlyRate = request.annualNominalRate.divide(TWELVE, mc)
                 (BigDecimal.ONE.add(monthlyRate)).pow(12, mc).subtract(BigDecimal.ONE)
             } else {
@@ -91,23 +219,15 @@ class LoanPreviewService(
             tenorDays = tenorDays.toInt()
         )
 
-        // Build repayment schedule
-        val schedule = buildSchedule(
+        val schedule = buildLegacySchedule(
             disbursementDate, tenorMonths, request.repaymentPeriods,
             calcResult.maturityAmount, monthlyRepayment
         )
 
-        // Calculate portfolio impact
-        val portfolioImpact = buildPortfolioImpact(tenantId, request.principal, effectiveRate, calcResult.totalInterest)
-
-        return LoanPreviewResponse(
-            loanCost = loanCost,
-            repaymentSchedule = schedule,
-            portfolioImpact = portfolioImpact
-        )
+        return loanCost to schedule
     }
 
-    private fun buildSchedule(
+    private fun buildLegacySchedule(
         disbursementDate: LocalDate,
         tenorMonths: BigDecimal,
         repaymentPeriods: Int,

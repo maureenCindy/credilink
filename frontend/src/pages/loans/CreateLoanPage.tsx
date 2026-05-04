@@ -190,6 +190,49 @@ export default function CreateLoanPage({ onComplete }: CreateLoanPageProps = {})
     defaultValues: { currency: portfolioCurrency, rateFrequency: 'PA' },
   })
 
+  // Prefill from the loan calculator handoff. Runs once on mount in create mode — the
+  // calculator stashes a JSON blob in sessionStorage on its "Create this loan" CTA, and we
+  // hydrate the wizard from it so the user doesn't re-type. The key is cleared after read
+  // so a refresh of the create page doesn't accidentally re-apply stale calculator state.
+  useEffect(() => {
+    if (isEdit) return
+    try {
+      const raw = sessionStorage.getItem('create-loan-prefill')
+      if (!raw) return
+      sessionStorage.removeItem('create-loan-prefill')
+      const p = JSON.parse(raw) as {
+        principal?: number
+        interestRate?: number
+        rateFrequency?: 'PA' | 'PM'
+        disbursementDate?: string
+        tenorMonths?: number
+        interestMethod?: 'SIMPLE' | 'COMPOUND'
+        compoundingFrequency?: 'MONTHLY' | 'QUARTERLY' | 'YEARLY'
+        paymentFrequency?: PaymentFrequency
+        principalPaymentType?: PrincipalPaymentType
+        loanProductId?: string
+        lenderId?: string
+      }
+      const opts = { shouldValidate: true, shouldDirty: true } as const
+      if (p.principal !== undefined) setValue('principalAmount', p.principal, opts)
+      if (p.interestRate !== undefined) setValue('interestRate', p.interestRate, opts)
+      if (p.rateFrequency) setValue('rateFrequency', p.rateFrequency, opts)
+      if (p.disbursementDate) setValue('disbursementDate', p.disbursementDate, opts)
+      if (p.tenorMonths !== undefined) setValue('tenorMonths', p.tenorMonths, opts)
+      if (p.interestMethod) setValue('interestMethod', p.interestMethod as InterestMethod, opts)
+      if (p.compoundingFrequency) setValue('compoundingFrequency', p.compoundingFrequency as CompoundingFrequency, opts)
+      if (p.paymentFrequency) setValue('paymentFrequency', p.paymentFrequency, opts)
+      if (p.principalPaymentType) setValue('principalPaymentType', p.principalPaymentType, opts)
+      if (p.loanProductId) setValue('loanProductId', p.loanProductId, opts)
+      if (p.lenderId) setValue('lenderId', p.lenderId, opts)
+    } catch {
+      // Bad JSON — drop and continue. User just types from scratch.
+    }
+    // Mount-only intent. Re-running when setValue identity changes would re-apply stale
+    // session data (we already cleared the key, but the dependency churn is unwanted).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Prefill when editing.
   // API sends nulls for optional fields; coerce to undefined so Zod's `.optional()` is happy.
   useEffect(() => {

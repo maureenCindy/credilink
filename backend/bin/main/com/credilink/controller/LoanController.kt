@@ -4,6 +4,7 @@ import com.credilink.dto.request.CreateLoanRequest
 import com.credilink.dto.request.LoanPreviewRequest
 import com.credilink.dto.response.*
 import com.credilink.entity.LoanStatusHistory
+import com.credilink.exception.ForbiddenException
 import com.credilink.iam.AuthContext
 import dev.mpofusindie.iam.security.RequiresPermission
 import com.credilink.enums.LoanStatus
@@ -175,7 +176,8 @@ class LoanController(
     fun getStatusHistory(
         @PathVariable id: UUID
     ): ResponseEntity<ApiResponse<List<LoanStatusHistory>>> {
-        val history = loanService.getLoanStatusHistory(id)
+        val auth = AuthContext.current()
+        val history = loanService.getLoanStatusHistory(id, auth.tenantId)
         return ResponseEntity.ok(ApiResponse(data = history, message = "Success", status = 200))
     }
 
@@ -245,13 +247,40 @@ class LoanController(
     @GetMapping("/{id}/statement")
     @RequiresPermission(resource = "loans", action = "read")
     fun getLoanStatement(
-        @PathVariable id: UUID
+        @PathVariable id: UUID,
+        @RequestParam(defaultValue = "pdf") format: String,
     ): ResponseEntity<ByteArray> {
         val auth = AuthContext.current()
-        val (bytes, filename) = loanService.generateStatement(id, auth.tenantId)
+        // Statement is a privileged document — it bundles loan terms, lender contact, and the
+        // full payment ledger at full fidelity. The download gate must match that fidelity end
+        // to end, including field tier (not just entity access). Without the field-tier checks,
+        // a role with `lenders` enabled but `lenders.phone` hidden could pull a PDF containing
+        // the phone — defeating the per-field gates the rest of the app honors.
+        //   1. Full field-tier on `loans`,
+        //   2. Access to `lenders` AND full field-tier on `lenders`,
+        //   3. Access to `payments` AND full field-tier on `payments`.
+        // Failing any one returns 403; the frontend mirrors with the button hidden.
+        val shaper = shaperFor(auth)
+        if (!shaper.canSee("loans", "full")) {
+            throw ForbiddenException("Statement requires full access to loans")
+        }
+        if (!staffPermissionService.hasAccess(auth.userId, auth.tenantId, auth.role, "lenders", "View List")
+            || !shaper.canSee("lenders", "full")) {
+            throw ForbiddenException("Statement requires full access to lenders")
+        }
+        if (!staffPermissionService.hasAccess(auth.userId, auth.tenantId, auth.role, "payments", "View")
+            || !shaper.canSee("payments", "full")) {
+            throw ForbiddenException("Statement requires full access to payments")
+        }
+
+        val (bytes, filename) = loanService.generateStatement(id, auth.tenantId, format)
+        // Default is PDF (the document format users share with lenders/regulators); CSV is the
+        // raw-data format for reconciliation. Content-Type is selected from the format so the
+        // browser knows how to handle the response inline (open vs save dialog).
+        val mediaType = if (format.equals("csv", ignoreCase = true)) "text/csv" else "application/pdf"
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"$filename\"")
-            .contentType(MediaType.parseMediaType("text/csv"))
+            .contentType(MediaType.parseMediaType(mediaType))
             .body(bytes)
     }
 

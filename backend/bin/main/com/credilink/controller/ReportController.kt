@@ -30,10 +30,52 @@ class ReportController(
     private val loanRepository: com.credilink.repository.LoanRepository,
     private val financialProfileHistoryRepository: com.credilink.repository.FinancialProfileHistoryRepository,
     private val portfolioBudgetHistoryRepository: com.credilink.repository.PortfolioBudgetHistoryRepository,
+    private val permissionResolverService: dev.mpofusindie.iam.service.PermissionResolverService,
+    private val tenantRepository: com.credilink.repository.TenantRepository,
 ) {
 
+    /**
+     * Defence-in-depth for PII-bearing exports. `reports:Export` lets a user generate
+     * reports in general; `<source>:Export` (or wider) gates whether they can pull data
+     * about that specific entity. A user with `reports:Export` but no `lenders:Export`
+     * shouldn't be able to drop a Lender Statement CSV with every lender's PII in it.
+     *
+     * Tenant Owners bypass via the same shortcut the IAM interceptor uses elsewhere.
+     */
+    private fun assertSourceEntityExportAllowed(reportType: String) {
+        val sourceResource = when (reportType.uppercase()) {
+            "LOAN_BOOK", "LOAN_PORTFOLIO", "DISBURSEMENTS" -> "loans"
+            "LENDER_STATEMENT", "INVESTOR_STATEMENT", "PORTFOLIO_SUMMARY", "AFFORDABILITY" -> "lenders"
+            "PAYMENT_HISTORY" -> "payments"
+            "REPAYMENT_SCHEDULE", "REPAYMENT_SUMMARY", "COLLECTIONS", "OVERDUE_AGING" -> "repayments"
+            "TASK_PERFORMANCE" -> "tasks"
+            "AUDIT_TRAIL" -> "auditlogs"
+            else -> return // unknown report — let ReportService reject by name
+        }
+
+        val auth = AuthContext.current()
+        val isOwner = try {
+            tenantRepository.findById(auth.tenantId).orElse(null)?.ownerUserId == auth.userId
+        } catch (_: Exception) { false }
+        if (isOwner) return
+
+        val resolved = permissionResolverService.resolve(auth.userId, auth.tenantId, null)
+        val feature = resolved.features[sourceResource]
+        if (feature == null || !feature.access) {
+            throw org.springframework.security.access.AccessDeniedException(
+                "Export of $reportType requires access to $sourceResource"
+            )
+        }
+        val allActions = feature.actions.crud + feature.actions.crossCutting + feature.actions.workflow
+        if ("Export" !in allActions) {
+            throw org.springframework.security.access.AccessDeniedException(
+                "Export of $reportType requires Export permission on $sourceResource"
+            )
+        }
+    }
+
     @GetMapping("/types")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getReportTypes(): ResponseEntity<ApiResponse<ReportTypesResponse>> {
         val auth = AuthContext.current()
         val types = reportService.getReportTypes(auth.tenantId)
@@ -41,7 +83,7 @@ class ReportController(
     }
 
     @GetMapping("/fields/{reportType}")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getReportFields(
         @PathVariable reportType: String,
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
@@ -86,39 +128,41 @@ class ReportController(
         return ResponseEntity.ok(ApiResponse(data = config, message = "Export config updated", status = 200))
     }
 
-    @PostMapping("/generate")
-    @RequiresPermission(resource = "reports", action = "export")
-    fun generateReport(
-        @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?,
-        @Valid @RequestBody request: GenerateReportRequest
-    ): ResponseEntity<ByteArray> {
-        val auth = AuthContext.current()
-        val (bytes, contentType) = reportService.generateReport(auth.tenantId, request, auth.userId)
-
-        val extension = when (request.format.uppercase()) {
-            "XLSX" -> "xlsx"
-            "PDF" -> "pdf"
-            else -> "csv"
-        }
-        val filename = "${request.type.lowercase()}_report.$extension"
-
-        return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=$filename")
-            .contentType(MediaType.parseMediaType(contentType))
-            .body(bytes)
-    }
-
     // ── Async report generation ──
+    //
+    // Sync `/reports/generate` was removed: synchronous blocking export ties up a request
+    // thread for the duration of the file build (CSV is fast, but XLSX/PDF for a 50k-loan
+    // book is not), and Cloudflare's 100s edge timeout would 524 the user halfway through.
+    // Async is the canonical path: queue → poll → download.
 
     @PostMapping("/generate-async")
-    @RequiresPermission(resource = "reports", action = "export")
+    @RequiresPermission(resource = "reports", action = "Export")
     fun generateReportAsync(
         @Valid @RequestBody request: GenerateReportRequest
     ): ResponseEntity<ApiResponse<ReportJobResponse>> {
         val auth = AuthContext.current()
+        // Body-level check that @RequiresPermission can't do (the report type is in the
+        // request body, not the URL). Closes the PII hole where reports:Export alone would
+        // let any holder pull PII-rich source data.
+        assertSourceEntityExportAllowed(request.type)
         val job = asyncReportService.queueReport(auth.tenantId, request, auth.userId)
-        // Fire async processing after transaction commits
-        asyncReportService.processReport(job.id!!, auth.tenantId, auth.userId)
+        // Fire async processing only AFTER the queue insert commits — otherwise the @Async
+        // worker can race ahead and try to load a job row that hasn't materialised yet on
+        // slower databases. `registerSynchronization(afterCommit { ... })` defers the call
+        // until the active transaction completes; if there's no active transaction (e.g.
+        // tests bypassing @Transactional) we fall through to immediate dispatch.
+        val jobId = job.id!!
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                object : org.springframework.transaction.support.TransactionSynchronization {
+                    override fun afterCommit() {
+                        asyncReportService.processReport(jobId, auth.tenantId, auth.userId)
+                    }
+                }
+            )
+        } else {
+            asyncReportService.processReport(jobId, auth.tenantId, auth.userId)
+        }
         return ResponseEntity.ok(ApiResponse(
             data = job.toResponse(),
             message = "Report queued for generation",
@@ -127,7 +171,7 @@ class ReportController(
     }
 
     @GetMapping("/jobs")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getReportJobs(
         @org.springframework.data.web.PageableDefault(size = 20) pageable: org.springframework.data.domain.Pageable
     ): ResponseEntity<ApiResponse<List<ReportJobResponse>>> {
@@ -143,7 +187,7 @@ class ReportController(
     }
 
     @GetMapping("/jobs/{id}")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getReportJob(@PathVariable id: java.util.UUID): ResponseEntity<ApiResponse<ReportJobResponse>> {
         val auth = AuthContext.current()
         val job = reportJobRepository.findByIdAndTenantId(id, auth.tenantId)
@@ -152,7 +196,7 @@ class ReportController(
     }
 
     @GetMapping("/jobs/{id}/download")
-    @RequiresPermission(resource = "reports", action = "export")
+    @RequiresPermission(resource = "reports", action = "Export")
     fun downloadReportJob(@PathVariable id: java.util.UUID): ResponseEntity<ByteArray> {
         val auth = AuthContext.current()
         val job = reportJobRepository.findByIdAndTenantId(id, auth.tenantId)
@@ -174,7 +218,7 @@ class ReportController(
     // ── Data endpoints for on-screen previews ──
 
     @GetMapping("/lender-statement")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getLenderStatement(
         @RequestParam(required = false) lenderId: UUID?,
         @RequestParam(required = false) dateFrom: String?,
@@ -184,22 +228,22 @@ class ReportController(
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        val data = reportDataService.getLenderStatement(auth.tenantId, lenderId, from, to)
+        val data = reportDataService.getLenderStatement(auth.tenantId, lenderId, from, to, portfolioId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/portfolio-summary")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getPortfolioSummary(
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<PortfolioSummaryResponse>> {
         val auth = AuthContext.current()
-        val data = reportDataService.getPortfolioSummary(auth.tenantId)
+        val data = reportDataService.getPortfolioSummary(auth.tenantId, portfolioId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/repayment-schedule")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getRepaymentScheduleReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?,
@@ -208,12 +252,12 @@ class ReportController(
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now()
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now().plusMonths(3)
-        val data = reportDataService.getRepaymentScheduleReport(auth.tenantId, from, to)
+        val data = reportDataService.getRepaymentScheduleReport(auth.tenantId, from, to, portfolioId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/collections")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getCollectionsReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?,
@@ -222,34 +266,34 @@ class ReportController(
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().withDayOfMonth(1)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        val data = reportDataService.getCollectionsReport(auth.tenantId, from, to)
+        val data = reportDataService.getCollectionsReport(auth.tenantId, from, to, portfolioId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/overdue-aging")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getOverdueAgingReport(
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<OverdueAgingReportResponse>> {
         val auth = AuthContext.current()
-        val data = reportDataService.getOverdueAgingReport(auth.tenantId)
+        val data = reportDataService.getOverdueAgingReport(auth.tenantId, portfolioId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/loan-book")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getLoanBookReport(
         @RequestParam(required = false) status: String?,
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?
     ): ResponseEntity<ApiResponse<LoanBookReportResponse>> {
         val auth = AuthContext.current()
         val loanStatus = status?.let { LoanStatus.valueOf(it) }
-        val data = reportDataService.getLoanBookReport(auth.tenantId, loanStatus)
+        val data = reportDataService.getLoanBookReport(auth.tenantId, loanStatus, portfolioId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/payment-history")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getPaymentHistoryReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?,
@@ -258,12 +302,12 @@ class ReportController(
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(3)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        val data = reportDataService.getPaymentHistoryReport(auth.tenantId, from, to)
+        val data = reportDataService.getPaymentHistoryReport(auth.tenantId, from, to, portfolioId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/affordability")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getAffordabilityReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?,
@@ -376,7 +420,7 @@ class ReportController(
     }
 
     @GetMapping("/task-performance")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getTaskPerformanceReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?,
@@ -390,7 +434,7 @@ class ReportController(
     }
 
     @GetMapping("/disbursements")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getDisbursementReport(
         @RequestParam(required = false) dateFrom: String?,
         @RequestParam(required = false) dateTo: String?,
@@ -399,12 +443,12 @@ class ReportController(
         val auth = AuthContext.current()
         val from = dateFrom?.let { LocalDate.parse(it) } ?: LocalDate.now().minusMonths(12)
         val to = dateTo?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        val data = reportDataService.getDisbursementReport(auth.tenantId, from, to)
+        val data = reportDataService.getDisbursementReport(auth.tenantId, from, to, portfolioId)
         return ResponseEntity.ok(ApiResponse(data = data, message = "Success", status = 200))
     }
 
     @GetMapping("/audit-trail")
-    @RequiresPermission(resource = "reports", action = "read")
+    @RequiresPermission(resource = "reports", action = "View")
     fun getAuditTrailReport(
         @RequestParam(required = false) entityType: String?,
         @RequestParam(required = false) action: String?,

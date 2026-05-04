@@ -19,4 +19,8 @@ export interface LoanDocumentResponse {
   fileName: string
   uploadedAt: string
   uploadedBy: string
+  // Resolved display name of the uploader (first + last, falling back to email). Backend
+  // populates via a single batched user lookup keyed by uploadedBy. Null when the user has
+  // been deleted; the UI renders "—" in that case.
+  uploadedByName?: string | null
 }

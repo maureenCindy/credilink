@@ -30,9 +30,6 @@ export interface Task {
   completedByName?: string
   automationRuleId?: string
   automationRuleName?: string
-  reminderTotalCount: number
-  reminderSentCount: number
-  nextReminderAt?: string
   closureReason?: TaskClosureReason
 }
 
@@ -137,15 +134,6 @@ export interface TaskAttachment {
   uploadedAt: string
   uploadedBy: string
   uploadedByName?: string
-}
-
-export interface TaskReminder {
-  id: string
-  taskId: string
-  scheduledAt: string
-  sentAt: string | null
-  channel: string
-  createdAt: string
 }
 
 export interface TaskActivityEntry {

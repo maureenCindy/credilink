@@ -53,14 +53,30 @@ export interface LoanListParams {
   maturingWithinDays?: number
 }
 
+/**
+ * Loan preview request. Two modes — pick one:
+ *
+ *  - **Legacy mode**: pass `interestModel` (one of COMPOUNDED_BULLET / NON_COMPOUND_MONTHLY /
+ *    NON_COMPOUND_BULLET). Server uses InterestCalculator (monthly periods, three models).
+ *  - **Product-engine mode** (preferred): pass `interestMethod` + `paymentFrequency` +
+ *    `principalPaymentType`. Server routes to LoanCalculationEngine which honours the full
+ *    product matrix (SIMPLE/COMPOUND × WEEKLY..ANNUALLY × AMORTIZED/EQUAL_PRINCIPAL/...) and
+ *    advances dates by the actual payment cadence.
+ */
 export interface LoanPreviewApiRequest {
-  interestModel: string
+  /** Legacy mode only. Leave undefined for product-engine mode. */
+  interestModel?: string
   principal: number
   annualNominalRate: number
   disbursementDate: string
   maturityDate: string
   repaymentPeriods: number
   currency?: string
+  // Product-engine mode (mutually exclusive with `interestModel`)
+  interestMethod?: 'SIMPLE' | 'COMPOUND'
+  compoundingFrequency?: 'MONTHLY' | 'QUARTERLY' | 'YEARLY'
+  paymentFrequency?: 'WEEKLY' | 'BI_WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'SEMI_ANNUALLY' | 'ANNUALLY' | 'BULLET'
+  principalPaymentType?: 'AMORTIZED' | 'EQUAL_PRINCIPAL' | 'BULLET' | 'INTEREST_ONLY'
 }
 
 export interface LoanPreviewApiResponse {
@@ -78,6 +94,11 @@ export interface LoanPreviewApiResponse {
     periodNumber: number
     dueDate: string
     amountDue: number
+    /** Principal portion of `amountDue`. Populated by the product-engine path; legacy
+     *  responses default to zero (the legacy calculator only reports the combined amount). */
+    principalDue: number
+    /** Interest portion of `amountDue`. Same defaults as `principalDue`. */
+    interestDue: number
     outstandingBalance: number
     isFinalPeriod: boolean
   }>

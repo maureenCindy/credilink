@@ -30,7 +30,8 @@ class DocumentService(
     private val loanDocumentRepository: LoanDocumentRepository,
     private val lenderRepository: LenderRepository,
     private val loanRepository: LoanRepository,
-    private val portfolioDocumentTemplateRepository: PortfolioDocumentTemplateRepository
+    private val portfolioDocumentTemplateRepository: PortfolioDocumentTemplateRepository,
+    private val userRepository: com.credilink.repository.UserRepository,
 ) {
 
     @Transactional
@@ -74,7 +75,7 @@ class DocumentService(
         lenderRepository.findByIdAndTenantId(lenderId, tenantId)
             ?: throw ResourceNotFoundException("Lender not found")
 
-        return kycDocumentRepository.findByLenderId(lenderId).map { it.toResponse() }
+        return kycDocumentRepository.findByLenderIdAndTenantId(lenderId, tenantId).map { it.toResponse() }
     }
 
     @Transactional(readOnly = true)
@@ -82,8 +83,9 @@ class DocumentService(
         lenderRepository.findByIdAndTenantId(lenderId, tenantId)
             ?: throw ResourceNotFoundException("Lender not found")
 
-        val document = kycDocumentRepository.findById(documentId)
-            .orElseThrow { ResourceNotFoundException("KYC document not found") }
+        // Tenant-scoped lookup — guards against cross-tenant enumeration via guessed UUIDs.
+        val document = kycDocumentRepository.findByIdAndTenantId(documentId, tenantId)
+            ?: throw ResourceNotFoundException("KYC document not found")
 
         if (document.lender?.id != lenderId) {
             throw ResourceNotFoundException("KYC document not found for this lender")
@@ -95,12 +97,10 @@ class DocumentService(
 
     @Transactional
     fun deleteKycDocument(documentId: UUID, tenantId: UUID) {
-        val document = kycDocumentRepository.findById(documentId)
-            .orElseThrow { ResourceNotFoundException("KYC document not found") }
-
-        if (document.tenantId != tenantId) {
-            throw ResourceNotFoundException("KYC document not found")
-        }
+        // Tenant-scoped lookup — the previous code loaded the row first then post-checked
+        // tenantId, which exposed existence-by-id information across tenants.
+        val document = kycDocumentRepository.findByIdAndTenantId(documentId, tenantId)
+            ?: throw ResourceNotFoundException("KYC document not found")
 
         fileStorageService.delete(document.filePath ?: throw IllegalStateException("Document filePath must not be null"))
         kycDocumentRepository.delete(document)
@@ -151,7 +151,17 @@ class DocumentService(
         loanRepository.findByIdAndTenantId(loanId, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
-        return loanDocumentRepository.findByLoanId(loanId).map { it.toResponse() }
+        val docs = loanDocumentRepository.findByLoanIdAndTenantId(loanId, tenantId)
+        // Resolve uploader display names in a single batched lookup so the row can show
+        // "Uploaded by NAME on DATE" — the audit-trail field that was missing before. Falls
+        // through to null when the user has been deleted; the frontend renders "—" in that case.
+        val uploaderIds = docs.mapNotNull { it.uploadedBy }.distinct()
+        val nameById = if (uploaderIds.isEmpty()) emptyMap()
+        else userRepository.findAllById(uploaderIds).associate { user ->
+            user.id!! to listOfNotNull(user.firstName?.takeIf { it.isNotBlank() }, user.lastName?.takeIf { it.isNotBlank() })
+                .joinToString(" ").ifBlank { user.email ?: "" }
+        }
+        return docs.map { it.toResponse(uploadedByName = it.uploadedBy?.let(nameById::get)) }
     }
 
     @Transactional(readOnly = true)
@@ -159,8 +169,9 @@ class DocumentService(
         loanRepository.findByIdAndTenantId(loanId, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
-        val document = loanDocumentRepository.findById(documentId)
-            .orElseThrow { ResourceNotFoundException("Loan document not found") }
+        // Tenant-scoped lookup — guards against cross-tenant document enumeration.
+        val document = loanDocumentRepository.findByIdAndTenantId(documentId, tenantId)
+            ?: throw ResourceNotFoundException("Loan document not found")
 
         if (document.loan?.id != loanId) {
             throw ResourceNotFoundException("Loan document not found for this loan")
@@ -172,24 +183,37 @@ class DocumentService(
 
     @Transactional
     fun deleteLoanDocument(documentId: UUID, tenantId: UUID) {
-        val document = loanDocumentRepository.findById(documentId)
-            .orElseThrow { ResourceNotFoundException("Loan document not found") }
+        // Tenant-scoped lookup — the previous code loaded the row first then post-checked
+        // tenantId, which leaked existence-by-id information across tenants.
+        val document = loanDocumentRepository.findByIdAndTenantId(documentId, tenantId)
+            ?: throw ResourceNotFoundException("Loan document not found")
 
-        if (document.tenantId != tenantId) {
-            throw ResourceNotFoundException("Loan document not found")
+        // Signed agreements on live (ACTIVE / CLOSED) loans are part of the legal record —
+        // deleting them silently would leave `documentState=SIGNED` pointing at nothing and
+        // break the audit trail. Block the delete server-side; if the user genuinely needs
+        // to remove it (e.g. corrected version), a future workflow should re-open the loan
+        // first or replace the doc atomically. The frontend mirrors with a tooltip, but the
+        // authoritative gate is here.
+        val loan = document.loan
+        val isSignedAgreement = document.documentType == LoanDocumentType.SIGNED_AGREEMENT
+            || document.documentType == LoanDocumentType.AGREEMENT
+        if (isSignedAgreement && loan != null && loan.status != LoanStatus.DRAFT) {
+            throw BadRequestException(
+                "Signed agreement on a ${loan.status} loan can't be deleted. Re-open the loan to draft first."
+            )
         }
 
         fileStorageService.delete(document.filePath ?: throw IllegalStateException("Document filePath must not be null"))
         loanDocumentRepository.delete(document)
-        val loan = document.loan
         if (
             loan?.status == LoanStatus.DRAFT &&
-            (document.documentType == LoanDocumentType.SIGNED_AGREEMENT || document.documentType == LoanDocumentType.AGREEMENT) &&
+            isSignedAgreement &&
             isLoanAgreementRequired(loan)
         ) {
-            val hasAnotherSigned = loanDocumentRepository.existsByLoanIdAndDocumentTypeIn(
+            val hasAnotherSigned = loanDocumentRepository.existsByLoanIdAndDocumentTypeInAndTenantId(
                 loan.id!!,
-                listOf(LoanDocumentType.SIGNED_AGREEMENT, LoanDocumentType.AGREEMENT)
+                listOf(LoanDocumentType.SIGNED_AGREEMENT, LoanDocumentType.AGREEMENT),
+                tenantId,
             )
             loan.documentState = if (hasAnotherSigned) "SIGNED" else "PENDING"
             loanRepository.save(loan)

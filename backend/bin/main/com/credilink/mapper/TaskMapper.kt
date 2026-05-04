@@ -15,9 +15,6 @@ fun Task.toResponse(
     commentCount: Long = 0,
     attachmentCount: Long = 0,
     paymentInstructions: PaymentInstructionsResponse? = null,
-    reminderTotalCount: Long = 0,
-    reminderSentCount: Long = 0,
-    nextReminderAt: String? = null,
     masker: ResponseShaper = ResponseShaper.OWNER_BYPASS
 ): TaskResponse {
     return TaskResponse(
@@ -48,9 +45,6 @@ fun Task.toResponse(
         completedByName = completedByName,
         automationRuleId = automationRuleId?.toString(),
         automationRuleName = automationRuleName,
-        reminderTotalCount = reminderTotalCount,
-        reminderSentCount = reminderSentCount,
-        nextReminderAt = nextReminderAt,
         closureReason = closureReason?.name,
     )
 }

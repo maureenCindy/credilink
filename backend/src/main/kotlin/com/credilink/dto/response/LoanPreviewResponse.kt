@@ -23,6 +23,11 @@ data class ScheduleEntryOutput(
     val periodNumber: Int,
     val dueDate: String,
     val amountDue: BigDecimal,
+    /** Principal portion of `amountDue`. Always populated by the product engine; the legacy
+     *  path leaves this at zero (the legacy calculator only reports the combined amount). */
+    val principalDue: BigDecimal = BigDecimal.ZERO,
+    /** Interest portion of `amountDue`. Same semantics as `principalDue`. */
+    val interestDue: BigDecimal = BigDecimal.ZERO,
     val outstandingBalance: BigDecimal,
     val isFinalPeriod: Boolean
 )

@@ -515,8 +515,9 @@ export default function LoanListPage() {
                   </div>
 
                   {/* Action buttons — focus-within reveals them too, so keyboard users can reach
-                      Delete without a mouse hover. */}
-                  <div className="relative z-10 flex shrink-0 items-center gap-1 mr-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                      Delete without a mouse hover. On mobile (no hover), always show — matches
+                      the pattern at LenderDetailPage's payment-method actions. */}
+                  <div className="relative z-10 flex shrink-0 items-center gap-1 mr-3 transition-opacity max-sm:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                     {canDeleteThis && (
                       <button
                         type="button"

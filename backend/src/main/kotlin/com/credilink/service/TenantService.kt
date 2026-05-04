@@ -140,25 +140,9 @@ class TenantService(
         request.name?.let { tenant.name = it.trim() }
         request.slug?.let { tenant.slug = it.trim() }
         request.country?.let { tenant.country = it.trim() }
-        request.timezone?.let { tenant.timezone = it.trim() }
-        request.preferredCurrency?.let { tenant.preferredCurrency = it.trim() }
-        request.notificationChannel?.let { tenant.notificationChannel = it.trim() }
-        request.dateFormat?.let { tenant.dateFormat = it.trim() }
-        request.numberFormat?.let { tenant.numberFormat = it.trim() }
-        request.fiscalYearStartMonth?.let { tenant.fiscalYearStartMonth = it.coerceIn(1, 12) }
         request.tagline?.let { tenant.tagline = it.trim().ifBlank { null } }
         request.brandColor?.let { tenant.brandColor = it.trim() }
         request.logoUrl?.let { tenant.logoUrl = it.trim().ifBlank { null } }
-
-        // Account-level defaults
-        request.taskReminderDaysBefore?.let { tenant.taskReminderDaysBefore = it.coerceIn(1, 30) }
-        request.defaultVerdictGreenMaxRate?.let { tenant.defaultVerdictGreenMaxRate = it }
-        request.defaultVerdictGreenMaxTenor?.let { tenant.defaultVerdictGreenMaxTenor = it.coerceIn(1, 120) }
-        request.defaultVerdictAmberMaxRate?.let { tenant.defaultVerdictAmberMaxRate = it }
-        request.defaultVerdictAmberMaxTenor?.let { tenant.defaultVerdictAmberMaxTenor = it.coerceIn(1, 120) }
-        request.defaultQuietHoursStart?.let { tenant.defaultQuietHoursStart = it.trim() }
-        request.defaultQuietHoursEnd?.let { tenant.defaultQuietHoursEnd = it.trim() }
-        request.defaultMaxRemindersPerLoan?.let { tenant.defaultMaxRemindersPerLoan = it.coerceIn(1, 20) }
 
         val saved = tenantRepository.save(tenant)
 

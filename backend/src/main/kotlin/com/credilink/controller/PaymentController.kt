@@ -1,10 +1,10 @@
 package com.credilink.controller
 
-import com.credilink.dto.request.RecordPaymentRequest
 import com.credilink.dto.request.RejectPaymentRequest
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.FinanceDashboardResponse
 import com.credilink.dto.response.PaymentResponse
+import com.credilink.enums.PaymentMethod
 import com.credilink.enums.PaymentStatus
 import com.credilink.iam.AuthContext
 import com.credilink.service.PaymentService
@@ -13,12 +13,13 @@ import jakarta.validation.Valid
 import org.springframework.core.io.Resource
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
+import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
+import java.time.LocalDate
 import java.util.UUID
 
 @RestController
@@ -31,23 +32,29 @@ class PaymentController(
     @RequiresPermission(resource = "payments", action = "read")
     fun getPayments(
         @RequestParam(required = false) status: PaymentStatus?,
+        @RequestParam(required = false) method: PaymentMethod?,
+        @RequestParam(required = false) loanId: UUID?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) dateFrom: LocalDate?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) dateTo: LocalDate?,
         @RequestParam(required = false) search: String?,
         @RequestHeader("X-Portfolio-Id", required = false) portfolioId: UUID?,
         @PageableDefault(size = 20) pageable: Pageable
     ): ResponseEntity<ApiResponse<List<PaymentResponse>>> {
         val auth = AuthContext.current()
-        val (payments, pagination) = paymentService.getPayments(auth.tenantId, status, pageable, portfolioId = portfolioId, search = search)
+        val (payments, pagination) = paymentService.getPayments(
+            tenantId = auth.tenantId,
+            status = status,
+            pageable = pageable,
+            portfolioId = portfolioId,
+            search = search,
+            method = method,
+            loanId = loanId,
+            dateFrom = dateFrom,
+            dateTo = dateTo,
+        )
         return ResponseEntity.ok(
             ApiResponse(data = payments, message = "Success", status = 200, pagination = pagination)
         )
-    }
-
-    @GetMapping("/summary")
-    @RequiresPermission(resource = "payments", action = "read")
-    fun getPaymentSummary(): ResponseEntity<ApiResponse<com.credilink.dto.response.PaymentSummaryResponse>> {
-        val auth = AuthContext.current()
-        val summary = paymentService.getPaymentSummary(auth.tenantId)
-        return ResponseEntity.ok(ApiResponse(data = summary, message = "Success", status = 200))
     }
 
     @GetMapping("/{id}")
@@ -65,19 +72,9 @@ class PaymentController(
     fun getPaymentsByLoan(
         @PathVariable loanId: UUID
     ): ResponseEntity<ApiResponse<List<PaymentResponse>>> {
-        val payments = paymentService.getPaymentsByLoan(loanId)
-        return ResponseEntity.ok(ApiResponse(data = payments, message = "Success", status = 200))
-    }
-
-    @PostMapping
-    @RequiresPermission(resource = "payments", action = "create")
-    fun recordPayment(
-        @Valid @RequestBody request: RecordPaymentRequest
-    ): ResponseEntity<ApiResponse<PaymentResponse>> {
         val auth = AuthContext.current()
-        val payment = paymentService.recordPayment(auth.tenantId, request, auth.userId)
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(ApiResponse(data = payment, message = "Payment recorded successfully", status = 201))
+        val payments = paymentService.getPaymentsByLoan(loanId, auth.tenantId)
+        return ResponseEntity.ok(ApiResponse(data = payments, message = "Success", status = 200))
     }
 
     @PutMapping("/{id}")
@@ -130,6 +127,25 @@ class PaymentController(
         return ResponseEntity.ok(
             ApiResponse(data = mapOf("path" to path), message = "Proof uploaded", status = 200)
         )
+    }
+
+    /**
+     * Drop an uploaded-but-unused proof file. Called when the user clicks "Remove" on a
+     * proof they uploaded before submitting the form. Refuses to delete proofs already
+     * attached to a saved Payment — that path is for the abandon-orphan case only.
+     *
+     * Path is sent in the body to avoid URL-encoding pain (R2 keys contain slashes and
+     * spaces from original filenames).
+     */
+    @DeleteMapping("/upload-proof")
+    @RequiresPermission(resource = "payments", action = "create")
+    fun deleteOrphanProof(
+        @RequestBody body: Map<String, String>
+    ): ResponseEntity<ApiResponse<Nothing>> {
+        val auth = AuthContext.current()
+        val path = body["path"] ?: throw com.credilink.exception.BadRequestException("path is required")
+        paymentService.deleteOrphanProof(auth.tenantId, path)
+        return ResponseEntity.ok(ApiResponse(data = null, message = "Proof removed", status = 200))
     }
 
     @GetMapping("/{id}/proof/download")

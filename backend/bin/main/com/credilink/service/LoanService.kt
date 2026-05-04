@@ -68,6 +68,7 @@ class LoanService(
     private val notificationEventPublisher: NotificationEventPublisher,
     private val portfolioDocumentTemplateRepository: PortfolioDocumentTemplateRepository,
     private val loanCommentRepository: com.credilink.repository.LoanCommentRepository,
+    private val loanStatementPdfService: LoanStatementPdfService,
 ) {
     @Transactional(readOnly = true)
     fun getLoans(
@@ -252,15 +253,25 @@ class LoanService(
             }
         }
 
-        // Resolve actor emails
+        // Resolve actor name + email in a single batched lookup. Name is what the UI shows by
+        // default (friendlier, matches every other surface); email is kept as the tooltip and
+        // for audit-trail unambiguity. Falls through to email-only when first/last are blank.
         val userIds = events.mapNotNull { it.actorId }.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.distinct()
-        val emails = if (userIds.isNotEmpty()) {
-            userRepository.findAllById(userIds).associate { it.id!! to (it.email ?: "") }
+        val userById = if (userIds.isNotEmpty()) {
+            userRepository.findAllById(userIds).associateBy { it.id!! }
         } else emptyMap()
 
         return events
             .map { e ->
-                e.copy(actorEmail = e.actorId?.let { runCatching { UUID.fromString(it) }.getOrNull() }?.let { emails[it] })
+                val uuid = e.actorId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                val user = uuid?.let(userById::get)
+                val email = user?.email
+                val name = user?.let {
+                    listOfNotNull(it.firstName?.takeIf { s -> s.isNotBlank() }, it.lastName?.takeIf { s -> s.isNotBlank() })
+                        .joinToString(" ").ifBlank { email ?: "" }
+                        .ifBlank { null }
+                }
+                e.copy(actorEmail = email, actorName = name)
             }
             .sortedByDescending { it.timestamp }
     }
@@ -439,7 +450,7 @@ class LoanService(
             throw BadRequestException("Only DRAFT loans can be edited")
         }
         val touchesAgreementTerms = touchesAgreementTerms(request)
-        if (touchesAgreementTerms && hasSignedAgreement(loan.id!!)) {
+        if (touchesAgreementTerms && hasSignedAgreement(loan.id!!, tenantId)) {
             throw BadRequestException("Loan terms cannot be changed after a signed agreement has been uploaded. Remove the signed agreement first.")
         }
 
@@ -650,7 +661,7 @@ class LoanService(
             if (agreementMode == "PLATFORM" && agreementTemplate?.templateFilePath.isNullOrBlank()) {
                 throw BadRequestException("A loan agreement template must be uploaded before activating this loan")
             }
-            val hasAgreement = loan.documentState == "SIGNED" && hasSignedAgreement(loan.id!!)
+            val hasAgreement = loan.documentState == "SIGNED" && hasSignedAgreement(loan.id!!, tenantId)
             if (!hasAgreement) {
                 throw BadRequestException("A signed agreement must be uploaded before activating this loan")
             }
@@ -671,7 +682,7 @@ class LoanService(
             throw BadRequestException("Only DRAFT loans can have agreements confirmed")
         }
 
-        val hasAgreement = hasSignedAgreement(loan.id!!)
+        val hasAgreement = hasSignedAgreement(loan.id!!, tenantId)
         if (!hasAgreement) {
             throw BadRequestException("A signed agreement document must be uploaded first")
         }
@@ -687,10 +698,11 @@ class LoanService(
         return template?.handlingMode != null && template.handlingMode != "DISABLED"
     }
 
-    private fun hasSignedAgreement(loanId: UUID): Boolean {
-        return loanDocumentRepository.existsByLoanIdAndDocumentTypeIn(
+    private fun hasSignedAgreement(loanId: UUID, tenantId: UUID): Boolean {
+        return loanDocumentRepository.existsByLoanIdAndDocumentTypeInAndTenantId(
             loanId,
-            listOf(LoanDocumentType.SIGNED_AGREEMENT, LoanDocumentType.AGREEMENT)
+            listOf(LoanDocumentType.SIGNED_AGREEMENT, LoanDocumentType.AGREEMENT),
+            tenantId,
         )
     }
 
@@ -714,7 +726,12 @@ class LoanService(
 
     private fun deleteGeneratedAgreements(loan: Loan) {
         val loanId = loan.id ?: return
-        val generated = loanDocumentRepository.findByLoanIdAndDocumentType(loanId, LoanDocumentType.GENERATED_AGREEMENT)
+        // `loan.tenantId` is set on every persisted Loan — it gates the document fetch so
+        // we can't accidentally pull in cross-tenant orphans even if loan IDs ever collided.
+        val tenantId = loan.tenantId ?: return
+        val generated = loanDocumentRepository.findByLoanIdAndDocumentTypeAndTenantId(
+            loanId, LoanDocumentType.GENERATED_AGREEMENT, tenantId
+        )
         generated.forEach { document ->
             document.filePath?.let { agreementGenerationService.deleteGeneratedFile(it) }
         }
@@ -730,7 +747,9 @@ class LoanService(
         if (replaceExisting) {
             agreementGenerationService.regenerateForLoan(loan, tenant, template)
         } else {
-            if (loanDocumentRepository.existsByLoanIdAndDocumentType(loan.id!!, LoanDocumentType.GENERATED_AGREEMENT)) return
+            if (loanDocumentRepository.existsByLoanIdAndDocumentTypeAndTenantId(
+                    loan.id!!, LoanDocumentType.GENERATED_AGREEMENT, tenantId
+                )) return
             agreementGenerationService.generateForLoan(loan, tenant, template)
         }
     }
@@ -872,34 +891,217 @@ class LoanService(
     }
 
     @Transactional(readOnly = true)
-    fun generateStatement(id: UUID, tenantId: UUID): Pair<ByteArray, String> {
+    /**
+     * Render a loan statement in the requested format. PDF is the document format users share
+     * with lenders/regulators; CSV is the data format for reconciliation. Both pull from the
+     * same underlying data so the numbers reconcile across both artifacts.
+     */
+    fun generateStatement(id: UUID, tenantId: UUID, format: String = "pdf"): Pair<ByteArray, String> {
         val loan = loanRepository.findByIdAndTenantId(id, tenantId)
             ?: throw ResourceNotFoundException("Loan not found")
 
         val lender = loan.lender
-        val schedules = repaymentScheduleRepository.findByLoanIdOrderByPeriodNumber(loan.id!!)
+        // Use RepaymentService.getSchedule to get rows with paid/outstanding pre-computed —
+        // matches the schedule shown in the UI exactly. The raw entity has only expectedAmount
+        // and the principal/interest split; paid amounts come from joining payments + allocations.
+        val scheduleRows = repaymentService.getSchedule(loan.id!!, tenantId)
+        val payments = paymentRepository.findByLoanId(loan.id!!).sortedBy { it.paymentDate }
+        val closureEvent = if (loan.status == LoanStatus.CLOSED) {
+            loanStatusHistoryRepository.findByLoanIdOrderByChangedAtDesc(loan.id!!)
+                .firstOrNull { it.toStatus == "CLOSED" }
+        } else null
+
+        // Computed labels and totals shared by both PDF and CSV — keep the formatting rules
+        // in one place so the two artifacts stay in lockstep when terms change.
+        val interestSnap = loan.interestModelSnapshot ?: emptyMap<String, Any>()
+        val repaySnap = loan.repaymentModelSnapshot ?: emptyMap<String, Any>()
+        val interestMethod = (interestSnap["interestMethod"] as? String)
+        val compoundingFrequency = (interestSnap["compoundingFrequency"] as? String)
+        val principalPaymentType = (repaySnap["principalPaymentType"] as? String)
+        val interestMethodLabel = when {
+            interestMethod == "COMPOUND" -> "Compound" + (compoundingFrequency?.let { " (${it.lowercase()})" } ?: "")
+            interestMethod == "SIMPLE" -> "Simple"
+            loan.interestModel != null -> loan.interestModel.toString()
+            else -> "—"
+        }
+        val frequencyLabel = loan.paymentFrequency?.replace("_", " ")?.lowercase()
+            ?.replaceFirstChar { it.uppercase() } ?: "—"
+        val principalPaymentTypeLabel = principalPaymentType
+            ?.replace("_", " ")?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "—"
+        val tenorLabel = loan.tenorMonths?.let { "${it.toPlainString()} months" }
+            ?: loan.tenorDays?.let { "$it days" } ?: "—"
+        val currency = loan.currency ?: "—"
+
+        // Settled payments (RECORDED + VERIFIED) are what credit toward the schedule.
+        // DISPUTED and PENDING_VERIFICATION are excluded from totals — same rule the schedule-
+        // status recompute uses.
+        val settledPayments = payments.filter {
+            it.status == PaymentStatus.RECORDED || it.status == PaymentStatus.VERIFIED
+        }
+        val totalPaid = settledPayments.fold(java.math.BigDecimal.ZERO) { acc, p ->
+            acc.add(p.amount ?: java.math.BigDecimal.ZERO)
+        }
+        val maturity = loan.maturityAmount ?: java.math.BigDecimal.ZERO
+        val outstanding = (maturity - totalPaid).coerceAtLeast(java.math.BigDecimal.ZERO)
+        val now = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)
+        val nowLabel = now.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'"))
+
+        return when (format.lowercase()) {
+            "csv" -> renderStatementCsv(
+                loan = loan, lender = lender, scheduleRows = scheduleRows, payments = payments,
+                closureEvent = closureEvent, currency = currency,
+                interestMethodLabel = interestMethodLabel, frequencyLabel = frequencyLabel,
+                principalPaymentTypeLabel = principalPaymentTypeLabel, tenorLabel = tenorLabel,
+                totalPaid = totalPaid.toPlainString(), outstanding = outstanding.toPlainString(),
+                asOfDate = now.toLocalDate().toString(), nowLabel = nowLabel,
+            )
+            else -> {
+                // PDF default — branded document for sharing.
+                val input = LoanStatementPdfService.StatementInput(
+                    loan = loan, lender = lender, portfolio = loan.portfolio,
+                    scheduleRows = scheduleRows, payments = payments, closureEvent = closureEvent,
+                    currency = currency, totalPaid = totalPaid.toPlainString(),
+                    outstandingBalance = outstanding.toPlainString(),
+                    asOfDate = now.toLocalDate().toString(), generatedAtLabel = nowLabel,
+                    interestMethodLabel = interestMethodLabel, frequencyLabel = frequencyLabel,
+                    principalPaymentTypeLabel = principalPaymentTypeLabel, tenorLabel = tenorLabel,
+                )
+                val bytes = loanStatementPdfService.build(input)
+                val filename = "statement_${loan.loanCode}_${LocalDate.now()}.pdf"
+                bytes to filename
+            }
+        }
+    }
+
+    /**
+     * CSV writer for the loan statement. Same data shape as the PDF, machine-friendly format.
+     * Kept private and inline rather than extracted to a service — it's a thin formatter and
+     * extracting would require a parallel data-class for inputs that mirrors the PDF service.
+     */
+    private fun renderStatementCsv(
+        loan: Loan,
+        lender: com.credilink.entity.Lender?,
+        scheduleRows: List<com.credilink.dto.response.RepaymentResponse>,
+        payments: List<com.credilink.entity.Payment>,
+        closureEvent: LoanStatusHistory?,
+        currency: String,
+        interestMethodLabel: String,
+        frequencyLabel: String,
+        principalPaymentTypeLabel: String,
+        tenorLabel: String,
+        totalPaid: String,
+        outstanding: String,
+        asOfDate: String,
+        nowLabel: String,
+    ): Pair<ByteArray, String> {
 
         val baos = ByteArrayOutputStream()
         val writer = OutputStreamWriter(baos)
 
-        writer.write("Loan Statement\n")
-        writer.write("Loan Code,${loan.loanCode}\n")
-        writer.write("Lender,${lender?.firstName ?: "N/A"}\n")
-        writer.write("Status,${loan.status}\n")
-        writer.write("Principal,${loan.principalAmount}\n")
-        writer.write("Interest Rate,${loan.interestRate}%\n")
-        writer.write("Interest Model,${loan.interestModel}\n")
-        writer.write("Disbursement Date,${loan.disbursementDate}\n")
-        writer.write("Maturity Date,${loan.maturityDate}\n")
-        writer.write("Maturity Amount,${loan.maturityAmount ?: "N/A"}\n")
-        writer.write("Total Interest,${loan.totalInterest ?: "N/A"}\n")
-        writer.write("\n")
-        writer.write("Repayment Schedule\n")
-        writer.write("Period,Due Date,Expected Amount,Status\n")
-
-        for (s in schedules) {
-            writer.write("${s.periodNumber},${s.dueDate},${s.expectedAmount ?: "0"},${s.status}\n")
+        // CSV cells must escape commas and embedded quotes — lender names, payment references,
+        // and closure notes are user-controlled and routinely contain them.
+        fun esc(value: Any?): String {
+            if (value == null) return ""
+            val s = value.toString()
+            val needsQuoting = s.contains(',') || s.contains('"') || s.contains('\n')
+            return if (needsQuoting) "\"${s.replace("\"", "\"\"")}\"" else s
         }
+        fun row(vararg cells: Any?) {
+            writer.write(cells.joinToString(",") { esc(it) })
+            writer.write("\n")
+        }
+        fun blank() { writer.write("\n") }
+
+        val rateSuffix = if (loan.rateFrequency == "PM") "per month" else "per annum"
+        val lenderName = listOfNotNull(lender?.firstName?.takeIf { it.isNotBlank() }, lender?.surname?.takeIf { it.isNotBlank() })
+            .joinToString(" ").ifBlank { "—" }
+        val portfolio = loan.portfolio
+
+        // ── Header ──────────────────────────────────────────────────────────
+        row("Loan Statement")
+        row("Generated", nowLabel)
+        if (portfolio != null) row("Portfolio", portfolio.name)
+        row("Loan Code", loan.loanCode)
+        row("Status", loan.status)
+        if (closureEvent != null) {
+            row("Closure Reason", loan.closureReason ?: "—")
+            row("Closed On", closureEvent.changedAt.toString())
+        }
+        row("Currency", currency)
+        blank()
+
+        // ── Lender ──────────────────────────────────────────────────────────
+        row("# Lender")
+        row("Name", lenderName)
+        if (lender?.lenderCode != null) row("Code", lender.lenderCode!!)
+        if (!lender?.email.isNullOrBlank()) row("Email", lender!!.email!!)
+        if (!lender?.phone.isNullOrBlank()) row("Phone", lender!!.phone!!)
+        blank()
+
+        // ── Loan Terms ──────────────────────────────────────────────────────
+        row("# Loan Terms")
+        row("Principal", loan.principalAmount?.toPlainString() ?: "—")
+        row("Interest Rate", "${loan.interestRate?.toPlainString() ?: "—"}% $rateSuffix")
+        row("Interest Method", interestMethodLabel)
+        row("Repayment Frequency", frequencyLabel)
+        row("Principal Payment Type", principalPaymentTypeLabel)
+        row("Tenor", tenorLabel)
+        row("Disbursement Date", loan.disbursementDate?.toString() ?: "—")
+        row("Maturity Date", loan.maturityDate?.toString() ?: "—")
+        row("Periodic Payment", loan.monthlyRepayment?.toPlainString() ?: "—")
+        row("Total Interest", loan.totalInterest?.toPlainString() ?: "—")
+        row("Maturity Amount", loan.maturityAmount?.toPlainString() ?: "—")
+        blank()
+
+        // ── Position ────────────────────────────────────────────────────────
+        row("# Position")
+        row("As of", asOfDate)
+        row("Total Paid", totalPaid)
+        row("Outstanding Balance", outstanding)
+        blank()
+
+        // ── Repayment Schedule ──────────────────────────────────────────────
+        row("# Repayment Schedule")
+        row("Period", "Due Date", "Principal Due", "Interest Due", "Total Due", "Paid Amount", "Outstanding", "Status")
+        for (s in scheduleRows) {
+            row(
+                s.periodNumber,
+                s.dueDate ?: "",
+                s.principalDue ?: "",
+                s.interestDue ?: "",
+                s.expectedAmount,
+                s.actualAmountPaid ?: "",
+                s.outstandingBalance,
+                s.status,
+            )
+        }
+        blank()
+
+        // ── Payment Activity ────────────────────────────────────────────────
+        // Includes ALL payments regardless of status — DISPUTED rows are part of the audit
+        // trail even though they don't credit the schedule. The Status column makes this
+        // explicit so the reader knows which payments counted.
+        row("# Payment Activity")
+        if (payments.isEmpty()) {
+            row("No payments recorded.")
+        } else {
+            row("Date", "Amount", "Currency", "Method", "Reference", "Proof Attached", "Status")
+            for (p in payments) {
+                row(
+                    p.paymentDate?.toString() ?: "",
+                    p.amount?.toPlainString() ?: "",
+                    p.currency ?: currency,
+                    p.paymentMethod ?: "",
+                    p.paymentReference ?: "",
+                    if (!p.proofOfPaymentPath.isNullOrBlank()) "Yes" else "No",
+                    p.status,
+                )
+            }
+        }
+        blank()
+
+        // ── Footer ──────────────────────────────────────────────────────────
+        row("Generated by RepayIntel · $nowLabel")
 
         writer.flush()
         val filename = "statement_${loan.loanCode}_${LocalDate.now()}.csv"
@@ -1067,7 +1269,12 @@ class LoanService(
         return saved.toResponse(officerName)
     }
 
-    fun getLoanStatusHistory(loanId: UUID): List<LoanStatusHistory> {
+    fun getLoanStatusHistory(loanId: UUID, tenantId: UUID): List<LoanStatusHistory> {
+        // Tenant gate: confirm the loan belongs to the caller's tenant before exposing its
+        // lifecycle audit trail. Without this, /api/v1/loans/{id}/status-history was a
+        // UUID-iteration leak across tenants.
+        loanRepository.findByIdAndTenantId(loanId, tenantId)
+            ?: throw ResourceNotFoundException("Loan not found")
         return loanStatusHistoryRepository.findByLoanIdOrderByChangedAtDesc(loanId)
     }
 

@@ -40,15 +40,18 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
       {isCorporate && (
         <div className="space-y-2">
           <label htmlFor="companyName" className="text-sm font-medium">
-            Company Name <span className="text-destructive">*</span>
+            Company Name <span className="text-destructive" aria-hidden="true">*</span>
           </label>
           <input
             id="companyName"
             type="text"
+            aria-required="true"
+            autoComplete="organization"
             {...register('companyName')}
             className={inputClassName}
             placeholder="Acme Holdings Ltd"
           />
+          {errors.companyName && <p className="text-sm text-destructive">{errors.companyName.message}</p>}
         </div>
       )}
 
@@ -56,11 +59,13 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <label htmlFor="firstName" className="text-sm font-medium">
-            {isCorporate ? 'Contact First Name' : 'First Name'} <span className="text-destructive">*</span>
+            {isCorporate ? 'Contact First Name' : 'First Name'} <span className="text-destructive" aria-hidden="true">*</span>
           </label>
           <input
             id="firstName"
             type="text"
+            aria-required="true"
+            autoComplete={isCorporate ? 'off' : 'given-name'}
             {...register('firstName')}
             className={inputClassName}
             placeholder="John"
@@ -70,11 +75,13 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
 
         <div className="space-y-2">
           <label htmlFor="surname" className="text-sm font-medium">
-            {isCorporate ? 'Contact Surname' : 'Surname'} <span className="text-destructive">*</span>
+            {isCorporate ? 'Contact Surname' : 'Surname'} <span className="text-destructive" aria-hidden="true">*</span>
           </label>
           <input
             id="surname"
             type="text"
+            aria-required="true"
+            autoComplete={isCorporate ? 'off' : 'family-name'}
             {...register('surname')}
             className={inputClassName}
             placeholder="Doe"
@@ -90,6 +97,7 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
           <input
             id="email"
             type="email"
+            autoComplete="email"
             {...register('email')}
             className={inputClassName}
             placeholder="john@example.com"
@@ -102,6 +110,7 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
           <input
             id="phone"
             type="tel"
+            autoComplete="tel"
             {...register('phone')}
             className={inputClassName}
             placeholder="+254700000000"
@@ -117,10 +126,13 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
         <input
           id="idNumber"
           type="text"
+          maxLength={50}
+          autoComplete="off"
           {...register('idNumber')}
           className={inputClassName}
           placeholder={isCorporate ? 'Company registration number' : 'National ID or passport number'}
         />
+        {errors.idNumber && <p className="text-sm text-destructive">{errors.idNumber.message}</p>}
       </div>
 
       {/* Address */}
@@ -131,6 +143,7 @@ export function LenderForm({ register, errors, watch, setValue }: LenderFormProp
         <input
           id="address"
           type="text"
+          autoComplete="street-address"
           {...register('address')}
           className={inputClassName}
           placeholder="Street address"

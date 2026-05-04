@@ -322,7 +322,7 @@ function TwoFactorSection() {
           </p>
 
           <div className="flex justify-center">
-            <div className="rounded-lg border bg-white p-4">
+            <div className="rounded-lg border bg-white p-4 dark:bg-zinc-100">
               <img
                 src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrCodeUri)}`}
                 alt="2FA QR Code"

@@ -264,7 +264,9 @@ class LoanApprovalService(
         if (template.handlingMode != "PLATFORM" || template.templateFilePath.isNullOrBlank()) return
         val loanId = loan.id ?: return
         val tenant = tenantRepository.findById(tenantId).orElse(null) ?: return
-        val hasGenerated = loanDocumentRepository.existsByLoanIdAndDocumentType(loanId, LoanDocumentType.GENERATED_AGREEMENT)
+        val hasGenerated = loanDocumentRepository.existsByLoanIdAndDocumentTypeAndTenantId(
+            loanId, LoanDocumentType.GENERATED_AGREEMENT, tenantId
+        )
         if (hasGenerated) {
             agreementGenerationService.regenerateForLoan(loan, tenant, template)
         } else {

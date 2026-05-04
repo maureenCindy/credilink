@@ -5,18 +5,17 @@ import { staffGroupsApi } from '@/api/staff-groups.api'
 import { queryKeys } from '@/lib/query-keys'
 import {
   useUpdateTaskStatus, useClaimTask, useReassignTask,
-  useTaskReminders, useAddReminder, useDeleteReminder,
   useUpdateTaskPaymentMethod,
 } from '@/hooks/useTasks'
 import { TaskCommentThread } from '@/components/tasks/TaskCommentThread'
 import { PaymentInstructions } from '@/components/tasks/PaymentInstructions'
-import type { Task, TaskStatus, TaskReminder } from '@/types/task.types'
+import type { Task } from '@/types/task.types'
 import type { RepaymentScheduleEntry } from '@/types/loan.types'
 import { cn } from '@/lib/utils'
 import {
-  ChevronDown, ChevronRight, MessageSquare, Bell, Banknote,
+  MessageSquare, Bell, Banknote,
   CheckCircle2, AlertTriangle, Clock, CalendarClock, X as XIcon,
-  User, Users, UserPlus, Trash2, ArrowRight, Sparkles,
+  User, Users, UserPlus, ArrowRight, Sparkles,
 } from 'lucide-react'
 
 // ── Display state — derives a row visual from the task's actual status + due date ──
@@ -103,8 +102,6 @@ export function TaskDetailBody({
   return (
     <div className="space-y-4">
       <TaskActionBar task={task} />
-
-      <ReminderTimeline taskId={task.id} />
 
       {isRepayment && !isDone && (
         <RepaymentTaskInstructions
@@ -292,7 +289,7 @@ export function TaskActionBar({ task }: { task: Task }) {
           )}
         </div>
         <button
-          onClick={() => updateStatus.mutate({ id: task.id, status: 'CANCELLED' as TaskStatus })}
+          onClick={() => updateStatus.mutate({ id: task.id, status: 'CANCELLED' })}
           disabled={updateStatus.isPending}
           className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-background px-2.5 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
         >
@@ -579,121 +576,6 @@ export function UpdatePaymentDetailsModal({
   )
 }
 
-// ── Reminder timeline ──
-
-export function ReminderTimeline({ taskId }: { taskId: string }) {
-  const { data, isLoading } = useTaskReminders(taskId)
-  const reminders = data?.data ?? []
-  const addReminder = useAddReminder()
-  const deleteReminder = useDeleteReminder()
-  const [open, setOpen] = useState(false)
-  const [showAdd, setShowAdd] = useState(false)
-  const [scheduledAt, setScheduledAt] = useState('')
-
-  const handleAdd = () => {
-    if (!scheduledAt) return
-    addReminder.mutate(
-      { taskId, data: { scheduledAt: new Date(scheduledAt).toISOString(), channel: 'EMAIL' } },
-      {
-        onSuccess: () => {
-          setScheduledAt('')
-          setShowAdd(false)
-          setOpen(true)
-        },
-      },
-    )
-  }
-
-  return (
-    <div className="overflow-hidden rounded-lg border">
-      <div className="flex items-center justify-between bg-muted/30 px-3 py-2">
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground hover:text-foreground"
-          aria-expanded={open}
-        >
-          {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-          <span className="relative inline-flex">
-            <Bell className="h-3 w-3" />
-            {reminders.length > 0 && (
-              <span className="absolute -right-2 -top-2 inline-flex min-w-[14px] items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold leading-none text-primary-foreground">
-                {reminders.length}
-              </span>
-            )}
-          </span>
-          <span className="ml-1">Task Reminders</span>
-        </button>
-        {open && !showAdd && (
-          <button
-            onClick={() => setShowAdd(true)}
-            className="text-[11px] font-medium text-primary hover:underline"
-          >
-            + Add reminder
-          </button>
-        )}
-      </div>
-      {open && (
-        <div className="px-3 py-3">
-          {showAdd && (
-            <div className="mb-3 flex items-center gap-2 rounded-lg border bg-card p-2">
-              <input
-                type="datetime-local"
-                value={scheduledAt}
-                onChange={(e) => setScheduledAt(e.target.value)}
-                className="h-7 flex-1 rounded-md border bg-background px-2 text-[11px]"
-              />
-              <button
-                onClick={handleAdd}
-                disabled={!scheduledAt || addReminder.isPending}
-                className="inline-flex h-7 items-center rounded-md bg-primary px-2 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-              >
-                Add
-              </button>
-              <button
-                onClick={() => { setShowAdd(false); setScheduledAt('') }}
-                className="inline-flex h-7 items-center rounded-md px-2 text-[11px] text-muted-foreground hover:bg-muted"
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-          {isLoading ? (
-            <div className="h-6 animate-pulse rounded bg-muted/40" />
-          ) : reminders.length === 0 ? (
-            <p className="text-[12px] text-muted-foreground">No reminders scheduled.</p>
-          ) : (
-            <ul className="space-y-1.5">
-              {reminders.map((r: TaskReminder) => (
-                <li key={r.id} className="flex items-center gap-2 text-[12px]">
-                  {r.sentAt ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                  )}
-                  <span className="font-medium">
-                    {r.sentAt ? 'Sent' : 'Scheduled'}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {fmtDateTime(r.sentAt ?? r.scheduledAt)}
-                  </span>
-                  <span className="text-[10.5px] text-muted-foreground">· {r.channel}</span>
-                  {!r.sentAt && (
-                    <button
-                      onClick={() => deleteReminder.mutate({ taskId, reminderId: r.id })}
-                      disabled={deleteReminder.isPending}
-                      className="ml-auto rounded p-1 text-muted-foreground hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950/30"
-                      title="Remove reminder"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
+// Per-task reminders removed — TASK_DUE_SOON / TASK_OVERDUE notifications now ride
+// exclusively on the notification subscription system. The previous ReminderTimeline /
+// reminder hooks / TaskReminder type are gone.

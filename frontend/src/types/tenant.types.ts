@@ -10,32 +10,17 @@ export interface Tenant {
   slug: string
   ownerUserId?: string
   country?: string
-  timezone?: string
-  currency?: string
-  notificationChannel?: string
-  dateFormat?: string
-  numberFormat?: string
   agreementMode?: AgreementMode
   allowExternalUpload?: boolean
   agreementTemplateFileName?: string
   agreementTemplateUploadedAt?: string
   onboardingCompleted: boolean
-  fiscalYearStartMonth?: number
   tagline?: string
   brandColor?: string
   logoUrl?: string
   subscriptionTier: SubscriptionTier
   status: TenantStatus
   createdAt: string
-  // Account-level defaults
-  taskReminderDaysBefore?: number
-  defaultVerdictGreenMaxRate?: string
-  defaultVerdictGreenMaxTenor?: number
-  defaultVerdictAmberMaxRate?: string
-  defaultVerdictAmberMaxTenor?: number
-  defaultQuietHoursStart?: string
-  defaultQuietHoursEnd?: string
-  defaultMaxRemindersPerLoan?: number
 }
 
 export interface SubscriptionPlan {

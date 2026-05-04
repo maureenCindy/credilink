@@ -2,13 +2,11 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { useAdminDashboard } from '@/hooks/useDashboard'
 import { cn } from '@/lib/utils'
 import {
-  type InterestModel,
   type RateFrequency,
   type LoanPreviewResult,
   type PortfolioImpact,
   type ExistingLoan,
   type VerdictLevel,
-  calculateLoanPreview,
   calculateProductPreview,
   calculatePortfolioImpact,
   convertRatePaToPm,
@@ -21,10 +19,11 @@ import { useActiveLoanProducts } from '@/hooks/useLoanProducts'
 import type { PaymentFrequency, PrincipalPaymentType } from '@/types/loan-product.types'
 import { loansApi, type LoanPreviewApiResponse } from '@/api/loans.api'
 import { useNavigate } from 'react-router-dom'
-import { ArrowRight, Info, AlertTriangle, Plus } from 'lucide-react'
+import { ArrowRight, Info, AlertTriangle, Plus, Shield } from 'lucide-react'
 import { AxiosError } from 'axios'
 import { useActivePortfolio, usePortfolioCurrency } from '@/stores/portfolio.store'
 import { useLenders } from '@/hooks/useLenders'
+import { usePermissions } from '@/providers/PermissionProvider'
 import { formatCurrency } from '@/lib/format'
 
 // ── Formatting helpers ──
@@ -83,8 +82,8 @@ function apiResponseToUnified(apiRes: LoanPreviewApiResponse): UnifiedPreview {
       periodNumber: s.periodNumber,
       dueDate: s.dueDate,
       amountDue: s.amountDue,
-      principalDue: (s as any).principalDue ?? 0,
-      interestDue: (s as any).interestDue ?? 0,
+      principalDue: s.principalDue,
+      interestDue: s.interestDue,
       outstandingBalance: s.outstandingBalance,
       isFinalPeriod: s.isFinalPeriod,
       isGracePeriod: false,
@@ -103,10 +102,64 @@ function apiResponseToUnified(apiRes: LoanPreviewApiResponse): UnifiedPreview {
   }
 }
 
+// ── Session-storage key for wizard prefill ──
+//
+// On "Create this loan", the calculator stashes its current inputs and the create-loan wizard
+// reads them on mount to skip the user re-typing what they just modelled. Keep the shape
+// strict so a stale entry from a different version doesn't accidentally match.
+export const CALCULATOR_PREFILL_KEY = 'create-loan-prefill'
+export interface CalculatorPrefill {
+  principal: number
+  interestRate: number          // numeric % (PA or PM, see rateFrequency)
+  rateFrequency: 'PA' | 'PM'
+  disbursementDate: string      // YYYY-MM-DD
+  tenorMonths: number
+  interestMethod: 'SIMPLE' | 'COMPOUND'
+  compoundingFrequency?: 'MONTHLY' | 'QUARTERLY' | 'YEARLY'
+  paymentFrequency: PaymentFrequency
+  principalPaymentType: PrincipalPaymentType
+  loanProductId?: string
+  lenderId?: string
+}
+
+// ── Date guards ──
+//
+// Disbursement must be in a sensible window — far past or far future dates produce numbers
+// the user wouldn't act on (a 2099-disbursed loan has no meaning). Aligned with the same
+// guard pattern we use on RecordPaymentModal.
+const MAX_DISB_DATE = (): string => {
+  const d = new Date()
+  d.setFullYear(d.getFullYear() + 1)
+  return d.toISOString().split('T')[0]
+}
+const MIN_DISB_DATE = (): string => {
+  const d = new Date()
+  d.setFullYear(d.getFullYear() - 2)
+  return d.toISOString().split('T')[0]
+}
+
 // ── Main component ──
 
 export default function LoanPreviewCalculatorPage() {
-  // Calculator available to all authenticated users — no role gating.
+  // Page-level gate. Anyone who can look at loans can model loans; viewer-only users with
+  // no loan access never see the page or its sidebar entry. The aggregate-data sections
+  // inside (portfolio impact, health score) have a stricter inner gate via canSeeAggregates.
+  const { canAccess, can, isLoaded: permsLoaded } = usePermissions()
+  const isAllowed = !permsLoaded ? null : (canAccess('loans') && can('loans', 'View Detail'))
+
+  if (isAllowed === null) {
+    return <div className="space-y-4 p-6"><div className="h-8 w-64 animate-pulse rounded bg-muted" /></div>
+  }
+  if (!isAllowed) {
+    return (
+      <div className="m-6 rounded-lg border border-dashed p-8 text-center">
+        <Shield className="mx-auto h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
+        <p className="mt-3 text-base font-medium">You don't have access to the loan calculator</p>
+        <p className="mt-1 text-sm text-muted-foreground">Ask an admin to grant the Loans permission on your role.</p>
+      </div>
+    )
+  }
+
   return <CalculatorContent />
 }
 
@@ -115,7 +168,15 @@ function CalculatorContent() {
   const portfolio = useActivePortfolio()
   const currency = usePortfolioCurrency()
   const fc = (n: number) => fmt(n, currency)
-  const { data: dashboard } = useAdminDashboard()
+  const { can } = usePermissions()
+  // Aggregate sections (portfolio impact, health score) gated separately — they expose
+  // tenant-wide financial data that not every loan-aware user needs. Tenant Owner bypass
+  // already covers the all-access case via the IAM resolver.
+  const canSeeAggregates = can('analytics', 'View')
+  const canCreateLoan = can('loans', 'Create')
+  // Only fetch the admin dashboard if the user can actually see the aggregate sections —
+  // saves an unnecessary 200KB JSON for users who'll never render those panels.
+  const { data: dashboard } = useAdminDashboard({ enabled: canSeeAggregates })
 
   // Benchmark rate from portfolio settings for verdict
   const benchmarkRate = portfolio?.benchmarkRate ? parseFloat(portfolio.benchmarkRate) : undefined
@@ -125,26 +186,21 @@ function CalculatorContent() {
   const lenders = lendersData?.data ?? []
   const [selectedLenderId, setSelectedLenderId] = useState<string | null>(null)
 
-  // Input state
-  // Legacy interest-model selector was removed when the product engine landed; keep the value
-  // as a constant default so existing calculation code paths continue to read it without a
-  // refactor. Drop along with the legacy fallback once all loans are product-based.
-  const model: InterestModel = 'COMPOUNDED_BULLET'
+  // Input state — calculator is product-engine-only. The legacy `model` and `periods`
+  // constants and the `calculateLoanPreview` fallback branch were removed: they existed
+  // only to preview already-created legacy loans, which the calculator never touches.
   const [principal, setPrincipal] = useState(50_000)
   const [rateValue, setRateValue] = useState(6)
   const [rateFreq, setRateFreq] = useState<RateFrequency>('PA')
   const [disbDate, setDisbDate] = useState(todayStr)
   const [matDate, setMatDate] = useState(() => addMonths(todayStr(), 12))
-  // Periods are derived from tenor below; the explicit setter was removed when the wizard
-  // started computing tenor → periods directly. Constant default kept for downstream reads.
-  const periods: number = 12
 
-  // New product engine fields
+  // Product engine fields (the only engine — legacy was removed when product-based loans
+  // landed; calculator never previewed legacy in production).
   const [interestMethod, setInterestMethod] = useState<'SIMPLE' | 'COMPOUND'>('SIMPLE')
   const [compoundingFrequency, setCompoundingFrequency] = useState<'MONTHLY' | 'QUARTERLY' | 'YEARLY'>('MONTHLY')
   const [paymentFrequency, setPaymentFrequency] = useState<PaymentFrequency>('MONTHLY')
   const [principalPaymentType, setPrincipalPaymentType] = useState<PrincipalPaymentType>('AMORTIZED')
-  const [useProductEngine, setUseProductEngine] = useState(true)
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null)
 
   // computedPeriods is defined after tenorMonths below
@@ -190,8 +246,9 @@ function CalculatorContent() {
     ? `${rateValue.toFixed(2)}% p.a. = ${convertRatePaToPm(rateValue).toFixed(4)}% p.m.`
     : `${rateValue.toFixed(4)}% p.m. = ${convertRatePmToPa(rateValue).toFixed(2)}% p.a.`
 
-  // Valid inputs check
-  const isValid = principal >= 1000 && rateValue > 0 && tenorDays >= 30 && periods >= 1
+  // Valid inputs check. Periods (computedPeriods) is derived from tenor + frequency, so a
+  // valid tenor always implies at least one period — no separate guard needed.
+  const isValid = principal >= 1000 && rateValue > 0 && tenorDays >= 30 && computedPeriods >= 1
 
   // Annual nominal rate as decimal fraction (always converted to PA)
   const annualNominalRate = useMemo(() => {
@@ -199,39 +256,29 @@ function CalculatorContent() {
     return convertRateToAnnual(rateDecimal, rateFreq)
   }, [rateValue, rateFreq])
 
-  // JS fallback calculation
+  // JS fallback calculation. Used when the backend preview endpoint is unreachable; produces
+  // approximate numbers via the same product-engine logic the backend runs in Kotlin. Numbers
+  // can drift slightly from API output when rounding rules diverge — surfaced via the "Offline
+  // mode" banner and the Create CTA stays disabled in that mode.
   const computeJsFallback = useCallback((): UnifiedPreview | null => {
     if (!isValid) return null
     try {
-      let jsResult: LoanPreviewResult
-      if (useProductEngine) {
-        jsResult = calculateProductPreview({
-          principal,
-          rate: rateValue / 100,
-          rateFrequency: rateFreq,
-          disbursementDate: disbDate,
-          maturityDate: matDate,
-          tenorMonths,
-          interestMethod,
-          compoundingFrequency: interestMethod === 'COMPOUND' ? compoundingFrequency : undefined,
-          paymentFrequency,
-          principalPaymentType,
-        })
-      } else {
-        jsResult = calculateLoanPreview({
-          interestModel: model,
-          principal,
-          rate: rateValue / 100,
-          rateFrequency: rateFreq,
-          disbursementDate: disbDate,
-          maturityDate: matDate,
-          repaymentPeriods: periods,
-        })
-      }
+      const jsResult: LoanPreviewResult = calculateProductPreview({
+        principal,
+        rate: rateValue / 100,
+        rateFrequency: rateFreq,
+        disbursementDate: disbDate,
+        maturityDate: matDate,
+        tenorMonths,
+        interestMethod,
+        compoundingFrequency: interestMethod === 'COMPOUND' ? compoundingFrequency : undefined,
+        paymentFrequency,
+        principalPaymentType,
+      })
 
-      // Portfolio impact from dashboard data
+      // Portfolio impact only when the user has aggregate access AND the dashboard fetched.
       let portfolioImpact: PortfolioImpact | null = null
-      if (dashboard) {
+      if (canSeeAggregates && dashboard) {
         const kpis = dashboard.kpis
         const existingLoans: ExistingLoan[] = kpis.totalPrincipal > 0
           ? [{ principal: kpis.totalPrincipal, effectiveRate: kpis.blendedEffectiveRate / 100 }]
@@ -243,7 +290,7 @@ function CalculatorContent() {
     } catch {
       return null
     }
-  }, [isValid, model, principal, rateValue, rateFreq, disbDate, matDate, periods, dashboard, useProductEngine, interestMethod, compoundingFrequency, paymentFrequency, principalPaymentType, tenorMonths])
+  }, [isValid, principal, rateValue, rateFreq, disbDate, matDate, dashboard, canSeeAggregates, interestMethod, compoundingFrequency, paymentFrequency, principalPaymentType, tenorMonths])
 
   // Debounced API call with JS fallback
   useEffect(() => {
@@ -266,13 +313,19 @@ function CalculatorContent() {
       abortRef.current = controller
 
       try {
+        // Product-engine mode: backend dispatches to LoanCalculationEngine and produces
+        // numbers that match the JS fallback engine row-for-row. Legacy `interestModel` is
+        // omitted intentionally — the new request shape supersedes it.
         const { data } = await loansApi.preview({
-          interestModel: model,
           principal,
           annualNominalRate,
           disbursementDate: disbDate,
           maturityDate: matDate,
-          repaymentPeriods: periods,
+          repaymentPeriods: computedPeriods,
+          interestMethod,
+          compoundingFrequency: interestMethod === 'COMPOUND' ? compoundingFrequency : undefined,
+          paymentFrequency,
+          principalPaymentType,
         })
 
         if (controller.signal.aborted) return
@@ -286,9 +339,15 @@ function CalculatorContent() {
         const axiosErr = err as AxiosError<{ message?: string }>
         const status = axiosErr.response?.status
 
-        // 401/403 — never fall back, show access error
+        // 401/403 — never fall back, show access error. The 403 message used to say
+        // "Admin role required" but the actual gate is `loans:read`; correct copy below
+        // points the user at the real capability.
         if (status === 401 || status === 403) {
-          setApiError(status === 401 ? 'Session expired. Please log in again.' : 'Access denied. Admin role required.')
+          setApiError(
+            status === 401
+              ? 'Session expired. Please log in again.'
+              : 'You don\'t have permission to preview loans. Ask an admin to grant the Loans permission on your role.'
+          )
           setPreview(null)
           setIsFallback(false)
           setIsLoading(false)
@@ -320,7 +379,7 @@ function CalculatorContent() {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [model, principal, annualNominalRate, disbDate, matDate, periods, isValid, computeJsFallback])
+  }, [principal, annualNominalRate, disbDate, matDate, computedPeriods, interestMethod, compoundingFrequency, paymentFrequency, principalPaymentType, isValid, computeJsFallback])
 
   // Verdict — uses configurable thresholds from portfolio settings
   const verdict: VerdictLevel = preview
@@ -354,13 +413,15 @@ function CalculatorContent() {
 
       <div className="flex flex-col lg:grid lg:grid-cols-[420px_1fr] lg:divide-x">
         {/* ── LEFT PANEL: Inputs ── */}
-        <div className="overflow-y-auto bg-card p-6">
+        {/* Bottom padding on mobile clears the fixed summary card (~96px tall) — without
+            it the lender selector at the bottom would sit underneath the sticky overlay. */}
+        <div className="overflow-y-auto bg-card p-6 pb-32 lg:pb-6">
           {/* Product template */}
           {loanProducts && loanProducts.length > 0 && (
             <>
               <SectionLabel>Product template</SectionLabel>
               <div className="mb-4">
-                <select value={selectedProductId ?? ''} onChange={(e) => { if (e.target.value) { setUseProductEngine(true); applyProduct(e.target.value) } else { setSelectedProductId(null) } }} className="h-9 w-full rounded-lg border border-border bg-background px-3 text-xs outline-none focus:border-primary">
+                <select value={selectedProductId ?? ''} onChange={(e) => { if (e.target.value) { applyProduct(e.target.value) } else { setSelectedProductId(null) } }} className="h-9 w-full rounded-lg border border-border bg-background px-3 text-xs outline-none focus:border-primary">
                   <option value="">Manual configuration</option>
                   {loanProducts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
@@ -373,7 +434,7 @@ function CalculatorContent() {
           <div className="mb-4 grid grid-cols-2 gap-2">
             <div>
               <label className="mb-1 block text-[10px] text-muted-foreground">Method</label>
-              <select value={interestMethod} onChange={(e) => { setInterestMethod(e.target.value as any); setUseProductEngine(true) }} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
+              <select value={interestMethod} onChange={(e) => { setInterestMethod(e.target.value as any) }} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
                 <option value="SIMPLE">Simple</option>
                 <option value="COMPOUND">Compound</option>
               </select>
@@ -407,7 +468,7 @@ function CalculatorContent() {
                   // (most common) when leaving BULLET so the user has a sensible default.
                   if (next === 'BULLET') setPrincipalPaymentType('BULLET')
                   else if (principalPaymentType === 'BULLET') setPrincipalPaymentType('AMORTIZED')
-                  setUseProductEngine(true)
+                  
                 }}
                 className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary"
               >
@@ -426,7 +487,7 @@ function CalculatorContent() {
             {paymentFrequency !== 'BULLET' && (
               <div>
                 <label className="mb-1 block text-[10px] text-muted-foreground">Principal Type</label>
-                <select value={principalPaymentType === 'BULLET' ? 'INTEREST_ONLY' : principalPaymentType} onChange={(e) => { setPrincipalPaymentType(e.target.value as PrincipalPaymentType); setUseProductEngine(true) }} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
+                <select value={principalPaymentType === 'BULLET' ? 'INTEREST_ONLY' : principalPaymentType} onChange={(e) => { setPrincipalPaymentType(e.target.value as PrincipalPaymentType) }} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary">
                   <option value="AMORTIZED">Amortized</option>
                   <option value="EQUAL_PRINCIPAL">Equal Principal</option>
                   <option value="INTEREST_ONLY">Interest Only</option>
@@ -525,10 +586,13 @@ function CalculatorContent() {
           <SectionLabel>Loan duration</SectionLabel>
           <div className="mb-3 grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-xs text-muted-foreground">Disbursement date</label>
+              <label htmlFor="calc-disb-date" className="mb-1.5 block text-xs text-muted-foreground">Disbursement date</label>
               <input
+                id="calc-disb-date"
                 type="date"
                 value={disbDate}
+                min={MIN_DISB_DATE()}
+                max={MAX_DISB_DATE()}
                 onChange={(e) => {
                   setDisbDate(e.target.value)
                   setMatDate(addMonths(e.target.value, tenorMonths || 12))
@@ -537,10 +601,12 @@ function CalculatorContent() {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs text-muted-foreground">Maturity date</label>
+              <label htmlFor="calc-mat-date" className="mb-1.5 block text-xs text-muted-foreground">Maturity date</label>
               <input
+                id="calc-mat-date"
                 type="date"
                 value={matDate}
+                min={disbDate}
                 onChange={(e) => setMatDate(e.target.value)}
                 className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary"
               />
@@ -568,9 +634,17 @@ function CalculatorContent() {
             {tenorMonths} months × {paymentFrequency.replace(/_/g, ' ').toLowerCase()} = <strong>{computedPeriods} payments</strong>
           </div>
 
-          {/* Optional lender selector */}
+          {/* Optional lender selector — only used to pre-fill the create-loan wizard when
+              the user clicks "Create this loan". The previous version also rendered a
+              "Lender Exposure" panel, but it relied on a `dashboard.lenderExposure` field
+              that doesn't exist on the AdminDashboard response (the actual field is
+              `investorConcentration` and only carries names, not lender IDs). So the
+              exposure block was always silently empty. Removed; revisit if/when the
+              backend exposes per-lender exposure with stable IDs. */}
           <SectionLabel>Lender (optional)</SectionLabel>
+          <label htmlFor="calc-lender" className="sr-only">Lender</label>
           <select
+            id="calc-lender"
             value={selectedLenderId ?? ''}
             onChange={(e) => setSelectedLenderId(e.target.value || null)}
             className="mb-3 h-9 w-full rounded-lg border border-border bg-background px-3 text-xs outline-none focus:border-primary"
@@ -580,39 +654,6 @@ function CalculatorContent() {
               <option key={l.id} value={l.id}>{l.firstName} {l.surname} — {l.lenderCode}</option>
             ))}
           </select>
-
-          {/* Lender exposure preview */}
-          {selectedLenderId && dashboard && (() => {
-            const lenderLoans = (dashboard as any).lenderExposure?.find?.((e: any) => e.lenderId === selectedLenderId)
-            const totalPortfolioPrincipal = dashboard.kpis?.totalPrincipal ?? 0
-            const currentLenderPrincipal = lenderLoans?.totalPrincipal ?? 0
-            const currentLoanCount = lenderLoans?.loanCount ?? 0
-            const afterPrincipal = currentLenderPrincipal + principal
-            const afterPct = totalPortfolioPrincipal + principal > 0 ? (afterPrincipal / (totalPortfolioPrincipal + principal)) * 100 : 0
-            const currentPct = totalPortfolioPrincipal > 0 ? (currentLenderPrincipal / totalPortfolioPrincipal) * 100 : 0
-
-            return (
-              <div className="mb-3 rounded-lg border bg-muted/30 p-3">
-                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Lender Exposure</p>
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Current</span>
-                    <span className="font-medium">{currentLoanCount} loan(s) · {fc(currentLenderPrincipal)} ({currentPct.toFixed(0)}%)</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">After this loan</span>
-                    <span className="font-medium">{currentLoanCount + 1} loan(s) · {fc(afterPrincipal)} ({afterPct.toFixed(0)}%)</span>
-                  </div>
-                  {afterPct > 40 && (
-                    <div className="flex items-center gap-1.5 rounded bg-amber-50 px-2 py-1 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">
-                      <AlertTriangle className="h-3 w-3" />
-                      <span className="text-[10px] font-medium">High concentration (&gt;40%)</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })()}
         </div>
 
         {/* ── RIGHT PANEL: Results ── */}
@@ -680,7 +721,7 @@ function CalculatorContent() {
                   <ResultCard
                     label="Periodic repayment"
                     value={fc(preview.loanCost.monthlyRepayment)}
-                    sub={`Over ${periods} period${periods !== 1 ? 's' : ''}`}
+                    sub={`Over ${computedPeriods} period${computedPeriods !== 1 ? 's' : ''}`}
                     accent="green"
                   />
                   <ResultCard
@@ -692,8 +733,10 @@ function CalculatorContent() {
                 </div>
               </div>
 
-              {/* Portfolio impact */}
-              {portfolioImpact && (
+              {/* Portfolio impact — only for users with aggregate-data access. Shows
+                  tenant-wide blended rate and total interest cost, which Loan Officer
+                  roles probably shouldn't see by default. */}
+              {canSeeAggregates && portfolioImpact && (
                 <div className="mb-4 rounded-xl border bg-card p-4">
                   <h3 className="mb-3 text-sm font-medium">Portfolio impact — before vs after this loan</h3>
                   <ImpactRow
@@ -734,8 +777,8 @@ function CalculatorContent() {
                 </div>
               )}
 
-              {/* Current health score context */}
-              {dashboard && (
+              {/* Current health score context — same gate as portfolio impact. */}
+              {canSeeAggregates && dashboard && (
                 <div className="mb-4 rounded-xl border bg-card p-4">
                   <h3 className="mb-3 text-sm font-medium">Current portfolio health</h3>
                   <div className="flex items-center gap-4">
@@ -818,20 +861,86 @@ function CalculatorContent() {
             </>
           )}
 
-          {/* Create this loan */}
-          {preview && !isLoading && (
+          {/* Create this loan — gated by `loans:Create` and disabled in fallback mode
+              (numbers may differ from the authoritative backend math; the user shouldn't
+              create a loan from indicative figures). Stashes the modelled inputs in
+              sessionStorage so the wizard can pre-fill instead of forcing the user to
+              re-type. */}
+          {preview && !isLoading && canCreateLoan && (
             <div className="mt-6 rounded-lg border bg-card p-4">
               <p className="mb-2 text-sm text-muted-foreground">Happy with these terms?</p>
               <button
-                onClick={() => navigate('/loans')}
-                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                onClick={() => {
+                  const prefill: CalculatorPrefill = {
+                    principal,
+                    interestRate: rateValue,
+                    rateFrequency: rateFreq,
+                    disbursementDate: disbDate,
+                    tenorMonths,
+                    interestMethod,
+                    compoundingFrequency: interestMethod === 'COMPOUND' ? compoundingFrequency : undefined,
+                    paymentFrequency,
+                    principalPaymentType,
+                    loanProductId: selectedProductId ?? undefined,
+                    lenderId: selectedLenderId ?? undefined,
+                  }
+                  sessionStorage.setItem(CALCULATOR_PREFILL_KEY, JSON.stringify(prefill))
+                  navigate('/loans/new')
+                }}
+                disabled={isFallback}
+                title={isFallback ? "Connect to RepayIntel to create — offline numbers are indicative" : undefined}
+                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <Plus className="h-3.5 w-3.5" /> Create this loan
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Create this loan
               </button>
+              {isFallback && (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Numbers above are an offline estimate. Reconnect to RepayIntel before creating to ensure the wizard reflects authoritative math.
+                </p>
+              )}
             </div>
           )}
         </div>
       </div>
+
+      {/* Sticky bottom summary — mobile-only. Below lg the inputs and results are stacked
+          (inputs first), so changing a slider used to require scrolling down to see how the
+          numbers moved. This card pins the headline figures to the viewport while the user
+          edits inputs — a far smaller change than reflowing the whole page into tabs. */}
+      {preview && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur-sm lg:hidden">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={cn(
+                    'h-1.5 w-1.5 shrink-0 rounded-full',
+                    verdict === 'green' && 'bg-emerald-500',
+                    verdict === 'amber' && 'bg-amber-500',
+                    verdict === 'red' && 'bg-red-500',
+                  )}
+                  aria-hidden="true"
+                />
+                <p className="truncate text-[11px] uppercase tracking-wider text-muted-foreground">
+                  {verdict === 'green' ? 'Favourable' : verdict === 'amber' ? 'Moderate' : 'High cost'}
+                </p>
+              </div>
+              <p className="mt-0.5 truncate font-mono text-base font-semibold leading-tight">
+                {fc(preview.loanCost.monthlyRepayment)}
+                <span className="ml-1 text-[11px] font-normal text-muted-foreground">/period</span>
+              </p>
+            </div>
+            <div className="min-w-0 text-right">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Interest</p>
+              <p className="truncate font-mono text-sm font-medium tabular-nums">{fc(preview.loanCost.totalInterest)}</p>
+            </div>
+            <div className="min-w-0 text-right">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Principal</p>
+              <p className="truncate font-mono text-sm font-medium tabular-nums">{fc(preview.loanCost.principal)}</p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -925,13 +1034,20 @@ function VerdictBanner({ verdict, preview, currency }: {
   const messages = {
     green: `<strong>Favourable terms.</strong> This loan carries a ${fmtPct4(loanCost.effectiveAnnualRate)} effective rate over ${loanCost.tenorMonths.toFixed(0)} months. Total cost is ${fmt(loanCost.totalInterest, currency)} — ${loanCost.interestAsPctOfPrincipal.toFixed(1)}% of principal. Adding this loan brings blended portfolio rate to ${blendedStr}.`,
     amber: `<strong>Moderate cost.</strong> At ${fmtPct4(loanCost.effectiveAnnualRate)} effective rate, this loan will cost ${fmt(loanCost.totalInterest, currency)} in interest over ${loanCost.tenorMonths.toFixed(0)} months. The blended portfolio rate moves to ${blendedStr}. Consider negotiating a lower rate if possible.`,
-    red: `<strong>High cost loan.</strong> The effective rate of ${fmtPct4(loanCost.effectiveAnnualRate)} is above typical portfolio benchmarks. Total interest of ${fmt(loanCost.totalInterest, currency)} represents ${loanCost.interestAsPctOfPrincipal.toFixed(1)}% of principal. Review terms before proceeding.`,
+    red: `<strong>High cost loan.</strong> The effective rate of ${fmtPct4(loanCost.effectiveAnnualRate)} is above the portfolio's risk thresholds. Total interest of ${fmt(loanCost.totalInterest, currency)} is ${loanCost.interestAsPctOfPrincipal.toFixed(1)}% of principal.`,
   }
 
   return (
     <div className={cn('mb-4 flex items-start gap-2.5 rounded-lg p-3.5 text-sm', styles[verdict])}>
       <div className={cn('mt-1 h-2 w-2 shrink-0 rounded-full', dotStyles[verdict])} />
-      <div className="flex-1 leading-relaxed" dangerouslySetInnerHTML={{ __html: messages[verdict] }} />
+      <div className="flex-1 leading-relaxed">
+        <div dangerouslySetInnerHTML={{ __html: messages[verdict] }} />
+        {verdict === 'red' && (
+          <div className="mt-2 text-xs">
+            <strong>Try:</strong> a lower interest rate, a shorter tenor, or a different repayment frequency. Risk thresholds are configured in <em>Portfolio Settings → Risk Thresholds</em>.
+          </div>
+        )}
+      </div>
     </div>
   )
 }

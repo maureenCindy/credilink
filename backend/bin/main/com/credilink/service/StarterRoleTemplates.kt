@@ -62,7 +62,7 @@ object StarterRoleTemplates {
             ),
             "reports" to mapOf(
                 "enabled" to true,
-                "actions" to listOf("View", "Export CSV")
+                "actions" to listOf("View", "Export")
             ),
         )
     )

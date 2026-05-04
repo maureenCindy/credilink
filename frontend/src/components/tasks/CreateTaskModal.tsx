@@ -1,6 +1,7 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useCreateTask, useAddReminder } from '@/hooks/useTasks'
+import { useCreateTask } from '@/hooks/useTasks'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { useLoans } from '@/hooks/useLoans'
 import { useLenders } from '@/hooks/useLenders'
 import { usersApi } from '@/api/users.api'
@@ -10,7 +11,16 @@ import { usePortfolioStore } from '@/stores/portfolio.store'
 import { usePermissions } from '@/providers/PermissionProvider'
 import { queryKeys } from '@/lib/query-keys'
 import { formatDate } from '@/lib/date'
-import { Plus, Trash2, X } from 'lucide-react'
+import type { Loan } from '@/types/loan.types'
+import type { Lender } from '@/types/lender.types'
+import type { User } from '@/types/auth.types'
+import type { Payment } from '@/types/payment.types'
+import { X } from 'lucide-react'
+
+// Backend caps from CreateTaskRequest — mirror so the textarea hard-stops typing instead of
+// erroring on submit.
+const MAX_TITLE_LENGTH = 255
+const MAX_DESCRIPTION_LENGTH = 2000
 
 interface CreateTaskModalProps {
   onClose: () => void
@@ -19,12 +29,7 @@ interface CreateTaskModalProps {
   defaultLoanId?: string
 }
 
-type Step = 0 | 1 | 2 | 3 | 4
-
-interface ReminderRow {
-  scheduledAt: string
-  channel: string
-}
+type Step = 0 | 1 | 2 | 3
 
 const inputCls = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 const selectCls = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm'
@@ -35,18 +40,14 @@ function isoDatePlusDays(days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-function defaultReminderForDueDate(dueDate: string): string {
-  if (!dueDate) return ''
-  const d = new Date(dueDate)
-  d.setDate(d.getDate() - 1)
-  d.setHours(9, 0, 0, 0)
-  return d.toISOString().slice(0, 16)
-}
-
 export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTaskModalProps) {
   const createTask = useCreateTask()
-  const addReminder = useAddReminder()
-  const { can } = usePermissions()
+  const { can, canSeeField } = usePermissions()
+
+  // Modal-level defensive gate. Caller sites also check, but the form collects full-tier IAM
+  // fields (`description`, `priority`) — anyone allowed to create tasks should also be allowed
+  // to read those fields back. Same Path A logic as LenderOnboarding.
+  const canCreateTask = can('tasks', 'Create') && canSeeField('tasks', 'full')
 
   const canSeeLoans = can('loans', 'View List') || !!defaultLoanId
   const canSeePayments = can('payments', 'View')
@@ -64,12 +65,39 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
   const [loanId, setLoanId] = useState(defaultLoanId ?? '')
   const [paymentId, setPaymentId] = useState('')
   const [lenderId, setLenderId] = useState('')
-  // Pre-populate one reminder at 1-day-before the default due date.
-  const [reminders, setReminders] = useState<ReminderRow[]>(() => [
-    { scheduledAt: defaultReminderForDueDate(isoDatePlusDays(7)), channel: 'EMAIL' },
-  ])
 
   const isLoanLocked = !!defaultLoanId
+
+  // Track whether the user has touched any field. Drives the close-confirm + browser
+  // beforeunload guard so accidental dismiss doesn't lose 4 steps of input.
+  const isDirty = title.trim() !== ''
+    || description.trim() !== ''
+    || priority !== 'MEDIUM'
+    || category !== 'CUSTOM'
+    || assignedTo !== ''
+    || assignedRoles.length > 0
+    || (loanId !== '' && loanId !== defaultLoanId)
+    || paymentId !== ''
+    || lenderId !== ''
+
+  useEffect(() => {
+    if (!isDirty || createTask.isSuccess) return
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handler)
+    return () => window.removeEventListener('beforeunload', handler)
+  }, [isDirty, createTask.isSuccess])
+
+  const handleCloseRequest = () => {
+    if (isDirty && !createTask.isSuccess) {
+      // eslint-disable-next-line no-alert
+      const ok = window.confirm('Discard this task? Any details you entered will be lost.')
+      if (!ok) return
+    }
+    onClose()
+  }
 
   const activePortfolioId = usePortfolioStore((s) => s.activePortfolioId)
 
@@ -78,29 +106,29 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
     queryKey: queryKeys.users.list(),
     queryFn: () => usersApi.getAll({ page: 0, size: 100 }).then((r) => r.data),
   })
-  const allUsers = usersData?.data ?? []
+  const allUsers = (usersData?.data ?? []) as User[]
 
   const { data: rolesData } = useQuery({
     queryKey: ['portfolios', activePortfolioId, 'roles'],
     queryFn: () => portfoliosApi.listRoles(activePortfolioId!).then((r) => r.data),
     enabled: !!activePortfolioId,
   })
-  const allRoles = rolesData?.data ?? []
+  const allRoles = (rolesData?.data ?? []) as Array<{ id: string; name: string }>
 
   const { data: loansData } = useLoans({ page: 0, size: 100 })
-  const allLoans = loansData?.data ?? []
+  const allLoans = (loansData?.data ?? []) as Loan[]
 
   const { data: lendersData } = useLenders({ page: 0, size: 100 })
-  const allLenders = lendersData?.data ?? []
+  const allLenders = (lendersData?.data ?? []) as Lender[]
 
   const { data: paymentsData } = useQuery({
     queryKey: ['payments-by-loan', loanId],
     queryFn: () => paymentsApi.getByLoan(loanId).then((r) => r.data),
     enabled: !!loanId && canSeePayments,
   })
-  const loanPayments = paymentsData?.data ?? []
+  const loanPayments = (paymentsData?.data ?? []) as Payment[]
 
-  const lockedLoan = isLoanLocked ? allLoans.find((l: any) => l.id === defaultLoanId) : null
+  const lockedLoan = isLoanLocked ? allLoans.find((l) => l.id === defaultLoanId) : null
 
   // ── Derived ────────────────────────────────────────────────
   const categoryOptions = useMemo(() => {
@@ -120,22 +148,16 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
     setCategory(next)
   }
 
-  // Re-pin the reminder to the new due date if the user only has the default row.
-  const onDueDateChange = (next: string) => {
-    setDueDate(next)
-    setReminders((prev) => {
-      if (prev.length === 1 && prev[0].channel === 'EMAIL' && prev[0].scheduledAt === defaultReminderForDueDate(dueDate)) {
-        return [{ scheduledAt: defaultReminderForDueDate(next), channel: 'EMAIL' }]
-      }
-      return prev
-    })
-  }
+  const onDueDateChange = (next: string) => setDueDate(next)
 
   // ── Validation ─────────────────────────────────────────────
   const canAdvanceFromBasics = title.trim().length > 0
-  const canSubmit = canAdvanceFromBasics && !createTask.isPending && !addReminder.isPending
+  const canSubmit = canAdvanceFromBasics && !createTask.isPending
 
   // ── Submit ─────────────────────────────────────────────────
+  // Reminders no longer collected here — TASK_DUE_SOON / TASK_OVERDUE alerts ride the
+  // notification subscription rules (single source of truth), so the wizard's reminders step
+  // was removed.
   const handleSubmit = () => {
     if (!canSubmit) return
     createTask.mutate(
@@ -152,22 +174,7 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
         lenderId: lenderId || undefined,
       },
       {
-        onSuccess: async (response) => {
-          // tasksApi.create returns the raw Axios response; the task DTO sits at response.data.data.
-          const taskId = response?.data?.data?.id
-          // Fire reminder creates sequentially. Best-effort: task is already saved, so a
-          // reminder failure shouldn't block close. The hook surfaces its own error toasts.
-          if (taskId) {
-            const valid = reminders.filter((r) => r.scheduledAt && r.channel)
-            for (const r of valid) {
-              try {
-                await addReminder.mutateAsync({
-                  taskId,
-                  data: { scheduledAt: new Date(r.scheduledAt).toISOString(), channel: r.channel },
-                })
-              } catch { /* hook handles toast */ }
-            }
-          }
+        onSuccess: () => {
           onCreated?.()
           onClose()
         },
@@ -176,67 +183,122 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
   }
 
   // ── UI ─────────────────────────────────────────────────────
-  // Each step is its own page; all four steps after Basics are skippable. We only require
+  // Each step is its own page; all three steps after Basics are skippable. We only require
   // a title to advance from Basics — every other field has a sensible default or is genuinely
   // optional, so the user can Next-through-Submit in seconds for the simple case.
-  const stepLabels = ['Basics', 'Related', 'Assignment', 'Reminders', 'Review']
+  const stepLabels = ['Basics', 'Related', 'Assignment', 'Review']
   const totalSteps = stepLabels.length
 
+  // Defensive deny when caller didn't pre-check. The list page + loan-detail Tasks tab gate
+  // the launch button, but anyone instantiating this modal directly gets a clear stop instead
+  // of filling in 4 steps to a 403.
+  if (!canCreateTask) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+        <div className="relative my-12 w-full max-w-md rounded-xl border bg-card p-6 shadow-lg">
+          <div className="flex items-start justify-between">
+            <h2 className="text-lg font-semibold">Can't create task</h2>
+            <button onClick={onClose} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="mt-3 text-sm text-muted-foreground">
+            You don't have permission to create tasks. Ask an admin to grant the Tasks <strong>Create</strong> action plus full field access on your role.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  // Focus trap on the panel — keyboard users can't Tab out of the modal, and focus
+  // is restored to the trigger button when the modal unmounts.
+  const panelRef = useFocusTrap<HTMLDivElement>(true)
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="relative my-12 w-full max-w-xl animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm"
+      onClick={(e) => { if (e.target === e.currentTarget) handleCloseRequest() }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="New task"
+    >
+      <div ref={panelRef} className="relative my-12 max-h-[90vh] w-full max-w-xl overflow-y-auto animate-in fade-in slide-in-from-bottom-4 duration-200 rounded-xl border bg-card p-6 shadow-lg">
         <div className="flex items-start justify-between">
           <div>
             <h2 className="text-lg font-semibold">New Task</h2>
             <p className="mt-1 text-sm text-muted-foreground">{stepLabels[step]} · step {step + 1} of {totalSteps}</p>
           </div>
-          <button onClick={onClose} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close">
+          <button onClick={handleCloseRequest} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Step indicator */}
+        {/* Step indicator — past steps are clickable so users can jump back to fix something
+            without re-walking the wizard. Future steps stay disabled until the user advances
+            through them (they may have validation gates). */}
         <div className="mt-4 flex items-center gap-2">
-          {stepLabels.map((label, i) => (
-            <div key={label} className="flex items-center gap-2">
-              <div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium ${
-                i === step
-                  ? 'bg-primary text-primary-foreground'
-                  : i < step
-                    ? 'bg-primary/20 text-primary'
-                    : 'bg-muted text-muted-foreground'
-              }`}>
-                {i + 1}
+          {stepLabels.map((label, i) => {
+            const isPast = i < step
+            const isCurrent = i === step
+            return (
+              <div key={label} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => isPast && setStep(i as Step)}
+                  disabled={!isPast}
+                  aria-current={isCurrent ? 'step' : undefined}
+                  className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium transition-colors ${
+                    isCurrent
+                      ? 'bg-primary text-primary-foreground'
+                      : isPast
+                        ? 'bg-primary/20 text-primary hover:bg-primary/30 cursor-pointer'
+                        : 'bg-muted text-muted-foreground cursor-default'
+                  }`}
+                >
+                  {i + 1}
+                </button>
+                <span className={`text-xs ${isCurrent ? 'font-medium' : 'text-muted-foreground'}`}>{label}</span>
+                {i < stepLabels.length - 1 && <div className="mx-1 h-px w-6 bg-border" />}
               </div>
-              <span className={`text-xs ${i === step ? 'font-medium' : 'text-muted-foreground'}`}>{label}</span>
-              {i < stepLabels.length - 1 && <div className="mx-1 h-px w-6 bg-border" />}
-            </div>
-          ))}
+            )
+          })}
         </div>
 
         <div className="mt-5 space-y-4">
           {step === 0 && (
             <>
               <div>
-                <label className="mb-1 block text-sm font-medium">Title</label>
+                <label htmlFor="task-title" className="mb-1 block text-sm font-medium">
+                  Title <span className="text-destructive" aria-hidden="true">*</span>
+                </label>
                 <input
+                  id="task-title"
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="What needs to be done?"
                   autoFocus
+                  aria-required="true"
+                  autoComplete="off"
+                  maxLength={MAX_TITLE_LENGTH}
                   className={inputCls}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium">Description <span className="font-normal text-muted-foreground/60">(optional)</span></label>
+                <label htmlFor="task-description" className="mb-1 block text-sm font-medium">
+                  Description <span className="font-normal text-muted-foreground/60">(optional)</span>
+                </label>
                 <textarea
+                  id="task-description"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={3}
                   placeholder="Add context or instructions…"
+                  autoComplete="off"
+                  maxLength={MAX_DESCRIPTION_LENGTH}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
+                <p className="mt-0.5 text-[10.5px] text-muted-foreground">{description.length}/{MAX_DESCRIPTION_LENGTH}</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -293,7 +355,7 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
                           className={selectCls}
                         >
                           <option value="">— None —</option>
-                          {allLoans.map((l: any) => (
+                          {allLoans.map((l: Loan) => (
                             <option key={l.id} value={l.id}>{l.loanCode}{l.lenderCode ? ` · ${l.lenderCode}` : ''}</option>
                           ))}
                         </select>
@@ -310,7 +372,7 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
                         className={`${selectCls} disabled:opacity-50`}
                       >
                         <option value="">{loanId ? '— None —' : 'Pick a loan first'}</option>
-                        {loanPayments.map((p: any) => (
+                        {loanPayments.map((p: Payment) => (
                           <option key={p.id} value={p.id}>{formatDate(p.paymentDate)} · {p.amount} {p.currency}</option>
                         ))}
                       </select>
@@ -325,7 +387,7 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
                         className={selectCls}
                       >
                         <option value="">— None —</option>
-                        {allLenders.map((l: any) => {
+                        {allLenders.map((l: Lender) => {
                           const display = l.companyName?.trim()
                             || [l.firstName, l.surname].filter(Boolean).join(' ').trim()
                             || l.lenderCode
@@ -348,7 +410,7 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
                 <label className="mb-1 block text-xs font-medium">Assignee <span className="font-normal text-muted-foreground/60">(optional)</span></label>
                 <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} className={selectCls}>
                   <option value="">— Unassigned —</option>
-                  {allUsers.map((u: any) => (
+                  {allUsers.map((u: User) => (
                     <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>
                   ))}
                 </select>
@@ -375,10 +437,10 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
                       const v = e.target.value
                       if (v && !assignedRoles.includes(v)) setAssignedRoles((prev) => [...prev, v])
                     }}
-                    className="h-7 min-w-[140px] flex-1 rounded border-none bg-transparent text-[12px] text-muted-foreground outline-none focus:ring-0"
+                    className="h-7 min-w-35 flex-1 rounded border-none bg-transparent text-[12px] text-muted-foreground outline-none focus:ring-0"
                   >
                     <option value="">+ Add role…</option>
-                    {allRoles.filter((g: any) => !assignedRoles.includes(g.name)).map((g: any) => (
+                    {allRoles.filter((g: { id: string; name: string }) => !assignedRoles.includes(g.name)).map((g: { id: string; name: string }) => (
                       <option key={g.id} value={g.name}>{g.name}</option>
                     ))}
                   </select>
@@ -388,48 +450,6 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
           )}
 
           {step === 3 && (
-            <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">
-                Schedule when the assignee gets nudged. Pre-set to one day before the due date — remove it if you don't want one.
-              </p>
-              {reminders.map((r, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <input
-                    type="datetime-local"
-                    value={r.scheduledAt}
-                    onChange={(e) => setReminders((prev) => prev.map((x, j) => j === i ? { ...x, scheduledAt: e.target.value } : x))}
-                    className={`${inputCls} flex-1`}
-                  />
-                  <select
-                    value={r.channel}
-                    onChange={(e) => setReminders((prev) => prev.map((x, j) => j === i ? { ...x, channel: e.target.value } : x))}
-                    className="h-10 w-28 rounded-md border border-input bg-background px-2 text-sm"
-                  >
-                    <option value="EMAIL">Email</option>
-                    <option value="SMS">SMS</option>
-                    <option value="IN_APP">In-app</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setReminders((prev) => prev.filter((_, j) => j !== i))}
-                    className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-destructive"
-                    title="Remove reminder"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => setReminders((prev) => [...prev, { scheduledAt: defaultReminderForDueDate(dueDate), channel: 'EMAIL' }])}
-                className="inline-flex items-center gap-1.5 rounded-md border border-dashed px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted"
-              >
-                <Plus className="h-3 w-3" /> Add reminder
-              </button>
-            </div>
-          )}
-
-          {step === 4 && (
             <div className="space-y-3 text-sm">
               <ReviewRow label="Title" value={title} />
               {description && <ReviewRow label="Description" value={description} />}
@@ -440,10 +460,10 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
                 <ReviewRow
                   label="Related"
                   value={[
-                    loanId ? `Loan ${(allLoans.find((l: any) => l.id === loanId)?.loanCode) ?? loanId}` : null,
+                    loanId ? `Loan ${(allLoans.find((l: Loan) => l.id === loanId)?.loanCode) ?? loanId}` : null,
                     paymentId ? `Payment ${paymentId.slice(0, 8)}` : null,
                     lenderId ? `Lender ${(() => {
-                      const l: any = allLenders.find((x: any) => x.id === lenderId)
+                      const l = allLenders.find((x) => x.id === lenderId)
                       return l?.companyName?.trim()
                         || [l?.firstName, l?.surname].filter(Boolean).join(' ').trim()
                         || l?.lenderCode
@@ -457,19 +477,13 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
                 value={
                   assignedTo
                     ? (() => {
-                        const u: any = allUsers.find((x: any) => x.id === assignedTo)
+                        const u = allUsers.find((x) => x.id === assignedTo)
                         return u ? `${u.firstName} ${u.lastName}` : assignedTo
                       })()
                     : assignedRoles.length > 0
                       ? `Roles: ${assignedRoles.join(', ')}`
                       : 'Unassigned'
                 }
-              />
-              <ReviewRow
-                label="Reminders"
-                value={reminders.filter((r) => r.scheduledAt).length === 0
-                  ? 'None'
-                  : `${reminders.filter((r) => r.scheduledAt).length} scheduled`}
               />
             </div>
           )}
@@ -489,7 +503,7 @@ export function CreateTaskModal({ onClose, onCreated, defaultLoanId }: CreateTas
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCloseRequest}
               className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
             >
               Cancel

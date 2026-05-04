@@ -6,9 +6,7 @@ import com.credilink.dto.response.PaginationInfo
 import com.credilink.dto.response.TaskResponse
 import com.credilink.dto.response.TaskSummaryResponse
 import com.credilink.entity.Task
-import com.credilink.entity.TaskReminder
 import com.credilink.enums.AuditAction
-import com.credilink.enums.NotificationChannel
 import com.credilink.enums.NotificationEventType
 import com.credilink.enums.NotificationType
 import com.credilink.enums.TaskClosureReason
@@ -22,7 +20,6 @@ import com.credilink.exception.BadRequestException
 import com.credilink.repository.LoanRepository
 import com.credilink.repository.TaskAttachmentRepository
 import com.credilink.repository.TaskCommentRepository
-import com.credilink.repository.TaskReminderRepository
 import com.credilink.repository.TaskRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
@@ -33,8 +30,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
 import java.util.UUID
 
 @Service
@@ -46,7 +41,6 @@ class TaskService(
     private val notificationService: NotificationService,
     private val auditService: AuditService,
     private val taskCommentRepository: TaskCommentRepository,
-    private val taskReminderRepository: TaskReminderRepository,
     private val taskAttachmentRepository: TaskAttachmentRepository,
     private val tenantRepository: TenantRepository,
     private val portfolioMemberRepository: com.credilink.repository.PortfolioMemberRepository,
@@ -140,10 +134,9 @@ class TaskService(
 
         taskStatusHistoryService.recordStatusChange(saved, null, saved.status, createdBy)
 
-        // Create reminder if task has a due date
-        if (saved.dueDate != null) {
-            createTaskReminder(saved, tenantId)
-        }
+        // Per-task reminders removed — TASK_DUE_SOON / TASK_OVERDUE notifications are now
+        // dispatched exclusively by NotificationSubscriptionScheduler via the subscription
+        // rules (single source of truth). No bespoke reminder rows are created here anymore.
 
         // Notify the assignee (individual) or group members
         val loanCode = saved.loanId?.let { loanRepository.findById(it).orElse(null)?.loanCode }
@@ -546,31 +539,6 @@ class TaskService(
         return count
     }
 
-    fun createTaskReminder(task: Task, tenantId: UUID) {
-        // Reminders are recipient-bound (task_reminders.user_id is NOT NULL). With no assignee
-        // there's no recipient — skip silently. A user-set reminder via POST /tasks/{id}/reminders
-        // will still succeed because that path uses the caller's userId.
-        val assignee = task.assignedTo ?: return
-
-        val tenant = tenantRepository.findById(tenantId).orElse(null) ?: return
-        val daysBefore = tenant.taskReminderDaysBefore.toLong()
-        val tz = ZoneId.of(tenant.timezone)
-        val dueDate = task.dueDate ?: return
-        val reminderDate = dueDate.minusDays(daysBefore)
-        val scheduledAt = reminderDate.atTime(LocalTime.of(8, 0)).atZone(tz).toInstant()
-
-        if (scheduledAt.isBefore(Instant.now())) return
-
-        val reminder = TaskReminder().apply {
-            this.tenantId = tenantId
-            this.taskId = task.id
-            this.userId = assignee
-            this.scheduledAt = scheduledAt
-            this.channel = NotificationChannel.IN_APP
-        }
-        taskReminderRepository.save(reminder)
-    }
-
     private fun enrichTaskResponses(tasks: List<Task>, masker: ResponseShaper = ResponseShaper.OWNER_BYPASS): List<TaskResponse> {
         if (tasks.isEmpty()) return emptyList()
 
@@ -668,15 +636,6 @@ class TaskService(
         } else 0L
         val commentCount = taskCommentRepository.countByTaskIdAndTenantId(task.id!!, taskTenantId)
         val attachmentCount = taskAttachmentRepository.countByTaskIdAndTenantId(task.id!!, taskTenantId)
-        val reminderTotalCount = taskReminderRepository.countByTaskIdAndTenantId(task.id!!, taskTenantId)
-        val reminderSentCount = if (reminderTotalCount > 0) {
-            taskReminderRepository.countByTaskIdAndTenantIdAndSentAtIsNotNull(task.id!!, taskTenantId)
-        } else 0L
-        val nextReminderAt = if (reminderTotalCount > reminderSentCount) {
-            taskReminderRepository
-                .findFirstByTaskIdAndTenantIdAndSentAtIsNullOrderByScheduledAtAsc(task.id!!, taskTenantId)
-                ?.scheduledAt?.toString()
-        } else null
 
         // Enrich repayment tasks with payment instructions
         val paymentInstructions: PaymentInstructionsResponse? =
@@ -696,9 +655,6 @@ class TaskService(
             commentCount = commentCount,
             attachmentCount = attachmentCount,
             paymentInstructions = paymentInstructions,
-            reminderTotalCount = reminderTotalCount,
-            reminderSentCount = reminderSentCount,
-            nextReminderAt = nextReminderAt,
             masker = masker
         )
     }

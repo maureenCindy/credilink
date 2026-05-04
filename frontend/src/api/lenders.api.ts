@@ -23,7 +23,10 @@ export interface CreateLenderRequest {
   paymentInstructionReference?: string
   paymentInstructionNotes?: string
   nextOfKin?: UpdateNextOfKinRequest
-  paymentMethods?: any[]
+  // Onboarding can ship payment methods inline so the wizard doesn't need a follow-up call.
+  // Mirroring CreatePaymentMethodRequest with `isDefault` here matches what the backend
+  // accepts on POST /lenders. Was `any[]` — now type-checked end-to-end.
+  paymentMethods?: CreatePaymentMethodRequest[]
 }
 
 export interface UpdateLenderRequest {

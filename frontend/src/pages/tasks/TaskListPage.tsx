@@ -1,5 +1,5 @@
 import { useState, useEffect, useDeferredValue } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useTasks, useMyTasks, useTaskSummary, useUpdateTaskStatus } from '@/hooks/useTasks'
 import { usePermissions } from '@/providers/PermissionProvider'
@@ -7,7 +7,7 @@ import { CreateTaskModal } from '@/components/tasks/CreateTaskModal'
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/date'
 import {
-  Plus, CheckCircle2, Search, ListChecks, AlertTriangle, Zap, UserX, Inbox,
+  Plus, CheckCircle2, Search, ListChecks, AlertTriangle, Zap, UserX, Inbox, Shield,
 } from 'lucide-react'
 
 // Pill order is intentional: Overdue first (only state that demands action today),
@@ -117,8 +117,15 @@ export default function TaskListPage() {
   const [showCreateForm, setShowCreateForm] = useState(() => searchParams.get('new') === '1')
   const deferredSearch = useDeferredValue(search)
 
-  const { can } = usePermissions()
+  const { can, canAccess, isLoaded: permsLoaded } = usePermissions()
   const canCreate = can('tasks', 'Create')
+  // Quick-complete is a write action — backend rejects without `tasks:Mark Complete`. Hide
+  // the inline checkbox for users who don't have the action so they don't get a 403 toast
+  // every time they click. Detail-page completion has its own gate.
+  const canMarkComplete = can('tasks', 'Mark Complete')
+  // Page-level gate. Backend gates list/read on `tasks:read`; mirror so users without access
+  // see a deny screen instead of an empty list (which the silent 403 produces).
+  const isAllowed = !permsLoaded ? null : canAccess('tasks')
 
   // Strip ?new=1 once handled so a refresh doesn't reopen the modal, and so the back button
   // doesn't bounce between modal-open and modal-closed states. Filter param stays so reload
@@ -187,6 +194,26 @@ export default function TaskListPage() {
     ? summary.totalOpen + summary.totalInProgress + summary.totalPending
     : 0
   const allCount = summary?.totalAll ?? 0
+
+  // Permissions still resolving — show a thin shell so we don't flash the deny screen
+  // between mount and IAM resolve.
+  if (isAllowed === null) {
+    return <div className="space-y-6"><div className="h-9 w-64 animate-pulse rounded bg-muted" /></div>
+  }
+  if (!isAllowed) {
+    return (
+      <div className="space-y-4">
+        <Link to="/dashboard" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+          ← Back to dashboard
+        </Link>
+        <div className="rounded-lg border border-dashed p-8 text-center">
+          <Shield className="mx-auto h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
+          <p className="mt-3 text-base font-medium">You don't have access to tasks</p>
+          <p className="mt-1 text-sm text-muted-foreground">Ask an admin to grant the Tasks permission on your role.</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -307,25 +334,43 @@ export default function TaskListPage() {
             return (
               <div
                 key={task.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => navigate(`/tasks/${task.id}`)}
+                onKeyDown={(e) => {
+                  // Make rows keyboard-actionable. Enter/Space are the standard activate keys.
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    navigate(`/tasks/${task.id}`)
+                  }
+                }}
+                aria-label={`Open task: ${task.title}`}
                 className={cn(
-                  'group flex cursor-pointer items-center gap-3 rounded-lg border bg-card px-4 py-3 transition-colors hover:bg-muted/30',
+                  'group flex cursor-pointer items-center gap-3 rounded-lg border bg-card px-4 py-3 transition-colors hover:bg-muted/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   isComplete && 'opacity-60'
                 )}
               >
-                {/* Quick complete button */}
-                <button
-                  onClick={(e) => !isComplete ? handleQuickComplete(task.id, e) : e.stopPropagation()}
-                  className={cn(
-                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-                    isComplete
-                      ? 'border-green-500 bg-green-500 text-white'
-                      : 'border-border text-transparent hover:border-green-500 hover:text-green-500'
-                  )}
-                  title={isComplete ? 'Completed' : 'Mark complete'}
-                >
-                  <CheckCircle2 className="h-3 w-3" />
-                </button>
+                {/* Quick complete — gated on `tasks:Mark Complete`. Completed/cancelled rows
+                    show a non-interactive checkmark so the row still reads as "done" without
+                    inviting a re-click. */}
+                {(canMarkComplete || isComplete) ? (
+                  <button
+                    onClick={(e) => !isComplete ? handleQuickComplete(task.id, e) : e.stopPropagation()}
+                    aria-label={isComplete ? `${task.title} completed` : `Mark ${task.title} complete`}
+                    className={cn(
+                      'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+                      isComplete
+                        ? 'border-green-500 bg-green-500 text-white'
+                        : 'border-border text-transparent hover:border-green-500 hover:text-green-500'
+                    )}
+                    title={isComplete ? 'Completed' : 'Mark complete'}
+                  >
+                    <CheckCircle2 className="h-3 w-3" />
+                  </button>
+                ) : (
+                  // Spacer keeps row alignment consistent across users with/without the perm.
+                  <div className="h-5 w-5 shrink-0" aria-hidden="true" />
+                )}
 
                 {/* Priority dot */}
                 <div className={cn('h-2 w-2 shrink-0 rounded-full', PRIORITY_DOT[task.priority])} title={PRIORITY_LABEL[task.priority]} />
@@ -333,7 +378,13 @@ export default function TaskListPage() {
                 {/* Main info */}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <p className={cn('text-sm font-medium truncate', isComplete && 'line-through')}>{task.title}</p>
+                    {/* Truncate-with-tooltip so long titles don't make rows variable-height. */}
+                    <p
+                      className={cn('text-sm font-medium truncate', isComplete && 'line-through')}
+                      title={task.title}
+                    >
+                      {task.title}
+                    </p>
                     {task.automationRuleName && (
                       <span className="shrink-0 flex items-center gap-0.5 rounded bg-violet-100 dark:bg-violet-900/30 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-400">
                         <Zap className="h-2.5 w-2.5" /> Auto

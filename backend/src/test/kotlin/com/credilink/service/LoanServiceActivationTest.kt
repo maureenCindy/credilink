@@ -9,6 +9,7 @@ import com.credilink.tenant.PlanEnforcementService
 import com.credilink.repository.AuditLogRepository
 import com.credilink.repository.LenderRepository
 import com.credilink.repository.LoanApprovalRepository
+import com.credilink.repository.LoanCommentRepository
 import com.credilink.repository.LoanDocumentRepository
 import com.credilink.repository.LoanProductRepository
 import com.credilink.repository.LoanRepository
@@ -77,6 +78,8 @@ class LoanServiceActivationTest {
     private val paymentRepository = mockk<PaymentRepository>(relaxed = true)
     private val notificationEventPublisher = mockk<NotificationEventPublisher>(relaxed = true)
     private val portfolioDocumentTemplateRepository = mockk<PortfolioDocumentTemplateRepository>()
+    private val loanCommentRepository = mockk<LoanCommentRepository>(relaxed = true)
+    private val loanStatementPdfService = mockk<LoanStatementPdfService>(relaxed = true)
 
     private val service = LoanService(
         loanRepository,
@@ -102,6 +105,8 @@ class LoanServiceActivationTest {
         paymentRepository,
         notificationEventPublisher,
         portfolioDocumentTemplateRepository,
+        loanCommentRepository,
+        loanStatementPdfService,
     )
 
     private val tenantId = UUID.randomUUID()

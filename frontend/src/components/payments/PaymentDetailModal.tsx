@@ -12,6 +12,17 @@ const METHOD_LABELS: Record<string, string> = {
   OTHER: 'Other',
 }
 
+// Status pill class + label per PaymentStatus. Recorded/Verified are the normal "this counts"
+// states (green); Disputed is red because it doesn't credit the schedule and warrants review;
+// Pending Verification is amber for the rare back-office path. Previous code hardcoded "Paid"
+// regardless of status, mislabeling DISPUTED rows as paid.
+const STATUS_STYLE: Record<string, { label: string; cls: string }> = {
+  RECORDED:             { label: 'Recorded',  cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' },
+  VERIFIED:             { label: 'Verified',  cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' },
+  PENDING_VERIFICATION: { label: 'Pending',   cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400' },
+  DISPUTED:             { label: 'Disputed',  cls: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400' },
+}
+
 interface Props {
   payment: Payment
   currency: string
@@ -65,15 +76,24 @@ export function PaymentDetailModal({ payment, currency, onClose }: Props) {
           </button>
         </div>
 
-        {/* Hero: amount + status */}
+        {/* Hero: amount + actual status. The pill drives off payment.status so DISPUTED rows
+            don't masquerade as Paid. Falls back to the raw status string for any future enum
+            values we haven't styled yet. */}
         <div className="mt-4 flex items-center justify-between">
           <div>
             <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Amount paid</p>
             <p className="mt-0.5 text-2xl font-semibold tabular-nums">{formatCurrency(amount, currency)}</p>
           </div>
-          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
-            Paid
-          </span>
+          {(() => {
+            const style = STATUS_STYLE[payment.status]
+            const cls = style?.cls ?? 'bg-muted text-muted-foreground'
+            const label = style?.label ?? payment.status
+            return (
+              <span className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider ${cls}`}>
+                {label}
+              </span>
+            )
+          })()}
         </div>
 
         {/* Allocations breakdown */}

@@ -72,13 +72,6 @@ data class BulkReassignRequest(
     val assignedRoles: List<String>? = null
 )
 
-data class CreateTaskReminderRequest(
-    @field:Size(max = 30, message = "Scheduled at must be at most 30 characters")
-    val scheduledAt: String,
-    @field:Size(max = 50, message = "Channel must be at most 50 characters")
-    val channel: String = "IN_APP"
-)
-
 data class UpdateTaskStatusRequest(
     @field:NotBlank(message = "Status is required")
     @field:Size(max = 50, message = "Status must be at most 50 characters")

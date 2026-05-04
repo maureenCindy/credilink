@@ -5,6 +5,9 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useLogout } from '@/hooks/useAuth'
 import { usePermissions } from '@/providers/PermissionProvider'
 import { usePortfolios, usePortfolioStore } from '@/stores/portfolio.store'
+import { PortfolioSwitcher } from '@/components/portfolio/PortfolioSwitcher'
+import { RoleSwitcher } from '@/components/portfolio/RoleSwitcher'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { NAV_ITEMS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
@@ -40,14 +43,31 @@ export function MobileNav() {
     setOpen(false)
   }, [location.pathname])
 
+  // Lock body scroll while the drawer is open. Without this, scrolling inside the drawer
+  // bleeds through to the page underneath on iOS/Android, which makes the overlay feel
+  // broken (the backdrop scrolls with the body).
+  useEffect(() => {
+    if (open) {
+      const previousOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+      return () => {
+        document.body.style.overflow = previousOverflow
+      }
+    }
+  }, [open])
+
   const handleClose = useCallback(() => setOpen(false), [])
+
+  // Focus trap on the drawer panel — keyboard users can't Tab out into the page below
+  // while the drawer is open. Mirrors the pattern in RecordPaymentModal/CreateTaskModal.
+  const drawerRef = useFocusTrap<HTMLDivElement>(open)
 
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center justify-center rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground lg:hidden"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-3 text-muted-foreground hover:bg-accent hover:text-accent-foreground lg:hidden"
         aria-label="Open navigation menu"
       >
         <Menu className="h-6 w-6" />
@@ -62,6 +82,7 @@ export function MobileNav() {
       )}
 
       <div
+        ref={drawerRef}
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-sidebar-background shadow-xl transition-transform duration-300 ease-in-out lg:hidden',
           open ? 'translate-x-0' : '-translate-x-full'
@@ -85,12 +106,23 @@ export function MobileNav() {
           <button
             type="button"
             onClick={handleClose}
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-sidebar-accent"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-3 text-muted-foreground hover:bg-sidebar-accent"
             aria-label="Close navigation menu"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        {/* Portfolio + role switchers — mobile-only mount point. On lg+ these live in the
+            persistent Sidebar; mobile users couldn't reach them at all before this was
+            added (audit blocker). Hidden during onboarding because there's nothing to
+            switch to yet. */}
+        {!isOnboarding && portfolios.length > 0 && (
+          <div className="border-b border-sidebar-border px-2 py-2 space-y-1">
+            <PortfolioSwitcher />
+            <RoleSwitcher />
+          </div>
+        )}
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-4">
           {visibleItems.map((item) => {

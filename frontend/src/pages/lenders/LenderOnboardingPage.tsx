@@ -1,14 +1,27 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useNavigate } from 'react-router-dom'
-import { Pencil } from 'lucide-react'
+import { useNavigate, Link } from 'react-router-dom'
+import { Pencil, Shield } from 'lucide-react'
 import { createLenderSchema, type CreateLenderFormData } from '@/schemas/lender.schema'
 import { useCreateLender } from '@/hooks/useLenders'
+import { useTenantStore } from '@/stores/tenant.store'
+import { usePermissions } from '@/providers/PermissionProvider'
 import { LenderForm } from '@/components/lenders/LenderForm'
 import { PaymentMethodsForm } from '@/components/lenders/PaymentMethodsForm'
 import { NextOfKinForm } from '@/components/lenders/NextOfKinForm'
 import { inputClassName } from '@/lib/styles'
+import { getErrorMessage } from '@/lib/api-error'
+
+// Title-case the payment method enum for the review step. Bank transfer reads better than
+// BANK TRANSFER. Fall back to the raw enum so a future method we haven't labelled doesn't
+// disappear from the review.
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  BANK_TRANSFER: 'Bank transfer',
+  MOBILE_MONEY: 'Mobile money',
+  CASH: 'Cash',
+  OTHER: 'Other',
+}
 
 function ReviewField({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null
@@ -27,6 +40,20 @@ export default function LenderOnboardingPage() {
   const [step, setStep] = useState<Step>(0)
   const navigate = useNavigate()
   const createLender = useCreateLender()
+  const { canAccess, can, canSeeField, isLoaded: permsLoaded } = usePermissions()
+  const canCreateLender = useTenantStore((s) => s.canCreateLender)
+  const usage = useTenantStore((s) => s.usage)
+
+  // Page-level gate. The onboarding form collects `full`-tier IAM fields (idNumber, address,
+  // NOK details, paymentMethods) — anyone allowed to onboard a lender should be allowed to
+  // see those fields too, otherwise the form produces records the user can't read back. So
+  // the gate is the union: lenders entity access + Create action + full field tier.
+  const isAllowed = !permsLoaded
+    ? null
+    : (canAccess('lenders') && can('lenders', 'Create') && canSeeField('lenders', 'full'))
+  // Plan limit mirror — list page disables the Add button when capped; this page must also
+  // refuse, otherwise the user can complete a full wizard for nothing.
+  const planAllows = canCreateLender()
 
   const {
     register,
@@ -35,7 +62,7 @@ export default function LenderOnboardingPage() {
     getValues,
     watch,
     setValue,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<CreateLenderFormData>({
     resolver: zodResolver(createLenderSchema),
     defaultValues: {
@@ -43,11 +70,31 @@ export default function LenderOnboardingPage() {
     },
   })
 
+  // Warn before navigating away with unsaved work. The browser's stock prompt is enough —
+  // we don't try to override the message (browsers ignore custom strings since 2018) and we
+  // bail when the form is pristine or already submitted to avoid surprising the happy path.
+  useEffect(() => {
+    if (!isDirty || createLender.isSuccess) return
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handler)
+    return () => window.removeEventListener('beforeunload', handler)
+  }, [isDirty, createLender.isSuccess])
+
   const goToStep = async (target: Step) => {
     if (target > step) {
       let valid = false
       if (step === 0) {
-        valid = await trigger(['firstName', 'surname', 'email', 'phone', 'idNumber', 'address', 'companyName'])
+        // Validation is shape-aware: companyName only matters for CORPORATE (the schema's
+        // refine catches it on submit; we surface the error early at step transition for
+        // INDIVIDUAL we don't bother validating it).
+        const isCorporate = getValues('lenderType') === 'CORPORATE'
+        const fields: (keyof CreateLenderFormData)[] = isCorporate
+          ? ['firstName', 'surname', 'email', 'phone', 'idNumber', 'address', 'companyName']
+          : ['firstName', 'surname', 'email', 'phone', 'idNumber', 'address']
+        valid = await trigger(fields)
       } else if (step === 1) {
         valid = true // payment methods optional
       } else if (step === 2) {
@@ -65,11 +112,10 @@ export default function LenderOnboardingPage() {
   }
 
   const onSubmit = (data: CreateLenderFormData) => {
-    // Strip empty nextOfKin if not filled
-    const payload = { ...data }
-    if (!payload.nextOfKin?.fullName) {
-      delete (payload as any).nextOfKin
-    }
+    // Strip empty nextOfKin if not filled. Destructure-and-omit instead of `delete` keeps
+    // the type honest — no `as any` cast needed.
+    const { nextOfKin, ...rest } = data
+    const payload: CreateLenderFormData = nextOfKin?.fullName ? data : rest
     createLender.mutate(payload, {
       onSuccess: (response) => {
         navigate(`/lenders/${response.data.id}`)
@@ -79,6 +125,47 @@ export default function LenderOnboardingPage() {
 
   const values = getValues()
   const isCorporate = values.lenderType === 'CORPORATE'
+  // Compose the review-step "Name" once, so unfilled fields render as `—` instead of the
+  // previous "undefined undefined" / leading-space artifact. firstName/surname are required
+  // by the schema, but they may be blank during the review-step preview before validation
+  // has run.
+  const reviewName = [values.firstName, values.surname].filter((s) => s && s.trim()).join(' ') || null
+
+  // Permissions still resolving — show a thin shell so we don't flash the deny screen.
+  if (isAllowed === null) {
+    return <div className="mx-auto w-full space-y-6"><div className="h-9 w-64 animate-pulse rounded bg-muted" /></div>
+  }
+  if (!isAllowed) {
+    return (
+      <div className="mx-auto w-full space-y-4">
+        <Link to="/lenders" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+          ← Back to lenders
+        </Link>
+        <div className="rounded-lg border border-dashed p-8 text-center">
+          <Shield className="mx-auto h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
+          <p className="mt-3 text-base font-medium">You don't have access to add lenders</p>
+          <p className="mt-1 text-sm text-muted-foreground">Ask an admin to grant the Create permission on the Lenders role.</p>
+        </div>
+      </div>
+    )
+  }
+  // Plan limit reached — refuse before the user fills 4 steps for nothing. List page mirrors
+  // this with a banner; on the onboarding page we block at the door instead.
+  if (!planAllows) {
+    return (
+      <div className="mx-auto w-full space-y-4">
+        <Link to="/lenders" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+          ← Back to lenders
+        </Link>
+        <div className="rounded-md border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+          <p className="font-medium">Plan limit reached</p>
+          <p className="mt-1">
+            You're at the {usage?.maxLenders ?? '—'}-lender cap on this plan. Upgrade to onboard more.
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="mx-auto w-full space-y-6">
@@ -130,22 +217,25 @@ export default function LenderOnboardingPage() {
                 </p>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Reference</label>
+                <label htmlFor="payment-instruction-reference" className="text-sm font-medium">Reference</label>
                 <input
+                  id="payment-instruction-reference"
                   type="text"
                   maxLength={120}
+                  autoComplete="off"
                   {...register('paymentInstructionReference')}
                   className={inputClassName}
                   placeholder="e.g. Use the loan code as the payment reference"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Notes</label>
+                <label htmlFor="payment-instruction-notes" className="text-sm font-medium">Notes</label>
                 <textarea
+                  id="payment-instruction-notes"
                   rows={3}
                   maxLength={2000}
                   {...register('paymentInstructionNotes')}
-                  className={`${inputClassName} min-h-[72px] py-2`}
+                  className={`${inputClassName} min-h-18 py-2`}
                   placeholder="Anything else the payer should know — e.g. preferred currency, cutoff times."
                 />
               </div>
@@ -184,7 +274,7 @@ export default function LenderOnboardingPage() {
               <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
                 <ReviewField label="Type" value={isCorporate ? 'Corporate' : 'Individual'} />
                 {isCorporate && <ReviewField label="Company Name" value={values.companyName} />}
-                <ReviewField label={isCorporate ? 'Contact Name' : 'Name'} value={`${values.firstName} ${values.surname}`} />
+                <ReviewField label={isCorporate ? 'Contact Name' : 'Name'} value={reviewName} />
                 <ReviewField label="Email" value={values.email} />
                 <ReviewField label="Phone" value={values.phone} />
                 <ReviewField label={isCorporate ? 'Registration No.' : 'ID Number'} value={values.idNumber} />
@@ -215,7 +305,7 @@ export default function LenderOnboardingPage() {
                     <div key={i} className="rounded-lg border px-3 py-2 text-sm">
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{pm.label || pm.method}</span>
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{pm.method.replace('_', ' ')}</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{PAYMENT_METHOD_LABELS[pm.method] ?? pm.method.replace(/_/g, ' ').toLowerCase()}</span>
                         <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{pm.currency}</span>
                         {pm.isDefault && <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Default</span>}
                       </div>
@@ -253,8 +343,8 @@ export default function LenderOnboardingPage() {
         )}
 
         {createLender.isError && (
-          <p className="mt-4 text-sm text-destructive">
-            {(createLender.error as any)?.response?.data?.message || 'Failed to create lender. Please try again.'}
+          <p role="alert" className="mt-4 text-sm text-destructive">
+            {getErrorMessage(createLender.error, 'Failed to create lender. Please try again.')}
           </p>
         )}
 

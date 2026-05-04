@@ -147,7 +147,10 @@ class AgreementGenerationService(
     @Transactional
     fun regenerateForLoan(loan: Loan, tenant: Tenant, template: PortfolioDocumentTemplate): Boolean {
         val loanId = loan.id ?: return false
-        val existingDrafts = loanDocumentRepository.findByLoanIdAndDocumentType(loanId, LoanDocumentType.GENERATED_AGREEMENT)
+        val tenantId = loan.tenantId ?: return false
+        val existingDrafts = loanDocumentRepository.findByLoanIdAndDocumentTypeAndTenantId(
+            loanId, LoanDocumentType.GENERATED_AGREEMENT, tenantId
+        )
         existingDrafts.forEach { document ->
             document.filePath?.let { deleteGeneratedFile(it) }
         }

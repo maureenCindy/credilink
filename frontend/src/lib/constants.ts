@@ -34,7 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Payments', path: '/payments', icon: 'CreditCard', entity: 'payments', group: 'Manage' },
   { label: 'Reports', path: '/reports', icon: 'BarChart3', entity: 'reports', group: 'Manage' },
   { label: 'Insights', path: '/analytics', icon: 'TrendingUp', entity: 'analytics', group: 'Manage' },
-  { label: 'Loan Calculator', path: '/loan-preview', icon: 'Calculator', group: 'Manage' },
+  { label: 'Loan Calculator', path: '/loan-preview', icon: 'Calculator', entity: 'loans', group: 'Manage' },
   { label: 'Exchange Rates', path: '/exchange-rates', icon: 'ArrowRightLeft', group: 'Manage' },
   { label: 'Portfolio Settings', path: '/portfolio-settings', icon: 'SlidersHorizontal', entity: 'settings', group: 'Manage' },
 ]

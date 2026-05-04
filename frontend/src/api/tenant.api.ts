@@ -7,26 +7,11 @@ export interface UpdateTenantPayload {
   name?: string
   slug?: string
   country?: string
-  timezone?: string
-  preferredCurrency?: string
-  notificationChannel?: string
-  dateFormat?: string
-  numberFormat?: string
   agreementMode?: string
   allowExternalUpload?: boolean
-  fiscalYearStartMonth?: number
   tagline?: string
   brandColor?: string
   logoUrl?: string
-  // Account-level defaults
-  taskReminderDaysBefore?: number
-  defaultVerdictGreenMaxRate?: number
-  defaultVerdictGreenMaxTenor?: number
-  defaultVerdictAmberMaxRate?: number
-  defaultVerdictAmberMaxTenor?: number
-  defaultQuietHoursStart?: string
-  defaultQuietHoursEnd?: string
-  defaultMaxRemindersPerLoan?: number
 }
 
 export const tenantApi = {

@@ -2,24 +2,19 @@ package com.credilink.controller
 
 import com.credilink.dto.request.BulkReassignRequest
 import com.credilink.dto.request.CreateTaskRequest
-import com.credilink.dto.request.CreateTaskReminderRequest
 import com.credilink.dto.request.ReassignTaskRequest
 import com.credilink.dto.request.UpdateTaskRequest
 import com.credilink.dto.request.UpdateTaskStatusRequest
 import com.credilink.dto.response.ApiResponse
 import com.credilink.dto.response.AuditLogResponse
-import com.credilink.dto.response.TaskReminderResponse
 import com.credilink.dto.response.TaskResponse
 import com.credilink.dto.response.TaskStatusHistoryResponse
 import com.credilink.dto.response.TaskSummaryResponse
-import com.credilink.entity.TaskReminder
-import com.credilink.enums.NotificationChannel
 import com.credilink.enums.TaskCategory
 import com.credilink.enums.TaskPriority
 import com.credilink.enums.TaskStatus
 import com.credilink.exception.ResourceNotFoundException
 import com.credilink.iam.AuthContext
-import com.credilink.repository.TaskReminderRepository
 import com.credilink.repository.UserRepository
 import com.credilink.service.AuditService
 import dev.mpofusindie.iam.security.RequiresPermission
@@ -35,7 +30,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
-import java.time.Instant
 import java.util.UUID
 
 @RestController
@@ -43,7 +37,6 @@ import java.util.UUID
 class TaskController(
     private val taskService: TaskService,
     private val staffPermissionService: StaffPermissionService,
-    private val taskReminderRepository: TaskReminderRepository,
     private val userRepository: UserRepository,
     private val auditService: AuditService,
     private val taskExportService: TaskExportService,
@@ -265,69 +258,7 @@ class TaskController(
         return ResponseEntity.ok().headers(headers).body(csv)
     }
 
-    @GetMapping("/{id}/reminders")
-    @RequiresPermission(resource = "tasks", action = "read")
-    fun getReminders(
-        @PathVariable id: UUID
-    ): ResponseEntity<ApiResponse<List<TaskReminderResponse>>> {
-        val auth = AuthContext.current()
-        val reminders = taskReminderRepository.findByTaskIdAndTenantIdOrderByScheduledAtAsc(id, auth.tenantId)
-        val responses = reminders.map {
-            TaskReminderResponse(
-                id = it.id.toString(),
-                taskId = it.taskId.toString(),
-                scheduledAt = it.scheduledAt.toString(),
-                sentAt = it.sentAt?.toString(),
-                channel = it.channel.name,
-                createdAt = it.createdAt.toString()
-            )
-        }
-        return ResponseEntity.ok(ApiResponse(data = responses, message = "Success", status = 200))
-    }
-
-    @PostMapping("/{id}/reminders")
-    @RequiresPermission(resource = "tasks", action = "create")
-    fun addReminder(
-        @PathVariable id: UUID,
-        @Valid @RequestBody request: CreateTaskReminderRequest
-    ): ResponseEntity<ApiResponse<TaskReminderResponse>> {
-        val auth = AuthContext.current()
-        // Verify task exists
-        taskService.getTask(id, auth.tenantId)
-        val reminder = TaskReminder().apply {
-            this.tenantId = auth.tenantId
-            this.taskId = id
-            this.userId = auth.userId
-            this.scheduledAt = Instant.parse(request.scheduledAt)
-            this.channel = NotificationChannel.valueOf(request.channel)
-        }
-        val saved = taskReminderRepository.save(reminder)
-        val response = TaskReminderResponse(
-            id = saved.id.toString(),
-            taskId = saved.taskId.toString(),
-            scheduledAt = saved.scheduledAt.toString(),
-            sentAt = null,
-            channel = saved.channel.name,
-            createdAt = saved.createdAt.toString()
-        )
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(ApiResponse(data = response, message = "Reminder created", status = 201))
-    }
-
-    @DeleteMapping("/{id}/reminders/{reminderId}")
-    @RequiresPermission(resource = "tasks", action = "delete")
-    fun deleteReminder(
-        @PathVariable id: UUID,
-        @PathVariable reminderId: UUID
-    ): ResponseEntity<ApiResponse<Nothing>> {
-        val auth = AuthContext.current()
-        val reminder = taskReminderRepository.findByIdAndTenantId(reminderId, auth.tenantId)
-            ?: throw ResourceNotFoundException("Reminder not found")
-        taskReminderRepository.delete(reminder)
-        return ResponseEntity.ok(ApiResponse(data = null, message = "Reminder deleted", status = 200))
-    }
-
-    /**
+/**
      * Task-scoped "Update payment details" — collects new payment method details from the
      * task executor's perspective and sets them as the lender's default. Frontend never
      * exposes the lender concept; this endpoint hides the resolution from task → loan →

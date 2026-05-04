@@ -20,6 +20,7 @@ class ReportDataService(
     private val lenderRepository: LenderRepository,
     private val repaymentScheduleRepository: RepaymentScheduleRepository,
     private val paymentRepository: PaymentRepository,
+    private val paymentAllocationRepository: PaymentAllocationRepository,
     private val taskRepository: TaskRepository,
     private val userRepository: UserRepository,
     private val auditLogRepository: AuditLogRepository
@@ -28,14 +29,54 @@ class ReportDataService(
     companion object {
         val ACTIVE_STATUSES = listOf(LoanStatus.ACTIVE)
         val DISBURSED_STATUSES = listOf(LoanStatus.ACTIVE, LoanStatus.CLOSED)
+
+        /** Payment statuses that count as money actually applied to a schedule entry.
+         *  Mirrors PaymentService.computePaidForEntry — keep in sync if that changes. */
+        private val APPLIED_PAYMENT_STATUSES = setOf(PaymentStatus.RECORDED, PaymentStatus.VERIFIED)
+    }
+
+    /**
+     * Build a map of repaymentScheduleId -> total amount applied, summing both legacy
+     * 1:1 payments (payment.repaymentScheduleId == entry) and the new payment_allocations
+     * rows. We resolve every payment in one batch to avoid N queries inside the loop.
+     */
+    private fun paidByScheduleId(scheduleIds: Collection<UUID>): Map<UUID, BigDecimal> {
+        if (scheduleIds.isEmpty()) return emptyMap()
+        val ids = scheduleIds.toSet()
+        val legacy = scheduleIds.flatMap { sid ->
+            paymentRepository.findByRepaymentScheduleId(sid)
+                .filter { it.status in APPLIED_PAYMENT_STATUSES }
+                .map { sid to (it.amount ?: BigDecimal.ZERO) }
+        }
+        val allocations = scheduleIds.flatMap { sid ->
+            paymentAllocationRepository.findByRepaymentScheduleId(sid)
+                .map { sid to (it.amount ?: BigDecimal.ZERO) }
+        }
+        return (legacy + allocations)
+            .groupingBy { it.first }
+            .fold(BigDecimal.ZERO) { acc, (_, amt) -> acc.add(amt) }
+            .filterKeys { it in ids }
     }
 
     // ── Lender Statement ──
 
     @Transactional(readOnly = true)
-    fun getLenderStatement(tenantId: UUID, lenderId: UUID?, dateFrom: LocalDate, dateTo: LocalDate): List<LenderStatementResponse> {
+    fun getLenderStatement(
+        tenantId: UUID,
+        lenderId: UUID?,
+        dateFrom: LocalDate,
+        dateTo: LocalDate,
+        portfolioId: UUID? = null,
+    ): List<LenderStatementResponse> {
+        // Portfolio scoping: when supplied, restrict to that portfolio so a user with read
+        // access to portfolio A doesn't see lenders/loans from portfolio B in the same tenant.
+        // Filter is in-memory after the existing tenant query so the JSON shape is unchanged.
         val lenders = if (lenderId != null) {
-            listOfNotNull(lenderRepository.findByIdAndTenantId(lenderId, tenantId))
+            val byId = lenderRepository.findByIdAndTenantId(lenderId, tenantId)
+            val scoped = if (portfolioId != null) byId?.takeIf { it.portfolio?.id == portfolioId } else byId
+            listOfNotNull(scoped)
+        } else if (portfolioId != null) {
+            lenderRepository.findByTenantIdAndPortfolioId(tenantId, portfolioId)
         } else {
             lenderRepository.findByTenantId(tenantId)
         }
@@ -44,6 +85,7 @@ class ReportDataService(
         val lenderIds = lenders.mapNotNull { it.id }
         val allLoans = if (lenderIds.isNotEmpty()) {
             loanRepository.findByLenderIdInAndTenantId(lenderIds, tenantId)
+                .let { loans -> if (portfolioId != null) loans.filter { it.portfolio?.id == portfolioId } else loans }
         } else emptyList()
         val loansByLender = allLoans.groupBy { it.lender?.id }
 
@@ -126,8 +168,11 @@ class ReportDataService(
     // ── Portfolio Summary ──
 
     @Transactional(readOnly = true)
-    fun getPortfolioSummary(tenantId: UUID): PortfolioSummaryResponse {
+    fun getPortfolioSummary(tenantId: UUID, portfolioId: UUID? = null): PortfolioSummaryResponse {
+        // In-memory portfolio filter on the existing tenant-scoped query — preferred over
+        // adding yet another repository signature for a single preview endpoint.
         val loans = loanRepository.findByTenantIdAndStatusInWithLender(tenantId, ACTIVE_STATUSES)
+            .let { if (portfolioId != null) it.filter { l -> l.portfolio?.id == portfolioId } else it }
         val totalExposure = loans.sumOf { it.principalAmount ?: BigDecimal.ZERO }
 
         // Batch-fetch all schedules for all loans
@@ -181,22 +226,31 @@ class ReportDataService(
     // ── Repayment Schedule Report ──
 
     @Transactional(readOnly = true)
-    fun getRepaymentScheduleReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): RepaymentScheduleReportResponse {
+    fun getRepaymentScheduleReport(
+        tenantId: UUID,
+        dateFrom: LocalDate,
+        dateTo: LocalDate,
+        portfolioId: UUID? = null,
+    ): RepaymentScheduleReportResponse {
         val schedules = repaymentScheduleRepository.findByTenantIdAndDueDateBetween(tenantId, dateFrom, dateTo)
+            .let { if (portfolioId != null) it.filter { s -> s.loan?.portfolio?.id == portfolioId } else it }
+        val paidMap = paidByScheduleId(schedules.mapNotNull { it.id })
         val totalDue = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
-        val totalPaid = schedules.sumOf { BigDecimal.ZERO /* actualAmountPaid removed — use payments table */ }
+        val totalPaid = schedules.sumOf { paidMap[it.id] ?: BigDecimal.ZERO }
 
         val entries = schedules.map { s ->
             val loan = s.loan
+            val expected = s.expectedAmount ?: BigDecimal.ZERO
+            val paid = s.id?.let { paidMap[it] } ?: BigDecimal.ZERO
             RepaymentScheduleReportRow(
                 loanCode = loan?.loanCode ?: "—",
                 lenderName = loan?.lender?.let { "${it.firstName} ${it.surname}" } ?: "—",
                 periodNumber = s.periodNumber ?: 0,
                 dueDate = s.dueDate?.toString() ?: "",
                 currency = loan?.currency ?: "",
-                expectedAmount = s.expectedAmount ?: BigDecimal.ZERO,
-                actualPaid = BigDecimal.ZERO, // TODO: query payments table
-                outstanding = s.expectedAmount ?: BigDecimal.ZERO, // proxy until payments-based calc
+                expectedAmount = expected,
+                actualPaid = paid,
+                outstanding = (expected - paid).coerceAtLeast(BigDecimal.ZERO),
                 status = s.status.name
             )
         }.sortedBy { it.dueDate }
@@ -212,10 +266,17 @@ class ReportDataService(
     // ── Collections Report ──
 
     @Transactional(readOnly = true)
-    fun getCollectionsReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): CollectionsReportResponse {
+    fun getCollectionsReport(
+        tenantId: UUID,
+        dateFrom: LocalDate,
+        dateTo: LocalDate,
+        portfolioId: UUID? = null,
+    ): CollectionsReportResponse {
         val schedules = repaymentScheduleRepository.findByTenantIdAndDueDateBetween(tenantId, dateFrom, dateTo)
+            .let { if (portfolioId != null) it.filter { s -> s.loan?.portfolio?.id == portfolioId } else it }
+        val paidMap = paidByScheduleId(schedules.mapNotNull { it.id })
         val totalExpected = schedules.sumOf { it.expectedAmount ?: BigDecimal.ZERO }
-        val totalCollected = schedules.sumOf { BigDecimal.ZERO /* actualAmountPaid removed — use payments table */ }
+        val totalCollected = schedules.sumOf { paidMap[it.id] ?: BigDecimal.ZERO }
         val shortfall = (totalExpected - totalCollected).coerceAtLeast(BigDecimal.ZERO)
         val collectionRate = if (totalExpected > BigDecimal.ZERO)
             totalCollected.multiply(BigDecimal(100)).divide(totalExpected, 1, RoundingMode.HALF_UP).toDouble()
@@ -224,7 +285,7 @@ class ReportDataService(
         val entries = schedules.map { s ->
             val loan = s.loan
             val expected = s.expectedAmount ?: BigDecimal.ZERO
-            val collected = BigDecimal.ZERO // TODO: query payments table
+            val collected = s.id?.let { paidMap[it] } ?: BigDecimal.ZERO
             CollectionsReportRow(
                 loanCode = loan?.loanCode ?: "—",
                 lenderName = loan?.lender?.let { "${it.firstName} ${it.surname}" } ?: "—",
@@ -252,13 +313,13 @@ class ReportDataService(
     // ── Overdue/Aging Report ──
 
     @Transactional(readOnly = true)
-    fun getOverdueAgingReport(tenantId: UUID): OverdueAgingReportResponse {
+    fun getOverdueAgingReport(tenantId: UUID, portfolioId: UUID? = null): OverdueAgingReportResponse {
         val today = LocalDate.now()
-        val overdueSchedules = repaymentScheduleRepository.findByTenantIdAndStatusAndDueDateBefore(
+        val overdueSchedules = (repaymentScheduleRepository.findByTenantIdAndStatusAndDueDateBefore(
             tenantId, RepaymentStatus.OVERDUE, today
         ) + repaymentScheduleRepository.findByTenantIdAndStatus(tenantId, RepaymentStatus.PARTIAL).filter {
             it.dueDate?.let { d -> d < today } ?: false
-        }
+        }).let { if (portfolioId != null) it.filter { s -> s.loan?.portfolio?.id == portfolioId } else it }
 
         val entries = overdueSchedules.map { s ->
             val loan = s.loan
@@ -297,12 +358,12 @@ class ReportDataService(
     // ── Loan Book Report ──
 
     @Transactional(readOnly = true)
-    fun getLoanBookReport(tenantId: UUID, status: LoanStatus?): LoanBookReportResponse {
-        val loans = if (status != null) {
+    fun getLoanBookReport(tenantId: UUID, status: LoanStatus?, portfolioId: UUID? = null): LoanBookReportResponse {
+        val loans = (if (status != null) {
             loanRepository.findByTenantIdAndStatusInWithLender(tenantId, listOf(status))
         } else {
             loanRepository.findByTenantIdAndStatusNotWithLender(tenantId, LoanStatus.DRAFT)
-        }
+        }).let { if (portfolioId != null) it.filter { l -> l.portfolio?.id == portfolioId } else it }
 
         val allLoanIds = loans.mapNotNull { it.id }
 
@@ -377,14 +438,25 @@ class ReportDataService(
     // ── Payment History Report ──
 
     @Transactional(readOnly = true)
-    fun getPaymentHistoryReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): PaymentHistoryReportResponse {
-        val payments = paymentRepository.findByTenantIdAndPaymentDateBetween(tenantId, dateFrom, dateTo)
+    fun getPaymentHistoryReport(
+        tenantId: UUID,
+        dateFrom: LocalDate,
+        dateTo: LocalDate,
+        portfolioId: UUID? = null,
+    ): PaymentHistoryReportResponse {
+        val rawPayments = paymentRepository.findByTenantIdAndPaymentDateBetween(tenantId, dateFrom, dateTo)
 
-        // Batch-fetch loans and users
-        val loanIds = payments.mapNotNull { it.loanId }.distinct()
+        // Batch-fetch loans first so we can portfolio-filter the payment list. We have to
+        // resolve the loan→portfolio link before filtering payments since Payment doesn't
+        // store portfolioId directly.
+        val loanIds = rawPayments.mapNotNull { it.loanId }.distinct()
         val loanMap = if (loanIds.isNotEmpty()) {
             loanRepository.findAllById(loanIds).associateBy { it.id!! }
         } else emptyMap()
+
+        val payments = if (portfolioId != null) {
+            rawPayments.filter { p -> p.loanId?.let { loanMap[it]?.portfolio?.id } == portfolioId }
+        } else rawPayments
         val userIds = payments.mapNotNull { it.recordedBy }.distinct()
         val userMap = if (userIds.isNotEmpty()) {
             userRepository.findAllById(userIds).associate { it.id!! to "${it.firstName} ${it.lastName}" }
@@ -482,8 +554,14 @@ class ReportDataService(
     // ── Disbursement Report ──
 
     @Transactional(readOnly = true)
-    fun getDisbursementReport(tenantId: UUID, dateFrom: LocalDate, dateTo: LocalDate): DisbursementReportResponse {
+    fun getDisbursementReport(
+        tenantId: UUID,
+        dateFrom: LocalDate,
+        dateTo: LocalDate,
+        portfolioId: UUID? = null,
+    ): DisbursementReportResponse {
         val loans = loanRepository.findDisbursedBetween(tenantId, DISBURSED_STATUSES, dateFrom, dateTo)
+            .let { if (portfolioId != null) it.filter { l -> l.portfolio?.id == portfolioId } else it }
 
         val rows = loans.map { loan ->
             DisbursementRow(

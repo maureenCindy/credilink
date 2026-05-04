@@ -168,20 +168,9 @@ BEGIN
         (gen_random_uuid(), v_doc_task_id, v_staff_id, 'Agreement sent to investor via email. Awaiting signed copy.', v_tenant_id, now() - interval '3 days', now() - interval '3 days')
     ON CONFLICT DO NOTHING;
 
-    -- =========================================================================
-    -- TASK REMINDERS
-    -- =========================================================================
-    INSERT INTO task_reminders (id, task_id, user_id, scheduled_at, sent_at, channel, tenant_id, created_at, updated_at)
-    VALUES
-        -- Reminder for sub1c (due 2026-04-15, reminder 3 days before)
-        (gen_random_uuid(), v_sub1c_id, v_staff_id, '2026-04-12 08:00:00+03', NULL, 'IN_APP', v_tenant_id, now(), now()),
-        -- Reminder for sub2a (already past due)
-        (gen_random_uuid(), v_sub2a_id, v_staff_id, '2026-02-26 08:00:00+03', '2026-02-26 08:05:00+03', 'IN_APP', v_tenant_id, now(), now()),
-        -- Reminder for sub2b
-        (gen_random_uuid(), v_sub2b_id, v_staff_id, '2026-03-29 08:00:00+03', NULL, 'IN_APP', v_tenant_id, now(), now()),
-        -- Reminder for doc task
-        (gen_random_uuid(), v_doc_task_id, v_staff_id, '2026-03-17 08:00:00+03', NULL, 'IN_APP', v_tenant_id, now(), now())
-    ON CONFLICT DO NOTHING;
+    -- TASK REMINDERS removed — TASK_DUE_SOON / TASK_OVERDUE notifications are now dispatched
+    -- exclusively by NotificationSubscriptionScheduler from subscription rules. The
+    -- task_reminders table was dropped in V69; no seed rows needed.
 
     RAISE NOTICE 'Seed data inserted successfully!';
     RAISE NOTICE 'Investors: %, %, %', v_inv1_id, v_inv2_id, v_inv3_id;

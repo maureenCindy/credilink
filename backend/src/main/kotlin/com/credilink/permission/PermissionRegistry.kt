@@ -194,13 +194,16 @@ object PermissionRegistry {
         ),
 
         // ─── Reports ─────────────────────────────────────────────────
+        // Single Export action (no CSV/PDF split): the controller can't pick the format until
+        // the request body is parsed, so a per-format @RequiresPermission would either need a
+        // body-parsing interceptor or never fire correctly. Until per-format gating is a real
+        // product requirement, one Export gate matches the controller's behaviour.
         "reports" to EntityDef(
             key = "reports",
             label = "Reports",
             actions = listOf(
                 ActionDef("View", "View reports"),
-                ActionDef("Export CSV", "Export as CSV"),
-                ActionDef("Export PDF", "Export as PDF")
+                ActionDef("Export", "Export reports (CSV / XLSX / PDF)")
             ),
             tiers = listOf("none", "full"),
             fields = listOf(

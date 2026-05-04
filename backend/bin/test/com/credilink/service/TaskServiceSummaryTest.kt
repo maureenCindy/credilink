@@ -5,7 +5,6 @@ import com.credilink.repository.LoanRepository
 import com.credilink.repository.PortfolioMemberRepository
 import com.credilink.repository.TaskAttachmentRepository
 import com.credilink.repository.TaskCommentRepository
-import com.credilink.repository.TaskReminderRepository
 import com.credilink.repository.TaskRepository
 import com.credilink.repository.TenantRepository
 import com.credilink.repository.UserRepository
@@ -37,7 +36,6 @@ class TaskServiceSummaryTest {
     private val notificationService = mockk<NotificationService>()
     private val auditService = mockk<AuditService>()
     private val taskCommentRepository = mockk<TaskCommentRepository>()
-    private val taskReminderRepository = mockk<TaskReminderRepository>()
     private val taskAttachmentRepository = mockk<TaskAttachmentRepository>()
     private val tenantRepository = mockk<TenantRepository>()
     private val portfolioMemberRepository = mockk<PortfolioMemberRepository>()
@@ -53,7 +51,6 @@ class TaskServiceSummaryTest {
         notificationService,
         auditService,
         taskCommentRepository,
-        taskReminderRepository,
         taskAttachmentRepository,
         tenantRepository,
         portfolioMemberRepository,
